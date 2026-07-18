@@ -1,0 +1,164 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+
+export const listAlbums = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase } = context;
+    const [albumsRes, assetsRes] = await Promise.all([
+      supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
+      supabase
+        .from("storage_assets")
+        .select("id,album_id,bytes,starred")
+        .not("album_id", "is", null),
+    ]);
+    const albums = albumsRes.data ?? [];
+    const assets = assetsRes.data ?? [];
+    const stats = new Map<string, { count: number; bytes: number; starred: number }>();
+    for (const a of assets) {
+      if (!a.album_id) continue;
+      const s = stats.get(a.album_id) ?? { count: 0, bytes: 0, starred: 0 };
+      s.count += 1;
+      s.bytes += Number(a.bytes || 0);
+      if (a.starred) s.starred += 1;
+      stats.set(a.album_id, s);
+    }
+    return albums.map((a) => ({
+      ...a,
+      count: stats.get(a.id)?.count ?? 0,
+      bytes: stats.get(a.id)?.bytes ?? 0,
+      starred: stats.get(a.id)?.starred ?? 0,
+    }));
+  });
+
+export const createAlbum = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        name: z.string().min(1),
+        cover_tint: z.string().optional(),
+        project_id: z.string().uuid().nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: row, error } = await supabase
+      .from("gallery_albums")
+      .insert({
+        owner_id: userId,
+        name: data.name,
+        cover_tint: data.cover_tint || "from-rose-300 via-fuchsia-300 to-violet-400",
+        project_id: data.project_id ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return row;
+  });
+
+export const deleteAlbum = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from("gallery_albums").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const listGalleryAssets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ albumId: z.string().uuid().nullable().optional(), limit: z.number().min(1).max(200).default(60) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    let q = context.supabase
+      .from("storage_assets")
+      .select("id,original_name,bytes,mime,path,bucket_id,starred,album_id,thumb_status,webp_status,created_at")
+      .order("created_at", { ascending: false })
+      .limit(data.limit);
+    if (data.albumId) q = q.eq("album_id", data.albumId);
+    const { data: rows, error } = await q;
+    if (error) throw new Error(error.message);
+    return rows ?? [];
+  });
+
+export const toggleStar = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("storage_assets")
+      .update({ starred: data.starred })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const registerUploadedAsset = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        path: z.string().min(1),
+        original_name: z.string().min(1),
+        bytes: z.number().min(0),
+        mime: z.string().optional(),
+        album_id: z.string().uuid().nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: row, error } = await supabase
+      .from("storage_assets")
+      .insert({
+        owner_id: userId,
+        bucket_id: "ryzion-media",
+        path: data.path,
+        original_name: data.original_name,
+        bytes: data.bytes,
+        mime: data.mime ?? "image/jpeg",
+        album_id: data.album_id ?? null,
+        tier: "hot",
+      })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return row;
+  });
+
+export const signAssetUrl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid(), ttl: z.number().min(60).max(86400).default(3600) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const { data: asset } = await supabase
+      .from("storage_assets")
+      .select("id,path,bucket_id")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!asset || asset.bucket_id !== "ryzion-media") return { url: null as string | null };
+    const signed = await supabase.storage.from("ryzion-media").createSignedUrl(asset.path, data.ttl);
+    return { url: signed.data?.signedUrl ?? null };
+  });
+
+export const deleteAsset = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const { data: asset } = await supabase
+      .from("storage_assets")
+      .select("path,bucket_id")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (asset?.bucket_id === "ryzion-media" && asset.path) {
+      await supabase.storage.from("ryzion-media").remove([asset.path]);
+    }
+    const { error } = await supabase.from("storage_assets").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });

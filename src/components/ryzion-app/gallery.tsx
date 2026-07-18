@@ -1,0 +1,449 @@
+import { motion } from "motion/react";
+import { Layout } from "./shell";
+import {
+  Upload, Star, Trash2, Loader2, Plus, X, ImageIcon, ArrowLeft, FolderPlus,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  listAlbums,
+  createAlbum,
+  deleteAlbum,
+  listGalleryAssets,
+  toggleStar,
+  registerUploadedAsset,
+  signAssetUrl,
+  deleteAsset,
+} from "@/lib/gallery.functions";
+
+type Album = Awaited<ReturnType<typeof listAlbums>>[number];
+type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
+
+const TINTS = [
+  "from-amber-300 via-orange-300 to-rose-400",
+  "from-rose-300 via-fuchsia-300 to-violet-400",
+  "from-sky-300 via-indigo-300 to-violet-400",
+  "from-emerald-300 via-teal-300 to-cyan-400",
+  "from-fuchsia-300 via-pink-300 to-rose-400",
+  "from-teal-300 via-sky-300 to-blue-400",
+];
+
+const fmtBytes = (b: number) => {
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 ** 2) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1024 ** 3) return `${(b / 1024 ** 2).toFixed(1)} MB`;
+  return `${(b / 1024 ** 3).toFixed(2)} GB`;
+};
+
+export function GalleryPage() {
+  const _albums = useServerFn(listAlbums);
+  const _createAlbum = useServerFn(createAlbum);
+  const _deleteAlbum = useServerFn(deleteAlbum);
+  const _assets = useServerFn(listGalleryAssets);
+  const _toggleStar = useServerFn(toggleStar);
+  const _register = useServerFn(registerUploadedAsset);
+  const _sign = useServerFn(signAssetUrl);
+  const _delAsset = useServerFn(deleteAsset);
+
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [activeAlbum, setActiveAlbum] = useState<Album | null>(null);
+  const [modal, setModal] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const refreshAlbums = async () => {
+    const list = await _albums();
+    setAlbums(list);
+  };
+
+  const refreshAssets = async (albumId: string | null) => {
+    const list = await _assets({ data: { albumId: albumId ?? undefined, limit: 60 } });
+    setAssets(list);
+    // sign urls in parallel
+    const entries = await Promise.all(
+      list.slice(0, 60).map(async (a) => {
+        const s = await _sign({ data: { id: a.id, ttl: 3600 } });
+        return [a.id, s.url ?? ""] as const;
+      }),
+    );
+    setUrls(Object.fromEntries(entries.filter(([, u]) => u)));
+  };
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try {
+        await Promise.all([refreshAlbums(), refreshAssets(null)]);
+      } finally {
+        setLoading(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openAlbum = async (a: Album) => {
+    setActiveAlbum(a);
+    setLoading(true);
+    try {
+      await refreshAssets(a.id);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const backToAll = async () => {
+    setActiveAlbum(null);
+    setLoading(true);
+    try {
+      await refreshAssets(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const totals = useMemo(() => {
+    const bytes = albums.reduce((s, a) => s + a.bytes, 0);
+    const count = albums.reduce((s, a) => s + a.count, 0);
+    const starred = albums.reduce((s, a) => s + a.starred, 0);
+    return { bytes, count, starred };
+  }, [albums]);
+
+  const handleUpload = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    const { data: userRes } = await supabase.auth.getUser();
+    const uid = userRes.user?.id;
+    if (!uid) return;
+    setUploading(files.length);
+    try {
+      for (const file of Array.from(files)) {
+        const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const path = `${uid}/${activeAlbum?.id ?? "unfiled"}/${crypto.randomUUID()}-${safe}`;
+        const up = await supabase.storage.from("ryzion-media").upload(path, file, {
+          contentType: file.type || "image/jpeg",
+          upsert: false,
+        });
+        if (up.error) {
+          console.error(up.error);
+          continue;
+        }
+        await _register({
+          data: {
+            path,
+            original_name: file.name,
+            bytes: file.size,
+            mime: file.type || "image/jpeg",
+            album_id: activeAlbum?.id ?? null,
+          },
+        });
+      }
+      await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
+    } finally {
+      setUploading(0);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const onToggleStar = async (a: Asset) => {
+    setAssets((prev) => prev.map((x) => (x.id === a.id ? { ...x, starred: !x.starred } : x)));
+    await _toggleStar({ data: { id: a.id, starred: !a.starred } });
+  };
+
+  const onDeleteAsset = async (id: string) => {
+    if (!confirm("Delete this photo?")) return;
+    await _delAsset({ data: { id } });
+    setAssets((prev) => prev.filter((a) => a.id !== id));
+    await refreshAlbums();
+  };
+
+  const onDeleteAlbum = async (a: Album) => {
+    if (!confirm(`Delete album "${a.name}"? Photos will remain unfiled.`)) return;
+    await _deleteAlbum({ data: { id: a.id } });
+    setAlbums((prev) => prev.filter((x) => x.id !== a.id));
+  };
+
+  return (
+    <Layout activePath="/app/gallery" breadcrumb={activeAlbum ? ["Studio", "Gallery", activeAlbum.name] : ["Studio", "Gallery"]}>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          {activeAlbum && (
+            <button onClick={backToAll} className="mb-2 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white">
+              <ArrowLeft className="h-3 w-3" />All albums
+            </button>
+          )}
+          <h1 className="truncate text-4xl font-semibold tracking-tight">{activeAlbum ? activeAlbum.name : "Gallery"}</h1>
+          <p className="mt-2 text-sm text-white/50">
+            {activeAlbum
+              ? `${assets.length} photos in this album`
+              : `${totals.count.toLocaleString()} photos · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {!activeAlbum && (
+            <button
+              onClick={() => setModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs text-white/70 hover:border-white/20"
+            >
+              <FolderPlus className="h-3.5 w-3.5" />New album
+            </button>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleUpload(e.target.files)}
+          />
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading > 0}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-60"
+          >
+            {uploading > 0 ? (
+              <><Loader2 className="h-3.5 w-3.5 animate-spin" />Uploading {uploading}…</>
+            ) : (
+              <><Upload className="h-3.5 w-3.5" />Upload</>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {loading && (
+        <div className="flex items-center justify-center py-24 text-white/40">
+          <Loader2 className="h-5 w-5 animate-spin" />
+        </div>
+      )}
+
+      {!loading && !activeAlbum && (
+        <>
+          {albums.length === 0 && assets.length === 0 && (
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
+              <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
+              <div className="text-sm font-medium text-white/80">No photos yet</div>
+              <div className="mt-1 text-xs text-white/40">Create an album or upload photos to get started.</div>
+              <div className="mt-5 flex gap-2">
+                <button onClick={() => setModal(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-4 py-2 text-xs text-white/80">
+                  <FolderPlus className="h-3.5 w-3.5" />New album
+                </button>
+                <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black">
+                  <Upload className="h-3.5 w-3.5" />Upload
+                </button>
+              </div>
+            </div>
+          )}
+
+          {albums.length > 0 && (
+            <div className="mb-10">
+              <h2 className="mb-3 text-sm font-medium text-white/80">Albums</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {albums.map((a, i) => (
+                  <motion.div
+                    key={a.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.04 }}
+                    className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-4 backdrop-blur-xl transition hover:border-white/20"
+                  >
+                    <button onClick={() => openAlbum(a)} className="block w-full text-left">
+                      <div className={`relative h-40 overflow-hidden rounded-2xl bg-gradient-to-br ${a.cover_tint}`}>
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.35),transparent_60%)]" />
+                        <div className="absolute inset-0 grid grid-cols-3 gap-1 p-2">
+                          {Array.from({ length: 6 }).map((_, j) => (
+                            <div key={j} className="rounded-md bg-white/10 backdrop-blur-sm" />
+                          ))}
+                        </div>
+                        <span className="absolute right-2 top-2 rounded-full bg-black/40 px-2 py-0.5 text-[10px] text-white backdrop-blur">
+                          {a.count}
+                        </span>
+                      </div>
+                      <div className="mt-3">
+                        <div className="text-sm font-medium">{a.name}</div>
+                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-white/40">
+                          <span className="inline-flex items-center gap-1">
+                            <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
+                            {a.starred}
+                          </span>
+                          <span>·</span>
+                          <span>{fmtBytes(a.bytes)}</span>
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => onDeleteAlbum(a)}
+                      className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {assets.length > 0 && (
+            <div>
+              <h2 className="mb-3 text-sm font-medium text-white/80">Recent uploads</h2>
+              <AssetGrid assets={assets} urls={urls} onStar={onToggleStar} onDelete={onDeleteAsset} />
+            </div>
+          )}
+        </>
+      )}
+
+      {!loading && activeAlbum && (
+        <>
+          {assets.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
+              <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
+              <div className="text-sm font-medium text-white/80">Empty album</div>
+              <div className="mt-1 text-xs text-white/40">Upload photos into "{activeAlbum.name}".</div>
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black"
+              >
+                <Upload className="h-3.5 w-3.5" />Upload photos
+              </button>
+            </div>
+          ) : (
+            <AssetGrid assets={assets} urls={urls} onStar={onToggleStar} onDelete={onDeleteAsset} />
+          )}
+        </>
+      )}
+
+      {modal && (
+        <AlbumModal
+          onClose={() => setModal(false)}
+          onCreate={async (payload) => {
+            const row = await _createAlbum({ data: payload });
+            setAlbums((prev) => [{ ...row, count: 0, bytes: 0, starred: 0 } as Album, ...prev]);
+            setModal(false);
+          }}
+        />
+      )}
+    </Layout>
+  );
+}
+
+function AssetGrid({
+  assets,
+  urls,
+  onStar,
+  onDelete,
+}: {
+  assets: Asset[];
+  urls: Record<string, string>;
+  onStar: (a: Asset) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+      {assets.map((a, i) => (
+        <motion.div
+          key={a.id}
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: i * 0.015 }}
+          className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
+        >
+          {urls[a.id] ? (
+            <img src={urls[a.id]} alt={a.original_name ?? ""} className="h-full w-full object-cover" loading="lazy" />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-white/20">
+              <ImageIcon className="h-5 w-5" />
+            </div>
+          )}
+          <button
+            onClick={() => onStar(a)}
+            className="absolute right-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
+            title="Star"
+          >
+            <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
+          </button>
+          <button
+            onClick={() => onDelete(a.id)}
+            className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
+            title="Delete"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
+            <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
+            <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">{fmtBytes(Number(a.bytes || 0))}</span>
+          </div>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+function AlbumModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (p: { name: string; cover_tint: string }) => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [tint, setTint] = useState(TINTS[0]);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await onCreate({ name: name.trim(), cover_tint: tint });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-semibold">New album</h3>
+          <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-3">
+          <label className="block">
+            <div className="mb-1 text-[11px] uppercase tracking-widest text-white/40">Album name</div>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Aarav × Sneha · Haldi"
+              className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-white/30 focus:outline-none"
+            />
+          </label>
+          <label className="block">
+            <div className="mb-1 text-[11px] uppercase tracking-widest text-white/40">Cover</div>
+            <div className="flex flex-wrap gap-2">
+              {TINTS.map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTint(t)}
+                  className={`h-9 w-14 rounded-lg bg-gradient-to-br ${t} ${tint === t ? "ring-2 ring-white" : ""}`}
+                />
+              ))}
+            </div>
+          </label>
+        </div>
+        <div className="mt-6 flex justify-end gap-2">
+          <button onClick={onClose} className="rounded-xl border border-[var(--op-line-strong)] px-4 py-2 text-xs text-white/70">Cancel</button>
+          <button
+            onClick={submit}
+            disabled={saving || !name.trim()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black disabled:opacity-50"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            Create album
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

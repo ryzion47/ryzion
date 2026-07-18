@@ -1,0 +1,417 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "SF Pro Display", sans-serif;
+  --font-serif: "Instrument Serif", "New York", ui-serif, Georgia, serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 16px);
+  --radius-4xl: calc(var(--radius) + 24px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-dark: var(--dark);
+  --color-dark-soft: var(--dark-soft);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-brand-3: var(--brand-3);
+
+  /* Operator tokens (available as Tailwind color utilities inside .op-scope) */
+  --color-op-bg: var(--op-bg);
+  --color-op-panel: var(--op-panel);
+  --color-op-panel-hover: var(--op-panel-hover);
+  --color-op-fg: var(--op-fg);
+  --color-op-fg-muted: var(--op-fg-muted);
+  --color-op-fg-subtle: var(--op-fg-subtle);
+  --color-op-fg-faint: var(--op-fg-faint);
+  --color-op-line: var(--op-line);
+  --color-op-line-strong: var(--op-line-strong);
+  --color-op-brand: var(--op-brand);
+  --color-op-brand-2: var(--op-brand-2);
+  --color-op-success: var(--op-success);
+  --color-op-warning: var(--op-warning);
+  --color-op-danger: var(--op-danger);
+  --color-op-info: var(--op-info);
+}
+
+
+:root {
+  --radius: 1rem;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.09 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.09 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.09 0 0);
+  --primary: oklch(0.09 0 0);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.09 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.68 0.17 265);
+  --accent-foreground: oklch(0.98 0 0);
+  --destructive: oklch(0.58 0.22 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.92 0 0);
+  --input: oklch(0.92 0 0);
+  --ring: oklch(0.68 0.17 265);
+
+  --ink: oklch(0 0 0);
+  --ink-soft: oklch(0.14 0 0);
+  --surface: oklch(1 0 0);
+  --surface-elevated: oklch(0.985 0 0);
+  --dark: oklch(0.06 0 0);
+  --dark-soft: oklch(0.11 0 0);
+
+  --brand: oklch(0.68 0.17 265);
+  --brand-2: oklch(0.62 0.22 300);
+  --brand-3: oklch(0.78 0.13 240);
+
+  --gradient-hero: radial-gradient(60% 80% at 50% 0%, oklch(0.68 0.17 265 / 0.18), transparent 60%),
+    radial-gradient(50% 60% at 100% 20%, oklch(0.62 0.22 300 / 0.14), transparent 60%),
+    radial-gradient(50% 60% at 0% 30%, oklch(0.78 0.13 240 / 0.12), transparent 60%);
+  --gradient-text: linear-gradient(135deg, oklch(0.09 0 0) 0%, oklch(0.35 0 0) 45%, oklch(0.68 0.17 265) 100%);
+  --gradient-accent: linear-gradient(135deg, oklch(0.68 0.17 265), oklch(0.62 0.22 300));
+  --gradient-dark: linear-gradient(180deg, oklch(0.06 0 0) 0%, oklch(0.11 0 0) 100%);
+
+  --shadow-glass: 0 1px 0 0 oklch(1 0 0 / 0.5) inset, 0 40px 80px -20px oklch(0 0 0 / 0.15),
+    0 8px 24px -8px oklch(0 0 0 / 0.08);
+  --shadow-float: 0 30px 60px -20px oklch(0 0 0 / 0.25), 0 10px 24px -8px oklch(0 0 0 / 0.12);
+  --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -8px oklch(0 0 0 / 0.06);
+}
+
+.dark {
+  --background: oklch(0.06 0 0);
+  --foreground: oklch(0.98 0 0);
+  --card: oklch(0.11 0 0);
+  --card-foreground: oklch(0.98 0 0);
+  --popover: oklch(0.11 0 0);
+  --popover-foreground: oklch(0.98 0 0);
+  --primary: oklch(0.98 0 0);
+  --primary-foreground: oklch(0.09 0 0);
+  --secondary: oklch(0.16 0 0);
+  --secondary-foreground: oklch(0.98 0 0);
+  --muted: oklch(0.16 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --accent: oklch(0.68 0.17 265);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.15);
+  --ring: oklch(0.68 0.17 265);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    letter-spacing: -0.011em;
+  }
+
+  ::selection {
+    background: oklch(0.68 0.17 265 / 0.25);
+    color: var(--color-foreground);
+  }
+
+  h1, h2, h3, h4, h5 {
+    font-family: var(--font-display);
+    letter-spacing: -0.035em;
+    font-weight: 600;
+  }
+}
+
+@utility text-gradient {
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility text-gradient-accent {
+  background: var(--gradient-accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility glass {
+  background: color-mix(in oklab, white 62%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid oklch(1 0 0 / 0.6);
+  box-shadow: var(--shadow-glass);
+}
+
+@utility glass-dark {
+  background: color-mix(in oklab, black 40%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid oklch(1 0 0 / 0.08);
+}
+
+@utility hero-glow {
+  background-image: var(--gradient-hero);
+}
+
+@utility grid-lines {
+  background-image:
+    linear-gradient(to right, oklch(0 0 0 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0 0 0 / 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@utility grid-lines-dark {
+  background-image:
+    linear-gradient(to right, oklch(1 0 0 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(1 0 0 / 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@utility noise {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.06 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+
+@utility marquee {
+  animation: marquee 40s linear infinite;
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+
+@utility float-y {
+  animation: float-y 6s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@utility shimmer {
+  background: linear-gradient(90deg, transparent, oklch(1 0 0 / 0.5), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 2.5s linear infinite;
+}
+
+/* ============================================================
+   OPERATOR DESIGN SYSTEM — Phase 0
+   Scoped tokens for the studio workspace (/app/*).
+   Applied via <OperatorThemeScope> which renders class="op-scope".
+   Marketing site is untouched.
+   ============================================================ */
+.op-scope {
+  /* Surfaces (near-black, layered) */
+  --op-bg: oklch(0.14 0.005 260);
+  --op-bg-elevated: oklch(0.17 0.006 260);
+  --op-panel: oklch(0.19 0.007 260);
+  --op-panel-hover: oklch(0.22 0.008 260);
+  --op-overlay: oklch(0.11 0.005 260 / 0.72);
+
+  /* Ink */
+  --op-fg: oklch(0.98 0 0);
+  --op-fg-muted: oklch(0.72 0.01 260);
+  --op-fg-subtle: oklch(0.55 0.01 260);
+  --op-fg-faint: oklch(0.38 0.008 260);
+
+  /* Lines */
+  --op-line: oklch(1 0 0 / 0.06);
+  --op-line-strong: oklch(1 0 0 / 0.12);
+  --op-focus: oklch(0.72 0.16 265);
+
+  /* Brand (Ryzion blue → violet) */
+  --op-brand: oklch(0.7 0.16 265);
+  --op-brand-2: oklch(0.65 0.2 300);
+  --op-brand-ink: oklch(0.98 0 0);
+  --op-brand-soft: oklch(0.7 0.16 265 / 0.14);
+
+  /* Semantic */
+  --op-success: oklch(0.72 0.16 155);
+  --op-warning: oklch(0.78 0.15 75);
+  --op-danger:  oklch(0.66 0.22 25);
+  --op-info:    oklch(0.72 0.14 235);
+
+  /* Radii — tighter than marketing (Linear-style) */
+  --op-radius-sm: 6px;
+  --op-radius-md: 10px;
+  --op-radius-lg: 14px;
+  --op-radius-xl: 20px;
+
+  /* Density — 8pt system */
+  --op-density: 1;                /* multiplier for spacing (0.875 = compact, 1 = default) */
+  --op-row-h: calc(36px * var(--op-density));
+  --op-control-h: calc(32px * var(--op-density));
+
+  /* Elevation */
+  --op-shadow-1: 0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 1px 2px oklch(0 0 0 / 0.3);
+  --op-shadow-2: 0 1px 0 0 oklch(1 0 0 / 0.05) inset, 0 8px 24px -8px oklch(0 0 0 / 0.5);
+  --op-shadow-pop: 0 20px 50px -20px oklch(0 0 0 / 0.7), 0 8px 24px -8px oklch(0 0 0 / 0.4);
+
+  /* Fonts — same family, tighter operator rhythm */
+  --op-font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --op-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  color-scheme: dark;
+}
+
+.op-scope [data-density="compact"] { --op-density: 0.875; }
+.op-scope [data-density="comfortable"] { --op-density: 1.125; }
+
+/* Light mode overrides — applied when .op-scope does NOT contain .dark */
+.op-scope:has(> :not(.dark)) { /* fallback selector unused; real override below */ }
+.op-scope > *:not(.dark) {
+  /* no-op wrapper */
+}
+.op-scope :not(.dark) > * { /* placeholder */ }
+
+/* Real light override: the shell wraps content in <div class={dark ? 'dark' : ''}>.
+   When that wrapper lacks .dark, re-declare tokens on it. */
+.op-scope > div:not(.dark) {
+  --op-bg: oklch(0.99 0 0);
+  --op-bg-elevated: oklch(0.97 0.003 260);
+  --op-panel: oklch(0.985 0.002 260);
+  --op-panel-hover: oklch(0.95 0.004 260);
+  --op-overlay: oklch(1 0 0 / 0.72);
+
+  --op-fg: oklch(0.18 0.01 260);
+  --op-fg-muted: oklch(0.42 0.01 260);
+  --op-fg-subtle: oklch(0.55 0.01 260);
+  --op-fg-faint: oklch(0.72 0.008 260);
+
+  --op-line: oklch(0 0 0 / 0.08);
+  --op-line-strong: oklch(0 0 0 / 0.16);
+
+  --op-brand-ink: oklch(0.99 0 0);
+  --op-brand-soft: oklch(0.7 0.16 265 / 0.12);
+
+  --op-shadow-1: 0 1px 0 0 oklch(1 0 0 / 0.6) inset, 0 1px 2px oklch(0 0 0 / 0.06);
+  --op-shadow-2: 0 1px 0 0 oklch(1 0 0 / 0.7) inset, 0 8px 24px -8px oklch(0 0 0 / 0.12);
+  --op-shadow-pop: 0 20px 50px -20px oklch(0 0 0 / 0.18), 0 8px 24px -8px oklch(0 0 0 / 0.1);
+
+  color-scheme: light;
+}
+
+/* Blanket remap: components across /app were authored with hardcoded
+   text-white/bg-white/border-white utilities. In light mode we flip those
+   to ink-on-light so text stays legible. Scoped to the light wrapper only. */
+.op-scope > div:not(.dark) [class*="text-white"] { color: var(--op-fg) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/9"],
+.op-scope > div:not(.dark) [class*="text-white\\/8"] { color: color-mix(in oklab, var(--op-fg) 92%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/7"],
+.op-scope > div:not(.dark) [class*="text-white\\/6"] { color: color-mix(in oklab, var(--op-fg) 70%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/5"],
+.op-scope > div:not(.dark) [class*="text-white\\/4"] { color: color-mix(in oklab, var(--op-fg) 55%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/3"],
+.op-scope > div:not(.dark) [class*="text-white\\/2"] { color: color-mix(in oklab, var(--op-fg) 42%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/1"] { color: color-mix(in oklab, var(--op-fg) 30%, transparent) !important; }
+
+.op-scope > div:not(.dark) [class*="bg-white\\/"] { background-color: color-mix(in oklab, oklch(0 0 0) 4%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="bg-white\\/1"] { background-color: color-mix(in oklab, oklch(0 0 0) 3%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="bg-white\\/2"],
+.op-scope > div:not(.dark) [class*="bg-white\\/3"] { background-color: color-mix(in oklab, oklch(0 0 0) 5%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="bg-white\\/4"],
+.op-scope > div:not(.dark) [class*="bg-white\\/5"] { background-color: color-mix(in oklab, oklch(0 0 0) 7%, transparent) !important; }
+
+.op-scope > div:not(.dark) [class*="border-white\\/"] { border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="divide-white\\/"] > * + * { border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="ring-white\\/"] { --tw-ring-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important; }
+
+/* Hard-coded near-black backgrounds used as page/panel surfaces */
+.op-scope > div:not(.dark) [class*="bg-[#0a0a0b]"],
+.op-scope > div:not(.dark) [class*="bg-[#0b0b0c]"],
+.op-scope > div:not(.dark) [class*="bg-[#0b0b10]"],
+.op-scope > div:not(.dark) [class*="bg-[#0b0b12]"],
+.op-scope > div:not(.dark) [class*="bg-[#0b0d10]"],
+.op-scope > div:not(.dark) [class*="bg-[#0b0d12]"],
+.op-scope > div:not(.dark) [class*="bg-[#0c0d10]"],
+.op-scope > div:not(.dark) [class*="bg-[#0d0d0f]"],
+.op-scope > div:not(.dark) [class*="bg-[#0e1220]"],
+.op-scope > div:not(.dark) [class*="bg-[#101012]"],
+.op-scope > div:not(.dark) [class*="bg-black"] { background-color: var(--op-panel) !important; color: var(--op-fg); }
+
+/* Gradients from-black etc — soften in light mode */
+.op-scope > div:not(.dark) [class*="from-black"] { --tw-gradient-from: var(--op-panel) !important; }
+.op-scope > div:not(.dark) [class*="to-black"] { --tw-gradient-to: var(--op-panel) !important; }
+.op-scope > div:not(.dark) [class*="via-black"] { --tw-gradient-via: var(--op-panel) !important; }
+
+/* Reusable operator primitives */
+@utility op-panel {
+  background: var(--op-panel);
+  border: 1px solid var(--op-line);
+  border-radius: var(--op-radius-lg);
+  box-shadow: var(--op-shadow-1);
+}
+
+@utility op-panel-elevated {
+  background: var(--op-bg-elevated);
+  border: 1px solid var(--op-line-strong);
+  border-radius: var(--op-radius-lg);
+  box-shadow: var(--op-shadow-2);
+}
+
+@utility op-hairline {
+  border-color: var(--op-line);
+}
+
+@utility op-ring-focus {
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 2px var(--op-bg), 0 0 0 4px var(--op-focus);
+}
+
+@utility op-brand-gradient {
+  background-image: linear-gradient(135deg, var(--op-brand) 0%, var(--op-brand-2) 100%);
+}
+
+@utility op-mono {
+  font-family: var(--op-font-mono);
+  font-feature-settings: "tnum", "zero";
+  letter-spacing: -0.005em;
+}
+

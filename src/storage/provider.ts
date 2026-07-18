@@ -1,0 +1,83 @@
+/**
+ * StorageProvider — the ONLY interface business logic depends on.
+ *
+ * Implementations live in sibling files (`backblaze.provider.ts`, and any
+ * future R2 / Wasabi / MinIO drop-in). Feature code (galleries, invoices,
+ * builder, CRM attachments) MUST use `getStorageProvider()` from
+ * `storage.service.ts` — never import a concrete provider directly.
+ *
+ * Every method that mints a URL clamps its TTL to 15 minutes (900 s).
+ * That's a security invariant, not a knob: signed URLs are bearer tokens
+ * and any longer window widens the blast radius of a leaked link.
+ */
+
+/** Canonical object-key layout for a tenant asset. */
+export type ObjectKeyParts = {
+  tenantId: string;
+  studioId?: string;
+  module: string; // e.g. "gallery", "invoices", "builder", "invitations"
+  entity?: string; // e.g. "event", "invoice", "site"
+  entityId?: string;
+  filename: string;
+};
+
+export type SignedUrl = {
+  url: string;
+  method: "GET" | "PUT";
+  expiresAt: string; // ISO
+  ttlSeconds: number;
+};
+
+export type UploadCompletion = {
+  etag?: string;
+  size?: number;
+  contentType?: string;
+};
+
+export type ObjectHead = {
+  size: number;
+  contentType?: string;
+  etag?: string;
+  lastModified?: string;
+};
+
+export interface StorageProvider {
+  /** Provider identifier, used in audit logs. */
+  readonly id: "b2" | "supabase" | "r2" | "s3";
+
+  /** Public identifier of the backing bucket. */
+  readonly bucket: string;
+
+  /** Signed URL for the client to fetch an object directly. */
+  signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl>;
+
+  /** Signed URL for the client to upload an object directly. */
+  signPut(
+    objectKey: string,
+    contentType: string,
+    ttlSeconds?: number,
+  ): Promise<SignedUrl>;
+
+  /** Delete an object. 404s are treated as success (idempotent). */
+  delete(objectKey: string): Promise<void>;
+
+  /** Metadata probe — used by the finalize step to record size/etag/content-type. */
+  head(objectKey: string): Promise<ObjectHead | null>;
+}
+
+/** Cap for signed-URL TTL, in seconds. Do not raise. */
+export const MAX_SIGNED_URL_TTL = 900;
+
+/** Build the canonical object key. Enforces safe filename + tenant scoping. */
+export function buildObjectKey(parts: ObjectKeyParts): string {
+  if (!parts.tenantId) throw new Error("tenantId required");
+  if (!parts.module) throw new Error("module required");
+  if (!parts.filename) throw new Error("filename required");
+  const safe = parts.filename.replace(/[^\w.\-]/g, "_").slice(0, 200);
+  const segments: string[] = ["tenant", parts.tenantId];
+  if (parts.studioId) segments.push("studio", parts.studioId);
+  segments.push(parts.module);
+  if (parts.entity && parts.entityId) segments.push(parts.entity, parts.entityId);
+  segments.push(safe);
+  return segments.join("/");
+}

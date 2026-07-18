@@ -1,0 +1,1 @@
+ALTER VIEW public.storage_usage_by_org SET (security_invoker = true);

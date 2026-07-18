@@ -1,0 +1,269 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import {
+  LayoutDashboard,
+  Users,
+  Briefcase,
+  Calendar,
+  Image as ImageIcon,
+  CheckSquare,
+  Wallet,
+  BarChart3,
+  Sparkles,
+  Globe,
+  Settings,
+  Mail,
+  Store,
+  UserCog,
+  HardDrive,
+  Shield,
+  FileText,
+  Receipt,
+  Heart,
+  Building2,
+  Camera,
+  Palette,
+} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+
+/* ============================================================
+   RYZION MODULE REGISTRY — Phase 2 (Wedding OS runtime gate)
+   ------------------------------------------------------------
+   Single source of truth for workspace navigation. Every module
+   declares:
+     - which roles can see it
+     - which business types it applies to
+     - whether it is core (always on) or toggleable
+   Toggles persist per-user in localStorage under `ryzion.modules.v1`.
+   ============================================================ */
+
+export type Role =
+  | "superadmin"
+  | "admin"
+  | "owner"
+  | "manager"
+  | "staff"
+  | "photographer"
+  | "editor"
+  | "client"
+  | "vendor";
+
+export type BusinessType =
+  | "photography"
+  | "planner"
+  | "venue"
+  | "decor"
+  | "invitation"
+  | "catering"
+  | "makeup";
+
+export type ModuleSection =
+  | "Overview"
+  | "Sales & Clients"
+  | "Operations"
+  | "Creative"
+  | "Finance"
+  | "Team"
+  | "Growth"
+  | "Platform";
+
+export type ModuleDef = {
+  id: string;
+  label: string;
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  section: ModuleSection;
+  roles: Role[];
+  businessTypes?: BusinessType[]; // omit → all types
+  core?: boolean;                 // core cannot be disabled
+  badge?: string;
+};
+
+export const MODULES: ModuleDef[] = [
+  // Overview
+  { id: "dashboard", label: "Dashboard", href: "/app", icon: LayoutDashboard, section: "Overview", roles: ["superadmin","admin","owner","manager","staff","photographer","editor"], core: true },
+
+  // Sales & Clients
+  { id: "crm", label: "CRM", href: "/app/crm", icon: Users, section: "Sales & Clients", roles: ["admin","owner","manager","staff"], badge: "12" },
+  { id: "clients", label: "Client Portal", href: "/app/client-portal", icon: Heart, section: "Sales & Clients", roles: ["client","admin","owner","manager"] },
+  { id: "marketplace", label: "Marketplace", href: "/app/marketplace", icon: Store, section: "Sales & Clients", roles: ["admin","owner","manager","vendor"] },
+  { id: "vendors", label: "Vendor Portal", href: "/app/vendor", icon: Building2, section: "Sales & Clients", roles: ["vendor","admin","owner"] },
+
+  // Operations
+  { id: "projects", label: "Projects", href: "/app/projects", icon: Briefcase, section: "Operations", roles: ["admin","owner","manager","staff","photographer","editor"] },
+  { id: "calendar", label: "Calendar", href: "/app/calendar", icon: Calendar, section: "Operations", roles: ["admin","owner","manager","staff","photographer"] },
+  { id: "tasks", label: "Tasks", href: "/app/tasks", icon: CheckSquare, section: "Operations", roles: ["admin","owner","manager","staff","photographer","editor"] },
+  { id: "guests", label: "Guest Portal", href: "/app/guest", icon: Mail, section: "Operations", roles: ["client","admin","owner","manager"], businessTypes: ["planner","invitation","venue"] },
+
+  // Creative
+  { id: "gallery", label: "Gallery", href: "/app/gallery", icon: ImageIcon, section: "Creative", roles: ["admin","owner","manager","photographer","editor","client"], businessTypes: ["photography","planner"] },
+  { id: "builder", label: "Website Builder", href: "/app/builder", icon: Globe, section: "Creative", roles: ["admin","owner","manager"] },
+  { id: "invitation", label: "Invitation Builder", href: "/app/invites", icon: Palette, section: "Creative", roles: ["admin","owner","manager","client"], businessTypes: ["invitation","planner"] },
+  { id: "ai", label: "AI Copilot", href: "/app/ai", icon: Sparkles, section: "Creative", roles: ["admin","owner","manager","staff","photographer","editor"], badge: "New" },
+
+  // Finance
+  { id: "finance", label: "Finance", href: "/app/finance", icon: Wallet, section: "Finance", roles: ["admin","owner","manager"] },
+  { id: "invoices", label: "Invoices", href: "/app/finance", icon: Receipt, section: "Finance", roles: ["admin","owner","manager"] },
+
+  // Team
+  { id: "team", label: "Team", href: "/app/team", icon: UserCog, section: "Team", roles: ["admin","owner","manager"] },
+
+  // Growth
+  { id: "analytics", label: "Analytics", href: "/app/analytics", icon: BarChart3, section: "Growth", roles: ["admin","owner","manager","superadmin"] },
+  { id: "storage", label: "Storage", href: "/app/storage", icon: HardDrive, section: "Growth", roles: ["admin","owner","superadmin"] },
+
+  // Platform
+  { id: "admin", label: "Admin Console", href: "/app/admin", icon: Shield, section: "Platform", roles: ["superadmin"], core: true },
+  { id: "settings", label: "Settings", href: "/app/settings", icon: Settings, section: "Platform", roles: ["superadmin","admin","owner","manager","staff","photographer","editor","client","vendor"], core: true },
+];
+
+export const SECTION_ORDER: ModuleSection[] = [
+  "Overview",
+  "Sales & Clients",
+  "Operations",
+  "Creative",
+  "Finance",
+  "Team",
+  "Growth",
+  "Platform",
+];
+
+export const BUSINESS_TYPES: { id: BusinessType; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: "photography", label: "Photography", icon: Camera },
+  { id: "planner", label: "Wedding Planner", icon: Heart },
+  { id: "venue", label: "Venue", icon: Building2 },
+  { id: "decor", label: "Decor", icon: Palette },
+  { id: "invitation", label: "Invitations", icon: Mail },
+  { id: "catering", label: "Catering", icon: FileText },
+  { id: "makeup", label: "Makeup Artist", icon: Sparkles },
+];
+
+/* ---------- Context ---------- */
+
+type RegistryCtx = {
+  role: Role | null;
+  businessType: BusinessType;
+  setBusinessType: (b: BusinessType) => void;
+  disabled: Set<string>;
+  toggleModule: (id: string) => void;
+  isEnabled: (id: string) => boolean;
+  visibleModules: ModuleDef[];
+  grouped: { section: ModuleSection; items: ModuleDef[] }[];
+};
+
+const Ctx = createContext<RegistryCtx | null>(null);
+const STORAGE = "ryzion.modules.v1";
+
+type Persist = { businessType: BusinessType; disabled: string[] };
+
+function loadPersist(): Persist {
+  try {
+    const raw = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE) : null;
+    if (raw) return JSON.parse(raw);
+  } catch { /* ignore */ }
+  return { businessType: "photography", disabled: [] };
+}
+
+export function ModuleRegistryProvider({ children }: { children: ReactNode }) {
+  const [role, setRole] = useState<Role | null>(null);
+  const [businessType, setBTState] = useState<BusinessType>("photography");
+  const [disabled, setDisabled] = useState<Set<string>>(new Set());
+
+  // Hydrate persisted prefs.
+  useEffect(() => {
+    const p = loadPersist();
+    setBTState(p.businessType);
+    setDisabled(new Set(p.disabled));
+  }, []);
+
+  // Resolve user role + workspace prefs from Supabase.
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const { data: s } = await supabase.auth.getSession();
+      const uid = s.session?.user?.id;
+      if (!uid) { if (active) setRole(null); return; }
+      const [{ data: roles }, { data: profile }] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", uid),
+        supabase
+          .from("profiles")
+          .select("company_type,disabled_modules")
+          .eq("id", uid)
+          .maybeSingle(),
+      ]);
+      if (!active) return;
+      setRole((roles?.[0]?.role as Role) ?? "staff");
+      const ct = profile?.company_type as BusinessType | undefined;
+      if (ct) setBTState(ct);
+      const dm = profile?.disabled_modules as unknown;
+      if (Array.isArray(dm)) setDisabled(new Set(dm as string[]));
+    }
+    load();
+    const { data: sub } = supabase.auth.onAuthStateChange(() => load());
+    return () => { active = false; sub.subscription.unsubscribe(); };
+  }, []);
+
+  const persist = useCallback((bt: BusinessType, dis: Set<string>) => {
+    try {
+      window.localStorage.setItem(STORAGE, JSON.stringify({ businessType: bt, disabled: [...dis] }));
+    } catch { /* ignore */ }
+  }, []);
+
+  const setBusinessType = useCallback((b: BusinessType) => {
+    setBTState(b);
+    persist(b, disabled);
+  }, [disabled, persist]);
+
+  const toggleModule = useCallback((id: string) => {
+    setDisabled((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      persist(businessType, next);
+      return next;
+    });
+  }, [businessType, persist]);
+
+  const isEnabled = useCallback((id: string) => !disabled.has(id), [disabled]);
+
+  const visibleModules = useMemo(() => {
+    if (!role) return [];
+    return MODULES.filter((m) => {
+      if (!m.roles.includes(role)) return false;
+      if (m.businessTypes && !m.businessTypes.includes(businessType)) return false;
+      if (!m.core && disabled.has(m.id)) return false;
+      return true;
+    });
+  }, [role, businessType, disabled]);
+
+  const grouped = useMemo(() => {
+    const bySection = new Map<ModuleSection, ModuleDef[]>();
+    visibleModules.forEach((m) => {
+      const list = bySection.get(m.section) ?? [];
+      list.push(m);
+      bySection.set(m.section, list);
+    });
+    return SECTION_ORDER
+      .filter((s) => bySection.has(s))
+      .map((section) => ({ section, items: bySection.get(section)! }));
+  }, [visibleModules]);
+
+  return (
+    <Ctx.Provider value={{ role, businessType, setBusinessType, disabled, toggleModule, isEnabled, visibleModules, grouped }}>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useModuleRegistry() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useModuleRegistry must be used inside <ModuleRegistryProvider>");
+  return ctx;
+}

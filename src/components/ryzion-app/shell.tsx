@@ -1,0 +1,1087 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { OperatorThemeScope, useOperatorTheme } from "@/components/ryzion-app/theme-scope";
+import {
+  ModuleRegistryProvider,
+  useModuleRegistry,
+  BUSINESS_TYPES,
+  MODULES,
+  type BusinessType,
+} from "@/components/ryzion-app/modules";
+
+import { supabase } from "@/integrations/supabase/client";
+import { useOrganizations } from "@/lib/org";
+import {
+  Users,
+  Briefcase,
+  Calendar,
+  Image as ImageIcon,
+  CheckSquare,
+  Wallet,
+  BarChart3,
+  Sparkles,
+  Globe,
+  Settings,
+  Search,
+  Command,
+  Bell,
+  Plus,
+  ChevronDown,
+  ArrowUpRight,
+  MoreHorizontal,
+  Circle,
+  TrendingUp,
+  Zap,
+  Clock,
+  CheckCircle2,
+  LogOut,
+} from "lucide-react";
+
+function useSessionUser() {
+  const [user, setUser] = useState<{ email: string; full_name: string; role: string; initials: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const { data: s } = await supabase.auth.getSession();
+      const authUser = s.session?.user;
+      if (!authUser) { if (active) setUser(null); return; }
+      const [{ data: profile }, { data: roles }] = await Promise.all([
+        supabase.from("profiles").select("full_name,email").eq("id", authUser.id).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", authUser.id),
+      ]);
+      const name = profile?.full_name || authUser.email || "";
+      const role = roles?.[0]?.role || "member";
+      const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "R";
+      if (active) setUser({ email: profile?.email || authUser.email || "", full_name: name, role, initials });
+    }
+    load();
+    const { data: sub } = supabase.auth.onAuthStateChange(() => load());
+    return () => { active = false; sub.subscription.unsubscribe(); };
+  }, []);
+  return user;
+}
+
+
+/* ============================================================
+   RYZION APP SHELL — Studio workspace redesign reference.
+   Port markup + Tailwind classes into apps/web/src/app/(studio).
+   Tokens live in src/styles.css (@theme) — mirror to your
+   tailwind.config.ts theme.extend for the Next.js app.
+   ============================================================ */
+
+// Nav registry has moved to `modules.tsx` (Wedding OS module registry).
+
+
+export function Layout({
+  children,
+  activePath = "/app",
+  breadcrumb = ["Studio", "Dashboard"],
+}: {
+  children: ReactNode;
+  activePath?: string;
+  breadcrumb?: string[];
+}) {
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [dark, setDarkState] = useState(true);
+  useEffect(() => {
+    const s = typeof window !== "undefined" ? window.localStorage.getItem("ryzion.op.theme") : null;
+    if (s === "light") setDarkState(false);
+    else if (s === "dark") setDarkState(true);
+  }, []);
+  const setDark = (v: boolean | ((p: boolean) => boolean)) => {
+    setDarkState((prev) => {
+      const next = typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v;
+      try { window.localStorage.setItem("ryzion.op.theme", next ? "dark" : "light"); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authed, setAuthed] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setAuthed(!!data.session);
+      setAuthChecked(true);
+      if (!data.session) navigate({ to: "/login" });
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      setAuthed(!!session);
+      if (!session) navigate({ to: "/login" });
+    });
+    return () => sub.subscription.unsubscribe();
+  }, [navigate]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+      if (e.key === "Escape") setCmdOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  if (!authChecked || !authed) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[var(--op-bg)] text-white/40 text-sm">
+        Loading workspace…
+      </div>
+    );
+  }
+
+
+  return (
+    <OperatorThemeScope>
+      <ModuleRegistryProvider>
+        <div className={dark ? "dark" : ""}>
+          <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased selection:bg-[color-mix(in_oklab,var(--op-brand)_35%,transparent)]">
+            <div className="pointer-events-none fixed inset-0 opacity-70">
+              <div className="absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand)_22%,transparent),transparent)]" />
+              <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand-2)_18%,transparent),transparent)]" />
+            </div>
+
+            <div className="relative flex">
+              <Sidebar activePath={activePath} />
+              <div className="flex-1 min-w-0 flex flex-col">
+                <Topbar
+                  onCmd={() => setCmdOpen(true)}
+                  dark={dark}
+                  setDark={setDark}
+                  breadcrumb={breadcrumb}
+                />
+                <main className="flex-1 px-6 sm:px-8 pb-24">{children}</main>
+              </div>
+            </div>
+
+            <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+          </div>
+        </div>
+      </ModuleRegistryProvider>
+    </OperatorThemeScope>
+  );
+}
+
+
+export function AppShell() {
+  return (
+    <Layout activePath="/app" breadcrumb={["Studio", "Dashboard"]}>
+      <DashboardContent />
+    </Layout>
+  );
+}
+
+/* ---------- Sidebar (Wedding OS module registry) ---------- */
+function Sidebar({ activePath }: { activePath: string }) {
+  const { grouped, businessType, setBusinessType, disabled, toggleModule, role } = useModuleRegistry();
+  const { orgs, active: activeOrg, switchOrg } = useOrganizations();
+  const [btOpen, setBtOpen] = useState(false);
+  const [orgOpen, setOrgOpen] = useState(false);
+  const [modOpen, setModOpen] = useState(false);
+  const [q, setQ] = useState("");
+
+  const activeBt = BUSINESS_TYPES.find((b) => b.id === businessType) ?? BUSINESS_TYPES[0];
+
+  const filteredGrouped = useMemo(() => {
+    if (!q.trim()) return grouped;
+    const needle = q.toLowerCase();
+    return grouped
+      .map((g) => ({ ...g, items: g.items.filter((m) => m.label.toLowerCase().includes(needle)) }))
+      .filter((g) => g.items.length > 0);
+  }, [grouped, q]);
+
+  // Modules the current role can see, for the toggle drawer.
+  const toggleable = useMemo(
+    () => MODULES.filter((m) => role && m.roles.includes(role) && !m.core),
+    [role],
+  );
+
+  return (
+    <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-white/[0.02] backdrop-blur-xl">
+      {/* Brand + org switcher */}
+      <div className="px-4 pt-5 pb-3">
+        <button
+          onClick={() => setOrgOpen((v) => !v)}
+          className="w-full flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.04] transition"
+        >
+          <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
+            <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#a855f7_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
+            <span className="relative text-white text-[14px] font-black tracking-tighter">
+              {(activeOrg?.name ?? "R").slice(0, 1).toUpperCase()}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1 text-left">
+            <div className="text-[13.5px] font-semibold tracking-tight truncate">
+              {activeOrg?.name ?? "Ryzion Studio"}
+            </div>
+            <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
+              {activeOrg?.role ?? role ?? "…"}
+            </div>
+          </div>
+          <ChevronDown className={`h-3.5 w-3.5 text-white/40 transition ${orgOpen ? "rotate-180" : ""}`} />
+        </button>
+
+        <AnimatePresence>
+          {orgOpen && orgs.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="mt-2 rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-1 backdrop-blur-xl"
+            >
+              {orgs.map((o) => (
+                <button
+                  key={o.id}
+                  onClick={() => { switchOrg(o.id); setOrgOpen(false); }}
+                  className={`w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] hover:bg-white/[0.06] transition ${o.id === activeOrg?.id ? "bg-white/[0.05]" : ""}`}
+                >
+                  <span className="h-5 w-5 rounded-md bg-white/10 flex items-center justify-center text-[10px] font-bold">
+                    {o.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="truncate text-white/85">{o.name}</span>
+                  <span className="ml-auto text-[10px] text-white/40 uppercase tracking-widest">{o.role}</span>
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+
+        {/* Business type pill */}
+        <button
+          onClick={() => setBtOpen((v) => !v)}
+          className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-2.5 py-2 text-[12px] hover:bg-white/[0.06] transition"
+        >
+          <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
+          <span className="text-white/85 tracking-tight">{activeBt.label}</span>
+          <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
+          <ChevronDown className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`} />
+        </button>
+
+        <AnimatePresence>
+          {btOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="mt-2 rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-1 backdrop-blur-xl"
+            >
+              {BUSINESS_TYPES.map((b) => {
+                const active = b.id === businessType;
+                return (
+                  <button
+                    key={b.id}
+                    onClick={() => { setBusinessType(b.id as BusinessType); setBtOpen(false); }}
+                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left transition ${
+                      active ? "bg-white/[0.08] text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white"
+                    }`}
+                  >
+                    <b.icon className="h-3.5 w-3.5" />
+                    <span className="tracking-tight">{b.label}</span>
+                    {active && <Circle className="ml-auto h-2 w-2 fill-[var(--op-brand)] text-[var(--op-brand)]" />}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Module search */}
+      <div className="px-3">
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5">
+          <Search className="h-3.5 w-3.5 text-white/40" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Filter modules…"
+            className="flex-1 bg-transparent text-[12.5px] text-white/85 placeholder:text-white/35 outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Grouped nav */}
+      <nav className="mt-3 px-2 flex-1 overflow-y-auto space-y-3 pb-3">
+        {filteredGrouped.map((group) => (
+          <div key={group.section}>
+            <div className="px-2 pt-1 pb-1 text-[10px] uppercase tracking-[0.18em] text-white/35">
+              {group.section}
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive = activePath === item.href;
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.href}
+                    data-active={isActive ? "true" : undefined}
+                    className={`group flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition ${
+                      isActive
+                        ? "op-nav-active bg-[color:var(--op-brand)]/15 text-[var(--op-brand)] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--op-brand)_25%,transparent)]"
+                        : "text-white/60 hover:bg-white/[0.04] hover:text-white/90"
+                    }`}
+                  >
+                    <item.icon className="h-4 w-4" />
+                    <span className="tracking-tight">{item.label}</span>
+                    {item.badge && (
+                      <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        {filteredGrouped.length === 0 && (
+          <div className="px-3 py-6 text-center text-[11.5px] text-white/40">
+            No modules match "{q}".
+          </div>
+        )}
+      </nav>
+
+      {/* Modules manager */}
+      <div className="border-t border-[var(--op-line)] p-3 space-y-2">
+        <button
+          onClick={() => setModOpen((v) => !v)}
+          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-white/70 hover:bg-white/5 hover:text-white transition"
+        >
+          <Zap className="h-3.5 w-3.5" />
+          <span className="tracking-tight">Manage modules</span>
+          <span className="ml-auto text-[10px] text-white/40">
+            {MODULES.length - disabled.size}/{MODULES.length}
+          </span>
+        </button>
+
+        <AnimatePresence>
+          {modOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/80"
+            >
+              <div className="max-h-64 overflow-y-auto p-1">
+                {toggleable.length === 0 && (
+                  <div className="px-3 py-4 text-[11px] text-white/40">No optional modules for this role.</div>
+                )}
+                {toggleable.map((m) => {
+                  const on = !disabled.has(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => toggleModule(m.id)}
+                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left hover:bg-white/5 transition"
+                    >
+                      <m.icon className={`h-3.5 w-3.5 ${on ? "text-[#a3b8ff]" : "text-white/30"}`} />
+                      <span className={`tracking-tight ${on ? "text-white/90" : "text-white/45"}`}>{m.label}</span>
+                      <span
+                        aria-hidden
+                        className={`ml-auto h-4 w-7 rounded-full relative transition ${
+                          on ? "bg-[var(--op-brand)]" : "bg-white/10"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${
+                            on ? "left-3.5" : "left-0.5"
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="rounded-2xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/15 via-transparent to-[#a855f7]/10 p-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-3.5 w-3.5 text-[#a3b8ff]" />
+            <span className="text-[11.5px] font-medium">Ryzion AI Pro</span>
+          </div>
+          <p className="mt-1 text-[10.5px] text-white/50 leading-relaxed">
+            Unlock unlimited AI culling, chat, and forecasting.
+          </p>
+          <button className="mt-2 w-full rounded-lg bg-white text-black text-[11.5px] font-medium py-1.5 hover:bg-white/90 transition">
+            Upgrade
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* ---------- Topbar ---------- */
+function Topbar({
+  onCmd,
+  dark,
+  setDark,
+  breadcrumb,
+}: {
+  onCmd: () => void;
+  dark: boolean;
+  setDark: (v: boolean) => void;
+  breadcrumb: string[];
+}) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-[var(--op-line)] bg-[var(--op-bg)]/70 backdrop-blur-xl">
+      <div className="flex h-14 items-center gap-3 px-6 sm:px-8">
+        <div className="flex items-center gap-2 text-[13px] text-white/40">
+          {breadcrumb.map((b, i) => (
+            <span key={i} className="flex items-center gap-2">
+              {i > 0 && <span className="text-white/20">/</span>}
+              <span className={i === breadcrumb.length - 1 ? "text-white" : ""}>{b}</span>
+            </span>
+          ))}
+        </div>
+
+        <button
+          onClick={onCmd}
+          className="ml-4 hidden md:flex items-center gap-2 rounded-full border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5 text-[12.5px] text-white/50 hover:text-white/80 hover:bg-white/[0.06] transition"
+        >
+          <Search className="h-3.5 w-3.5" />
+          <span>Search clients, projects, invoices…</span>
+          <span className="ml-2 flex items-center gap-1 text-[10.5px] text-white/40">
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5">⌘K</kbd>
+          </span>
+        </button>
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <DensityToggle />
+          <button
+            onClick={() => setDark(!dark)}
+            className="h-8 px-2.5 text-[11.5px] rounded-lg hover:bg-[var(--op-panel-hover)] text-[var(--op-fg-muted)]"
+          >
+            {dark ? "Dark" : "Light"}
+          </button>
+          <button className="h-8 w-8 grid place-items-center rounded-lg hover:bg-[var(--op-panel-hover)] text-[var(--op-fg-muted)] relative">
+            <Bell className="h-4 w-4" />
+            <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--op-brand)]" />
+          </button>
+          <button className="h-8 flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-3 hover:bg-white/90">
+            <Plus className="h-3.5 w-3.5" />
+            New
+          </button>
+          <UserChip />
+
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function DensityToggle() {
+  const { density, setDensity } = useOperatorTheme();
+  const opts: { key: "compact" | "cozy" | "comfortable"; label: string }[] = [
+    { key: "compact", label: "S" },
+    { key: "cozy", label: "M" },
+    { key: "comfortable", label: "L" },
+  ];
+  return (
+    <div
+      role="radiogroup"
+      aria-label="UI density"
+      className="hidden sm:flex items-center gap-0.5 rounded-lg border border-[var(--op-line)] bg-[var(--op-panel)] p-0.5"
+    >
+      {opts.map((o) => {
+        const active = density === o.key;
+        return (
+          <button
+            key={o.key}
+            role="radio"
+            aria-checked={active}
+            aria-label={`Density ${o.key}`}
+            title={`Density: ${o.key}`}
+            onClick={() => setDensity(o.key)}
+            className={`h-6 w-6 rounded-md text-[10.5px] font-medium tracking-tight transition ${
+              active
+                ? "bg-[var(--op-fg)] text-[var(--op-bg)]"
+                : "text-[var(--op-fg-subtle)] hover:text-[var(--op-fg)]"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+
+
+/* ---------- Dashboard Content ---------- */
+function UserChip() {
+  const user = useSessionUser();
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/login" });
+  }
+  if (!user) return null;
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 hover:bg-white/5">
+        <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[var(--op-brand)] to-[#a855f7] ring-2 ring-white/10 grid place-items-center text-[11px] font-semibold">
+          {user.initials}
+        </span>
+        <span className="hidden md:flex flex-col items-start leading-tight">
+          <span className="text-[12px] text-white/90">{user.full_name}</span>
+          <span className="text-[10px] uppercase tracking-widest text-[#8FA7FF]">{user.role}</span>
+        </span>
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-2 backdrop-blur-2xl shadow-2xl">
+          <div className="px-3 py-2">
+            <div className="text-[12px] font-medium text-white/90">{user.full_name}</div>
+            <div className="text-[11px] text-white/40">{user.email}</div>
+            <div className="mt-1.5 inline-flex rounded bg-[var(--op-brand)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8FA7FF]">
+              {user.role}
+            </div>
+          </div>
+          <div className="my-1 h-px bg-white/5" />
+          <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] text-white/80 hover:bg-white/5">
+            <LogOut className="h-3.5 w-3.5" /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DashboardContent() {
+  return (
+    <div className="mx-auto max-w-7xl pt-8 space-y-6">
+      {/* Greeting */}
+      <div className="flex items-end justify-between gap-6 flex-wrap">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">
+            Thursday, July 16
+          </p>
+          <h1 className="mt-2 text-[38px] leading-[1.05] tracking-tight font-semibold">
+            Good morning, Riyaz.
+          </h1>
+          <p className="mt-2 text-[14px] text-white/50">
+            You have <span className="text-white">3 shoots today</span>,{" "}
+            <span className="text-white">₹1.2L pending</span> in invoices, and{" "}
+            <span className="text-white">8 galleries</span> awaiting client review.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" />
+          <QuickButton icon={<Briefcase className="h-3.5 w-3.5" />} label="New project" />
+          <QuickButton icon={<Wallet className="h-3.5 w-3.5" />} label="Invoice" primary />
+        </div>
+      </div>
+
+      {/* KPI bento */}
+      <div className="grid grid-cols-12 gap-4">
+        <Kpi
+          className="col-span-12 sm:col-span-6 lg:col-span-3"
+          label="Revenue · Jul"
+          value="₹18.4L"
+          delta="+38%"
+          trend="up"
+          spark={[3, 5, 4, 7, 6, 9, 12]}
+        />
+        <Kpi
+          className="col-span-12 sm:col-span-6 lg:col-span-3"
+          label="Active projects"
+          value="47"
+          delta="+9"
+          trend="up"
+          spark={[10, 12, 11, 14, 15, 16, 17]}
+        />
+        <Kpi
+          className="col-span-12 sm:col-span-6 lg:col-span-3"
+          label="Storage used"
+          value="4.8 TB"
+          delta="72%"
+          trend="flat"
+          spark={[4, 4, 5, 5, 6, 6, 7]}
+        />
+        <Kpi
+          className="col-span-12 sm:col-span-6 lg:col-span-3"
+          label="Conversion"
+          value="34.2%"
+          delta="+4.1"
+          trend="up"
+          spark={[2, 3, 3, 4, 4, 5, 6]}
+        />
+
+        {/* Pipeline preview */}
+        <Card className="col-span-12 lg:col-span-8">
+          <CardHeader
+            eyebrow="CRM"
+            title="Pipeline"
+            action={
+              <a
+                href="/studio/crm"
+                className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
+              >
+                Open board <ArrowUpRight className="h-3 w-3" />
+              </a>
+            }
+          />
+          <div className="grid grid-cols-4 gap-3">
+            {[
+              { name: "New", count: 8, value: "₹6.2L", tone: "from-white/10" },
+              { name: "Qualified", count: 5, value: "₹4.1L", tone: "from-[var(--op-brand)]/25" },
+              { name: "Proposal", count: 3, value: "₹9.4L", tone: "from-[#a855f7]/25" },
+              { name: "Won", count: 12, value: "₹18.4L", tone: "from-emerald-500/25" },
+            ].map((s) => (
+              <div
+                key={s.name}
+                className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11.5px] text-white/60">{s.name}</span>
+                  <span className="text-[11px] text-white/40">{s.count}</span>
+                </div>
+                <div className="mt-2 text-[18px] font-semibold tracking-tight">
+                  {s.value}
+                </div>
+                <div className="mt-3 space-y-1.5">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
+                    >
+                      <div className="text-[11px] text-white/80 truncate">
+                        {["Priya × Arjun", "Kavya Wedding", "Rohan Sangeet", "Neha Reception"][
+                          (i + s.count) % 4
+                        ]}
+                      </div>
+                      <div className="text-[10px] text-white/40">
+                        {["Nov 22", "Dec 3", "Feb 14", "Jan 8"][(i + s.count) % 4]}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Activity feed */}
+        <Card className="col-span-12 lg:col-span-4">
+          <CardHeader eyebrow="Live" title="Activity" />
+          <ul className="space-y-3.5">
+            {[
+              {
+                icon: CheckCircle2,
+                color: "text-emerald-400",
+                text: "Anjali paid invoice #INV-1042",
+                time: "2m",
+                sub: "₹85,000 · Razorpay",
+              },
+              {
+                icon: ImageIcon,
+                color: "text-[#a3b8ff]",
+                text: "Gallery ‘Kavya Sangeet' delivered",
+                time: "14m",
+                sub: "1,284 photos · signed link",
+              },
+              {
+                icon: Users,
+                color: "text-purple-400",
+                text: "New lead — Rohan Bhatia",
+                time: "1h",
+                sub: "Referral · Bangalore",
+              },
+              {
+                icon: Zap,
+                color: "text-amber-400",
+                text: "AI cull finished · 2,410 → 812",
+                time: "3h",
+                sub: "Priya × Arjun Haldi",
+              },
+              {
+                icon: Clock,
+                color: "text-white/60",
+                text: "Reminder: Contract expires Fri",
+                time: "6h",
+                sub: "Neha Reception",
+              },
+            ].map((a, i) => (
+              <li key={i} className="flex gap-3">
+                <div className="mt-0.5 h-7 w-7 shrink-0 rounded-lg bg-white/[0.05] border border-[var(--op-line)] grid place-items-center">
+                  <a.icon className={`h-3.5 w-3.5 ${a.color}`} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12.5px] text-white/90 truncate">{a.text}</div>
+                  <div className="text-[11px] text-white/40">{a.sub}</div>
+                </div>
+                <span className="text-[10.5px] text-white/40 shrink-0">{a.time}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        {/* Projects table */}
+        <Card className="col-span-12 lg:col-span-8">
+          <CardHeader
+            eyebrow="Projects"
+            title="Upcoming shoots"
+            action={
+              <div className="flex items-center gap-1.5">
+                <FilterPill>All</FilterPill>
+                <FilterPill active>This week</FilterPill>
+                <FilterPill>This month</FilterPill>
+              </div>
+            }
+          />
+          <div className="overflow-hidden rounded-xl border border-[var(--op-line)]">
+            <table className="w-full text-[12.5px]">
+              <thead className="bg-white/[0.02]">
+                <tr className="text-left text-[11px] uppercase tracking-wider text-white/40">
+                  <th className="px-4 py-2.5 font-medium">Project</th>
+                  <th className="px-4 py-2.5 font-medium">Date</th>
+                  <th className="px-4 py-2.5 font-medium">Team</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Value</th>
+                  <th className="px-2 py-2.5" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {[
+                  ["Priya × Arjun · Haldi", "Fri, Jul 17", "3", "Confirmed", "₹1.8L", "emerald"],
+                  ["Kavya × Rahul · Wedding", "Sat, Jul 18", "6", "Confirmed", "₹4.2L", "emerald"],
+                  ["Neha Reception", "Sun, Jul 19", "4", "Pending", "₹2.4L", "amber"],
+                  ["Rohan Sangeet", "Tue, Jul 22", "2", "Draft", "₹95K", "white"],
+                  ["Meera × Arun · Save the date", "Wed, Jul 23", "1", "Confirmed", "₹35K", "emerald"],
+                ].map(([p, d, t, s, v, tone], i) => (
+                  <tr key={i} className="hover:bg-white/[0.03] transition group">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#a855f7]/40 ring-1 ring-white/10" />
+                        <span className="text-white/90">{p}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-white/60">{d}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex -space-x-1.5">
+                        {Array.from({ length: Number(t) }).slice(0, 3).map((_, j) => (
+                          <div
+                            key={j}
+                            className="h-5 w-5 rounded-full bg-gradient-to-br from-white/40 to-white/10 ring-2 ring-[#0a0a0b]"
+                          />
+                        ))}
+                        {Number(t) > 3 && (
+                          <span className="h-5 w-5 rounded-full bg-white/10 ring-2 ring-[#0a0a0b] text-[9px] grid place-items-center text-white/70">
+                            +{Number(t) - 3}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill tone={tone as any}>{s}</StatusPill>
+                    </td>
+                    <td className="px-4 py-3 text-right text-white/90 tabular-nums">{v}</td>
+                    <td className="px-2 py-3 text-right">
+                      <button className="h-6 w-6 grid place-items-center rounded hover:bg-white/10 text-white/40 group-hover:text-white/70">
+                        <MoreHorizontal className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        {/* AI + storage */}
+        <Card className="col-span-12 lg:col-span-4 relative overflow-hidden">
+          <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]" />
+          <CardHeader eyebrow="AI Copilot" title="Today's brief" />
+          <p className="text-[13px] leading-relaxed text-white/70">
+            Revenue is up <span className="text-white">38% MoM</span>, driven by
+            referrals from <span className="text-white">Kavya's wedding</span>.
+            Three invoices ({" "}
+            <span className="text-white">₹1.2L</span> ) are overdue — I've drafted
+            gentle reminders.
+          </p>
+          <div className="mt-4 flex gap-2">
+            <button className="flex-1 rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90">
+              Send reminders
+            </button>
+            <button className="rounded-lg border border-white/15 text-[12px] px-3 py-2 hover:bg-white/5">
+              Ask
+            </button>
+          </div>
+
+          <div className="mt-5 pt-5 border-t border-[var(--op-line)]">
+            <div className="flex items-center justify-between text-[11.5px]">
+              <span className="text-white/60">Storage</span>
+              <span className="text-white/40">4.8 / 6.6 TB</span>
+            </div>
+            <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: "72%" }}
+                transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#a855f7]"
+              />
+            </div>
+            <div className="mt-2 flex justify-between text-[10.5px] text-white/40">
+              <span>Hot 2.1 TB · Warm 1.9 TB · Cold 0.8 TB</span>
+              <a href="/studio/settings" className="hover:text-white">
+                Manage
+              </a>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Empty-state showcase */}
+      <Card>
+        <CardHeader eyebrow="Empty state pattern" title="Deliveries" />
+        <div className="py-12 text-center">
+          <div className="mx-auto h-14 w-14 rounded-2xl bg-white/[0.04] border border-[var(--op-line)] grid place-items-center">
+            <ImageIcon className="h-6 w-6 text-white/40" />
+          </div>
+          <h3 className="mt-4 text-[16px] font-medium">No deliveries yet</h3>
+          <p className="mt-1.5 text-[13px] text-white/50 max-w-sm mx-auto">
+            When you export a gallery or film, it appears here with signed
+            download links and analytics.
+          </p>
+          <button className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-3.5 py-2 hover:bg-white/90">
+            <Plus className="h-3.5 w-3.5" /> Create delivery
+          </button>
+        </div>
+      </Card>
+
+      <p className="pt-4 text-center text-[11px] text-white/30">
+        Design reference · port markup + classes to apps/web/src/app/(studio)
+      </p>
+    </div>
+  );
+}
+
+/* ---------- Primitives ---------- */
+function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className={`relative rounded-2xl border border-white/[0.07] bg-white/[0.02] backdrop-blur-xl p-5 shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset,0_20px_60px_-20px_rgba(0,0,0,0.6)] ${className}`}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function CardHeader({
+  eyebrow,
+  title,
+  action,
+}: {
+  eyebrow?: string;
+  title: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex items-end justify-between gap-4">
+      <div>
+        {eyebrow && (
+          <p className="text-[10.5px] uppercase tracking-[0.22em] text-white/40">
+            {eyebrow}
+          </p>
+        )}
+        <h3 className="mt-1 text-[15.5px] font-semibold tracking-tight">{title}</h3>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  delta,
+  trend,
+  spark,
+  className = "",
+}: {
+  label: string;
+  value: string;
+  delta: string;
+  trend: "up" | "down" | "flat";
+  spark: number[];
+  className?: string;
+}) {
+  const gid = `g-${label.replace(/[^a-z0-9]/gi, "")}`;
+  const max = Math.max(...spark);
+  const min = Math.min(...spark);
+  const points = spark
+    .map((v, i) => {
+      const x = (i / (spark.length - 1)) * 100;
+      const y = 100 - ((v - min) / (max - min || 1)) * 100;
+      return `${x},${y}`;
+    })
+    .join(" ");
+  const tone =
+    trend === "up"
+      ? "text-emerald-400 bg-emerald-500/10"
+      : trend === "down"
+      ? "text-red-400 bg-red-500/10"
+      : "text-white/60 bg-white/10";
+
+  return (
+    <Card className={className}>
+      <div className="flex items-center justify-between">
+        <span className="text-[11.5px] text-white/50">{label}</span>
+        <span className={`text-[10.5px] rounded-full px-1.5 py-0.5 ${tone}`}>
+          {trend === "up" && <TrendingUp className="inline h-2.5 w-2.5 mr-0.5" />}
+          {delta}
+        </span>
+      </div>
+      <div className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums">
+        {value}
+      </div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-2 h-10 w-full">
+        <defs>
+          <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#5B7FFF" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#5B7FFF" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <polyline points={points} fill="none" stroke="#5B7FFF" strokeWidth="1.5" />
+        <polygon points={`0,100 ${points} 100,100`} fill={`url(#${gid})`} />
+      </svg>
+    </Card>
+  );
+}
+
+function QuickButton({
+  icon,
+  label,
+  primary,
+}: {
+  icon: ReactNode;
+  label: string;
+  primary?: boolean;
+}) {
+  return (
+    <button
+      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition ${
+        primary
+          ? "bg-white text-black hover:bg-white/90"
+          : "border border-[var(--op-line-strong)] bg-white/[0.03] text-white/80 hover:bg-white/[0.06]"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function FilterPill({
+  children,
+  active,
+}: {
+  children: ReactNode;
+  active?: boolean;
+}) {
+  return (
+    <button
+      className={`text-[11.5px] rounded-full px-2.5 py-1 border transition ${
+        active
+          ? "bg-white text-black border-white"
+          : "border-[var(--op-line-strong)] text-white/60 hover:text-white hover:bg-white/5"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function StatusPill({
+  tone,
+  children,
+}: {
+  tone: "emerald" | "amber" | "white";
+  children: ReactNode;
+}) {
+  const map = {
+    emerald: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/20",
+    amber: "bg-amber-500/10 text-amber-300 ring-amber-500/20",
+    white: "bg-white/5 text-white/70 ring-white/10",
+  } as const;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] ring-1 ${map[tone]}`}
+    >
+      <Circle className="h-1.5 w-1.5 fill-current" />
+      {children}
+    </span>
+  );
+}
+
+/* ---------- Command Palette ---------- */
+function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const items = [
+    { icon: Plus, label: "New lead", hint: "N L" },
+    { icon: Briefcase, label: "New project", hint: "N P" },
+    { icon: Wallet, label: "New invoice", hint: "N I" },
+    { icon: Users, label: "Go to CRM", hint: "G C" },
+    { icon: ImageIcon, label: "Upload gallery", hint: "U G" },
+    { icon: Sparkles, label: "Ask AI Copilot", hint: "⌘ J" },
+  ];
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md grid place-items-start pt-[15vh] px-4"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl rounded-2xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 backdrop-blur-2xl shadow-[0_40px_80px_-20px_rgba(0,0,0,0.6)] overflow-hidden"
+          >
+            <div className="flex items-center gap-3 border-b border-[var(--op-line)] px-4 py-3.5">
+              <Command className="h-4 w-4 text-white/40" />
+              <input
+                autoFocus
+                placeholder="Type a command or search…"
+                className="flex-1 bg-transparent text-[14px] placeholder:text-white/30 outline-none"
+              />
+              <kbd className="text-[10px] text-white/40 border border-[var(--op-line-strong)] rounded px-1.5 py-0.5">
+                ESC
+              </kbd>
+            </div>
+            <div className="p-2">
+              <div className="px-3 py-1.5 text-[10.5px] uppercase tracking-widest text-white/30">
+                Suggestions
+              </div>
+              {items.map((it) => (
+                <button
+                  key={it.label}
+                  className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] text-white/80 hover:bg-white/[0.06] transition"
+                >
+                  <it.icon className="h-4 w-4 text-white/50" />
+                  <span>{it.label}</span>
+                  <span className="ml-auto text-[10.5px] text-white/30">{it.hint}</span>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
