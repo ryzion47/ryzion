@@ -8,7 +8,7 @@
 
 ## Overview
 
-Ryzion consolidates the fragmented stack of tools event businesses juggle (CRM in a spreadsheet, invoicing in Word, galleries on Google Drive, invitations on Canva) into a single multi-tenant SaaS platform. It ships 21 first-class modules bound by a shared organization/role model, a tiered storage pipeline, and a Lovable-AI-backed copilot.
+Ryzion consolidates the fragmented stack of tools event businesses juggle (CRM in a spreadsheet, invoicing in Word, galleries on Google Drive, invitations on Canva) into a single multi-tenant SaaS platform. It ships 21 first-class modules bound by a shared organization/role model, a tiered storage pipeline, and an AI-backed copilot.
 
 `[SCREENSHOT: dashboard]`  `[SCREENSHOT: crm]`  `[SCREENSHOT: builder]`
 
@@ -27,7 +27,7 @@ Ryzion is a **multi-tenant, org-scoped OS** with:
 - 25 event types (weddings included) — never wedding-only in copy or data model.
 - 21 modules built on a shared design system, permission model, and storage pipeline.
 - Tiered storage (Hot / Warm / Cold) with WebP/AVIF derivative jobs.
-- AI copilots on Lovable AI Gateway (Gemini 3 Flash by default) for content, scoring, and drafting.
+- AI copilots on OpenRouter AI Gateway (Gemini 2.5 Flash by default) for content, scoring, and drafting.
 
 ## Key Features
 
@@ -67,7 +67,7 @@ TanStack Start Server (Cloudflare Worker, nodejs_compat)
    ├─ Supabase Postgres (RLS, org-scoped)
    ├─ Supabase Auth (JWT, HIBP planned)
    ├─ Supabase Storage (`ryzion-media` bucket)
-   └─ Lovable AI Gateway (Gemini 3 Flash)
+   └─ AI Gateway (OpenRouter)
 ```
 
 See `SYSTEM_ARCHITECTURE.md` for full diagrams.
@@ -78,7 +78,7 @@ See `SYSTEM_ARCHITECTURE.md` for full diagrams.
 - **Styling**: Tailwind CSS v4 (native `@import`), custom Operator design token system in `src/styles.css`.
 - **UI**: Radix UI primitives, `lucide-react`, `motion` (Framer Motion), shadcn-style local components.
 - **Backend**: Supabase (Postgres 15 + Auth + Storage), file-based server functions (`*.functions.ts`) and server-only helpers (`*.server.ts`).
-- **AI**: Lovable AI Gateway via `ai` SDK + `@ai-sdk/openai-compatible`.
+- **AI**: AI Gateway via `ai` SDK + `@ai-sdk/openai-compatible`.
 - **Payments**: Razorpay (env-gated).
 
 ## Folder Structure (top-level)
@@ -105,7 +105,7 @@ See `PROJECT_ARCHITECTURE.md` for full breakdown.
 
 ### Prerequisites
 - Bun or Node 20+
-- Access to a Lovable Cloud project (Supabase managed)
+- Access to a Supabase project
 
 ### Install
 
@@ -123,7 +123,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=...
 VITE_APP_ENV=development     # development | staging | production
 ```
 
-Server-side secrets (set via `add_secret`, never committed): `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `LOVABLE_API_KEY`, `DEV_SUPER_ADMIN_EMAIL`, `DEV_SUPER_ADMIN_PASSWORD`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+Server-side secrets (set via your hosting provider, never committed): `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `OPENROUTER_API_KEY`, `DEV_SUPER_ADMIN_EMAIL`, `DEV_SUPER_ADMIN_PASSWORD`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
 
 ### Development
 
@@ -145,7 +145,7 @@ curl -X POST https://<preview-url>/api/public/seed-dev-admin
 
 ## Deployment
 
-Three Lovable projects: `ryzion-dev`, `ryzion-staging`, `ryzion-prod`. See `DEPLOYMENT.md` + `ENVIRONMENTS.md`.
+Three deployment environments: `ryzion-dev`, `ryzion-staging`, `ryzion-prod`. See `DEPLOYMENT.md` + `ENVIRONMENTS.md`.
 
 ## Commands / Scripts
 
@@ -171,4 +171,4 @@ Proprietary. © Ryzion. All rights reserved.
 
 ## Credits
 
-Built on Lovable + TanStack Start + Supabase + Radix UI + shadcn/ui.
+Built on TanStack Start + Supabase + Radix UI + shadcn/ui.

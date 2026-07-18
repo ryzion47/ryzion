@@ -17,7 +17,7 @@ All server functions defined in `src/lib/*.functions.ts`. All use Zod validation
 ### CRM — `src/lib/crm.functions.ts`
 - `listPipelines()` / `listStages(pipelineId)` / `listLeads(pipelineId?)`
 - `createLead(input)` / `updateLead(id, input)` / `moveLead(id, stageId, position)` / `deleteLead(id)`
-- `scoreLeadAI(id)` — AI enrichment via Lovable AI
+- `scoreLeadAI(id)` — AI enrichment via AI
 
 ### Projects — `src/lib/projects.functions.ts`
 - `listProjects()` / `getProject(id)` / `createProject(input)` / `updateProject(id, input)` / `deleteProject(id)`
@@ -69,7 +69,7 @@ All server functions defined in `src/lib/*.functions.ts`. All use Zod validation
 - `updateProfile(input)`
 
 ### AI — `src/lib/ai.functions.ts`
-- `chat(messages, context?)` — Lovable AI Gateway (Gemini 3 Flash)
+- `chat(messages, context?)` — AI Gateway (OpenRouter)
 
 ### Admin Users — `src/lib/admin-users.functions.ts` (superadmin only)
 - `listUsers(filters)`

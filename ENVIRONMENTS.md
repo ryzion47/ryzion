@@ -1,6 +1,6 @@
 # Ryzion — Environments (Dev / Staging / Production)
 
-Three isolated Lovable projects. Zero data mixing. This doc is the promotion runbook.
+Three isolated environment projects. Zero data mixing. This doc is the promotion runbook.
 
 ## 1. Projects
 
@@ -10,7 +10,7 @@ Three isolated Lovable projects. Zero data mixing. This doc is the promotion run
 | Staging     | Beta testers, QA, dry-runs       | `staging`     | `rzp_test_...`       | Test personas |
 | Production  | Real paying customers only       | `production`  | `rzp_live_...`       | Real          |
 
-Each Lovable project has its **own database, auth users, storage buckets, secrets**. Nothing is shared. This is enforced by remixing, not by branches.
+Each environment project has its **own database, auth users, storage buckets, secrets**. Nothing is shared. This is enforced by remixing, not by branches.
 
 ## 2. First-time setup
 
@@ -55,13 +55,13 @@ The generated `src/integrations/supabase/types.ts` will regenerate automatically
 
 ## 4. Secrets per environment
 
-Set separately in each Lovable project (Cloud → Secrets):
+Set separately in each environment project:
 
 | Secret                    | Dev            | Staging        | Prod           |
 | ------------------------- | -------------- | -------------- | -------------- |
 | `RAZORPAY_KEY_ID`         | `rzp_test_...` | `rzp_test_...` | `rzp_live_...` |
 | `RAZORPAY_KEY_SECRET`     | test           | test           | live           |
-| `LOVABLE_API_KEY`         | auto           | auto           | auto           |
+| `OPENROUTER_API_KEY`      | auto           | auto           | auto           |
 | Cloudinary / R2 buckets   | `-dev`         | `-staging`     | `-prod`        |
 
 `src/lib/payments-guard.server.ts` blocks live keys anywhere except production at runtime.

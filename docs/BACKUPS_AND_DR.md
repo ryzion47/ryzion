@@ -9,13 +9,13 @@ _Version_: 1.0 · Ryzion Production Hardening 3.0
 | Postgres data | Supabase | Daily automated backup (managed) + on-demand CSV exports | 24 h | 1 h |
 | Auth users | Supabase `auth.*` | Included in Supabase backup | 24 h | 1 h |
 | Storage objects | Backblaze B2 `ryzion-{env}` | B2 lifecycle + versioning + cross-region copy | 24 h | 4 h |
-| Env/secrets | Lovable Secrets | Recorded in password manager under `Ryzion / {env}` | manual | 30 min |
+| Env/secrets | Platform Secrets | Recorded in password manager under `Ryzion / {env}` | manual | 30 min |
 | Code | Git (main) | Standard git remotes | 0 | 0 |
 
 ## 2. Postgres
 
-- **Managed daily backups** run automatically on Lovable Cloud/Supabase.
-- **On-demand export** (Cloud → Advanced Settings → Export Data) before every
+- **Managed daily backups** run automatically on Supabase.
+- **On-demand export** (Supabase → Advanced Settings → Export Data) before every
   production migration or major release.
 - **Point-in-time recovery** is available via Supabase support if enabled on
   the paid plan.

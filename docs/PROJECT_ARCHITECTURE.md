@@ -25,7 +25,7 @@ src/
 │   ├── org.ts                     useOrganizations() hook + switcher
 │   ├── storage-config.ts          MEDIA_BUCKET constant
 │   ├── payments-guard.server.ts   assertPaymentEnv() live-key guard
-│   ├── ai-gateway.server.ts       Lovable AI client
+│   ├── ai-gateway.server.ts       AI client
 │   ├── error-capture.ts           SSR error trap
 │   └── utils.ts                   cn() and misc
 ├── integrations/supabase/         AUTO-GENERATED — do not edit

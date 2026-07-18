@@ -6,7 +6,7 @@ score with justification.
 
 ## 1. Environment layout
 
-Three isolated Lovable projects, one Supabase per project, one storage
+Three isolated projects, one Supabase per project, one storage
 bucket per project. Zero shared credentials, DB rows, or user accounts.
 
 | Env | Project | `VITE_APP_ENV` | Banner |
@@ -28,7 +28,7 @@ Required in every environment:
 | `SUPABASE_PUBLISHABLE_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY` | mixed | Cloud auto |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Cloud auto |
 | `SUPABASE_DB_URL` | yes | Cloud auto |
-| `LOVABLE_API_KEY` | yes | Cloud auto |
+| `OPENROUTER_API_KEY` | yes | Cloud auto |
 | `RAZORPAY_KEY_ID` | yes | `add_secret` |
 | `RAZORPAY_KEY_SECRET` | yes | `add_secret` |
 | `RAZORPAY_WEBHOOK_SECRET` | yes | `add_secret` |
@@ -76,12 +76,12 @@ Ops
 - [ ] Razorpay live key guard active.
 - [ ] Preview banner (`src/components/ryzion-app/preview-banner.tsx`)
       removed from any surface that ships to production.
-- [ ] Lovable analytics + error reporting wired.
-- [ ] Sentry-equivalent logging on server fns (defer to Lovable logs).
+- [ ] Analytics + error reporting wired.
+- [ ] Sentry-equivalent logging on server fns.
 
 ## 4. Post-launch monitoring
 
-- Lovable AI Gateway usage limits set per env.
+- AI Gateway usage limits set per env.
 - Supabase slow-query alerts on:
   - `crm_leads` list by org.
   - `storage_assets` list by org + folder.
@@ -107,7 +107,7 @@ Ops
 - Writes: single-writer per tenant is fine; storage pipeline jobs are
   the only high-throughput path — currently polled, should move to a
   queue at ~1k jobs/min.
-- AI: Lovable Gateway with per-org monthly cap (feature flag on
+- AI: AI Gateway with per-org monthly cap (feature flag on
   subscription tier).
 - Storage: per-org bucket prefix + provider choice keeps egress cost
   bounded per tenant.
@@ -132,7 +132,7 @@ Justification:
 - +1.5 RLS is enabled on every business table and reviewed.
 - +1.0 Server functions follow the modern pattern (validators,
   middleware, no admin-in-client leaks).
-- +0.5 CI-blocking typechecker + Lovable error reporting.
+- +0.5 CI-blocking typechecker + error reporting.
 
 - −1.0 Tenancy is per-user, not per-org — blocks team accounts.
 - −1.0 Terminology + event types still wedding-only in UI + schema.

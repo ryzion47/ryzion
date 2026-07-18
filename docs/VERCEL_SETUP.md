@@ -8,7 +8,7 @@
 
 ## Environment variables
 
-Add every key from `ENVIRONMENT_VARIABLES.md` for **Development, Preview, Production** scopes. Server-only secrets (`SUPABASE_SERVICE_ROLE_KEY`, `BACKBLAZE_APPLICATION_KEY`, `RAZORPAY_*`, `LOVABLE_API_KEY`) must **not** carry the `VITE_` prefix.
+Add every key from `ENVIRONMENT_VARIABLES.md` for **Development, Preview, Production** scopes. Server-only secrets (`SUPABASE_SERVICE_ROLE_KEY`, `BACKBLAZE_APPLICATION_KEY`, `RAZORPAY_*`, `OPENROUTER_API_KEY`) must **not** carry the `VITE_` prefix.
 
 ## Domain
 

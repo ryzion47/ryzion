@@ -1,11 +1,11 @@
 # SUPABASE_SETUP
 
-Supabase is managed by Lovable Cloud — no dashboard access, no manual project creation.
+Supabase is managed — no manual project creation.
 
 ## What's already configured
 
 - Postgres with 33 tables, RLS on all business tables.
-- Auth: email/password (Google via `lovable.auth.signInWithOAuth`).
+- Auth: email/password (Google via `supabase.auth.signInWithOAuth`).
 - `has_role`, `is_org_member`, `org_has_role`, `current_org`, `ensure_default_pipeline`, `enqueue_derivative_jobs` — all `SECURITY DEFINER` and intentional.
 - Storage bucket `ryzion-media` (private, kept as fallback while B2 becomes primary).
 

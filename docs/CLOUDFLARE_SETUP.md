@@ -8,9 +8,8 @@
 
 | Type | Name | Value | Proxy |
 | --- | --- | --- | --- |
-| CNAME | `app` | `cname.vercel-dns.com` | ⚠️ DNS-only until Vercel issues cert, then Proxied |
-| CNAME | `www` | `cname.vercel-dns.com` | Proxied |
-| TXT | `_lovable` | (verification) | — |
+| CNAME | app | `cname.vercel-dns.com` | ⚠️ DNS-only until Vercel issues cert, then Proxied |
+| CNAME | www | `cname.vercel-dns.com` | Proxied |
 
 ## SSL / TLS
 

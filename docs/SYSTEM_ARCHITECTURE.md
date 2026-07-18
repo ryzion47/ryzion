@@ -9,7 +9,7 @@ flowchart LR
   PG[("Supabase Postgres<br/>RLS org-scoped")]
   Auth["Supabase Auth<br/>(JWT, refresh)"]
   Storage[("Supabase Storage<br/>ryzion-media")]
-  AI["Lovable AI Gateway<br/>(Gemini 3 Flash)"]
+  AI["AI Gateway<br/>(OpenRouter)"]
   Razorpay["Razorpay<br/>(env-gated)"]
 
   Browser -- "createServerFn RPC" --> Worker
@@ -59,8 +59,8 @@ flowchart LR
 
 ## AI
 
-- All AI calls proxied through `src/lib/ai-gateway.server.ts` → Lovable AI Gateway.
-- Default model: **Gemini 3 Flash** (fast, cheap, adequate for CRM scoring, copy generation, builder AI).
+- All AI calls proxied through `src/lib/ai-gateway.server.ts` → AI Gateway.
+- Default model: **Gemini 2.5 Flash (via OpenRouter)** (fast, cheap, adequate for CRM scoring, copy generation, builder AI).
 - Generations logged to `builder_ai_generations`.
 
 ## Emails
@@ -83,7 +83,7 @@ flowchart LR
 - Storage adapter for Backblaze B2 / Cloudflare R2 / Bunny CDN.
 - Redis or Postgres LISTEN/NOTIFY for job queue.
 - SES / Resend for transactional email.
-- Sentry-equivalent (Lovable logs are the current stand-in).
+- Sentry-equivalent logging.
 
 ## Request lifecycle
 

@@ -2,12 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { generateText, Output } from "ai";
-import { createLovableAiGatewayProvider } from "@/lib/ai-gateway.server";
+import { createAiProvider } from "@/lib/ai-gateway.server";
 
 /**
  * Phase 4 — Website Builder server functions
  * Persistence: sites + append-only versions (autosave, undo/redo)
- * AI copy: Lovable AI Gateway with structured output
+ * AI copy: AI Gateway with structured output
  */
 
 export const listBuilderData = createServerFn({ method: "GET" })
@@ -174,9 +174,9 @@ export const generateAiCopy = createServerFn({ method: "POST" })
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const key = process.env.LOVABLE_API_KEY;
+    const key = process.env.OPENROUTER_API_KEY;
     if (!key) throw new Response("AI is not configured", { status: 500 });
-    const gateway = createLovableAiGatewayProvider(key);
+    const gateway = createAiProvider(key);
 
     try {
       const { output } = await generateText({

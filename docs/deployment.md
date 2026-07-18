@@ -4,19 +4,8 @@ Ryzion has two supported deployment targets. Both run the same build.
 
 | Target | Runtime | DB | Storage | Use when |
 |---|---|---|---|---|
-| **Lovable Cloud** (managed) | Cloudflare Workers | Managed Supabase | Backblaze B2 | Zero-ops, fastest path |
-| **Vercel + own Supabase** | Vercel Serverless / Edge | Your Supabase project | Backblaze B2 | Full control, custom infra |
-
-## Lovable Cloud path
-
-1. Open the project.
-2. Add all required secrets under **Cloud → Secrets** (see `docs/environment.md`).
-3. Click **Publish** in the top-right of the editor.
-4. Bind a custom domain under **Project Settings → Domains**.
-
-Backend changes (migrations, edge functions, server functions) deploy
-immediately. Frontend changes need the **Update** button in the Publish
-dialog.
+| **Vercel + Supabase** | Vercel Serverless / Edge | Your Supabase project | Backblaze B2 | Standard deployment |
+| **Cloudflare Workers** | Cloudflare Workers | Your Supabase project | Backblaze B2 | Alternative deployment |
 
 ## Vercel path
 
@@ -47,7 +36,6 @@ Full checklist in `docs/vercel.md`. Summary:
 ## Rollback
 
 - **Frontend** (Vercel): Deployments → last good → **Promote to Production**.
-- **Frontend** (Lovable): use the Version history sidebar.
 - **Database**: Supabase → Database → Backups → **Restore point-in-time**.
 - **Storage**: B2 keeps prior versions per your bucket's lifecycle rule.
 

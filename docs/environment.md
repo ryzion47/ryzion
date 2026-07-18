@@ -5,9 +5,8 @@
 | Environment | Where | Notes |
 |---|---|---|
 | Local dev | `.env` (git-ignored) | copy from `.env.example` |
-| Lovable Cloud | Cloud → Secrets | Supabase auto-injected, others via `add_secret` |
 | Vercel | Project → Environment Variables | set per env (Prod / Preview / Dev) |
-| Cloudflare Workers | `wrangler secret put` | only if self-hosting off-Lovable |
+| Cloudflare Workers | `wrangler secret put` | only if self-hosting |
 
 **Never commit real values.** Only `.env.example` — with names, not values —
 lives in git.
@@ -41,7 +40,7 @@ lives in git.
 | `BACKBLAZE_KEY_ID` | B2 | yes* | yes | bucket-scoped key |
 | `BACKBLAZE_APPLICATION_KEY` | B2 | yes* | yes | bucket-scoped secret |
 | `BACKBLAZE_PUBLIC_URL` | B2 | no | no | Cloudflare-fronted origin |
-| `LOVABLE_API_KEY` | Lovable | yes | yes | AI Gateway |
+| `OPENROUTER_API_KEY` | OpenRouter | yes | yes | AI Gateway |
 | `RESEND_API_KEY` | Resend | yes | yes | transactional email |
 | `RESEND_FROM_EMAIL` | app | yes | yes | verified sender |
 | `RAZORPAY_KEY_ID` | Razorpay | yes | yes | live in prod, test in dev/staging |
@@ -53,14 +52,6 @@ lives in git.
 | `DEV_SUPER_ADMIN_EMAIL` | app | dev/staging only | yes | bootstraps platform admin |
 | `DEV_SUPER_ADMIN_PASSWORD` | app | dev/staging only | yes | do not set in production |
 
-## Lovable Cloud caveat
-
-When running on **Lovable Cloud**, `SUPABASE_SERVICE_ROLE_KEY`,
-`DATABASE_URL`, and `DIRECT_URL` are managed and NOT exposed to project
-code — the platform routes admin operations through a signed proxy. The
-variables above describe a **self-hosted Vercel** deployment against your
-own Supabase project. On Lovable Cloud, `.env.example` remains for
-documentation and only the app-issued and third-party keys apply.
 
 ## Rotation policy
 

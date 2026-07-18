@@ -26,7 +26,7 @@ Copy from `.env.example`. Set every key in Vercel → Project → Environment Va
 | `BACKBLAZE_REGION` | e.g. `us-west-004` |
 | `BACKBLAZE_KEY_ID` | App key ID |
 | `BACKBLAZE_APPLICATION_KEY` | App key secret |
-| `LOVABLE_API_KEY` | Lovable AI gateway |
+| `OPENROUTER_API_KEY` | OpenRouter AI gateway |
 | `RAZORPAY_KEY_ID` | Razorpay (`rzp_test_*` dev, `rzp_live_*` prod only) |
 | `RAZORPAY_KEY_SECRET` | Razorpay |
 | `RAZORPAY_WEBHOOK_SECRET` | HMAC verify |
@@ -45,4 +45,4 @@ Copy from `.env.example`. Set every key in Vercel → Project → Environment Va
 
 - **Never** hardcode a URL, endpoint, or bucket in code — read from env.
 - Publishable keys OK in code; service role / B2 app key never.
-- Rotate `LOVABLE_API_KEY` via the rotate tool, not `update_secret`.
+- Rotate `OPENROUTER_API_KEY` via provider settings.

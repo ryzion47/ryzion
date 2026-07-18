@@ -72,7 +72,7 @@ BACKBLAZE_PUBLIC_URL=https://cdn.ryzion.app
 
 ```bash
 curl -X POST https://app.ryzion.app/_serverFn/... \
-  -H "Authorization: Bearer $LOVABLE_TEST_TOKEN" \
+  -H "Authorization: Bearer $TEST_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"module":"gallery","filename":"smoke.txt","contentType":"text/plain"}'
 ```
