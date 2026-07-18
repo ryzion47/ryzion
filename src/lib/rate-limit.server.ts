@@ -30,10 +30,10 @@ export interface RateLimitStore {
 /* ------------------------- Postgres store ------------------------- */
 
 function serverClient() {
-  const url = process.env.SUPABASE_URL!;
-  const anon = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY!;
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const anon = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY!;
   const key = anon;
-  return createClient<Database>(url, key, {
+  return createClient<Database>(url!, key!, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) => {

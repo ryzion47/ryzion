@@ -12,14 +12,15 @@ export const Route = createFileRoute("/api/public/health")({
         const checks: Record<string, { ok: boolean; detail?: string; ms?: number }> = {};
 
         // 1. env presence
-        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-        checks.env = { ok: !!process.env.SUPABASE_URL && !!anonKey };
+        const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+        checks.env = { ok: !!url && !!anonKey };
 
         // 2. DB round-trip
         let sb: ReturnType<typeof createClient> | null = null;
         try {
           const t0 = performance.now();
-          sb = createClient(process.env.SUPABASE_URL!, anonKey!, {
+          sb = createClient(url!, anonKey!, {
             auth: { persistSession: false, autoRefreshToken: false },
           });
           const { error } = await sb.from("organizations").select("id", { count: "exact", head: true }).limit(1);
