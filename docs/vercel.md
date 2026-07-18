@@ -1,7 +1,7 @@
 # Vercel Deployment
 
 Ryzion's frontend and TanStack Start SSR run on **either** Cloudflare
-Workers (Lovable Cloud publishing target) **or** Vercel (self-hosted
+Workers **or** Vercel (self-hosted
 promotion target). This doc covers the Vercel path.
 
 The same code runs unchanged on both because every server function uses
@@ -39,7 +39,7 @@ Required for production:
 | `RESEND_API_KEY` | Resend server API key | |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay live keys | |
 | `RAZORPAY_WEBHOOK_SECRET` | webhook signing secret | HMAC verification |
-| `LOVABLE_API_KEY` | Lovable AI Gateway | |
+| `OPENROUTER_API_KEY` | AI Gateway | |
 
 ## 3. Custom domain
 

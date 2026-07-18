@@ -13,10 +13,10 @@ _Last reviewed: 2026-07-18_
 | Layer | Provider | Access |
 |---|---|---|
 | Frontend + SSR (TanStack Start on Vercel Edge) | Vercel | Vercel dashboard → project `ryzion` |
-| Database + Auth + Realtime | Supabase (managed by Lovable Cloud) | Lovable → Backend |
-| Object storage | Backblaze B2 (S3-compatible), bucket `ryzion-media-<env>` | B2 web console |
+| Database + Auth + Realtime | Supabase (managed) | Backend |
+| Storage | Backblaze B2 | — |
+| AI Gateway | AI Gateway | via `OPENROUTER_API_KEY` | B2 web console |
 | CDN + DNS | Cloudflare | Cloudflare dashboard |
-| AI Gateway | Lovable AI Gateway | via `LOVABLE_API_KEY` |
 | Payments | Razorpay | Razorpay dashboard |
 
 Three environments, fully isolated (see `docs/ENVIRONMENTS.md`):
@@ -103,7 +103,7 @@ B2 buckets have **object lock + versioning** enabled in production (see
 
 ## 3. Environment variables
 
-All secrets are managed through Lovable Cloud's secret store (runtime) or
+All secrets are managed through the hosting provider's environment settings (runtime) or
 Vercel env vars (build/edge). **No `.env` file is committed.**
 
 ### 3.1 Where each var lives
@@ -113,19 +113,18 @@ See `docs/ENVIRONMENT_VARIABLES.md` for the full matrix. Summary:
 | Variable | Scope | Managed via |
 |---|---|---|
 | `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Build (public) | Auto-injected |
-| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | Runtime (server) | Lovable Cloud secrets |
-| `BACKBLAZE_*` (bucket, endpoint, region, keyId, appKey) | Runtime | Lovable Cloud secrets |
-| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Runtime | Lovable Cloud secrets |
-| `LOVABLE_API_KEY` | Runtime | Lovable Cloud secrets (managed) |
-| `DEV_SUPER_ADMIN_EMAIL` / `DEV_SUPER_ADMIN_PASSWORD` | Runtime, non-prod only | Lovable Cloud secrets |
-| `SENTRY_DSN`, `BETTERSTACK_TOKEN`, `POSTHOG_KEY` | Runtime | Lovable Cloud secrets |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | Runtime (server) | Provider secrets |
+| `BACKBLAZE_*` (bucket, endpoint, region, keyId, appKey) | Runtime | Provider secrets |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Runtime | Provider secrets |
+| `OPENROUTER_API_KEY` | Runtime | Provider secrets (managed) |
+| `DEV_SUPER_ADMIN_EMAIL` / `DEV_SUPER_ADMIN_PASSWORD` | Runtime, non-prod only | Provider secrets |
+| `SENTRY_DSN`, `BETTERSTACK_TOKEN`, `POSTHOG_KEY` | Runtime | Provider secrets |
 | `APP_ENV` / `VITE_APP_ENV` | Both | Vercel per-env |
 
 ### 3.2 Adding or rotating a secret
 
-- **Rotate `LOVABLE_API_KEY`** — use the dedicated rotate tool. Do not use
-  update_secret.
-- **Rotate anything else** — set the new value in Lovable Cloud (secrets),
+- **Rotate `OPENROUTER_API_KEY`** — use your provider settings.
+- **Rotate anything else** — set the new value in the provider secrets,
   redeploy backend automatically re-picks up, then invalidate the old key
   in the upstream provider (Razorpay, B2, etc.).
 - **Never** paste a secret into chat, logs, or issue tracker.
@@ -154,7 +153,7 @@ Every subsystem should return `"status":"ok"`.
 | Dashboard | URL | What to watch |
 |---|---|---|
 | Vercel Analytics | vercel.com/<team>/ryzion/analytics | 4xx/5xx rate, TTFB, edge errors |
-| Supabase Reports | Lovable → Backend → Reports | DB CPU, connections, slow queries |
+| Supabase Reports | Supabase Dashboard → Reports | DB CPU, connections, slow queries |
 | Cloudflare Analytics | dash.cloudflare.com | Cache hit rate, WAF blocks, origin errors |
 | B2 Reports | secure.backblaze.com | Bandwidth, request count, storage size |
 | Sentry (if wired) | sentry.io/<org>/ryzion | Uncaught exceptions, release health |
@@ -181,11 +180,14 @@ Full detail: `docs/BACKUPS_AND_DR.md`.
 | Postgres (all tables + auth) | Supabase automatic daily backup + Point-in-Time-Recovery | 7 days PITR, 30 days daily |
 | B2 objects | Bucket versioning + lifecycle rules | 30 days for deleted versions |
 | Migrations | Git (`supabase/migrations/`) | forever |
-| Env/secrets | Lovable Cloud secrets store | forever, rotate per §3.2 |
+| Env/secrets | Provider secrets store | forever, rotate per §3.2 |
+| SSL certs | Cloudflare / Vercel edge | 90 days, auto-managed |
+| Domain names | Cloudflare Registrar | annual, auto-renew |
+| Code history | Git (main) | standard git branch rules |
 
-### 5.2 Restoring the database
+### 5.2 Restoring from backup (Database)
 
-1. Lovable → Backend → Backups → pick a timestamp within PITR window.
+1. Supabase Dashboard → Database → Backups → pick a timestamp within PITR window.
 2. Choose **restore into a new project** (never in-place on prod).
 3. Point staging at the restored project, verify data.
 4. If restore is required in prod, coordinate the DNS/URL swap:
@@ -251,9 +253,9 @@ project. Log the drill outcome in `docs/CHANGELOG.md`.
 | Source | Where |
 |---|---|
 | SSR / server-fn stdout+stderr | Vercel → Deployments → Functions → Logs |
-| Supabase Postgres logs | Lovable → Backend → Logs → Database |
-| Supabase Auth logs | Lovable → Backend → Logs → Auth |
-| Realtime | Lovable → Backend → Logs → Realtime |
+| Supabase Postgres logs | Supabase Dashboard → Logs → Database |
+| Supabase Auth logs | Supabase Dashboard → Logs → Auth |
+| Realtime | Supabase Dashboard → Logs → Realtime |
 | B2 access logs | B2 console → bucket → Reports |
 | Cloudflare edge | dash.cloudflare.com → Logs (Enterprise only) |
 | Structured app logs | via `src/lib/observability/logger.server.ts` → Better Stack (if configured) |
@@ -387,7 +389,7 @@ Supabase support or after a large purge.
 
 ### 11.2 Slow queries
 
-`Lovable → Backend → Reports → Slow queries`. Anything over 500 ms should
+`Supabase Dashboard → Reports → Slow queries`. Anything over 500 ms should
 get an index or a query rewrite. Prefer covering indexes on
 `(organization_id, <filter col>)` because every RLS policy filters by org.
 
@@ -486,7 +488,7 @@ JSON. Never gate features by code branch — gate by data.
 | B2 outage | Uploads queue via `storage_pipeline_jobs`; reads fall back to Supabase Storage if provisioned. Otherwise galleries show placeholders. |
 | Data corruption | §5.2 PITR restore into new project, cut over env vars. |
 | Region loss | Provision Supabase in alternate region from latest daily backup. Restore B2 from cross-region replica. Update DNS via Cloudflare. Expected total time ≈ 4 h; documented separately in `docs/BACKUPS_AND_DR.md`. |
-| Credentials compromise | 1. Rotate `SUPABASE_SERVICE_ROLE_KEY` in Lovable Cloud. 2. Rotate B2 application key. 3. Rotate Razorpay keys. 4. Revoke all sessions: `select auth.sign_out_all_users();` (custom fn). 5. Force password reset for admin accounts. 6. Audit `security_events`. |
+| Credentials compromise | 1. Rotate `SUPABASE_SERVICE_ROLE_KEY` in provider settings. 2. Rotate B2 application key. 3. Rotate Razorpay keys. 4. Revoke all sessions: `select auth.sign_out_all_users();` (custom fn). 5. Force password reset for admin accounts. 6. Audit `security_events`. |
 
 ### 14.3 DR contact tree
 

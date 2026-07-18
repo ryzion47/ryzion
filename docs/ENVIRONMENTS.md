@@ -10,7 +10,7 @@
 | Testing / Staging | Beta testers, QA, dry-runs | `staging` | `rzp_test_*` | Test personas |
 | Production | Real customers | `production` | `rzp_live_*` | Real |
 
-Each Lovable project owns its **own** database, auth users, storage buckets, secrets. Nothing is shared.
+Each environment project owns its **own** database, auth users, storage buckets, secrets. Nothing is shared.
 
 ## Env Banner
 
@@ -53,7 +53,7 @@ Each env has its own `auth.users`. Users never carry across.
 
 ## Deployment
 
-Publish per-project in Lovable Cloud → Publish. Custom domain per env:
+Publish per-project. Custom domain per env:
 - Dev: `dev.ryzion.app` (optional)
 - Staging: `staging.ryzion.app`
 - Prod: `app.ryzion.app`

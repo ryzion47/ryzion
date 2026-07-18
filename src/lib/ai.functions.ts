@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { generateText } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { createLovableAiGatewayProvider } from "./ai-gateway.server";
+import { createAiProvider } from "./ai-gateway.server";
 
 const MessageSchema = z.object({
   role: z.enum(["user", "assistant", "system"]),
@@ -38,9 +38,9 @@ export const chatWithCopilot = createServerFn({ method: "POST" })
         );
       }
     }
-    const key = process.env.LOVABLE_API_KEY;
+    const key = process.env.OPENROUTER_API_KEY;
     if (!key) throw new Response("AI is not configured", { status: 500 });
-    const gateway = createLovableAiGatewayProvider(key);
+    const gateway = createAiProvider(key);
 
     try {
       const { text } = await generateText({

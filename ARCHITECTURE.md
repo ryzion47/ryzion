@@ -163,7 +163,7 @@ Never hardcode a provider URL in code or DB.
 ## 7. Environments
 
 Already established in `src/lib/env.ts` and `ENVIRONMENTS.md`. Three
-isolated Lovable projects: `ryzion-dev`, `ryzion-staging`, `ryzion-prod`.
+isolated projects: `ryzion-dev`, `ryzion-staging`, `ryzion-prod`.
 Zero shared secrets, DB, storage, or email.
 
 ## 8. Rollout order

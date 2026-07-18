@@ -4,7 +4,7 @@ Read this before making any change. It compresses everything needed to continue 
 
 ## Project purpose
 
-Ryzion is a multi-tenant SaaS OS for the **event industry** (weddings included, but never wedding-only). 21 modules under `/app/*` share one organization/role model, a Supabase Postgres backend with RLS, and a Lovable-AI-Gateway-backed copilot.
+Ryzion is a multi-tenant SaaS OS for the **event industry** (weddings included, but never wedding-only). 21 modules under `/app/*` share one organization/role model, a Supabase Postgres backend with RLS, and an AI-Gateway-backed copilot.
 
 ## Architecture (must-know)
 

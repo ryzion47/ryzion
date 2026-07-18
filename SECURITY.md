@@ -50,7 +50,7 @@ already correct; ⚠ need to land in the follow-up slices.
 
 ## 5. Data in transit
 
-- ✅ HTTPS everywhere (Lovable hosting).
+- ✅ HTTPS everywhere.
 - ✅ Server fns are same-origin RPC.
 - ✅ Webhooks (`/api/public/*`) verify HMAC before privileged writes.
 
@@ -77,7 +77,7 @@ Tables that need special handling:
 
 ## 8. Secrets
 
-- `LOVABLE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`,
+- `OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`,
   `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` — server-only.
 - No `VITE_*` variable contains a service key. Verified in `.env`.
 - Razorpay live keys gated behind `assertPaymentEnv()` in
@@ -100,7 +100,7 @@ scoped queries only).
 ## 11. Error handling
 
 - ✅ `errorComponent` + `notFoundComponent` on `__root.tsx`.
-- ✅ `reportLovableError` funnels boundary errors to Lovable logs.
+- ✅ `reportError` funnels boundary errors to application logs.
 - ⚠ Some server fns leak Postgres error messages verbatim to the UI
   (`throw pErr` in `onboarding.functions.ts`). To fix: wrap and return
   `{ ok:false, code, message }` shape.
