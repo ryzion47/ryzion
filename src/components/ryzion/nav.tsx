@@ -50,17 +50,11 @@ export function Nav() {
                 {l}
               </a>
             ))}
-            <a
-              href="/app"
-              className="ml-1 px-3 py-1.5 text-[13.5px] text-[#5B7FFF] hover:text-black rounded-full hover:bg-black/5 transition-colors"
-            >
-              Live demo →
-            </a>
           </nav>
 
           <div className="flex items-center gap-2">
             <a
-              href="#login"
+              href="/login"
               className="hidden sm:inline-flex px-3 py-1.5 text-[13.5px] text-black/70 hover:text-black transition-colors"
             >
               Login

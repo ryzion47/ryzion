@@ -36,24 +36,39 @@ import {
   Clock,
   CheckCircle2,
   LogOut,
+  Heart,
+  Palette,
+  Mail,
+  Rocket,
+  UserCog,
 } from "lucide-react";
 
 function useSessionUser() {
-  const [user, setUser] = useState<{ email: string; full_name: string; role: string; initials: string } | null>(null);
+  const [user, setUser] = useState<{ email: string; full_name: string; role: string; initials: string; user_type: string | null; studio: string | null } | null>(null);
   useEffect(() => {
     let active = true;
     async function load() {
       const { data: s } = await supabase.auth.getSession();
       const authUser = s.session?.user;
       if (!authUser) { if (active) setUser(null); return; }
-      const [{ data: profile }, { data: roles }] = await Promise.all([
-        supabase.from("profiles").select("full_name,email").eq("id", authUser.id).maybeSingle(),
+      const [{ data: profile, error: profErr }, { data: roles, error: rolesErr }] = await Promise.all([
+        supabase.from("profiles").select("full_name,email,user_type,studio").eq("id", authUser.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", authUser.id),
       ]);
+      console.log("DEBUG [useSessionUser] authUser.id:", authUser.id);
+      console.log("DEBUG [useSessionUser] profile:", profile, "error:", profErr);
+      console.log("DEBUG [useSessionUser] roles:", roles, "error:", rolesErr);
       const name = profile?.full_name || authUser.email || "";
       const role = roles?.[0]?.role || "member";
       const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "R";
-      if (active) setUser({ email: profile?.email || authUser.email || "", full_name: name, role, initials });
+      if (active) setUser({
+        email: profile?.email || authUser.email || "",
+        full_name: name,
+        role,
+        initials,
+        user_type: profile?.user_type || null,
+        studio: profile?.studio || null,
+      });
     }
     load();
     const { data: sub } = supabase.auth.onAuthStateChange(() => load());
@@ -112,6 +127,21 @@ export function Layout({
     });
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
+
+  const user = useSessionUser();
+  useEffect(() => {
+    if (!user) return;
+    const path = window.location.pathname;
+    if (user.user_type === "INVITATION") {
+      if (path.startsWith("/app") && !path.startsWith("/app/welcome") && !path.startsWith("/app/onboarding")) {
+        navigate({ to: "/invitations" });
+      }
+    } else if (user.user_type === "STUDIO") {
+      if (path.startsWith("/invitations")) {
+        navigate({ to: "/app" });
+      }
+    }
+  }, [user, navigate]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -176,6 +206,10 @@ export function AppShell() {
 
 /* ---------- Sidebar (Wedding OS module registry) ---------- */
 function Sidebar({ activePath }: { activePath: string }) {
+  const user = useSessionUser();
+  const navigate = useNavigate();
+  const isInvitation = user?.user_type === "INVITATION";
+
   const { grouped, businessType, setBusinessType, disabled, toggleModule, role } = useModuleRegistry();
   const { orgs, active: activeOrg, switchOrg } = useOrganizations();
   const [btOpen, setBtOpen] = useState(false);
@@ -198,6 +232,69 @@ function Sidebar({ activePath }: { activePath: string }) {
     () => MODULES.filter((m) => role && m.roles.includes(role) && !m.core),
     [role],
   );
+
+  if (isInvitation) {
+    const invitationLinks = [
+      { id: "dashboard", label: "Dashboard", href: "/invitations", icon: Sparkles },
+      { id: "templates", label: "Templates", href: "/invitations/templates", icon: Palette },
+      { id: "builder", label: "Builder", href: "/invitations/builder", icon: Briefcase },
+      { id: "gallery", label: "Gallery", href: "/invitations/gallery", icon: ImageIcon },
+      { id: "guests", label: "Guests", href: "/invitations/guests", icon: Users },
+      { id: "rsvp", label: "RSVP", href: "/invitations/rsvp", icon: Mail },
+      { id: "publish", label: "Publish", href: "/invitations/publish", icon: Rocket },
+      { id: "billing", label: "Billing", href: "/invitations/billing", icon: Wallet },
+      { id: "profile", label: "Profile", href: "/invitations/profile", icon: UserCog },
+    ];
+
+    return (
+      <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-[#0a0a0b] p-4 text-white">
+        {/* Bride & Groom Header */}
+        <div className="flex items-center gap-2 rounded-xl px-2 py-4 mb-4 border-b border-white/10">
+          <div className="h-8 w-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400">
+            <Heart className="h-5 w-5 fill-rose-400/20" />
+          </div>
+          <div>
+            <div className="text-[13px] font-bold text-white leading-none">Bride & Groom</div>
+            <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">Wedding Portal</div>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1">
+          {invitationLinks.map((link) => {
+            const isActive = activePath === link.href;
+            return (
+              <Link
+                key={link.id}
+                to={link.href}
+                className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition ${
+                  isActive
+                    ? "bg-rose-500/10 text-rose-400 font-medium"
+                    : "text-white/60 hover:bg-white/[0.04] hover:text-white"
+                }`}
+              >
+                <link.icon className="h-4 w-4" />
+                <span>{link.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Footer actions */}
+        <div className="border-t border-white/10 pt-4">
+          <button
+            onClick={async () => {
+              await supabase.auth.signOut();
+              navigate({ to: "/login" });
+            }}
+            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/60 hover:bg-white/[0.04] hover:text-white transition"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-white/[0.02] backdrop-blur-xl">
@@ -428,14 +525,21 @@ function Topbar({
   setDark: (v: boolean) => void;
   breadcrumb: string[];
 }) {
+  const user = useSessionUser();
+  const isInvitation = user?.user_type === "INVITATION";
+
+  const displayBreadcrumb = isInvitation
+    ? ["Bride ❤️ Groom", ...breadcrumb.filter(b => b !== "Studio")]
+    : breadcrumb;
+
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--op-line)] bg-[var(--op-bg)]/70 backdrop-blur-xl">
       <div className="flex h-14 items-center gap-3 px-6 sm:px-8">
         <div className="flex items-center gap-2 text-[13px] text-white/40">
-          {breadcrumb.map((b, i) => (
+          {displayBreadcrumb.map((b, i) => (
             <span key={i} className="flex items-center gap-2">
               {i > 0 && <span className="text-white/20">/</span>}
-              <span className={i === breadcrumb.length - 1 ? "text-white" : ""}>{b}</span>
+              <span className={i === displayBreadcrumb.length - 1 ? "text-white" : ""}>{b}</span>
             </span>
           ))}
         </div>

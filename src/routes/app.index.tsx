@@ -27,11 +27,19 @@ function AppShellRoute() {
       const uid = s.session?.user?.id;
       if (!uid) return;
       const [{ data: p }, { data: roles }] = await Promise.all([
-        supabase.from("profiles").select("onboarded_at").eq("id", uid).maybeSingle(),
+        supabase.from("profiles").select("onboarded_at,user_type").eq("id", uid).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", uid),
       ]);
       const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
-      if (active && !p?.onboarded_at && !isSuperadmin) navigate({ to: "/app/onboarding" });
+      if (active) {
+        if (!p?.user_type && !isSuperadmin) {
+          navigate({ to: "/app/welcome" });
+        } else if (p?.user_type === "INVITATION") {
+          navigate({ to: "/invitations" });
+        } else if (!p?.onboarded_at && !isSuperadmin) {
+          navigate({ to: "/app/onboarding" });
+        }
+      }
     })();
     return () => { active = false; };
   }, [navigate]);

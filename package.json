@@ -9,7 +9,9 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.11",
@@ -73,6 +75,8 @@
   "devDependencies": {
     "@eslint/js": "^9.32.0",
     "lightningcss": "^1.30.0",
+    "vitest": "^2.0.0",
+    "@playwright/test": "^1.40.0",
     "@types/node": "^22.16.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

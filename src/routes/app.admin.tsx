@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AdminPage } from "@/components/ryzion-app/admin";
+import { AdminPanel } from "@/components/ryzion-app/admin";
 
 export const Route = createFileRoute("/app/admin")({
-  head: () => ({ meta: [{ title: "Admin · Ryzion Platform" }] }),
-  component: AdminPage,
+  head: () => ({ meta: [{ title: "Super Admin Console · Ryzion" }] }),
+  component: AdminPanel,
 });

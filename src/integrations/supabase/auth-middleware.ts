@@ -30,6 +30,47 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+function parseUserAgent(ua: string | null) {
+  if (!ua) return { browser: 'Unknown', os: 'Unknown', device: 'Desktop' };
+  let os = 'Unknown';
+  if (/windows/i.test(ua)) os = 'Windows';
+  else if (/macintosh|mac os x/i.test(ua)) os = 'macOS';
+  else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+  else if (/android/i.test(ua)) os = 'Android';
+  else if (/linux/i.test(ua)) os = 'Linux';
+  
+  let browser = 'Unknown';
+  if (/chrome|crios/i.test(ua)) browser = 'Chrome';
+  else if (/safari/i.test(ua) && !/chrome/i.test(ua)) browser = 'Safari';
+  else if (/firefox|fxios/i.test(ua)) browser = 'Firefox';
+  else if (/edge|edg/i.test(ua)) browser = 'Edge';
+  
+  let device = 'Desktop';
+  if (/mobile|iphone|ipod/i.test(ua)) device = 'Phone';
+  else if (/ipad|tablet/i.test(ua)) device = 'Tablet';
+  
+  return { browser, os, device };
+}
+
+function clientLocationFromHeaders(headers: Headers): string {
+  const city = headers.get('x-vercel-ip-city');
+  const region = headers.get('x-vercel-ip-country-region');
+  const country = headers.get('x-vercel-ip-country');
+  if (city && country) return `${city}, ${region || ''} ${country}`;
+  return country || 'Unknown';
+}
+
+function clientIpFromHeaders(headers: Headers): string {
+  const xff = headers.get('x-forwarded-for');
+  if (xff) return xff.split(',')[0]!.trim();
+  return (
+    headers.get('cf-connecting-ip') ||
+    headers.get('x-real-ip') ||
+    headers.get('fly-client-ip') ||
+    'unknown'
+  );
+}
+
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
     
@@ -96,6 +137,44 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
 
     if (!data.claims.sub) {
       throw new Error('Unauthorized: No user ID found in token');
+    }
+
+    // Active session lookup and revocation validation
+    const sessionTokenId = (data.claims as any).session_id || token.slice(-32);
+    
+    const { data: dbSession, error: sErr } = await supabase
+      .from('user_sessions')
+      .select('revoked')
+      .eq('session_id', sessionTokenId)
+      .maybeSingle();
+
+    if (dbSession && dbSession.revoked) {
+      throw new Error('Unauthorized: Session has been revoked');
+    }
+
+    if (!dbSession) {
+      const uaStr = request.headers.get('user-agent');
+      const ua = parseUserAgent(uaStr);
+      const ip = clientIpFromHeaders(request.headers);
+      const loc = clientLocationFromHeaders(request.headers);
+
+      await supabase
+        .from('user_sessions')
+        .insert({
+          user_id: data.claims.sub,
+          session_id: sessionTokenId,
+          device_name: ua.device,
+          browser: ua.browser,
+          os: ua.os,
+          ip_address: ip,
+          location: loc,
+          last_activity: new Date().toISOString(),
+        });
+    } else {
+      await supabase
+        .from('user_sessions')
+        .update({ last_activity: new Date().toISOString() })
+        .eq('session_id', sessionTokenId);
     }
 
     return next({

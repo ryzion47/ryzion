@@ -1,0 +1,349 @@
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { Building2, Heart, Sparkles, Loader2, ArrowRight, Calendar, Globe, User } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { onboardStudio, onboardInvitation } from "@/lib/auth.functions";
+
+const BUSINESS_TYPES = [
+  { id: "photography", label: "Photography Studio" },
+  { id: "planner", label: "Wedding Planner" },
+  { id: "venue", label: "Venue / Banquet Hall" },
+  { id: "decor", label: "Decor & Production" },
+  { id: "invitation", label: "Invitations & Stationery" },
+  { id: "catering", label: "Catering Service" },
+  { id: "makeup", label: "Makeup Artist" },
+];
+
+export function WelcomeSelectionPage() {
+  const navigate = useNavigate();
+  const executeOnboardStudio = useServerFn(onboardStudio);
+  const executeOnboardInvitation = useServerFn(onboardInvitation);
+
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Flow State: 'select' | 'studio_form' | 'invitation_form'
+  const [flow, setFlow] = useState<"select" | "studio_form" | "invitation_form">("select");
+
+  // Studio Form States
+  const [studioName, setStudioName] = useState("");
+  const [businessType, setBusinessType] = useState("photography");
+
+  // Invitation Form States
+  const [brideName, setBrideName] = useState("");
+  const [groomName, setGroomName] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [slug, setSlug] = useState("");
+
+  /**
+   * Redirect logic for already-onboarded users:
+   *
+   * 1. STUDIO user with onboarded_at set → /app (Studio CRM)
+   * 2. INVITATION user with onboarded_at set AND an invitation_accounts row → /invitations
+   * 3. Otherwise, user hasn't completed onboarding, show the selection page.
+   *
+   * Common failure case: If an INVITATION user's profile was created but
+   * onboarded_at or invitation_accounts was not populated (e.g. due to prior
+   * schema issues), they will be stuck here. The fix_invitation_onboarding
+   * script/migration resolves this by backfilling those values.
+   */
+  // Check if they are already onboarded, if so redirect out
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) {
+        navigate({ to: "/login" });
+        return;
+      }
+      const [{ data: p }, { data: invite }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("user_type, onboarded_at")
+          .eq("id", session.user.id)
+          .maybeSingle(),
+        supabase
+          .from("invitation_accounts")
+          .select("id")
+          .eq("user_id", session.user.id)
+          .maybeSingle()
+      ]);
+
+      if (p?.user_type === "STUDIO" && p.onboarded_at) {
+        navigate({ to: "/app" });
+      } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
+        navigate({ to: "/invitations" });
+      } else {
+        setLoadingProfile(false);
+      }
+    });
+  }, [navigate]);
+
+  async function handleStudioSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!studioName) return setError("Studio Name is required");
+    setSubmitting(true);
+    setError(null);
+    try {
+      await executeOnboardStudio({
+        data: {
+          studioName,
+          businessType,
+        },
+      });
+      // Redirect to the existing Studio Wizard to complete team size, modules, plans
+      navigate({ to: "/app/onboarding" });
+    } catch (err: any) {
+      setSubmitting(false);
+      setError(err?.message || "Failed to onboard studio");
+    }
+  }
+
+  async function handleInvitationSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!brideName || !groomName || !eventDate || !slug) {
+      return setError("All fields are required");
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await executeOnboardInvitation({
+        data: {
+          brideName,
+          groomName,
+          eventDate,
+          slug,
+        },
+      });
+      navigate({ to: "/invitations" });
+    } catch (err: any) {
+      setSubmitting(false);
+      setError(err?.message || "Failed to create invitation");
+    }
+  }
+
+  if (loadingProfile) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#0a0a0b] text-white/40 text-sm">
+        <Loader2 className="h-6 w-6 animate-spin opacity-50" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12 flex items-center justify-center p-6">
+      {/* Background decoration */}
+      <div className="pointer-events-none fixed inset-0">
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.18),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.15),transparent)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]" />
+      </div>
+
+      <div className="relative w-full max-w-2xl">
+        <div className="text-center mb-8">
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-base font-semibold text-black mb-4">R</div>
+          <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion</h1>
+          <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion?</p>
+        </div>
+
+        <AnimatePresence mode="wait">
+          {flow === "select" && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="grid gap-6 md:grid-cols-2"
+            >
+              {/* Studio Card */}
+              <div className="group relative rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl flex flex-col justify-between hover:border-white/20 transition-all">
+                <div>
+                  <div className="h-12 w-12 rounded-2xl bg-[#5B7FFF]/10 flex items-center justify-center text-[#5B7FFF] mb-6">
+                    <Building2 className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-xl font-bold tracking-tight text-white">Business / Studio</h3>
+                  <p className="mt-3 text-sm text-white/50 leading-relaxed">
+                    Manage clients, events, finances, calendars, galleries, and team workflows in one central CRM.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setFlow("studio_form")}
+                  className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
+                >
+                  Continue <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Invitation Card */}
+              <div className="group relative rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl flex flex-col justify-between hover:border-white/20 transition-all">
+                <div>
+                  <div className="h-12 w-12 rounded-2xl bg-rose-500/10 flex items-center justify-center text-rose-400 mb-6">
+                    <Heart className="h-6 w-6 fill-rose-400/20" />
+                  </div>
+                  <h3 className="text-xl font-bold tracking-tight text-white">Bride & Groom</h3>
+                  <p className="mt-3 text-sm text-white/50 leading-relaxed">
+                    Create a beautiful, personalized wedding invitation website, track RSVPs, maps, and schedules.
+                  </p>
+                  <div className="mt-4 text-xs font-semibold text-rose-400">Starts at ₹499</div>
+                </div>
+                <button
+                  onClick={() => setFlow("invitation_form")}
+                  className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
+                >
+                  Continue <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {flow === "studio_form" && (
+            <motion.form
+              onSubmit={handleStudioSubmit}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl space-y-4"
+            >
+              <h2 className="text-2xl font-bold tracking-tight mb-2">Create My Studio</h2>
+              <p className="text-sm text-white/50 mb-4">Set up your business profile and workspace variables.</p>
+
+              <label className="block">
+                <span className="text-[11px] text-white/50">Studio / Business Name</span>
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                  <Building2 className="h-4 w-4 text-white/40" />
+                  <input
+                    value={studioName}
+                    onChange={(e) => setStudioName(e.target.value)}
+                    placeholder="e.g. Dream Wedding Films"
+                    className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+                  />
+                </div>
+              </label>
+
+              <label className="block">
+                <span className="text-[11px] text-white/50">Business Type</span>
+                <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.02] px-2 py-1.5 focus-within:border-[#5B7FFF]/50">
+                  <select
+                    value={businessType}
+                    onChange={(e) => setBusinessType(e.target.value)}
+                    className="w-full bg-transparent text-sm text-white/80 outline-none p-1.5"
+                  >
+                    {BUSINESS_TYPES.map((t) => (
+                      <option key={t.id} value={t.id} className="bg-[#141416]">
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </label>
+
+              {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setFlow("select")}
+                  className="flex-1 rounded-xl border border-white/10 py-2.5 text-sm font-medium hover:bg-white/5 transition"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
+                >
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}
+                </button>
+              </div>
+            </motion.form>
+          )}
+
+          {flow === "invitation_form" && (
+            <motion.form
+              onSubmit={handleInvitationSubmit}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl space-y-4"
+            >
+              <h2 className="text-2xl font-bold tracking-tight mb-2">Create Wedding Invitation</h2>
+              <p className="text-sm text-white/50 mb-4">Set up the initial invitation details. You can customize templates later.</p>
+
+              <div className="grid grid-cols-2 gap-4">
+                <label className="block">
+                  <span className="text-[11px] text-white/50">Bride's First Name</span>
+                  <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
+                    <User className="h-4 w-4 text-white/40" />
+                    <input
+                      value={brideName}
+                      onChange={(e) => setBrideName(e.target.value)}
+                      placeholder="e.g. Priya"
+                      className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+                    />
+                  </div>
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-white/50">Groom's First Name</span>
+                  <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
+                    <User className="h-4 w-4 text-white/40" />
+                    <input
+                      value={groomName}
+                      onChange={(e) => setGroomName(e.target.value)}
+                      placeholder="e.g. Arjun"
+                      className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+                    />
+                  </div>
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="text-[11px] text-white/50">Event / Wedding Date</span>
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
+                  <Calendar className="h-4 w-4 text-white/40" />
+                  <input
+                    type="date"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    className="flex-1 bg-transparent text-sm outline-none text-white/80 [color-scheme:dark]"
+                  />
+                </div>
+              </label>
+
+              <label className="block">
+                <span className="text-[11px] text-white/50">Choose Wedding Website URL</span>
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
+                  <span className="text-xs text-white/30 font-medium">ryzion.app/i/</span>
+                  <input
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))}
+                    placeholder="priya-arjun"
+                    className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+                  />
+                </div>
+              </label>
+
+              {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setFlow("select")}
+                  className="flex-1 rounded-xl border border-white/10 py-2.5 text-sm font-medium hover:bg-white/5 transition"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
+                >
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create & Continue"}
+                </button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,478 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+
+// Create auth.functions.ts for identity RPCs
+
+const SignUpInput = z.object({
+  firstName: z.string().min(1).max(60),
+  lastName: z.string().min(1).max(60),
+  email: z.string().email(),
+  country: z.string().min(2).max(60).optional(),
+  password: z.string().min(8).max(100),
+});
+
+export const signUpUser = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => SignUpInput.parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const req = getRequest();
+    const ip = clientIpFromRequest(req);
+
+    // 1. Duplicate email detection
+    const { data: extEmail } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("email", data.email.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extEmail) {
+      throw new Error("Email already registered");
+    }
+
+    // 2. Create auth user in Supabase
+    const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      email_confirm: true, // Auto-confirm for simple testing
+      user_metadata: {
+        full_name: `${data.firstName} ${data.lastName}`,
+        country: data.country || "India",
+      },
+    });
+
+    if (authErr || !authUser.user) {
+      throw new Error(authErr?.message ?? "Failed to create user account");
+    }
+
+    const userId = authUser.user.id;
+
+    // 3. Upsert into profiles
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .upsert({
+        id: userId,
+        email: data.email.trim().toLowerCase(),
+        full_name: `${data.firstName} ${data.lastName}`,
+      });
+
+    if (profErr) {
+      throw new Error(profErr.message);
+    }
+
+    // 4. Log signup audit event
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "signup_completed",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { email: data.email },
+    });
+
+    return { ok: true, userId };
+  });
+
+const OnboardStudioInput = z.object({
+  studioName: z.string().min(2).max(120),
+  businessType: z.string().min(2).max(60),
+});
+
+export const onboardStudio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => OnboardStudioInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const req = getRequest();
+    const ip = clientIpFromRequest(req);
+    const { userId } = context;
+
+    // 1. Create Studio/Organization
+    const slug = data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    const { data: org, error: orgErr } = await supabaseAdmin
+      .from("organizations")
+      .insert({
+        name: data.studioName.trim(),
+        slug,
+        company_type: data.businessType,
+        created_by: userId,
+        plan: "starter",
+      })
+      .select("id")
+      .single();
+
+    if (orgErr || !org) {
+      throw new Error(orgErr?.message ?? "Failed to create studio workspace");
+    }
+
+    // 2. Create Organization Member (Owner)
+    const { error: memErr } = await supabaseAdmin
+      .from("organization_members")
+      .insert({
+        organization_id: org.id,
+        user_id: userId,
+        role: "owner",
+        accepted_at: new Date().toISOString(),
+      });
+
+    if (memErr) {
+      throw new Error(memErr.message);
+    }
+
+    // 3. Update profile user_type and studio data
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .update({
+        user_type: "STUDIO",
+        studio: data.studioName.trim(),
+        company_type: data.businessType,
+        current_organization_id: org.id,
+      })
+      .eq("id", userId);
+
+    if (profErr) {
+      throw new Error(profErr.message);
+    }
+
+    // 4. Assign Owner Role in user_roles
+    const { error: roleErr } = await supabaseAdmin
+      .from("user_roles")
+      .insert({
+        user_id: userId,
+        role: "admin" as any, // maps to Studio Owner
+      });
+
+    if (roleErr) {
+      console.log("Role insert log: ", roleErr.message);
+    }
+
+    // 5. Log onboarding selection event
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "onboard_studio_selected",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { studio_name: data.studioName },
+    });
+
+    return { ok: true, orgId: org.id };
+  });
+
+const OnboardInvitationInput = z.object({
+  brideName: z.string().min(1).max(100),
+  groomName: z.string().min(1).max(100),
+  eventDate: z.string().min(5),
+  slug: z.string().min(2).max(100),
+});
+
+export const onboardInvitation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => OnboardInvitationInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const req = getRequest();
+    const ip = clientIpFromRequest(req);
+    const { userId } = context;
+
+    // Check slug uniqueness
+    const { data: extSlug } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("slug", data.slug.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extSlug) {
+      throw new Error("This wedding URL slug is already taken. Try another name.");
+    }
+
+    // 1. Create invitation account
+    const { data: invite, error: inviteErr } = await supabaseAdmin
+      .from("invitation_accounts")
+      .insert({
+        user_id: userId,
+        bride_name: data.brideName.trim(),
+        groom_name: data.groomName.trim(),
+        event_date: data.eventDate,
+        slug: data.slug.trim().toLowerCase(),
+        status: "draft",
+        payment_status: "pending",
+      })
+      .select("id")
+      .single();
+
+    if (inviteErr || !invite) {
+      throw new Error(inviteErr?.message ?? "Failed to create invitation account");
+    }
+
+    // 2. Update profile
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .update({
+        user_type: "INVITATION",
+        onboarded_at: new Date().toISOString(), // completes onboarding immediately
+      })
+      .eq("id", userId);
+
+    if (profErr) {
+      throw new Error(profErr.message);
+    }
+
+    // 3. Assign role in user_roles
+    await supabaseAdmin
+      .from("user_roles")
+      .insert({
+        user_id: userId,
+        role: "client" as any,
+      });
+
+    // 4. Log audit log
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "onboard_invitation_selected",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { slug: data.slug },
+    });
+
+    return { ok: true, invitationAccountId: invite.id };
+  });
+
+export const inviteEmployee = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ email: z.string().email(), role: z.string() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    // Fetch the active organization of the inviter
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      throw new Error("You must belong to an organization to invite users");
+    }
+
+    // Verify the inviter is owner or admin in organization_members
+    const { data: membership } = await supabaseAdmin
+      .from("organization_members")
+      .select("role")
+      .eq("organization_id", profile.current_organization_id)
+      .eq("user_id", userId)
+      .single();
+
+    if (!membership || !["owner", "admin"].includes(membership.role)) {
+      throw new Error("Only organization owners and admins can invite team members");
+    }
+
+    // Generate secure registration token
+    const token = crypto.randomUUID();
+
+    const { error: inviteErr } = await supabaseAdmin
+      .from("org_invitations")
+      .insert({
+        email: data.email.trim().toLowerCase(),
+        organization_id: profile.current_organization_id,
+        role: data.role as any,
+        token,
+        invited_by: userId,
+      });
+
+    if (inviteErr) {
+      throw new Error(inviteErr.message);
+    }
+
+    return { ok: true, token };
+  });
+
+export const acceptEmployeeInvite = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      token: z.string(),
+      firstName: z.string().min(1),
+      lastName: z.string().min(1),
+      phone: z.string().min(5),
+      password: z.string().min(8),
+    }).parse,
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const req = getRequest();
+    const ip = clientIpFromRequest(req);
+
+    // Find valid invitation
+    const { data: invite, error: findErr } = await supabaseAdmin
+      .from("org_invitations")
+      .select("*, organizations:organization_id(name)")
+      .eq("token", data.token)
+      .is("accepted_at", null)
+      .single();
+
+    if (findErr || !invite) {
+      throw new Error("Invalid or expired invitation token");
+    }
+
+    // Create user with verified email since they accepted invitation email link
+    const { data: authUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+      email: invite.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: `${data.firstName} ${data.lastName}`,
+        phone: data.phone,
+      },
+    });
+
+    if (createErr || !authUser.user) {
+      throw new Error(createErr?.message ?? "Failed to register user");
+    }
+
+    const userId = authUser.user.id;
+
+    // Insert into organization members
+    const { error: memErr } = await supabaseAdmin
+      .from("organization_members")
+      .insert({
+        organization_id: invite.organization_id,
+        user_id: userId,
+        role: invite.role,
+        accepted_at: new Date().toISOString(),
+      });
+
+    if (memErr) {
+      throw memErr;
+    }
+
+    // Insert into profiles
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .insert({
+        id: userId,
+        email: invite.email,
+        full_name: `${data.firstName} ${data.lastName}`,
+        studio: invite.organizations?.name || "Studio",
+        current_organization_id: invite.organization_id,
+        onboarded_at: new Date().toISOString(),
+      } as any);
+
+    if (profErr) {
+      // Profile trigger handle_new_user might have run already; update it instead
+      await supabaseAdmin
+        .from("profiles")
+        .update({
+          full_name: `${data.firstName} ${data.lastName}`,
+          studio: invite.organizations?.name || "Studio",
+          current_organization_id: invite.organization_id,
+          onboarded_at: new Date().toISOString(),
+        } as any)
+        .eq("id", userId);
+    }
+
+    // Assign appropriate user role
+    const mapping: Record<string, string> = {
+      owner: "admin",
+      admin: "admin",
+      manager: "staff",
+      employee: "staff",
+      photographer: "photographer",
+      editor: "vendor",
+      client: "client",
+      guest: "client",
+    };
+    const appRole = mapping[invite.role] || "staff";
+
+    await supabaseAdmin
+      .from("user_roles")
+      .insert({
+        user_id: userId,
+        role: appRole as any,
+      });
+
+    // Mark invitation accepted
+    await supabaseAdmin
+      .from("org_invitations")
+      .update({ accepted_at: new Date().toISOString() })
+      .eq("id", invite.id);
+
+    // Audit log
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "invite_accepted",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { email: invite.email, organization_id: invite.organization_id },
+    });
+
+    return { ok: true, userId };
+  });
+
+export const listSessions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const { data } = await supabase
+      .from("user_sessions")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("revoked", false)
+      .order("last_activity", { ascending: false });
+    return data ?? [];
+  });
+
+export const revokeSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ sessionId: z.string() }).parse)
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await supabase
+      .from("user_sessions")
+      .update({ revoked: true })
+      .eq("session_id", data.sessionId)
+      .eq("user_id", userId);
+    return { ok: true };
+  });
+
+export const logoutAllDevices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    await supabase
+      .from("user_sessions")
+      .update({ revoked: true })
+      .eq("user_id", userId);
+    return { ok: true };
+  });
+
+export const adminGetDashboardData = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+    const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
+    if (!isSuperadmin) {
+      throw new Error("Forbidden: Superadmin access required");
+    }
+
+    const [{ data: activeSessions }, { data: recentAudits }, { data: totalUsers }] = await Promise.all([
+      supabase.from("user_sessions").select("*", { count: "exact" }).eq("revoked", false).limit(200),
+      supabase.from("audit_events").select("*").order("created_at", { ascending: false }).limit(50),
+      supabase.from("profiles").select("*", { count: "exact" }),
+    ]);
+
+    return {
+      activeSessions: activeSessions ?? [],
+      recentAudits: recentAudits ?? [],
+      totalUsersCount: totalUsers?.length ?? 0,
+    };
+  });
