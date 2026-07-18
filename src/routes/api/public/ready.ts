@@ -9,12 +9,15 @@ export const Route = createFileRoute("/api/public/ready")({
         const started = performance.now();
         const checks: Record<string, { ok: boolean; detail?: string; ms?: number }> = {};
 
-        const need = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"];
-        checks.env = { ok: need.every((k) => !!process.env[k]), detail: need.filter((k) => !process.env[k]).join(",") || undefined };
+        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+        const need = ["SUPABASE_URL"];
+        const hasUrl = !!process.env.SUPABASE_URL;
+        const hasAnonKey = !!anonKey;
+        checks.env = { ok: hasUrl && hasAnonKey, detail: [!hasUrl && "SUPABASE_URL", !hasAnonKey && "SUPABASE_ANON_KEY"].filter(Boolean).join(",") || undefined };
 
         try {
           const t0 = performance.now();
-          const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+          const sb = createClient(process.env.SUPABASE_URL!, anonKey!, {
             auth: { persistSession: false, autoRefreshToken: false },
           });
           const { error } = await sb.from("organizations").select("id", { count: "exact", head: true }).limit(1);

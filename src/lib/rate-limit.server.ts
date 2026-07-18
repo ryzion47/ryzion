@@ -31,7 +31,7 @@ export interface RateLimitStore {
 
 function serverClient() {
   const url = process.env.SUPABASE_URL!;
-  const anon = process.env.SUPABASE_PUBLISHABLE_KEY!;
+  const anon = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY!;
   const key = anon;
   return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
