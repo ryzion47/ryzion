@@ -12,8 +12,8 @@ export const Route = createFileRoute("/api/public/health")({
         const checks: Record<string, { ok: boolean; detail?: string; ms?: number }> = {};
 
         // 1. env presence
-        const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+        const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL;
+        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
         checks.env = { ok: !!url && !!anonKey };
 
         // 2. DB round-trip

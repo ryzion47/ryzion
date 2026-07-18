@@ -9,8 +9,8 @@ export const Route = createFileRoute("/api/public/ready")({
         const started = performance.now();
         const checks: Record<string, { ok: boolean; detail?: string; ms?: number }> = {};
 
-        const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+        const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL;
+        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
         const hasUrl = !!url;
         const hasAnonKey = !!anonKey;
         checks.env = { ok: hasUrl && hasAnonKey, detail: [!hasUrl && "SUPABASE_URL", !hasAnonKey && "SUPABASE_ANON_KEY"].filter(Boolean).join(",") || undefined };
