@@ -1,0 +1,153 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { describe, test, expect, vi } from "vitest";
+
+// Mock TanStack Start server function builder
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-start")>();
+  return {
+    ...actual,
+    createServerFn: vi.fn().mockImplementation(() => {
+      let validator: any = null;
+      const builder = {
+        middleware: vi.fn().mockImplementation(() => builder),
+        inputValidator: vi.fn().mockImplementation((val) => {
+          validator = val;
+          return builder;
+        }),
+        handler: vi.fn().mockImplementation((handlerFn) => {
+          const fn = async (args: any) => {
+            let payload = args;
+            if (args && typeof args === "object" && "data" in args) {
+              payload = args.data;
+            }
+            if (validator) {
+              validator(payload);
+            }
+            return handlerFn({
+              data: payload,
+              context: { userId: "mock-user-id" },
+            });
+          };
+          return fn;
+        }),
+      };
+      return builder;
+    }),
+  };
+});
+
+// Mock Supabase Admin Client
+const mockSingle = vi.fn();
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    from: vi.fn().mockImplementation(() => {
+      const queryBuilder: any = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        neq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        maybeSingle: mockSingle,
+        single: vi.fn().mockResolvedValue({ data: { id: "mock-id" }, error: null }),
+        insert: vi.fn().mockImplementation(() => queryBuilder),
+        update: vi.fn().mockReturnThis(),
+        delete: vi.fn().mockReturnThis(),
+        then: vi.fn().mockImplementation((resolve) =>
+          resolve({
+            data: [
+              { public_slug: "test-slug-2026" },
+              { public_slug: "test-slug-2" },
+            ],
+            error: null,
+          })
+        ),
+      };
+      return queryBuilder;
+    }),
+  },
+}));
+
+import { cleanSlug, validateSlug, checkSlugAvailability, selectInvitationTemplate } from "../lib/invitation.functions";
+
+describe("Invitation Website Identity & URL Slug Tests", () => {
+  describe("cleanSlug formatting utility", () => {
+    test("lowercases and trims", () => {
+      expect(cleanSlug("  Asha-Rohan  ")).toBe("asha-rohan");
+    });
+
+    test("replaces special characters and spaces with hyphens", () => {
+      expect(cleanSlug("asha & rohan's wedding")).toBe("asha-rohan-s-wedding");
+    });
+
+    test("collapses consecutive hyphens", () => {
+      expect(cleanSlug("asha---rohan")).toBe("asha-rohan");
+    });
+
+    test("removes leading/trailing hyphens", () => {
+      expect(cleanSlug("-asha-rohan-")).toBe("asha-rohan");
+    });
+
+    test("limits to 50 characters", () => {
+      const longSlug = "a".repeat(60);
+      expect(cleanSlug(longSlug)).toHaveLength(50);
+    });
+  });
+
+  describe("validateSlug rules", () => {
+    test("allows valid slugs", () => {
+      expect(validateSlug("asha-rohan")).toEqual({ ok: true });
+      expect(validateSlug("wedding2026")).toEqual({ ok: true });
+    });
+
+    test("rejects short slugs (< 3 characters)", () => {
+      const res = validateSlug("as");
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("at least 3 characters");
+    });
+
+    test("rejects reserved words", () => {
+      const res = validateSlug("admin");
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("reserved word");
+    });
+
+    test("rejects invalid characters/boundaries", () => {
+      const res = validateSlug("-invalid-start");
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("start and end with a letter or number");
+    });
+  });
+
+  describe("checkSlugAvailability check with suggestions", () => {
+    test("returns available true if no existing user has taken it", async () => {
+      mockSingle.mockResolvedValueOnce({ data: null, error: null });
+      const res = await checkSlugAvailability({ data: { slug: "new-couple" } });
+      expect(res.available).toBe(true);
+      expect(res.error).toBeNull();
+    });
+
+    test("returns available false and provides alternatives if slug is taken", async () => {
+      // Mock existing account found (taken by another user)
+      mockSingle.mockResolvedValueOnce({
+        data: { id: "existing-id", user_id: "other-user-id" },
+        error: null,
+      });
+
+      const res = await checkSlugAvailability({ data: { slug: "test-slug" } });
+      expect(res.available).toBe(false);
+      expect(res.error).toBe("This URL is already taken.");
+      expect(res.suggestions).toBeDefined();
+      expect(res.suggestions.length).toBeGreaterThan(0);
+      // Suggestions should not include mock taken items "test-slug-2026" or "test-slug-2"
+      expect(res.suggestions).not.toContain("test-slug-2026");
+      expect(res.suggestions).not.toContain("test-slug-2");
+    });
+  });
+
+  describe("selectInvitationTemplate server action", () => {
+    test("succeeds and returns selected template ID", async () => {
+      const res = await selectInvitationTemplate({ data: { templateId: "royal" } });
+      expect(res.ok).toBe(true);
+      expect(res.templateId).toBe("royal");
+    });
+  });
+});

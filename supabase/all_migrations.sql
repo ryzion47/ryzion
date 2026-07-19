@@ -1836,11 +1836,14 @@ GRANT SELECT ON public.invitation_accounts TO anon;
 GRANT ALL ON public.invitation_accounts TO service_role;
 GRANT ALL ON public.invitation_orders TO service_role;
 
--- Alter invitation_accounts to add public_slug, website_name, slug_reserved_at, slug_status
+-- Alter invitation_accounts to add public_slug, website_name, slug_reserved_at, slug_status, template_id, story, venue_address
 ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS public_slug TEXT UNIQUE;
 ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS website_name TEXT;
 ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS slug_reserved_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS slug_status TEXT CHECK (slug_status IN ('draft', 'reserved', 'published')) DEFAULT 'draft';
+ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS template_id TEXT DEFAULT 'classic';
+ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS story TEXT;
+ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS venue_address TEXT;
 
 -- Index public_slug
 CREATE INDEX IF NOT EXISTS idx_invitation_accounts_public_slug ON public.invitation_accounts(public_slug);

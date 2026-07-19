@@ -168,3 +168,42 @@ Enable B2C clients to fully customize their wedding website (template switching,
 - `docs/WEBSITE_BUILDER.md`
 - `docs/SEO.md`
 
+---
+
+## BUG-0006: Professional Template Marketplace & Builder Preview Mode
+
+### Description
+
+Transform the current template page into a premium template marketplace and create an interactive preview mode directly inside the Website Builder, eliminating separate modals. Allow users to scroll and preview standard/premium designs across Mobile, Tablet, and Desktop viewports before applying themes. Integrate the template engine with the public route.
+
+### Changes
+
+1. **Route Search Validation**: Modified `src/routes/invitations.builder.tsx` to validate search query parameter `previewTemplate` using Zod.
+2. **Database Migration Updated**: Updated the migration `supabase/migrations/20260719183000_human_friendly_urls.sql` and `supabase/all_migrations.sql` to add `template_id` (defaulting to `'classic'`), `story`, and `venue_address` columns to the `invitation_accounts` table.
+3. **Template Selection Server Action**: Created `selectInvitationTemplate` in `src/lib/invitation.functions.ts` to persist active layout configurations defensively.
+4. **Unified Template Engine**: Designed `WeddingRenderer` in `src/components/ryzion-app/invitation-views.tsx` separating design templates from content. Built layout definitions for Classic Minimalist, Royal Gold, and Blossom Pink watercolor themes.
+5. **Template Marketplace view**: Redesigned `InvitationTemplates` view. Replaced immediate selections with catalog cards containing descriptions, category labels, premium tiers, interactive previews, and apply buttons.
+6. **Builder Preview and Edit Modes**: Reconstructed `InvitationBuilder` view. In Preview Mode, renders a viewport switcher (Mobile/Tablet/Desktop), scrollable rendering engine canvas, and apply button. In Edit Mode, shows input forms alongside phone preview, supporting debounced autosaves to the database.
+7. **Public Route Integration**: Modified `src/routes/$public_slug.tsx` to import and utilize the unified `WeddingRenderer` for rendering published wedding invitations.
+8. **Unit Tests**: Added test cases for the template selection handler inside `src/tests/invitation.test.ts`. All 15 tests passed.
+9. **Documentation**: Created `docs/TEMPLATE_MARKETPLACE.md`, `docs/TEMPLATE_ENGINE.md`, `docs/BUILDER.md`, and `docs/LIVE_PREVIEW.md`.
+
+### Files Modified
+
+- `src/routes/invitations.builder.tsx`
+- `src/lib/invitation.functions.ts`
+- `src/components/ryzion-app/invitation-views.tsx`
+- `src/routes/$public_slug.tsx`
+- `src/tests/invitation.test.ts`
+- `supabase/migrations/20260719183000_human_friendly_urls.sql`
+- `supabase/all_migrations.sql`
+- `docs/BUG_LEDGER.md`
+
+### Files Created
+
+- `docs/TEMPLATE_MARKETPLACE.md`
+- `docs/TEMPLATE_ENGINE.md`
+- `docs/BUILDER.md`
+- `docs/LIVE_PREVIEW.md`
+
+

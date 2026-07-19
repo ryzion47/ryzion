@@ -8,6 +8,223 @@ export type Database = {
   };
   public: {
     Tables: {
+      org_invitations: {
+        Row: {
+          id: string;
+          email: string;
+          organization_id: string;
+          role: string;
+          token: string;
+          invited_by: string | null;
+          accepted_at: string | null;
+          created_at: string;
+          updated_at: string | null;
+          organizations?: { name: string } | null;
+        };
+        Insert: {
+          id?: string;
+          email: string;
+          organization_id: string;
+          role: string;
+          token: string;
+          invited_by?: string | null;
+          accepted_at?: string | null;
+          created_at?: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          email?: string;
+          organization_id?: string;
+          role?: string;
+          token?: string;
+          invited_by?: string | null;
+          accepted_at?: string | null;
+          created_at?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
+      audit_events: {
+        Row: {
+          id: string;
+          user_id: string | null;
+          event_type: string;
+          ip_address: string | null;
+          user_agent: string | null;
+          details: Json | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string | null;
+          event_type: string;
+          ip_address?: string | null;
+          user_agent?: string | null;
+          details?: Json | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string | null;
+          event_type?: string;
+          ip_address?: string | null;
+          user_agent?: string | null;
+          details?: Json | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      invitation_accounts: {
+        Row: {
+          id: string;
+          user_id: string;
+          bride_name: string;
+          groom_name: string;
+          event_date: string;
+          slug: string;
+          public_slug: string | null;
+          website_name: string | null;
+          story: string | null;
+          venue_address: string | null;
+          template_id: string | null;
+          builder_document: Json | null;
+          status: string;
+          payment_status: string;
+          selected_plan: string | null;
+          slug_status: string | null;
+          slug_reserved_at: string | null;
+          published_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          bride_name?: string;
+          groom_name?: string;
+          event_date?: string;
+          slug?: string;
+          public_slug?: string | null;
+          website_name?: string | null;
+          story?: string | null;
+          venue_address?: string | null;
+          template_id?: string | null;
+          builder_document?: Json | null;
+          status?: string;
+          payment_status?: string;
+          selected_plan?: string | null;
+          slug_status?: string | null;
+          slug_reserved_at?: string | null;
+          published_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          bride_name?: string;
+          groom_name?: string;
+          event_date?: string;
+          slug?: string;
+          public_slug?: string | null;
+          website_name?: string | null;
+          story?: string | null;
+          venue_address?: string | null;
+          template_id?: string | null;
+          builder_document?: Json | null;
+          status?: string;
+          payment_status?: string;
+          selected_plan?: string | null;
+          slug_status?: string | null;
+          slug_reserved_at?: string | null;
+          published_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      invitation_orders: {
+        Row: {
+          id: string;
+          invitation_account_id: string;
+          plan: string;
+          amount: number;
+          payment_status: string;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string | null;
+          paid_at: string | null;
+          created_at: string;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          invitation_account_id: string;
+          plan: string;
+          amount: number;
+          payment_status?: string;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          paid_at?: string | null;
+          created_at?: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          invitation_account_id?: string;
+          plan?: string;
+          amount?: number;
+          payment_status?: string;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          paid_at?: string | null;
+          created_at?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
+      user_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          session_id: string;
+          device_name: string | null;
+          browser: string | null;
+          os: string | null;
+          ip_address: string | null;
+          location: string | null;
+          revoked: boolean;
+          last_activity: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          session_id: string;
+          device_name?: string | null;
+          browser?: string | null;
+          os?: string | null;
+          ip_address?: string | null;
+          location?: string | null;
+          revoked?: boolean;
+          last_activity?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          session_id?: string;
+          device_name?: string | null;
+          browser?: string | null;
+          os?: string | null;
+          ip_address?: string | null;
+          location?: string | null;
+          revoked?: boolean;
+          last_activity?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       builder_ai_generations: {
         Row: {
           created_at: string;
@@ -1013,6 +1230,7 @@ export type Database = {
           status: string;
           studio: string | null;
           team_size: number | null;
+          user_type: string | null;
           website: string | null;
           weddings_per_month: number | null;
         };
@@ -1037,6 +1255,7 @@ export type Database = {
           status?: string;
           studio?: string | null;
           team_size?: number | null;
+          user_type?: string | null;
           website?: string | null;
           weddings_per_month?: number | null;
         };
@@ -1061,6 +1280,7 @@ export type Database = {
           status?: string;
           studio?: string | null;
           team_size?: number | null;
+          user_type?: string | null;
           website?: string | null;
           weddings_per_month?: number | null;
         };

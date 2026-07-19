@@ -92,7 +92,11 @@ async function run() {
     const threeMonthsLater = new Date();
     threeMonthsLater.setMonth(threeMonthsLater.getMonth() + 3);
 
-    const { data: newAcc, error: insertErr } = await supabase
+    let newAcc = null;
+    let insertErr = null;
+    
+    // First try with the new columns
+    const { data: firstAcc, error: firstInsertErr } = await supabase
       .from("invitation_accounts")
       .insert({
         user_id: profile.id,
@@ -109,12 +113,35 @@ async function run() {
       .select("*")
       .single();
 
+    if (firstInsertErr && (firstInsertErr.message.includes("public_slug") || firstInsertErr.message.includes("column"))) {
+      // Fallback if schema doesn't have the new columns yet
+      console.log("Database schema not fully migrated yet. Using legacy columns fallback for account creation.");
+      const { data: fallbackAcc, error: fallbackInsertErr } = await supabase
+        .from("invitation_accounts")
+        .insert({
+          user_id: profile.id,
+          bride_name: firstName,
+          groom_name: "Groom",
+          event_date: threeMonthsLater.toISOString().split("T")[0],
+          slug,
+          status: "draft",
+          payment_status: "pending",
+        })
+        .select("*")
+        .single();
+      newAcc = fallbackAcc;
+      insertErr = fallbackInsertErr;
+    } else {
+      newAcc = firstAcc;
+      insertErr = firstInsertErr;
+    }
+
     if (insertErr || !newAcc) {
       console.error("Error creating invitation account:", insertErr?.message);
       process.exit(1);
     }
     account = newAcc;
-    console.log(`Created invitation account (slug: ${slug}, public_slug: ${publicSlug})`);
+    console.log(`Created invitation account (slug: ${slug})`);
   }
 
   if (reset) {
@@ -194,22 +221,34 @@ async function run() {
   const updateFields = {
     payment_status: "paid",
     selected_plan: selectedPlan,
-    slug_status: "reserved",
     updated_at: new Date().toISOString(),
   };
 
-  // Backfill public_slug if missing
-  if (!account.public_slug) {
-    const fallbackSlug = (account.bride_name + "-" + account.groom_name)
-      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
-    updateFields.public_slug = fallbackSlug || account.slug;
-    updateFields.website_name = account.bride_name + " & " + account.groom_name;
-  }
+  const fallbackSlug = (account.bride_name + "-" + account.groom_name)
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
 
-  const { error: updAccErr } = await supabase
+  // Try first update with all new fields
+  const { error: firstErr } = await supabase
     .from("invitation_accounts")
-    .update(updateFields)
+    .update({
+      ...updateFields,
+      slug_status: "reserved",
+      public_slug: account.public_slug || fallbackSlug || account.slug,
+      website_name: account.website_name || (account.bride_name + " & " + account.groom_name),
+    })
     .eq("id", account.id);
+
+  let updAccErr = firstErr;
+  
+  if (firstErr && (firstErr.message.includes("public_slug") || firstErr.message.includes("column"))) {
+    // Fall back to legacy fields only
+    console.log("Database schema not fully migrated yet. Using legacy columns fallback for plan activation.");
+    const { error: secondErr } = await supabase
+      .from("invitation_accounts")
+      .update(updateFields)
+      .eq("id", account.id);
+    updAccErr = secondErr;
+  }
 
   if (updAccErr) {
     console.error("Error activating plan on invitation account:", updAccErr.message);

@@ -436,7 +436,7 @@ export const acceptEmployeeInvite = createServerFn({ method: "POST" })
     const { error: memErr } = await supabaseAdmin.from("organization_members").insert({
       organization_id: invite.organization_id,
       user_id: userId,
-      role: invite.role,
+      role: invite.role as any,
       accepted_at: new Date().toISOString(),
     });
 

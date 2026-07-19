@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useNavigate, Link } from "@tanstack/react-router";
+import { useNavigate, Link, useSearch } from "@tanstack/react-router";
 import { Layout } from "./shell";
 import {
   Heart,
@@ -41,7 +41,14 @@ import {
   getInvitationOrders,
   checkSlugAvailability,
   updateInvitationSlug,
+  selectInvitationTemplate,
+  updateBuilderDocument,
 } from "@/lib/invitation.functions";
+import {
+  WEBSITE_TEMPLATES,
+  THEME_PRESETS,
+  instantiateTemplate,
+} from "@/lib/builder-types";
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -57,7 +64,7 @@ function loadRazorpay() {
   });
 }
 
-function useCountdown(date: string | null | undefined) {
+export function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -71,6 +78,144 @@ function useCountdown(date: string | null | undefined) {
   const mins = Math.floor((diff % 3600000) / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
   return { days, hours, mins, secs };
+}
+
+/* ============================================================
+   UNIFIED TEMPLATE RENDERING ENGINE
+   ============================================================ */
+export function WeddingRenderer({
+  brideName,
+  groomName,
+  eventDate,
+  story,
+  venueAddress,
+  templateId,
+  isPaid,
+}: {
+  brideName: string;
+  groomName: string;
+  eventDate: string;
+  story: string;
+  venueAddress: string;
+  templateId: string;
+  isPaid: boolean;
+}) {
+  const cd = useCountdown(eventDate);
+  const eventDateFormatted = eventDate
+    ? new Date(eventDate + "T00:00:00").toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
+
+  const isRoyal = templateId === "royal";
+  const isFloral = templateId === "floral";
+
+  // Base styling classes
+  let containerClass = "min-h-screen relative flex flex-col justify-between p-8 text-center transition-all duration-500 overflow-y-auto ";
+  let textClass = "";
+  let accentTextClass = "";
+  let dividerClass = "";
+  let cardClass = "";
+
+  if (isRoyal) {
+    containerClass += "bg-gradient-to-b from-[#1C1711] via-[#0F0D0A] to-[#1C1711] text-[#F4EFE6]";
+    textClass = "text-[#F4EFE6]/70";
+    accentTextClass = "text-[#D4AF37]";
+    dividerClass = "bg-[#D4AF37]/30";
+    cardClass = "border border-[#D4AF37]/20 bg-[#D4AF37]/5";
+  } else if (isFloral) {
+    containerClass += "bg-gradient-to-b from-[#FFF5F6] via-[#FFFDFD] to-[#FFF5F6] text-[#5C2B36]";
+    textClass = "text-[#5C2B36]/70";
+    accentTextClass = "text-[#E68A9E]";
+    dividerClass = "bg-[#E68A9E]/30";
+    cardClass = "border border-[#E68A9E]/20 bg-[#E68A9E]/5";
+  } else {
+    // classic
+    containerClass += "bg-[#FBF9F6] text-[#1A1A1A]";
+    textClass = "text-[#1A1A1A]/70";
+    accentTextClass = "text-[#8C8275]";
+    dividerClass = "bg-[#8C8275]/20";
+    cardClass = "border border-[#8C8275]/10 bg-white/[0.05]";
+  }
+
+  return (
+    <div className={containerClass}>
+      {/* Decorative patterns */}
+      {isFloral && (
+        <div className="absolute inset-0 pointer-events-none opacity-10 bg-[radial-gradient(#E68A9E_1px,transparent_1px)] [background-size:16px_16px]" />
+      )}
+      {isRoyal && (
+        <div className="absolute inset-0 pointer-events-none border-[12px] border-double border-[#D4AF37]/10" />
+      )}
+
+      {/* Draft watermark — always shown for unpaid accounts */}
+      {!isPaid && (
+        <div className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center gap-2 select-none overflow-hidden">
+          <div className="rotate-[-20deg] border-4 border-dashed border-rose-500/20 bg-[#0a0a0b]/80 px-8 py-4 rounded-3xl backdrop-blur-sm shadow-xl">
+            <span className="text-4xl font-extrabold text-rose-500/30 tracking-widest uppercase block text-center">
+              DRAFT PREVIEW
+            </span>
+            <span className="text-[10px] font-bold text-rose-400/40 tracking-wider uppercase block text-center mt-1">
+              Purchase ₹499 to Publish
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Main invitation content */}
+      <div className="my-auto py-12 flex flex-col items-center max-w-lg mx-auto relative z-10">
+        <span className={`text-[10px] uppercase tracking-[0.25em] font-semibold block ${accentTextClass}`}>
+          Save the Date
+        </span>
+
+        <h1 className={`text-4xl sm:text-5xl md:text-6xl font-serif mt-6 tracking-tight ${isRoyal ? "font-light italic" : ""}`}>
+          {brideName || "Bride"}
+          <span className={`mx-3 font-serif font-light text-2xl ${isRoyal ? "text-[#D4AF37]" : isFloral ? "text-[#E68A9E]" : "text-[#8C8275]"}`}>&</span>
+          {groomName || "Groom"}
+        </h1>
+
+        <div className={`h-px w-24 mx-auto my-8 ${dividerClass}`} />
+
+        <p className={`text-xs sm:text-sm px-6 max-w-md leading-relaxed font-sans ${textClass}`}>
+          {story || "We met in college and realized we were meant for each other..."}
+        </p>
+
+        {eventDateFormatted && (
+          <div className={`mt-10 p-6 rounded-2xl ${cardClass} max-w-sm w-full mx-auto`}>
+            <span className={`text-[10px] uppercase tracking-[0.25em] block ${accentTextClass} mb-2`}>
+              The Ceremony
+            </span>
+            <span className="text-xs sm:text-sm font-medium block">{eventDateFormatted}</span>
+            <span className={`text-[11px] sm:text-xs block mt-2 ${textClass}`}>{venueAddress || "Grand Banquet Hall, MG Road, Bangalore"}</span>
+          </div>
+        )}
+
+        {cd && (cd.days > 0 || cd.hours > 0 || cd.mins > 0) && (
+          <div className="mt-8 flex gap-4 text-center justify-center">
+            <div>
+              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>{cd.days}</span>
+              <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>Days</span>
+            </div>
+            <div>
+              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>{cd.hours}</span>
+              <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>Hours</span>
+            </div>
+            <div>
+              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>{cd.mins}</span>
+              <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>Min</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="py-4 text-[9px] uppercase tracking-[0.2em] opacity-40">
+        Created via Ryzion
+      </div>
+    </div>
+  );
 }
 
 /* ============================================================
@@ -206,94 +351,138 @@ export function InvitationDashboard() {
 /* ============================================================
    2. TEMPLATES VIEW
    ============================================================ */
-const TEMPLATES_LIST = [
-  {
-    id: "classic",
-    name: "Classic Minimalist",
-    tier: "STANDARD",
-    color: "from-stone-800 to-stone-900",
-    preview: "Elegance in simplicity, white linen styles.",
-  },
-  {
-    id: "royal",
-    name: "Royal Gold",
-    tier: "PREMIUM",
-    color: "from-amber-950 to-stone-900",
-    preview: "Premium gold textures, luxury cards.",
-  },
-  {
-    id: "floral",
-    name: "Blossom Pink",
-    tier: "PREMIUM",
-    color: "from-rose-950 to-stone-900",
-    preview: "Dynamic flower illustrations, beautiful colors.",
-  },
-];
-
 export function InvitationTemplates() {
+  const queryClient = useQueryClient();
   const getAccount = useServerFn(getInvitationAccount);
-  const { data: account } = useQuery({
+  const selectTemplate = useServerFn(selectInvitationTemplate);
+  const updateBuilder = useServerFn(updateBuilderDocument);
+  const navigate = useNavigate();
+
+  const { data: account, refetch } = useQuery({
     queryKey: ["invitation-account"],
     queryFn: () => getAccount(),
   });
 
-  const [selectedTemplate, setSelectedTemplate] = useState("classic");
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const activeTemplateId = (account as any)?.template_id || "classic";
+
+  async function handleUseTemplate(templateId: string) {
+    setSavingId(templateId);
+    try {
+      const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+      if (tpl) {
+        const doc = instantiateTemplate(tpl);
+        await updateBuilder({ data: { doc } });
+      }
+      await selectTemplate({ data: { templateId } });
+      queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
+      await refetch();
+      navigate({ to: "/invitations/builder" });
+    } catch (e: any) {
+      alert(e.message || "Failed to apply template");
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   return (
     <InvitationViewWrapper activeTab="templates" title="Template Designs">
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Select Template Design</h2>
-          <p className="text-sm text-white/50 mt-1">
-            Choose a canvas for your wedding invitation website.
-          </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight text-white">Template Marketplace</h2>
+            <p className="text-sm text-white/50 mt-1">
+              Choose a premium wedding design layout. Click to preview inside the builder or apply instantly.
+            </p>
+          </div>
+          <Link
+            to="/invitations/builder"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold hover:bg-white/10 text-white"
+          >
+            Open Website Builder
+          </Link>
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
-          {TEMPLATES_LIST.map((t) => {
-            const isPremium = t.tier === "PREMIUM";
-            const currentPlanIsStandard = account?.selected_plan === "STANDARD";
-            const locked = isPremium && (!account?.selected_plan || currentPlanIsStandard);
-            const active = selectedTemplate === t.id;
+          {WEBSITE_TEMPLATES.map((t) => {
+            const active = activeTemplateId === t.id;
+            const theme = THEME_PRESETS[t.themePreset];
 
             return (
               <div
                 key={t.id}
-                onClick={() => !locked && setSelectedTemplate(t.id)}
-                className={`relative rounded-3xl border p-6 flex flex-col justify-between h-64 overflow-hidden transition-all ${
+                className={`relative rounded-3xl border p-6 flex flex-col justify-between h-[360px] overflow-hidden transition-all bg-white/[0.01] ${
                   active
                     ? "border-rose-500 ring-2 ring-rose-500/20"
                     : "border-white/10 hover:border-white/20"
-                } ${locked ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
+                }`}
               >
-                <div className={`absolute inset-0 bg-gradient-to-br ${t.color} opacity-40`} />
+                {/* Background Tint matching the preset */}
+                {theme && (
+                  <div
+                    className="absolute inset-0 opacity-[0.12] pointer-events-none"
+                    style={{
+                      background: `linear-gradient(135deg, ${theme.colors.primary}, ${theme.colors.accent})`,
+                    }}
+                  />
+                )}
 
-                <div className="relative z-10">
+                <div className="relative z-10 space-y-4">
                   <div className="flex justify-between items-start">
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${isPremium ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-white/10 text-white/80"}`}
-                    >
-                      {t.tier}
+                    <span className="text-[10px] text-white/40 uppercase tracking-widest block font-medium">
+                      {t.eventType.replace(/_/g, " ")}
                     </span>
-                    {active && <Check className="h-5 w-5 text-rose-400" />}
+                    <span
+                      className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                        t.isPremium
+                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                          : "bg-white/10 text-white/80"
+                      }`}
+                    >
+                      {t.isPremium ? "PREMIUM" : "STANDARD"}
+                    </span>
                   </div>
-                  <h4 className="text-lg font-bold text-white mt-4">{t.name}</h4>
-                  <p className="text-xs text-white/50 mt-2 leading-relaxed">{t.preview}</p>
+
+                  <div>
+                    <h4 className="text-lg font-bold text-white flex items-center gap-1.5">
+                      {t.name}
+                      {active && <CheckCircle className="h-4 w-4 text-rose-400" />}
+                    </h4>
+                    <p className="text-xs text-white/50 mt-2 leading-relaxed h-16 overflow-y-auto pr-1">
+                      Featuring beautiful display typography ({theme?.fonts.display || "Serif"}) combined with {t.sectionTypes.length} customized builder card sections.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="relative z-10 pt-4">
-                  {locked ? (
-                    <Link
-                      to="/invitations/billing"
-                      className="text-xs text-rose-400 font-semibold hover:underline flex items-center gap-1"
-                    >
-                      Upgrade to unlock <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : active ? (
-                    <span className="text-xs text-rose-400 font-semibold">Active Template</span>
-                  ) : (
-                    <span className="text-xs text-white/40">Select Template</span>
-                  )}
+                <div className="relative z-10 pt-4 flex flex-col gap-2">
+                  <Link
+                    to="/invitations/builder"
+                    search={{ previewTemplate: t.id }}
+                    className="w-full text-center rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 py-2.5 text-xs font-semibold text-white transition flex items-center justify-center gap-1"
+                  >
+                    <Globe className="h-3.5 w-3.5" /> Preview in Builder
+                  </Link>
+
+                  <button
+                    type="button"
+                    disabled={active || savingId !== null}
+                    onClick={() => handleUseTemplate(t.id)}
+                    className={`w-full rounded-xl py-2.5 text-xs font-bold transition flex items-center justify-center gap-1 ${
+                      active
+                        ? "bg-rose-500/10 border border-rose-500/20 text-rose-400 cursor-default"
+                        : "bg-rose-500 hover:bg-rose-600 text-white disabled:opacity-50"
+                    }`}
+                  >
+                    {savingId === t.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : active ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Currently Active
+                      </>
+                    ) : (
+                      "Use This Template"
+                    )}
+                  </button>
                 </div>
               </div>
             );
@@ -307,240 +496,25 @@ export function InvitationTemplates() {
 /* ============================================================
    3. WEBSITE BUILDER VIEW
    ============================================================ */
-export function InvitationBuilder() {
-  const queryClient = useQueryClient();
-  const getAccount = useServerFn(getInvitationAccount);
-  const checkSlug = useServerFn(checkSlugAvailability);
-  const saveSlug = useServerFn(updateInvitationSlug);
+import { BuilderApp } from "./builder/builder-app";
 
-  const { data: account, refetch } = useQuery({
+export function InvitationBuilder() {
+  const getAccount = useServerFn(getInvitationAccount);
+
+  const { data: account } = useQuery({
     queryKey: ["invitation-account"],
     queryFn: () => getAccount(),
   });
 
-  const [story, setStory] = useState(
-    "We met in college and realized we were meant for each other...",
-  );
-  const [venueAddress, setVenueAddress] = useState("Grand Banquet Hall, MG Road, Bangalore");
-
-  // Website Identity state
-  const [websiteName, setWebsiteName] = useState("");
-  const [publicSlug, setPublicSlug] = useState("");
-  const [slugStatus, setSlugStatus] = useState<"idle" | "checking" | "available" | "taken" | "invalid">("idle");
-  const [slugError, setSlugError] = useState<string | null>(null);
-  const [slugSuggestions, setSlugSuggestions] = useState<string[]>([]);
-  const [identitySaving, setIdentitySaving] = useState(false);
-  const [identityMsg, setIdentityMsg] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Sync from account
-  useEffect(() => {
-    if (account) {
-      setWebsiteName((account as any).website_name || `${account.bride_name} & ${account.groom_name}`);
-      setPublicSlug((account as any).public_slug || account.slug || "");
-    }
-  }, [account]);
-
-  // Debounced slug availability check
-  const handleSlugChange = useCallback((raw: string) => {
-    const cleaned = raw.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
-    setPublicSlug(cleaned);
-    setSlugError(null);
-    setSlugSuggestions([]);
-    setIdentityMsg(null);
-
-    if (cleaned.length < 3) {
-      setSlugStatus("idle");
-      return;
-    }
-
-    setSlugStatus("checking");
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
-      try {
-        const res = await checkSlug({ data: { slug: cleaned } });
-        if (res.available) {
-          setSlugStatus("available");
-          setSlugError(null);
-        } else {
-          setSlugStatus(res.error?.includes("reserved") ? "invalid" : "taken");
-          setSlugError(res.error || "Not available");
-          setSlugSuggestions(res.suggestions || []);
-        }
-      } catch {
-        setSlugStatus("idle");
-      }
-    }, 500);
-  }, [checkSlug]);
-
-  async function handleSaveIdentity() {
-    if (!websiteName.trim() || !publicSlug.trim()) return;
-    if (slugStatus === "taken" || slugStatus === "invalid") return;
-
-    setIdentitySaving(true);
-    setIdentityMsg(null);
-    try {
-      await saveSlug({ data: { websiteName: websiteName.trim(), publicSlug } });
-      setIdentityMsg("Website identity saved!");
-      queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
-      refetch();
-    } catch (e: any) {
-      setSlugError(e.message || "Failed to save");
-    } finally {
-      setIdentitySaving(false);
-    }
+  if (!account) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b] text-white/50">
+        <Loader2 className="h-5 w-5 animate-spin mr-2 text-rose-400" /> Loading account…
+      </div>
+    );
   }
 
-  const isPaid = account?.payment_status === "paid";
-
-  return (
-    <InvitationViewWrapper activeTab="builder" title="Website Builder">
-      <div className="mx-auto max-w-5xl space-y-6 pt-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight">Website Builder</h2>
-            <p className="text-sm text-white/50 mt-1">
-              Customize content, events, maps, and story variables.
-            </p>
-          </div>
-          <Link
-            to="/invitations/publish"
-            className="rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold hover:bg-white/90"
-          >
-            Publish Settings
-          </Link>
-        </div>
-
-        {/* Website Identity Section */}
-        <div className="rounded-2xl border border-rose-500/20 bg-gradient-to-br from-rose-500/5 via-transparent to-transparent p-6 space-y-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Globe className="h-5 w-5 text-rose-400" />
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider">Website Identity</h3>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-[11px] text-white/50">Website Name</span>
-              <input
-                value={websiteName}
-                onChange={(e) => { setWebsiteName(e.target.value); setIdentityMsg(null); }}
-                placeholder="Asha & Rohan's Wedding"
-                className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-[11px] text-white/50">Public URL</span>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
-                <span className="text-xs text-white/30 font-medium shrink-0">ryzion.app/</span>
-                <input
-                  value={publicSlug}
-                  onChange={(e) => handleSlugChange(e.target.value)}
-                  placeholder="asha-rohan"
-                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30 min-w-0"
-                />
-                <span className="shrink-0">
-                  {slugStatus === "checking" && <Loader2 className="h-4 w-4 animate-spin text-white/40" />}
-                  {slugStatus === "available" && <Check className="h-4 w-4 text-emerald-400" />}
-                  {(slugStatus === "taken" || slugStatus === "invalid") && <AlertCircle className="h-4 w-4 text-red-400" />}
-                </span>
-              </div>
-              {slugError && (
-                <p className="mt-1 text-[11px] text-red-400">{slugError}</p>
-              )}
-              {slugSuggestions.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {slugSuggestions.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => { setPublicSlug(s); handleSlugChange(s); }}
-                      className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-rose-300 hover:bg-white/10 transition"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </label>
-          </div>
-
-          {identityMsg && (
-            <p className="text-[11px] text-emerald-400">{identityMsg}</p>
-          )}
-
-          <button
-            type="button"
-            onClick={handleSaveIdentity}
-            disabled={identitySaving || slugStatus === "taken" || slugStatus === "invalid" || !publicSlug || publicSlug.length < 3}
-            className="rounded-xl bg-white/10 hover:bg-white/15 px-5 py-2 text-xs font-semibold text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {identitySaving ? <Loader2 className="h-4 w-4 animate-spin inline mr-1" /> : null}
-            Save Identity
-          </button>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          {/* Builder Form inputs */}
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-6 space-y-4">
-            <label className="block">
-              <span className="text-[11px] text-white/50">Our Love Story</span>
-              <textarea
-                value={story}
-                onChange={(e) => setStory(e.target.value)}
-                rows={4}
-                className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-[11px] text-white/50">Venue Location Address</span>
-              <input
-                value={venueAddress}
-                onChange={(e) => setVenueAddress(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
-              />
-            </label>
-          </div>
-
-          {/* Live Mobile Device preview */}
-          <div className="relative rounded-[40px] border-[8px] border-neutral-800 bg-[#0a0a0b] aspect-[9/16] overflow-hidden shadow-2xl p-4 flex flex-col justify-between">
-            {/* Draft watermark — always shown for unpaid accounts */}
-            {!isPaid && (
-              <div className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center gap-2">
-                <div className="rotate-[-20deg]">
-                  <span className="text-3xl font-extrabold text-rose-500/25 tracking-widest uppercase block text-center">
-                    DRAFT PREVIEW
-                  </span>
-                  <span className="text-[10px] font-bold text-rose-400/40 tracking-wider uppercase block text-center mt-1">
-                    Purchase ₹499 to Publish
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="text-center pt-8">
-              <span className="text-[10px] text-rose-400 uppercase tracking-widest font-semibold block">
-                Are getting married
-              </span>
-              <h2 className="text-2xl font-serif text-white mt-4">
-                {account?.bride_name} & {account?.groom_name}
-              </h2>
-              <div className="h-px w-24 bg-white/20 mx-auto my-6" />
-              <p className="text-xs text-white/60 px-4">{story}</p>
-            </div>
-
-            <div className="border-t border-white/15 pt-4 text-center">
-              <span className="text-[10px] text-white/40 uppercase tracking-wider block">
-                Join Us At
-              </span>
-              <span className="text-xs text-white/80 font-medium block mt-1">{venueAddress}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </InvitationViewWrapper>
-  );
+  return <BuilderApp invitationId={account.id} />;
 }
 
 /* ============================================================

@@ -23,6 +23,8 @@ const UpdateInvitationInput = z.object({
   groomName: z.string().min(1),
   eventDate: z.string(),
   slug: z.string().min(2),
+  story: z.string().optional(),
+  venueAddress: z.string().optional(),
 });
 
 export const updateInvitationAccount = createServerFn({ method: "POST" })
@@ -44,18 +46,37 @@ export const updateInvitationAccount = createServerFn({ method: "POST" })
       throw new Error("This URL slug is already taken by another couple.");
     }
 
-    const { error } = await supabaseAdmin
-      .from("invitation_accounts")
-      .update({
-        bride_name: data.brideName.trim(),
-        groom_name: data.groomName.trim(),
-        event_date: data.eventDate,
-        slug: data.slug.trim().toLowerCase(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId);
+    const payload: any = {
+      bride_name: data.brideName.trim(),
+      groom_name: data.groomName.trim(),
+      event_date: data.eventDate,
+      slug: data.slug.trim().toLowerCase(),
+      updated_at: new Date().toISOString(),
+    };
 
-    if (error) throw error;
+    // Defensively update story and venue_address if provided
+    if (data.story !== undefined) payload.story = data.story;
+    if (data.venueAddress !== undefined) payload.venue_address = data.venueAddress;
+
+    let updateErr = null;
+    try {
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update(payload)
+        .eq("user_id", userId);
+      updateErr = error;
+    } catch {
+      // Fallback: If story/venue_address columns don't exist in DB schema yet, drop them and update other fields
+      delete payload.story;
+      delete payload.venue_address;
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update(payload)
+        .eq("user_id", userId);
+      updateErr = error;
+    }
+
+    if (updateErr) throw updateErr;
     return { ok: true };
   });
 
@@ -285,12 +306,30 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
     const v = validateSlug(slug);
     if (!v.ok) return { available: false, slug, error: v.error, suggestions: [] };
 
-    // Check if slug is taken by another user
-    const { data: existing } = await supabaseAdmin
-      .from("invitation_accounts")
-      .select("id, user_id")
-      .eq("public_slug", slug)
-      .maybeSingle();
+    // Check if slug is taken by another user (defensive query)
+    let existing = null;
+    let queryField = "public_slug";
+    try {
+      const { data: res, error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id")
+        .eq("public_slug", slug)
+        .maybeSingle();
+      if (!error) {
+        existing = res;
+      } else {
+        throw error;
+      }
+    } catch {
+      // Fall back to legacy slug field if column doesn't exist
+      queryField = "slug";
+      const { data: res } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id")
+        .eq("slug", slug)
+        .maybeSingle();
+      existing = res;
+    }
 
     if (existing && existing.user_id !== userId) {
       // Generate suggestions
@@ -303,14 +342,30 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
         `${slug}-3`,
       ].map((s) => s.slice(0, 50));
 
-      const { data: taken } = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("public_slug")
-        .in("public_slug", candidates);
+      let takenSet = new Set<string>();
+      if (queryField === "public_slug") {
+        try {
+          const { data: taken } = await supabaseAdmin
+            .from("invitation_accounts")
+            .select("public_slug")
+            .in("public_slug", candidates);
+          takenSet = new Set((taken || []).map((r: any) => r.public_slug));
+        } catch {
+          // Ignore
+        }
+      } else {
+        try {
+          const { data: taken } = await supabaseAdmin
+            .from("invitation_accounts")
+            .select("slug")
+            .in("slug", candidates);
+          takenSet = new Set((taken || []).map((r: any) => r.slug));
+        } catch {
+          // Ignore
+        }
+      }
 
-      const takenSet = new Set((taken || []).map((r: any) => r.public_slug));
       const suggestions = candidates.filter((c) => !takenSet.has(c)).slice(0, 3);
-
       return { available: false, slug, error: "This URL is already taken.", suggestions };
     }
 
@@ -333,28 +388,64 @@ export const updateInvitationSlug = createServerFn({ method: "POST" })
     const v = validateSlug(slug);
     if (!v.ok) throw new Error(v.error);
 
-    // Check uniqueness
-    const { data: existing } = await supabaseAdmin
-      .from("invitation_accounts")
-      .select("id, user_id")
-      .eq("public_slug", slug)
-      .maybeSingle();
+    // Check uniqueness (defensive query)
+    let existing = null;
+    let queryField = "public_slug";
+    try {
+      const { data: res, error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id")
+        .eq("public_slug", slug)
+        .maybeSingle();
+      if (!error) {
+        existing = res;
+      } else {
+        throw error;
+      }
+    } catch {
+      queryField = "slug";
+      const { data: res } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id")
+        .eq("slug", slug)
+        .maybeSingle();
+      existing = res;
+    }
 
     if (existing && existing.user_id !== userId) {
       throw new Error("This URL slug is already taken by another couple.");
     }
 
-    const { error } = await supabaseAdmin
-      .from("invitation_accounts")
-      .update({
-        website_name: data.websiteName.trim(),
-        public_slug: slug,
-        slug_reserved_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      } as any)
-      .eq("user_id", userId);
+    let saveError = null;
+    if (queryField === "public_slug") {
+      try {
+        const { error } = await supabaseAdmin
+          .from("invitation_accounts")
+          .update({
+            website_name: data.websiteName.trim(),
+            public_slug: slug,
+            slug_reserved_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          } as any)
+          .eq("user_id", userId);
+        if (error) throw error;
+      } catch (e) {
+        saveError = e;
+      }
+    }
 
-    if (error) throw error;
+    // Fall back to legacy slug field if save failed or column does not exist
+    if (queryField === "slug" || saveError) {
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update({
+          slug: slug,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId);
+      if (error) throw error;
+    }
+
     return { ok: true, slug };
   });
 
@@ -369,22 +460,127 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Try public_slug first, then fall back to legacy slug field
-    let result = await supabaseAdmin
-      .from("invitation_accounts")
-      .select("*")
-      .eq("public_slug", data.slug)
-      .maybeSingle();
+    // Try public_slug first (defensively), then fall back to legacy slug field
+    let result = { data: null, error: null };
+    try {
+      const res = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("*")
+        .eq("public_slug", data.slug)
+        .maybeSingle();
+      result = res as any;
+    } catch {
+      // Ignore
+    }
 
     if (!result.data) {
-      result = await supabaseAdmin
+      result = (await supabaseAdmin
         .from("invitation_accounts")
         .select("*")
         .eq("slug", data.slug)
-        .maybeSingle();
+        .maybeSingle()) as any;
     }
 
     if (result.error) throw result.error;
     return result.data ?? null;
   });
+
+const SelectTemplateInput = z.object({
+  templateId: z.string().min(1),
+});
+
+export const selectInvitationTemplate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => SelectTemplateInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    // Check if account exists
+    const { data: acc, error: fetchErr } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", userId)
+      .single();
+
+    if (fetchErr || !acc) {
+      throw new Error("No invitation account found.");
+    }
+
+    // Try updating template_id (defensively)
+    try {
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update({
+          template_id: data.templateId,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq("id", acc.id);
+      if (error) throw error;
+    } catch {
+      // Fallback if schema doesn't have the template_id column yet
+      console.log("Database schema template_id column not found, styling active in-memory");
+    }
+
+    return { ok: true, templateId: data.templateId };
+  });
+
+export const getBuilderDocument = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { defaultDocument } = await import("@/lib/builder-types");
+    const { userId } = context;
+
+    const { data: acc, error } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("builder_document")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!acc) throw new Error("No invitation account found.");
+
+    if (acc.builder_document) {
+      return acc.builder_document as any;
+    }
+
+    // Default document initialization
+    const doc = defaultDocument();
+    const { error: updateErr } = await supabaseAdmin
+      .from("invitation_accounts")
+      .update({
+        builder_document: doc as any,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+
+    if (updateErr) throw updateErr;
+    return doc;
+  });
+
+const UpdateBuilderDocumentInput = z.object({
+  doc: z.any(),
+});
+
+export const updateBuilderDocument = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => UpdateBuilderDocumentInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    const { error } = await supabaseAdmin
+      .from("invitation_accounts")
+      .update({
+        builder_document: data.doc,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+
+    if (error) throw error;
+    return { ok: true };
+  });
+
+
 

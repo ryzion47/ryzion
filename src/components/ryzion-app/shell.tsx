@@ -102,7 +102,7 @@ function useSessionUser() {
           user_type: profile?.user_type || null,
           company_type: profile?.company_type || null,
           disabled_modules: Array.isArray(profile?.disabled_modules)
-            ? profile.disabled_modules
+            ? (profile.disabled_modules as string[])
             : null,
           studio: profile?.studio || null,
         });
@@ -224,6 +224,22 @@ export function Layout({
       <div className="min-h-screen grid place-items-center bg-[var(--op-bg)] text-white/40 text-sm">
         Loading workspace…
       </div>
+    );
+  }
+
+  const isBuilderPath = path === "/invitations/builder";
+
+  if (isBuilderPath) {
+    return (
+      <OperatorThemeScope>
+        <ModuleRegistryProvider user={user}>
+          <div className={dark ? "dark" : ""}>
+            <div className="min-h-screen bg-[#0a0a0b] text-[var(--op-fg)] antialiased">
+              <main className="h-screen w-screen overflow-hidden">{children}</main>
+            </div>
+          </div>
+        </ModuleRegistryProvider>
+      </OperatorThemeScope>
     );
   }
 
