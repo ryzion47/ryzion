@@ -7,38 +7,39 @@ isn't listed here, don't rename it.
 ## 1. UI copy map
 
 Applied everywhere except:
+
 - Marketing site sections that specifically pitch weddings.
 - Wedding-specific templates (invitation designs, checklist presets) —
-  those keep their names because they *are* wedding-specific.
+  those keep their names because they _are_ wedding-specific.
 
-| Old (Wedding) | New (Event) |
-| --- | --- |
-| Wedding | Event |
-| Bride | Primary Client |
-| Groom | Secondary Client |
-| Wedding Date | Event Date |
-| Wedding Gallery | Event Gallery |
-| Wedding Website | Event Website |
+| Old (Wedding)      | New (Event)        |
+| ------------------ | ------------------ |
+| Wedding            | Event              |
+| Bride              | Primary Client     |
+| Groom              | Secondary Client   |
+| Wedding Date       | Event Date         |
+| Wedding Gallery    | Event Gallery      |
+| Wedding Website    | Event Website      |
 | Wedding Invitation | Digital Invitation |
-| Wedding Timeline | Event Timeline |
-| Wedding Team | Event Team |
-| Wedding Package | Service Package |
-| Wedding Vendors | Event Vendors |
-| Wedding Planner | Event Planner |
-| Wedding CRM | Event CRM |
-| Wedding Management | Event Management |
-| Wedding Client | Client |
-| Wedding Lead | Lead |
-| Wedding Booking | Event Booking |
-| Wedding Contract | Service Agreement |
-| Wedding Album | Gallery Album |
-| Wedding Story | Event Story |
-| Wedding Checklist | Event Checklist |
-| Wedding Guests | Guests |
-| Wedding Tasks | Event Tasks |
-| Wedding Services | Event Services |
-| Weddings/month | Events/month |
-| Wedding volume | Event volume |
+| Wedding Timeline   | Event Timeline     |
+| Wedding Team       | Event Team         |
+| Wedding Package    | Service Package    |
+| Wedding Vendors    | Event Vendors      |
+| Wedding Planner    | Event Planner      |
+| Wedding CRM        | Event CRM          |
+| Wedding Management | Event Management   |
+| Wedding Client     | Client             |
+| Wedding Lead       | Lead               |
+| Wedding Booking    | Event Booking      |
+| Wedding Contract   | Service Agreement  |
+| Wedding Album      | Gallery Album      |
+| Wedding Story      | Event Story        |
+| Wedding Checklist  | Event Checklist    |
+| Wedding Guests     | Guests             |
+| Wedding Tasks      | Event Tasks        |
+| Wedding Services   | Event Services     |
+| Weddings/month     | Events/month       |
+| Wedding volume     | Event volume       |
 
 ## 2. Event types (enum)
 
@@ -65,14 +66,14 @@ Two-phase to keep zero downtime:
 **Phase A (this migration)** — add generic columns, backfill, keep old
 as aliases via generated columns.
 
-| Table | Old col | New col |
-| --- | --- | --- |
-| `projects` | `wedding_date` | `event_date` |
-| `crm_leads` | `wedding_date` | `event_date` |
-| `wedding_invites` | `bride_name` | `primary_client_name` |
-| `wedding_invites` | `groom_name` | `secondary_client_name` |
-| `wedding_invites` | `wedding_date` | `event_date` |
-| `builder_sites` | `wedding_date` | `event_date` |
+| Table             | Old col        | New col                 |
+| ----------------- | -------------- | ----------------------- |
+| `projects`        | `wedding_date` | `event_date`            |
+| `crm_leads`       | `wedding_date` | `event_date`            |
+| `wedding_invites` | `bride_name`   | `primary_client_name`   |
+| `wedding_invites` | `groom_name`   | `secondary_client_name` |
+| `wedding_invites` | `wedding_date` | `event_date`            |
+| `builder_sites`   | `wedding_date` | `event_date`            |
 
 Old columns become `GENERATED ALWAYS AS (event_date) STORED` so existing
 reads keep working.
@@ -82,10 +83,10 @@ code stops reading them.
 
 ## 4. Route + component renames
 
-| Old | New | Reason |
-| --- | --- | --- |
-| `/app/invites` | `/app/invitations` | remove wedding-only flavor; keep redirect |
-| `wedding-*` template folders | `event-*` | only where wedding isn't the actual subject |
+| Old                          | New                | Reason                                      |
+| ---------------------------- | ------------------ | ------------------------------------------- |
+| `/app/invites`               | `/app/invitations` | remove wedding-only flavor; keep redirect   |
+| `wedding-*` template folders | `event-*`          | only where wedding isn't the actual subject |
 
 Component filenames stay as-is where they read naturally (`gallery.tsx`,
 `crm.tsx`). Files with literal "wedding" in the name are renamed only if

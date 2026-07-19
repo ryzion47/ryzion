@@ -69,6 +69,7 @@ The upcoming migration rewrites those policies against org membership
 instead of `owner_id`.
 
 Tables that need special handling:
+
 - `user_roles` — read allowed via `has_role()` only.
 - `organizations`, `organization_members` (new) — read allowed only to
   members; write allowed only to owners/admins of the same org.
@@ -94,7 +95,7 @@ scoped queries only).
 
 - ⚠ No global audit table yet. Later slice adds
   `audit_events(id, org_id, actor_user_id, action, entity, entity_id,
-   before jsonb, after jsonb, created_at)` populated by triggers on
+ before jsonb, after jsonb, created_at)` populated by triggers on
   sensitive tables (invoices, payments, roles, org membership).
 
 ## 11. Error handling

@@ -6,8 +6,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { signUpUser } from "@/lib/auth.functions";
 
-
-
 export function SignUpPage() {
   const navigate = useNavigate();
   const registerUser = useServerFn(signUpUser);
@@ -67,7 +65,7 @@ export function SignUpPage() {
       });
       setLoading(false);
       setNotice("Account created successfully!");
-      
+
       // Auto sign-in locally
       const { error: signInErr } = await supabase.auth.signInWithPassword({
         email,
@@ -105,7 +103,9 @@ export function SignUpPage() {
         >
           <div className="mb-6 flex items-center justify-between text-sm">
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">R</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
+                R
+              </span>
               <span className="font-medium">Ryzion</span>
               <span className="text-white/40">· Event OS</span>
             </div>
@@ -151,7 +151,9 @@ export function SignUpPage() {
 
           <div className="relative my-6 flex items-center justify-center">
             <span className="absolute inset-x-0 h-px bg-white/10" />
-            <span className="relative bg-[#0d0d0f] px-3 text-xs uppercase tracking-widest text-white/30">Or email register</span>
+            <span className="relative bg-[#0d0d0f] px-3 text-xs uppercase tracking-widest text-white/30">
+              Or email register
+            </span>
           </div>
 
           <div className="space-y-4">
@@ -197,8 +199,6 @@ export function SignUpPage() {
                 />
               </div>
             </label>
-
-
 
             {/* Passwords */}
             <div className="grid grid-cols-2 gap-4">
@@ -264,20 +264,37 @@ export function SignUpPage() {
             </div>
           </div>
 
-          {error && <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
-          {notice && <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">{notice}</div>}
+          {error && (
+            <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
+              {notice}
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
             className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (<>Create account <ArrowRight className="h-4 w-4" /></>)}
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>
+                Create account <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
 
           <div className="mt-6 text-center text-xs text-white/40">
             Already have an account?{" "}
-            <Link to="/login" className="text-white/60 hover:text-white underline underline-offset-2 font-medium">
+            <Link
+              to="/login"
+              className="text-white/60 hover:text-white underline underline-offset-2 font-medium"
+            >
               Sign in
             </Link>
           </div>

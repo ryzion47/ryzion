@@ -15,7 +15,11 @@ export const listBuilderData = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const [sites, templates] = await Promise.all([
-      supabase.from("builder_sites").select("*").eq("owner_id", userId).order("updated_at", { ascending: false }),
+      supabase
+        .from("builder_sites")
+        .select("*")
+        .eq("owner_id", userId)
+        .order("updated_at", { ascending: false }),
       supabase.from("builder_templates").select("*").eq("active", true),
     ]);
     return { sites: sites.data ?? [], templates: templates.data ?? [] };
@@ -24,16 +28,26 @@ export const listBuilderData = createServerFn({ method: "GET" })
 export const createSite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      slug: z.string().min(2).max(60).regex(/^[a-z0-9-]+$/),
-      title: z.string().min(1).max(120),
-      templateCode: z.string().optional(),
-    }).parse(d),
+    z
+      .object({
+        slug: z
+          .string()
+          .min(2)
+          .max(60)
+          .regex(/^[a-z0-9-]+$/),
+        title: z.string().min(1).max(120),
+        templateCode: z.string().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: tpl } = data.templateCode
-      ? await supabase.from("builder_templates").select("sections").eq("code", data.templateCode).maybeSingle()
+      ? await supabase
+          .from("builder_templates")
+          .select("sections")
+          .eq("code", data.templateCode)
+          .maybeSingle()
       : { data: null };
     const { data: site, error } = await supabase
       .from("builder_sites")
@@ -53,15 +67,17 @@ export const createSite = createServerFn({ method: "POST" })
 export const saveSite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      siteId: z.string().uuid(),
-      content: z.record(z.string(), z.any()),
-      title: z.string().optional(),
-      seoTitle: z.string().optional(),
-      seoDescription: z.string().optional(),
-      label: z.string().optional(),
-      snapshot: z.boolean().default(true),
-    }).parse(d),
+    z
+      .object({
+        siteId: z.string().uuid(),
+        content: z.record(z.string(), z.any()),
+        title: z.string().optional(),
+        seoTitle: z.string().optional(),
+        seoDescription: z.string().optional(),
+        label: z.string().optional(),
+        snapshot: z.boolean().default(true),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
@@ -95,7 +111,13 @@ export const saveSite = createServerFn({ method: "POST" })
         .order("created_at", { ascending: false })
         .range(30, 999);
       if (old && old.length) {
-        await supabase.from("builder_versions").delete().in("id", old.map((v) => v.id));
+        await supabase
+          .from("builder_versions")
+          .delete()
+          .in(
+            "id",
+            old.map((v) => v.id),
+          );
       }
     }
 
@@ -144,7 +166,10 @@ export const publishSite = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: site, error } = await supabase
       .from("builder_sites")
-      .update({ published: data.published, published_at: data.published ? new Date().toISOString() : null })
+      .update({
+        published: data.published,
+        published_at: data.published ? new Date().toISOString() : null,
+      })
       .eq("id", data.siteId)
       .eq("owner_id", userId)
       .select("*")
@@ -167,11 +192,13 @@ const AiCopySchema = z.object({
 export const generateAiCopy = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      siteId: z.string().uuid().optional(),
-      prompt: z.string().min(4).max(1000),
-      tone: z.enum(["romantic", "modern", "minimal", "playful", "traditional"]).default("modern"),
-    }).parse(d),
+    z
+      .object({
+        siteId: z.string().uuid().optional(),
+        prompt: z.string().min(4).max(1000),
+        tone: z.enum(["romantic", "modern", "minimal", "playful", "traditional"]).default("modern"),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const key = process.env.OPENROUTER_API_KEY;
@@ -199,8 +226,12 @@ export const generateAiCopy = createServerFn({ method: "POST" })
       return output;
     } catch (e: any) {
       const msg = String(e?.message ?? e);
-      if (msg.includes("429")) throw new Response("Rate limited — try again in a moment.", { status: 429 });
-      if (msg.includes("402")) throw new Response("AI credits exhausted. Add credits in Settings → Plans & credits.", { status: 402 });
+      if (msg.includes("429"))
+        throw new Response("Rate limited — try again in a moment.", { status: 429 });
+      if (msg.includes("402"))
+        throw new Response("AI credits exhausted. Add credits in Settings → Plans & credits.", {
+          status: 402,
+        });
       throw new Response(`AI failed: ${msg}`, { status: 500 });
     }
   });

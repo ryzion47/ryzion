@@ -16,8 +16,8 @@ import type { Database } from "@/integrations/supabase/types";
 export type RateLimitResult = {
   allowed: boolean;
   remaining: number;
-  resetAt: string;      // ISO
-  retryAfter: number;   // seconds; 0 when allowed
+  resetAt: string; // ISO
+  retryAfter: number; // seconds; 0 when allowed
   limit: number;
   bucket: string;
   key: string;
@@ -30,15 +30,22 @@ export interface RateLimitStore {
 /* ------------------------- Postgres store ------------------------- */
 
 function serverClient() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL;
-  const anon = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY! || import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const url =
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL;
+  const anon =
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY! ||
+    import.meta.env.VITE_SUPABASE_ANON_KEY;
   const key = anon;
   return createClient<Database>(url!, key!, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) => {
         const h = new Headers(init?.headers);
-        if (key.startsWith("sb_") && h.get("Authorization") === `Bearer ${key}`) h.delete("Authorization");
+        if (key.startsWith("sb_") && h.get("Authorization") === `Bearer ${key}`)
+          h.delete("Authorization");
         h.set("apikey", key);
         return fetch(input, { ...init, headers: h });
       },
@@ -49,12 +56,15 @@ function serverClient() {
 export const postgresStore: RateLimitStore = {
   async hit(bucket, key, limit, windowSeconds) {
     const supa = serverClient();
-    const { data, error } = await supa.rpc("rl_hit" as never, {
-      _bucket: bucket,
-      _key: key,
-      _limit: limit,
-      _window_seconds: windowSeconds,
-    } as never);
+    const { data, error } = await supa.rpc(
+      "rl_hit" as never,
+      {
+        _bucket: bucket,
+        _key: key,
+        _limit: limit,
+        _window_seconds: windowSeconds,
+      } as never,
+    );
 
     if (error || !data) {
       // Fail-open — never take down auth because the limiter is unreachable.
@@ -98,29 +108,62 @@ const num = (v: string | undefined, fallback: number) => {
 
 // Fixed-window, per-bucket policies. Override with env: RL_<BUCKET>_LIMIT / RL_<BUCKET>_WINDOW (seconds).
 export const RL_POLICIES = {
-  login:         { limit: num(process.env.RL_LOGIN_LIMIT, 10),        windowSeconds: num(process.env.RL_LOGIN_WINDOW, 300) },     //  10 / 5 min
-  signup:        { limit: num(process.env.RL_SIGNUP_LIMIT, 5),        windowSeconds: num(process.env.RL_SIGNUP_WINDOW, 3600) },   //   5 / hour
-  forgot:        { limit: num(process.env.RL_FORGOT_LIMIT, 3),        windowSeconds: num(process.env.RL_FORGOT_WINDOW, 900) },    //   3 / 15 min
-  reset:         { limit: num(process.env.RL_RESET_LIMIT, 5),         windowSeconds: num(process.env.RL_RESET_WINDOW, 900) },     //   5 / 15 min
-  ai:            { limit: num(process.env.RL_AI_LIMIT, 60),           windowSeconds: num(process.env.RL_AI_WINDOW, 60) },         //  60 / min
-  ai_daily:      { limit: num(process.env.RL_AI_DAILY_LIMIT, 500),    windowSeconds: num(process.env.RL_AI_DAILY_WINDOW, 86400) },// 500 / day
-  invite:        { limit: num(process.env.RL_INVITE_LIMIT, 20),       windowSeconds: num(process.env.RL_INVITE_WINDOW, 3600) },   //  20 / hour
-  user_create:   { limit: num(process.env.RL_USER_CREATE_LIMIT, 10),  windowSeconds: num(process.env.RL_USER_CREATE_WINDOW, 3600)},//  10 / hour
-  upload:        { limit: num(process.env.RL_UPLOAD_LIMIT, 120),      windowSeconds: num(process.env.RL_UPLOAD_WINDOW, 60) },     // 120 / min
-  upload_daily:  { limit: num(process.env.RL_UPLOAD_DAILY_LIMIT, 2000),windowSeconds: num(process.env.RL_UPLOAD_DAILY_WINDOW, 86400)},
-  signed_url:    { limit: num(process.env.RL_SIGNED_URL_LIMIT, 300),  windowSeconds: num(process.env.RL_SIGNED_URL_WINDOW, 60) },
-  public_form:   { limit: num(process.env.RL_PUBLIC_FORM_LIMIT, 20),  windowSeconds: num(process.env.RL_PUBLIC_FORM_WINDOW, 3600)},
-  webhook:       { limit: num(process.env.RL_WEBHOOK_LIMIT, 600),     windowSeconds: num(process.env.RL_WEBHOOK_WINDOW, 60) },
+  login: {
+    limit: num(process.env.RL_LOGIN_LIMIT, 10),
+    windowSeconds: num(process.env.RL_LOGIN_WINDOW, 300),
+  }, //  10 / 5 min
+  signup: {
+    limit: num(process.env.RL_SIGNUP_LIMIT, 5),
+    windowSeconds: num(process.env.RL_SIGNUP_WINDOW, 3600),
+  }, //   5 / hour
+  forgot: {
+    limit: num(process.env.RL_FORGOT_LIMIT, 3),
+    windowSeconds: num(process.env.RL_FORGOT_WINDOW, 900),
+  }, //   3 / 15 min
+  reset: {
+    limit: num(process.env.RL_RESET_LIMIT, 5),
+    windowSeconds: num(process.env.RL_RESET_WINDOW, 900),
+  }, //   5 / 15 min
+  ai: { limit: num(process.env.RL_AI_LIMIT, 60), windowSeconds: num(process.env.RL_AI_WINDOW, 60) }, //  60 / min
+  ai_daily: {
+    limit: num(process.env.RL_AI_DAILY_LIMIT, 500),
+    windowSeconds: num(process.env.RL_AI_DAILY_WINDOW, 86400),
+  }, // 500 / day
+  invite: {
+    limit: num(process.env.RL_INVITE_LIMIT, 20),
+    windowSeconds: num(process.env.RL_INVITE_WINDOW, 3600),
+  }, //  20 / hour
+  user_create: {
+    limit: num(process.env.RL_USER_CREATE_LIMIT, 10),
+    windowSeconds: num(process.env.RL_USER_CREATE_WINDOW, 3600),
+  }, //  10 / hour
+  upload: {
+    limit: num(process.env.RL_UPLOAD_LIMIT, 120),
+    windowSeconds: num(process.env.RL_UPLOAD_WINDOW, 60),
+  }, // 120 / min
+  upload_daily: {
+    limit: num(process.env.RL_UPLOAD_DAILY_LIMIT, 2000),
+    windowSeconds: num(process.env.RL_UPLOAD_DAILY_WINDOW, 86400),
+  },
+  signed_url: {
+    limit: num(process.env.RL_SIGNED_URL_LIMIT, 300),
+    windowSeconds: num(process.env.RL_SIGNED_URL_WINDOW, 60),
+  },
+  public_form: {
+    limit: num(process.env.RL_PUBLIC_FORM_LIMIT, 20),
+    windowSeconds: num(process.env.RL_PUBLIC_FORM_WINDOW, 3600),
+  },
+  webhook: {
+    limit: num(process.env.RL_WEBHOOK_LIMIT, 600),
+    windowSeconds: num(process.env.RL_WEBHOOK_WINDOW, 60),
+  },
 } as const;
 
 export type BucketName = keyof typeof RL_POLICIES;
 
 const store: RateLimitStore = postgresStore;
 
-export async function enforce(
-  bucket: BucketName,
-  key: string,
-): Promise<RateLimitResult> {
+export async function enforce(bucket: BucketName, key: string): Promise<RateLimitResult> {
   const policy = RL_POLICIES[bucket];
   return store.hit(bucket, `${bucket}:${key}`, policy.limit, policy.windowSeconds);
 }
@@ -187,12 +230,7 @@ export function clientIpFromRequest(req: Request): string {
   const h = req.headers;
   const xff = h.get("x-forwarded-for");
   if (xff) return xff.split(",")[0]!.trim();
-  return (
-    h.get("cf-connecting-ip") ||
-    h.get("x-real-ip") ||
-    h.get("fly-client-ip") ||
-    "unknown"
-  );
+  return h.get("cf-connecting-ip") || h.get("x-real-ip") || h.get("fly-client-ip") || "unknown";
 }
 
 export function normalizeEmail(email: string | null | undefined): string {

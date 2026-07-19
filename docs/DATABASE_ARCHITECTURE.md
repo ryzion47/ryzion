@@ -6,76 +6,76 @@ Postgres 15 (managed by Supabase). All application data lives in the `public` sc
 
 ## Enums
 
-| Enum | Values |
-| --- | --- |
-| `app_role` | `superadmin`, `owner`, `admin`, `manager`, `member`, `viewer` (see `user_roles`) |
-| `org_role_enum` | `owner`, `admin`, `manager`, `member`, `viewer` |
+| Enum              | Values                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `app_role`        | `superadmin`, `owner`, `admin`, `manager`, `member`, `viewer` (see `user_roles`)                                         |
+| `org_role_enum`   | `owner`, `admin`, `manager`, `member`, `viewer`                                                                          |
 | `event_type_enum` | 25 values including `wedding`, `birthday`, `corporate`, `festival`, `fashion_show`, `product_launch`, `conference`, etc. |
 
 ## Tables (by domain)
 
 ### Identity + Tenancy
 
-| Table | Columns | Purpose |
-| --- | --- | --- |
-| `profiles` | 22 | 1:1 with `auth.users`. Onboarding fields, active org, status (active/suspended/deleted). |
-| `user_roles` | 3 | Platform roles. `(user_id, role)` unique. |
-| `organizations` | 12 | Tenant. `event_type`, `storage_provider`, `plan`, `owner_id`. |
-| `organization_members` | 8 | (`organization_id`, `user_id`, `role`) — membership + org-role. |
+| Table                  | Columns | Purpose                                                                                  |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `profiles`             | 22      | 1:1 with `auth.users`. Onboarding fields, active org, status (active/suspended/deleted). |
+| `user_roles`           | 3       | Platform roles. `(user_id, role)` unique.                                                |
+| `organizations`        | 12      | Tenant. `event_type`, `storage_provider`, `plan`, `owner_id`.                            |
+| `organization_members` | 8       | (`organization_id`, `user_id`, `role`) — membership + org-role.                          |
 
 ### CRM
 
-| Table | Columns |
-| --- | --- |
-| `crm_pipelines` | 7 |
-| `crm_stages` | 11 |
-| `crm_leads` | 21 |
-| `crm_tasks` | 14 |
+| Table           | Columns |
+| --------------- | ------- |
+| `crm_pipelines` | 7       |
+| `crm_stages`    | 11      |
+| `crm_leads`     | 21      |
+| `crm_tasks`     | 14      |
 
 ### Delivery
 
-| Table | Columns |
-| --- | --- |
-| `projects` | 15 |
-| `calendar_events` | 14 |
-| `team_members` | 17 |
-| `team_attendance` | 8 |
-| `gallery_albums` | 8 |
+| Table             | Columns |
+| ----------------- | ------- |
+| `projects`        | 15      |
+| `calendar_events` | 14      |
+| `team_members`    | 17      |
+| `team_attendance` | 8       |
+| `gallery_albums`  | 8       |
 
 ### Storage
 
-| Table | Columns |
-| --- | --- |
-| `storage_buckets` | 10 |
-| `storage_assets` | 22 |
-| `storage_pipeline_jobs` | 11 |
-| `storage_tier_rules` | 9 |
-| `storage_usage_daily` | 9 |
+| Table                   | Columns |
+| ----------------------- | ------- |
+| `storage_buckets`       | 10      |
+| `storage_assets`        | 22      |
+| `storage_pipeline_jobs` | 11      |
+| `storage_tier_rules`    | 9       |
+| `storage_usage_daily`   | 9       |
 
 ### Website / Invitations
 
-| Table | Columns |
-| --- | --- |
-| `builder_sites` | 18 |
-| `builder_versions` | 7 |
-| `builder_templates` | 8 |
-| `builder_ai_generations` | 8 |
-| `wedding_invites` | 18 (retains alias columns `bride_name`, `groom_name`, `wedding_date` for backward compat) |
-| `domains` | 7 |
-| `templates` | 8 |
+| Table                    | Columns                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------- |
+| `builder_sites`          | 18                                                                                        |
+| `builder_versions`       | 7                                                                                         |
+| `builder_templates`      | 8                                                                                         |
+| `builder_ai_generations` | 8                                                                                         |
+| `wedding_invites`        | 18 (retains alias columns `bride_name`, `groom_name`, `wedding_date` for backward compat) |
+| `domains`                | 7                                                                                         |
+| `templates`              | 8                                                                                         |
 
 ### Finance + Marketplace
 
-| Table | Columns |
-| --- | --- |
-| `invoices` | 17 |
-| `payments` | 12 |
-| `coupons` | 8 |
-| `subscriptions` | 8 |
-| `marketplace_vendors` | 20 |
-| `vendor_quotes` | 8 |
-| `studios` | 11 |
-| `support_tickets` | 9 |
+| Table                 | Columns |
+| --------------------- | ------- |
+| `invoices`            | 17      |
+| `payments`            | 12      |
+| `coupons`             | 8       |
+| `subscriptions`       | 8       |
+| `marketplace_vendors` | 20      |
+| `vendor_quotes`       | 8       |
+| `studios`             | 11      |
+| `support_tickets`     | 9       |
 
 ## Multi-tenancy columns
 
@@ -97,21 +97,22 @@ WITH CHECK (public.is_org_member(auth.uid(), organization_id));
 
 ## Functions (all SECURITY DEFINER, pinned search_path)
 
-| Function | Purpose |
-| --- | --- |
-| `has_role(user, role)` | Platform-role check. |
-| `is_org_member(user, org)` | Membership check. |
-| `org_has_role(user, org, roles[])` | Org-role check with array. |
-| `current_org()` | Reads `profiles.current_organization_id`. |
-| `handle_new_user()` | Trigger — creates `profiles` row on `auth.users` insert. |
-| `tg_set_organization_id()` | Trigger — sets `organization_id` from `current_org()` on insert. |
-| `tg_touch_updated_at()` | Trigger — bumps `updated_at`. |
-| `ensure_default_pipeline(user)` | Creates default CRM pipeline + 6 stages on first CRM use. |
-| `enqueue_derivative_jobs(asset)` | Enqueues thumb/webp/avif jobs for a storage asset. |
+| Function                           | Purpose                                                          |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `has_role(user, role)`             | Platform-role check.                                             |
+| `is_org_member(user, org)`         | Membership check.                                                |
+| `org_has_role(user, org, roles[])` | Org-role check with array.                                       |
+| `current_org()`                    | Reads `profiles.current_organization_id`.                        |
+| `handle_new_user()`                | Trigger — creates `profiles` row on `auth.users` insert.         |
+| `tg_set_organization_id()`         | Trigger — sets `organization_id` from `current_org()` on insert. |
+| `tg_touch_updated_at()`            | Trigger — bumps `updated_at`.                                    |
+| `ensure_default_pipeline(user)`    | Creates default CRM pipeline + 6 stages on first CRM use.        |
+| `enqueue_derivative_jobs(asset)`   | Enqueues thumb/webp/avif jobs for a storage asset.               |
 
 ## Triggers
 
 Two logical categories, applied per-table:
+
 - `tg_set_organization_id BEFORE INSERT` on 22 tenant tables.
 - `tg_touch_updated_at BEFORE UPDATE` on tables with `updated_at`.
 

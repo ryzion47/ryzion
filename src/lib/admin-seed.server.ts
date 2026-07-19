@@ -22,7 +22,9 @@ export async function seedSuperAdminFromEnv() {
 
   const { data: existing } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const found = existing?.users?.find((u: any) => (u.email ?? "").toLowerCase() === email.toLowerCase());
+  const found = existing?.users?.find(
+    (u: any) => (u.email ?? "").toLowerCase() === email.toLowerCase(),
+  );
 
   let userId: string;
   let created = false;
@@ -36,14 +38,18 @@ export async function seedSuperAdminFromEnv() {
       email_confirm: true,
       user_metadata: { full_name: "Platform Super Admin" },
     });
-    if (error || !data?.user) return { ok: false as const, reason: error?.message ?? "createUser failed" };
+    if (error || !data?.user)
+      return { ok: false as const, reason: error?.message ?? "createUser failed" };
     userId = data.user.id;
     created = true;
   }
 
   await admin
     .from("profiles")
-    .upsert({ id: userId, email, full_name: "Platform Super Admin", status: "active" }, { onConflict: "id" });
+    .upsert(
+      { id: userId, email, full_name: "Platform Super Admin", status: "active" },
+      { onConflict: "id" },
+    );
 
   await admin
     .from("user_roles")

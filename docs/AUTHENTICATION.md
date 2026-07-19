@@ -26,6 +26,7 @@ sequenceDiagram
 ```
 
 ## Features Supported
+
 - **Email + Password**: Standard secure B2B authentication.
 - **Google OAuth**: Integrated login and signup.
 - **Phone OTP**: Passwordless SMS-based access code flow.

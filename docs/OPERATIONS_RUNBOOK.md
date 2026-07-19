@@ -10,16 +10,17 @@ _Last reviewed: 2026-07-18_
 
 ## 0. System at a glance
 
-| Layer | Provider | Access |
-|---|---|---|
-| Frontend + SSR (TanStack Start on Vercel Edge) | Vercel | Vercel dashboard → project `ryzion` |
-| Database + Auth + Realtime | Supabase (managed) | Backend |
-| Storage | Backblaze B2 | — |
-| AI Gateway | AI Gateway | via `OPENROUTER_API_KEY` | B2 web console |
-| CDN + DNS | Cloudflare | Cloudflare dashboard |
-| Payments | Razorpay | Razorpay dashboard |
+| Layer                                          | Provider           | Access                              |
+| ---------------------------------------------- | ------------------ | ----------------------------------- |
+| Frontend + SSR (TanStack Start on Vercel Edge) | Vercel             | Vercel dashboard → project `ryzion` |
+| Database + Auth + Realtime                     | Supabase (managed) | Backend                             |
+| Storage                                        | Backblaze B2       | —                                   |
+| AI Gateway                                     | AI Gateway         | via `OPENROUTER_API_KEY`            | B2 web console |
+| CDN + DNS                                      | Cloudflare         | Cloudflare dashboard                |
+| Payments                                       | Razorpay           | Razorpay dashboard                  |
 
 Three environments, fully isolated (see `docs/ENVIRONMENTS.md`):
+
 - **development** — sandbox previews, seeded demo data, no real payments.
 - **staging** — production-shaped, real integrations in test mode.
 - **production** — live customers. Sacred.
@@ -72,6 +73,7 @@ Effect is immediate (edge cache flushes in < 30 s). No rebuild needed.
 ### 2.2 Backend / database
 
 Migrations are forward-only. To undo:
+
 1. Write a new **compensating migration** that reverses the change (drop
    column, restore prior policy, etc.).
 2. Ship it via the migration tool.
@@ -84,6 +86,7 @@ Never edit past migration files. Never run destructive SQL by hand on prod.
 
 B2 buckets have **object lock + versioning** enabled in production (see
 `docs/BACKBLAZE_SETUP.md`). To recover:
+
 1. B2 console → bucket → find object → **Versions** → download prior
    version → re-upload as current.
 2. For bulk recovery, use `b2 sync --allow-empty-source` scoped to the
@@ -91,12 +94,12 @@ B2 buckets have **object lock + versioning** enabled in production (see
 
 ### 2.4 Full rollback decision matrix
 
-| Symptom | Rollback action |
-|---|---|
-| UI regression, no data touched | Frontend rollback (§2.1) |
-| Migration broke reads/writes | Compensating migration (§2.2) |
-| Data corrupted / mass-deleted | Restore from PITR (§5.2) |
-| Storage objects deleted | B2 version restore (§2.3) |
+| Symptom                           | Rollback action                                            |
+| --------------------------------- | ---------------------------------------------------------- |
+| UI regression, no data touched    | Frontend rollback (§2.1)                                   |
+| Migration broke reads/writes      | Compensating migration (§2.2)                              |
+| Data corrupted / mass-deleted     | Restore from PITR (§5.2)                                   |
+| Storage objects deleted           | B2 version restore (§2.3)                                  |
 | Auth broken (users can't sign in) | Frontend rollback + check Supabase Auth settings unchanged |
 
 ---
@@ -110,16 +113,16 @@ Vercel env vars (build/edge). **No `.env` file is committed.**
 
 See `docs/ENVIRONMENT_VARIABLES.md` for the full matrix. Summary:
 
-| Variable | Scope | Managed via |
-|---|---|---|
-| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Build (public) | Auto-injected |
-| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | Runtime (server) | Provider secrets |
-| `BACKBLAZE_*` (bucket, endpoint, region, keyId, appKey) | Runtime | Provider secrets |
-| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Runtime | Provider secrets |
-| `OPENROUTER_API_KEY` | Runtime | Provider secrets (managed) |
-| `DEV_SUPER_ADMIN_EMAIL` / `DEV_SUPER_ADMIN_PASSWORD` | Runtime, non-prod only | Provider secrets |
-| `SENTRY_DSN`, `BETTERSTACK_TOKEN`, `POSTHOG_KEY` | Runtime | Provider secrets |
-| `APP_ENV` / `VITE_APP_ENV` | Both | Vercel per-env |
+| Variable                                                                  | Scope                  | Managed via                |
+| ------------------------------------------------------------------------- | ---------------------- | -------------------------- |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY`                     | Build (public)         | Auto-injected              |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | Runtime (server)       | Provider secrets           |
+| `BACKBLAZE_*` (bucket, endpoint, region, keyId, appKey)                   | Runtime                | Provider secrets           |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`                                 | Runtime                | Provider secrets           |
+| `OPENROUTER_API_KEY`                                                      | Runtime                | Provider secrets (managed) |
+| `DEV_SUPER_ADMIN_EMAIL` / `DEV_SUPER_ADMIN_PASSWORD`                      | Runtime, non-prod only | Provider secrets           |
+| `SENTRY_DSN`, `BETTERSTACK_TOKEN`, `POSTHOG_KEY`                          | Runtime                | Provider secrets           |
+| `APP_ENV` / `VITE_APP_ENV`                                                | Both                   | Vercel per-env             |
 
 ### 3.2 Adding or rotating a secret
 
@@ -132,9 +135,11 @@ See `docs/ENVIRONMENT_VARIABLES.md` for the full matrix. Summary:
 ### 3.3 Sanity check after rotation
 
 Run:
+
 ```
 curl -fsS https://<prod-domain>/api/public/health | jq .
 ```
+
 Every subsystem should return `"status":"ok"`.
 
 ---
@@ -150,14 +155,14 @@ Every subsystem should return `"status":"ok"`.
 
 ### 4.2 External
 
-| Dashboard | URL | What to watch |
-|---|---|---|
-| Vercel Analytics | vercel.com/<team>/ryzion/analytics | 4xx/5xx rate, TTFB, edge errors |
-| Supabase Reports | Supabase Dashboard → Reports | DB CPU, connections, slow queries |
-| Cloudflare Analytics | dash.cloudflare.com | Cache hit rate, WAF blocks, origin errors |
-| B2 Reports | secure.backblaze.com | Bandwidth, request count, storage size |
-| Sentry (if wired) | sentry.io/<org>/ryzion | Uncaught exceptions, release health |
-| Better Stack (if wired) | betterstack.com | Uptime, log tail |
+| Dashboard               | URL                                | What to watch                             |
+| ----------------------- | ---------------------------------- | ----------------------------------------- |
+| Vercel Analytics        | vercel.com/<team>/ryzion/analytics | 4xx/5xx rate, TTFB, edge errors           |
+| Supabase Reports        | Supabase Dashboard → Reports       | DB CPU, connections, slow queries         |
+| Cloudflare Analytics    | dash.cloudflare.com                | Cache hit rate, WAF blocks, origin errors |
+| B2 Reports              | secure.backblaze.com               | Bandwidth, request count, storage size    |
+| Sentry (if wired)       | sentry.io/<org>/ryzion             | Uncaught exceptions, release health       |
+| Better Stack (if wired) | betterstack.com                    | Uptime, log tail                          |
 
 ### 4.3 Health endpoints
 
@@ -175,15 +180,15 @@ Full detail: `docs/BACKUPS_AND_DR.md`.
 
 ### 5.1 What is backed up
 
-| Asset | Mechanism | Retention |
-|---|---|---|
-| Postgres (all tables + auth) | Supabase automatic daily backup + Point-in-Time-Recovery | 7 days PITR, 30 days daily |
-| B2 objects | Bucket versioning + lifecycle rules | 30 days for deleted versions |
-| Migrations | Git (`supabase/migrations/`) | forever |
-| Env/secrets | Provider secrets store | forever, rotate per §3.2 |
-| SSL certs | Cloudflare / Vercel edge | 90 days, auto-managed |
-| Domain names | Cloudflare Registrar | annual, auto-renew |
-| Code history | Git (main) | standard git branch rules |
+| Asset                        | Mechanism                                                | Retention                    |
+| ---------------------------- | -------------------------------------------------------- | ---------------------------- |
+| Postgres (all tables + auth) | Supabase automatic daily backup + Point-in-Time-Recovery | 7 days PITR, 30 days daily   |
+| B2 objects                   | Bucket versioning + lifecycle rules                      | 30 days for deleted versions |
+| Migrations                   | Git (`supabase/migrations/`)                             | forever                      |
+| Env/secrets                  | Provider secrets store                                   | forever, rotate per §3.2     |
+| SSL certs                    | Cloudflare / Vercel edge                                 | 90 days, auto-managed        |
+| Domain names                 | Cloudflare Registrar                                     | annual, auto-renew           |
+| Code history                 | Git (main)                                               | standard git branch rules    |
 
 ### 5.2 Restoring from backup (Database)
 
@@ -213,12 +218,12 @@ project. Log the drill outcome in `docs/CHANGELOG.md`.
 
 ### 6.1 Severity levels
 
-| Sev | Definition | Response time |
-|---|---|---|
-| SEV-1 | Total outage or data loss risk | Immediate, all-hands |
-| SEV-2 | Major feature broken for many users | < 30 min |
-| SEV-3 | Minor feature degraded, workaround exists | < 4 h business |
-| SEV-4 | Cosmetic / low impact | Next sprint |
+| Sev   | Definition                                | Response time        |
+| ----- | ----------------------------------------- | -------------------- |
+| SEV-1 | Total outage or data loss risk            | Immediate, all-hands |
+| SEV-2 | Major feature broken for many users       | < 30 min             |
+| SEV-3 | Minor feature degraded, workaround exists | < 4 h business       |
+| SEV-4 | Cosmetic / low impact                     | Next sprint          |
 
 ### 6.2 First 15 minutes (SEV-1/2)
 
@@ -250,15 +255,15 @@ project. Log the drill outcome in `docs/CHANGELOG.md`.
 
 ### 7.1 Runtime
 
-| Source | Where |
-|---|---|
-| SSR / server-fn stdout+stderr | Vercel → Deployments → Functions → Logs |
-| Supabase Postgres logs | Supabase Dashboard → Logs → Database |
-| Supabase Auth logs | Supabase Dashboard → Logs → Auth |
-| Realtime | Supabase Dashboard → Logs → Realtime |
-| B2 access logs | B2 console → bucket → Reports |
-| Cloudflare edge | dash.cloudflare.com → Logs (Enterprise only) |
-| Structured app logs | via `src/lib/observability/logger.server.ts` → Better Stack (if configured) |
+| Source                        | Where                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| SSR / server-fn stdout+stderr | Vercel → Deployments → Functions → Logs                                     |
+| Supabase Postgres logs        | Supabase Dashboard → Logs → Database                                        |
+| Supabase Auth logs            | Supabase Dashboard → Logs → Auth                                            |
+| Realtime                      | Supabase Dashboard → Logs → Realtime                                        |
+| B2 access logs                | B2 console → bucket → Reports                                               |
+| Cloudflare edge               | dash.cloudflare.com → Logs (Enterprise only)                                |
+| Structured app logs           | via `src/lib/observability/logger.server.ts` → Better Stack (if configured) |
 
 ### 7.2 Correlation
 
@@ -305,6 +310,7 @@ limit 20;
 ```
 
 To retry a specific failed job:
+
 ```sql
 update public.jobs
 set status = 'pending', attempts = 0, run_at = now(), locked_until = null
@@ -312,6 +318,7 @@ where id = '<id>';
 ```
 
 To purge dead jobs (older than 30 days, failed):
+
 ```sql
 delete from public.jobs where status = 'failed' and updated_at < now() - interval '30 days';
 ```
@@ -424,13 +431,13 @@ severity, resolve within SLA.
 
 ### 12.2 Common asks & runbooks
 
-| Ask | Procedure |
-|---|---|
-| "I can't sign in" | 1. Confirm email in `auth.users`. 2. Check `security_events` for lockouts. 3. Send password reset from `/app/admin → Users`. |
-| "My data is gone" | 1. Confirm `organization_id` matches. 2. Check `storage_assets.deleted_at`. 3. If truly lost → §5.2. |
-| "Move me to another org" | Use admin UI's role management; never manually mutate `organization_members`. |
-| "Delete my account (GDPR)" | Admin UI → Users → Soft delete; hard-delete after 30-day grace via maintenance function. Log in audit trail. |
-| "Payment failed" | Cross-check Razorpay dashboard. Never manually mark `payments.status = 'paid'`. |
+| Ask                        | Procedure                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| "I can't sign in"          | 1. Confirm email in `auth.users`. 2. Check `security_events` for lockouts. 3. Send password reset from `/app/admin → Users`. |
+| "My data is gone"          | 1. Confirm `organization_id` matches. 2. Check `storage_assets.deleted_at`. 3. If truly lost → §5.2.                         |
+| "Move me to another org"   | Use admin UI's role management; never manually mutate `organization_members`.                                                |
+| "Delete my account (GDPR)" | Admin UI → Users → Soft delete; hard-delete after 30-day grace via maintenance function. Log in audit trail.                 |
+| "Payment failed"           | Cross-check Razorpay dashboard. Never manually mark `payments.status = 'paid'`.                                              |
 
 ### 12.3 Impersonation
 
@@ -481,13 +488,13 @@ JSON. Never gate features by code branch — gate by data.
 
 ### 14.2 Scenarios
 
-| Scenario | Playbook |
-|---|---|
-| Vercel outage | Cloudflare page rule serves static maintenance page. No DB write available. Wait for Vercel or fail over to Cloudflare Pages (procedure in `docs/DEPLOYMENT.md`). |
-| Supabase outage | App shows read-only cached data via SW. Wait for Supabase; no DIY failover. Communicate every 15 min. |
-| B2 outage | Uploads queue via `storage_pipeline_jobs`; reads fall back to Supabase Storage if provisioned. Otherwise galleries show placeholders. |
-| Data corruption | §5.2 PITR restore into new project, cut over env vars. |
-| Region loss | Provision Supabase in alternate region from latest daily backup. Restore B2 from cross-region replica. Update DNS via Cloudflare. Expected total time ≈ 4 h; documented separately in `docs/BACKUPS_AND_DR.md`. |
+| Scenario               | Playbook                                                                                                                                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel outage          | Cloudflare page rule serves static maintenance page. No DB write available. Wait for Vercel or fail over to Cloudflare Pages (procedure in `docs/DEPLOYMENT.md`).                                                                                                   |
+| Supabase outage        | App shows read-only cached data via SW. Wait for Supabase; no DIY failover. Communicate every 15 min.                                                                                                                                                               |
+| B2 outage              | Uploads queue via `storage_pipeline_jobs`; reads fall back to Supabase Storage if provisioned. Otherwise galleries show placeholders.                                                                                                                               |
+| Data corruption        | §5.2 PITR restore into new project, cut over env vars.                                                                                                                                                                                                              |
+| Region loss            | Provision Supabase in alternate region from latest daily backup. Restore B2 from cross-region replica. Update DNS via Cloudflare. Expected total time ≈ 4 h; documented separately in `docs/BACKUPS_AND_DR.md`.                                                     |
 | Credentials compromise | 1. Rotate `SUPABASE_SERVICE_ROLE_KEY` in provider settings. 2. Rotate B2 application key. 3. Rotate Razorpay keys. 4. Revoke all sessions: `select auth.sign_out_all_users();` (custom fn). 5. Force password reset for admin accounts. 6. Audit `security_events`. |
 
 ### 14.3 DR contact tree

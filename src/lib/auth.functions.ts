@@ -50,13 +50,11 @@ export const signUpUser = createServerFn({ method: "POST" })
     const userId = authUser.user.id;
 
     // 3. Upsert into profiles
-    const { error: profErr } = await supabaseAdmin
-      .from("profiles")
-      .upsert({
-        id: userId,
-        email: data.email.trim().toLowerCase(),
-        full_name: `${data.firstName} ${data.lastName}`,
-      });
+    const { error: profErr } = await supabaseAdmin.from("profiles").upsert({
+      id: userId,
+      email: data.email.trim().toLowerCase(),
+      full_name: `${data.firstName} ${data.lastName}`,
+    });
 
     if (profErr) {
       throw new Error(profErr.message);
@@ -91,7 +89,8 @@ export const onboardStudio = createServerFn({ method: "POST" })
     const { userId } = context;
 
     // 1. Create Studio/Organization
-    const slug = data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    const slug =
+      data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
     const { data: org, error: orgErr } = await supabaseAdmin
       .from("organizations")
       .insert({
@@ -109,14 +108,12 @@ export const onboardStudio = createServerFn({ method: "POST" })
     }
 
     // 2. Create Organization Member (Owner)
-    const { error: memErr } = await supabaseAdmin
-      .from("organization_members")
-      .insert({
-        organization_id: org.id,
-        user_id: userId,
-        role: "owner",
-        accepted_at: new Date().toISOString(),
-      });
+    const { error: memErr } = await supabaseAdmin.from("organization_members").insert({
+      organization_id: org.id,
+      user_id: userId,
+      role: "owner",
+      accepted_at: new Date().toISOString(),
+    });
 
     if (memErr) {
       throw new Error(memErr.message);
@@ -138,12 +135,10 @@ export const onboardStudio = createServerFn({ method: "POST" })
     }
 
     // 4. Assign Owner Role in user_roles
-    const { error: roleErr } = await supabaseAdmin
-      .from("user_roles")
-      .insert({
-        user_id: userId,
-        role: "admin" as any, // maps to Studio Owner
-      });
+    const { error: roleErr } = await supabaseAdmin.from("user_roles").insert({
+      user_id: userId,
+      role: "admin" as any, // maps to Studio Owner
+    });
 
     if (roleErr) {
       console.log("Role insert log: ", roleErr.message);
@@ -234,11 +229,57 @@ export const onboardInvitation = createServerFn({ method: "POST" })
       inviteId = invite.id;
     }
 
-    // 2. Update profile
+    // 2. Create Tenant (Organization) and Default Workspace (Organization Member)
+    const { data: profile, error: profGetErr } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (profGetErr) {
+      throw new Error(profGetErr.message);
+    }
+
+    let orgId = profile?.current_organization_id;
+
+    if (!orgId) {
+      const orgSlug = `wedding-${data.slug.trim().toLowerCase()}-${userId.slice(0, 8)}`;
+      const { data: org, error: orgErr } = await supabaseAdmin
+        .from("organizations")
+        .insert({
+          name: `${data.brideName.trim()} & ${data.groomName.trim()}'s Wedding`,
+          slug: orgSlug,
+          company_type: "invitation",
+          plan: "FREE", // Assign Plan: FREE
+          created_by: userId,
+        })
+        .select("id")
+        .single();
+
+      if (orgErr || !org) {
+        throw new Error(orgErr?.message ?? "Failed to create organization tenant");
+      }
+      orgId = org.id;
+
+      // Create Default Workspace Member
+      const { error: memErr } = await supabaseAdmin.from("organization_members").insert({
+        organization_id: orgId,
+        user_id: userId,
+        role: "client",
+        accepted_at: new Date().toISOString(),
+      });
+
+      if (memErr) {
+        throw new Error(memErr.message);
+      }
+    }
+
+    // 3. Create Default Settings & Update Profile
     const { error: profErr } = await supabaseAdmin
       .from("profiles")
       .update({
         user_type: "INVITATION",
+        current_organization_id: orgId,
         onboarded_at: new Date().toISOString(), // completes onboarding immediately
       })
       .eq("id", userId);
@@ -247,15 +288,43 @@ export const onboardInvitation = createServerFn({ method: "POST" })
       throw new Error(profErr.message);
     }
 
-    // 3. Assign role in user_roles
-    await supabaseAdmin
-      .from("user_roles")
-      .insert({
-        user_id: userId,
-        role: "client" as any,
+    // 4. Assign Role: Client (in user_roles)
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", userId).neq("role", "superadmin");
+
+    const { error: roleErr } = await supabaseAdmin.from("user_roles").insert({
+      user_id: userId,
+      role: "client" as any,
+    });
+
+    if (roleErr) {
+      console.log("Role insert log: ", roleErr.message);
+    }
+
+    // 5. Create Default Invitation in legacy table `wedding_invites`
+    const { data: legacyInvite } = await supabaseAdmin
+      .from("wedding_invites")
+      .select("id")
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (!legacyInvite) {
+      const { error: legacyErr } = await supabaseAdmin.from("wedding_invites").insert({
+        owner_id: userId,
+        couple_a: data.brideName.trim(),
+        couple_b: data.groomName.trim(),
+        wedding_date: data.eventDate,
+        rsvp_slug: data.slug.trim().toLowerCase(),
+        template: "marigold",
+        status: "draft",
+        organization_id: orgId,
       });
 
-    // 4. Log audit log
+      if (legacyErr) {
+        console.log("Legacy invite insert log: ", legacyErr.message);
+      }
+    }
+
+    // 6. Log audit log
     await supabaseAdmin.from("audit_events").insert({
       user_id: userId,
       event_type: "onboard_invitation_selected",
@@ -264,7 +333,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
       details: { slug: data.slug },
     });
 
-    return { ok: true, invitationAccountId: invite.id };
+    return { ok: true, invitationAccountId: inviteId };
   });
 
 export const inviteEmployee = createServerFn({ method: "POST" })
@@ -302,15 +371,13 @@ export const inviteEmployee = createServerFn({ method: "POST" })
     // Generate secure registration token
     const token = crypto.randomUUID();
 
-    const { error: inviteErr } = await supabaseAdmin
-      .from("org_invitations")
-      .insert({
-        email: data.email.trim().toLowerCase(),
-        organization_id: profile.current_organization_id,
-        role: data.role as any,
-        token,
-        invited_by: userId,
-      });
+    const { error: inviteErr } = await supabaseAdmin.from("org_invitations").insert({
+      email: data.email.trim().toLowerCase(),
+      organization_id: profile.current_organization_id,
+      role: data.role as any,
+      token,
+      invited_by: userId,
+    });
 
     if (inviteErr) {
       throw new Error(inviteErr.message);
@@ -366,30 +433,26 @@ export const acceptEmployeeInvite = createServerFn({ method: "POST" })
     const userId = authUser.user.id;
 
     // Insert into organization members
-    const { error: memErr } = await supabaseAdmin
-      .from("organization_members")
-      .insert({
-        organization_id: invite.organization_id,
-        user_id: userId,
-        role: invite.role,
-        accepted_at: new Date().toISOString(),
-      });
+    const { error: memErr } = await supabaseAdmin.from("organization_members").insert({
+      organization_id: invite.organization_id,
+      user_id: userId,
+      role: invite.role,
+      accepted_at: new Date().toISOString(),
+    });
 
     if (memErr) {
       throw memErr;
     }
 
     // Insert into profiles
-    const { error: profErr } = await supabaseAdmin
-      .from("profiles")
-      .insert({
-        id: userId,
-        email: invite.email,
-        full_name: `${data.firstName} ${data.lastName}`,
-        studio: invite.organizations?.name || "Studio",
-        current_organization_id: invite.organization_id,
-        onboarded_at: new Date().toISOString(),
-      } as any);
+    const { error: profErr } = await supabaseAdmin.from("profiles").insert({
+      id: userId,
+      email: invite.email,
+      full_name: `${data.firstName} ${data.lastName}`,
+      studio: invite.organizations?.name || "Studio",
+      current_organization_id: invite.organization_id,
+      onboarded_at: new Date().toISOString(),
+    } as any);
 
     if (profErr) {
       // Profile trigger handle_new_user might have run already; update it instead
@@ -417,12 +480,10 @@ export const acceptEmployeeInvite = createServerFn({ method: "POST" })
     };
     const appRole = mapping[invite.role] || "staff";
 
-    await supabaseAdmin
-      .from("user_roles")
-      .insert({
-        user_id: userId,
-        role: appRole as any,
-      });
+    await supabaseAdmin.from("user_roles").insert({
+      user_id: userId,
+      role: appRole as any,
+    });
 
     // Mark invitation accepted
     await supabaseAdmin
@@ -472,10 +533,7 @@ export const logoutAllDevices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    await supabase
-      .from("user_sessions")
-      .update({ revoked: true })
-      .eq("user_id", userId);
+    await supabase.from("user_sessions").update({ revoked: true }).eq("user_id", userId);
     return { ok: true };
   });
 
@@ -489,11 +547,20 @@ export const adminGetDashboardData = createServerFn({ method: "GET" })
       throw new Error("Forbidden: Superadmin access required");
     }
 
-    const [{ data: activeSessions }, { data: recentAudits }, { data: totalUsers }] = await Promise.all([
-      supabase.from("user_sessions").select("*", { count: "exact" }).eq("revoked", false).limit(200),
-      supabase.from("audit_events").select("*").order("created_at", { ascending: false }).limit(50),
-      supabase.from("profiles").select("*", { count: "exact" }),
-    ]);
+    const [{ data: activeSessions }, { data: recentAudits }, { data: totalUsers }] =
+      await Promise.all([
+        supabase
+          .from("user_sessions")
+          .select("*", { count: "exact" })
+          .eq("revoked", false)
+          .limit(200),
+        supabase
+          .from("audit_events")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(50),
+        supabase.from("profiles").select("*", { count: "exact" }),
+      ]);
 
     return {
       activeSessions: activeSessions ?? [],

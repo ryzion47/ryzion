@@ -2,10 +2,10 @@
 
 Ryzion has two supported deployment targets. Both run the same build.
 
-| Target | Runtime | DB | Storage | Use when |
-|---|---|---|---|---|
-| **Vercel + Supabase** | Vercel Serverless / Edge | Your Supabase project | Backblaze B2 | Standard deployment |
-| **Cloudflare Workers** | Cloudflare Workers | Your Supabase project | Backblaze B2 | Alternative deployment |
+| Target                 | Runtime                  | DB                    | Storage      | Use when               |
+| ---------------------- | ------------------------ | --------------------- | ------------ | ---------------------- |
+| **Vercel + Supabase**  | Vercel Serverless / Edge | Your Supabase project | Backblaze B2 | Standard deployment    |
+| **Cloudflare Workers** | Cloudflare Workers       | Your Supabase project | Backblaze B2 | Alternative deployment |
 
 ## Vercel path
 

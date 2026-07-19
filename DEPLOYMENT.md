@@ -9,11 +9,11 @@ score with justification.
 Three isolated projects, one Supabase per project, one storage
 bucket per project. Zero shared credentials, DB rows, or user accounts.
 
-| Env | Project | `VITE_APP_ENV` | Banner |
-| --- | --- | --- | --- |
-| development | `ryzion-dev` | `development` | red |
-| staging | `ryzion-staging` | `staging` | orange |
-| production | `ryzion-prod` | `production` | hidden |
+| Env         | Project          | `VITE_APP_ENV` | Banner |
+| ----------- | ---------------- | -------------- | ------ |
+| development | `ryzion-dev`     | `development`  | red    |
+| staging     | `ryzion-staging` | `staging`      | orange |
+| production  | `ryzion-prod`    | `production`   | hidden |
 
 Promotion = Remix project → set `VITE_APP_ENV` → replay migrations in
 filename order → point domain.
@@ -22,21 +22,22 @@ filename order → point domain.
 
 Required in every environment:
 
-| Secret | Server-only? | Set via |
-| --- | --- | --- |
-| `SUPABASE_URL` / `VITE_SUPABASE_URL` | mixed | Cloud auto |
-| `SUPABASE_PUBLISHABLE_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY` | mixed | Cloud auto |
-| `SUPABASE_SERVICE_ROLE_KEY` | yes | Cloud auto |
-| `SUPABASE_DB_URL` | yes | Cloud auto |
-| `OPENROUTER_API_KEY` | yes | Cloud auto |
-| `RAZORPAY_KEY_ID` | yes | `add_secret` |
-| `RAZORPAY_KEY_SECRET` | yes | `add_secret` |
-| `RAZORPAY_WEBHOOK_SECRET` | yes | `add_secret` |
-| Storage adapter creds (per provider, later slice) | yes | `add_secret` |
+| Secret                                                       | Server-only? | Set via      |
+| ------------------------------------------------------------ | ------------ | ------------ |
+| `SUPABASE_URL` / `VITE_SUPABASE_URL`                         | mixed        | Cloud auto   |
+| `SUPABASE_PUBLISHABLE_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY` | mixed        | Cloud auto   |
+| `SUPABASE_SERVICE_ROLE_KEY`                                  | yes          | Cloud auto   |
+| `SUPABASE_DB_URL`                                            | yes          | Cloud auto   |
+| `OPENROUTER_API_KEY`                                         | yes          | Cloud auto   |
+| `RAZORPAY_KEY_ID`                                            | yes          | `add_secret` |
+| `RAZORPAY_KEY_SECRET`                                        | yes          | `add_secret` |
+| `RAZORPAY_WEBHOOK_SECRET`                                    | yes          | `add_secret` |
+| Storage adapter creds (per provider, later slice)            | yes          | `add_secret` |
 
 ## 3. Pre-launch checklist
 
 Auth
+
 - [ ] Password HIBP enabled.
 - [ ] Email verification required on protected routes.
 - [ ] `/forgot-password` + `/reset-password` routes live.
@@ -46,6 +47,7 @@ Auth
       generate.
 
 Tenancy
+
 - [ ] Every tenant table has `organization_id NOT NULL`.
 - [ ] Every RLS policy filters by `organization_id = current_org()`.
 - [ ] Org switcher visible in app shell.
@@ -54,6 +56,7 @@ Tenancy
       chosen role.
 
 Terminology
+
 - [ ] Marketing homepage says "event industry (weddings included)".
 - [ ] `__root.tsx` head meta uses generic copy.
 - [ ] Onboarding wizard shows event types beyond wedding.
@@ -61,17 +64,20 @@ Terminology
 - [ ] UI copy sweep for the 22 terms in `TERMINOLOGY.md` §1.
 
 Storage
+
 - [ ] Object keys prefixed with `org/{organization_id}/`.
 - [ ] Provider abstraction in place, adapter selected via
       `organizations.storage_provider`.
 - [ ] Signed URLs default TTL ≤ 15 minutes.
 
 Data
+
 - [ ] Every tenant table has an index on `(organization_id, created_at)`.
 - [ ] Every FK is `on delete` explicit (cascade or restrict).
 - [ ] `updated_at` trigger on every table with mutable rows.
 
 Ops
+
 - [ ] Env banner hidden in production.
 - [ ] Razorpay live key guard active.
 - [ ] Preview banner (`src/components/ryzion-app/preview-banner.tsx`)
@@ -90,15 +96,15 @@ Ops
 
 ## 5. Technical debt register
 
-| Item | Impact | Slice |
-| --- | --- | --- |
-| `wedding_date` / `bride_name` / `groom_name` columns kept as aliases | low, generated columns cost negligible | Phase B rename |
-| No global audit table | medium | dedicated slice |
-| Storage adapter still Supabase-only | high (cost) | storage slice |
-| Some server fns rethrow raw Postgres errors | low | error-shape pass |
-| No Redis / job queue — derivative jobs polled | medium | infra slice |
-| Onboarding writes profile fields the RLS doesn't yet re-check | low | with org migration |
-| CRM Kanban empty state (no columns when zero leads) | low, UX | small fix |
+| Item                                                                 | Impact                                 | Slice              |
+| -------------------------------------------------------------------- | -------------------------------------- | ------------------ |
+| `wedding_date` / `bride_name` / `groom_name` columns kept as aliases | low, generated columns cost negligible | Phase B rename     |
+| No global audit table                                                | medium                                 | dedicated slice    |
+| Storage adapter still Supabase-only                                  | high (cost)                            | storage slice      |
+| Some server fns rethrow raw Postgres errors                          | low                                    | error-shape pass   |
+| No Redis / job queue — derivative jobs polled                        | medium                                 | infra slice        |
+| Onboarding writes profile fields the RLS doesn't yet re-check        | low                                    | with org migration |
+| CRM Kanban empty state (no columns when zero leads)                  | low, UX                                | small fix          |
 
 ## 6. Scalability audit
 
@@ -126,6 +132,7 @@ Ops
 **Current: 6.5 / 10.**
 
 Justification:
+
 - +2.0 Auth flow works end-to-end with Supabase-managed session,
   bearer middleware, and role-gated policies.
 - +1.5 Environment isolation infra is in place (banner, guard, docs).

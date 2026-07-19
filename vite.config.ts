@@ -10,25 +10,30 @@ import { dirname, resolve } from "path";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+const isTest = typeof process !== "undefined" && !!process.env.VITEST;
+
 export default defineConfig({
   plugins: [
-    tanstackStart({
-      server: { entry: "server" },
-      importProtection: {
-        behavior: "error",
-        client: {
-          files: ["**/server/**"],
-          specifiers: ["server-only"],
+    !isTest &&
+      tanstackStart({
+        server: { entry: "server" },
+        importProtection: {
+          behavior: "error",
+          client: {
+            files: ["**/server/**"],
+            specifiers: ["server-only"],
+          },
         },
-      },
-    }),
+      }),
     viteReact(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
-    nitro({
-      defaultPreset: "cloudflare-module",
-    }),
-  ],
+    !isTest &&
+      nitro({
+        defaultPreset: "cloudflare-module",
+      }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ].filter(Boolean) as any[],
   css: {
     transformer: "lightningcss",
   },
@@ -59,5 +64,8 @@ export default defineConfig({
     host: "::",
     port: 8080,
   },
+  test: {
+    include: ["src/tests/**/*.test.ts"],
+    exclude: ["**/node_modules/**", "**/node_modules_old/**"],
+  },
 });
-

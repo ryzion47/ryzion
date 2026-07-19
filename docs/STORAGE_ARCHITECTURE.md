@@ -8,13 +8,13 @@ Multi-provider adapter (B2 / R2 / Bunny / DO Spaces / MinIO) is **planned** — 
 
 ## Tables
 
-| Table | Role |
-| --- | --- |
-| `storage_buckets` | Bucket registry per org (name, provider, region, credentials-ref). |
-| `storage_assets` | Every logical file. Columns include `mime`, `size`, `tier` (hot/warm/cold), `thumb_status`, `webp_status`, `avif_status`, `checksum`, `object_key`. |
-| `storage_pipeline_jobs` | Queue for derivative work (thumb, webp, avif). |
-| `storage_tier_rules` | Age → tier lifecycle rules per org. |
-| `storage_usage_daily` | Daily byte roll-up per org for billing / analytics. |
+| Table                   | Role                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage_buckets`       | Bucket registry per org (name, provider, region, credentials-ref).                                                                                  |
+| `storage_assets`        | Every logical file. Columns include `mime`, `size`, `tier` (hot/warm/cold), `thumb_status`, `webp_status`, `avif_status`, `checksum`, `object_key`. |
+| `storage_pipeline_jobs` | Queue for derivative work (thumb, webp, avif).                                                                                                      |
+| `storage_tier_rules`    | Age → tier lifecycle rules per org.                                                                                                                 |
+| `storage_usage_daily`   | Daily byte roll-up per org for billing / analytics.                                                                                                 |
 
 ## Provider Abstraction (planned)
 

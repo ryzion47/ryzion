@@ -30,7 +30,9 @@ function readConfig(): Config {
     keyId: process.env.BACKBLAZE_KEY_ID ?? "",
     applicationKey: process.env.BACKBLAZE_APPLICATION_KEY ?? "",
   };
-  const missing = Object.entries(cfg).filter(([, v]) => !v).map(([k]) => k);
+  const missing = Object.entries(cfg)
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
   if (missing.length) {
     throw new Error(`Backblaze not configured: missing ${missing.join(", ")}`);
   }
@@ -64,10 +66,9 @@ export class BackblazeStorageProvider implements StorageProvider {
   async signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl> {
     const ttl = clampTtl(ttlSeconds);
     const url = `${this.objectUrl(objectKey)}?X-Amz-Expires=${ttl}`;
-    const signed = await this.client.sign(
-      new Request(url, { method: "GET" }),
-      { aws: { signQuery: true } },
-    );
+    const signed = await this.client.sign(new Request(url, { method: "GET" }), {
+      aws: { signQuery: true },
+    });
     return {
       url: signed.url,
       method: "GET",
@@ -76,11 +77,7 @@ export class BackblazeStorageProvider implements StorageProvider {
     };
   }
 
-  async signPut(
-    objectKey: string,
-    contentType: string,
-    ttlSeconds?: number,
-  ): Promise<SignedUrl> {
+  async signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl> {
     const ttl = clampTtl(ttlSeconds);
     const url = `${this.objectUrl(objectKey)}?X-Amz-Expires=${ttl}`;
     const signed = await this.client.sign(

@@ -33,7 +33,9 @@ function rangeToDays(range: AnalyticsRange): number {
 
 export const getAnalyticsOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { range?: AnalyticsRange }) => ({ range: data?.range ?? "90d" as AnalyticsRange }))
+  .inputValidator((data: { range?: AnalyticsRange }) => ({
+    range: data?.range ?? ("90d" as AnalyticsRange),
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const days = rangeToDays(data.range);
@@ -42,17 +44,32 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const prevFrom = new Date(from.getTime() - days * 86400000);
 
     const [{ data: leads = [] }, { data: stages = [] }, { data: usage = [] }] = await Promise.all([
-      supabase.from("crm_leads").select("id, stage_id, budget_amount, source, created_at, updated_at").eq("owner_id", userId).gte("created_at", prevFrom.toISOString()),
-      supabase.from("crm_stages").select("id, name, is_won, is_lost, position").eq("owner_id", userId),
-      supabase.from("storage_usage_daily").select("day, bytes_stored, cost_estimate").gte("day", prevFrom.toISOString().slice(0, 10)).order("day", { ascending: true }),
+      supabase
+        .from("crm_leads")
+        .select("id, stage_id, budget_amount, source, created_at, updated_at")
+        .eq("owner_id", userId)
+        .gte("created_at", prevFrom.toISOString()),
+      supabase
+        .from("crm_stages")
+        .select("id, name, is_won, is_lost, position")
+        .eq("owner_id", userId),
+      supabase
+        .from("storage_usage_daily")
+        .select("day, bytes_stored, cost_estimate")
+        .gte("day", prevFrom.toISOString().slice(0, 10))
+        .order("day", { ascending: true }),
     ]);
 
     const stageMap = new Map((stages ?? []).map((s: any) => [s.id, s]));
     const inCurrent = (d: string) => new Date(d) >= from;
     const inPrev = (d: string) => new Date(d) >= prevFrom && new Date(d) < from;
 
-    const wonNow = (leads ?? []).filter((l: any) => inCurrent(l.updated_at) && stageMap.get(l.stage_id)?.is_won);
-    const wonPrev = (leads ?? []).filter((l: any) => inPrev(l.updated_at) && stageMap.get(l.stage_id)?.is_won);
+    const wonNow = (leads ?? []).filter(
+      (l: any) => inCurrent(l.updated_at) && stageMap.get(l.stage_id)?.is_won,
+    );
+    const wonPrev = (leads ?? []).filter(
+      (l: any) => inPrev(l.updated_at) && stageMap.get(l.stage_id)?.is_won,
+    );
     const createdNow = (leads ?? []).filter((l: any) => inCurrent(l.created_at));
     const createdPrev = (leads ?? []).filter((l: any) => inPrev(l.created_at));
 
@@ -74,22 +91,34 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const trendCurrent = new Array(buckets).fill(0);
     const trendPrevious = new Array(buckets).fill(0);
     for (const l of wonNow) {
-      const idx = Math.min(buckets - 1, Math.floor((new Date(l.updated_at).getTime() - from.getTime()) / slice));
+      const idx = Math.min(
+        buckets - 1,
+        Math.floor((new Date(l.updated_at).getTime() - from.getTime()) / slice),
+      );
       if (idx >= 0) trendCurrent[idx] += Number(l.budget_amount || 0);
     }
     for (const l of wonPrev) {
-      const idx = Math.min(buckets - 1, Math.floor((new Date(l.updated_at).getTime() - prevFrom.getTime()) / slice));
+      const idx = Math.min(
+        buckets - 1,
+        Math.floor((new Date(l.updated_at).getTime() - prevFrom.getTime()) / slice),
+      );
       if (idx >= 0) trendPrevious[idx] += Number(l.budget_amount || 0);
     }
-    const revenueTrend = trendCurrent.map((v, i) => ({ label: `${i + 1}`, current: v, previous: trendPrevious[i] }));
+    const revenueTrend = trendCurrent.map((v, i) => ({
+      label: `${i + 1}`,
+      current: v,
+      previous: trendPrevious[i],
+    }));
 
     // Funnel — group by stage position
     const orderedStages = [...(stages ?? [])].sort((a: any, b: any) => a.position - b.position);
-    const funnel = orderedStages.filter((s: any) => !s.is_lost).map((s: any) => ({
-      stage: s.name,
-      value: createdNow.filter((l: any) => l.stage_id === s.id).length,
-      color: s.color || "#5B7FFF",
-    }));
+    const funnel = orderedStages
+      .filter((s: any) => !s.is_lost)
+      .map((s: any) => ({
+        stage: s.name,
+        value: createdNow.filter((l: any) => l.stage_id === s.id).length,
+        color: s.color || "#5B7FFF",
+      }));
 
     // Sources
     const bySource = new Map<string, number>();
@@ -116,11 +145,13 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const heatmapNorm = heatmap.map((v) => v / max);
 
     // Storage
-    const storage = (usage ?? []).filter((u: any) => new Date(u.day) >= from).map((u: any) => ({
-      day: u.day,
-      bytes: Number(u.bytes_stored || 0),
-      cost: Number(u.cost_estimate || 0),
-    }));
+    const storage = (usage ?? [])
+      .filter((u: any) => new Date(u.day) >= from)
+      .map((u: any) => ({
+        day: u.day,
+        bytes: Number(u.bytes_stored || 0),
+        cost: Number(u.cost_estimate || 0),
+      }));
 
     return {
       range: data.range,

@@ -1,6 +1,6 @@
 # Ryzion — Beta Readiness Audit
 
-_Date: 2026-07-18_  · Auditor: Lead engineer sweep
+_Date: 2026-07-18_ · Auditor: Lead engineer sweep
 
 ## Method
 
@@ -18,9 +18,9 @@ _Date: 2026-07-18_  · Auditor: Lead engineer sweep
 
 ### Critical (production blockers) — **FIXED THIS PASS**
 
-| # | Area | Finding | Fix |
-|---|------|---------|-----|
-| C1 | Multi-tenancy / org switcher | `useOrganizations()` selected `organizations.event_focus`, a column that does not exist in the current schema (the table has `company_type`). Every authenticated `/app/*` route fired a 400 against `organization_members` on mount, breaking the org switcher and any downstream code that awaits `orgs`/`activeId`. | `src/lib/org.ts` now selects `company_type` and the `Organization` type matches. Confirmed zero 400s across all 21 `/app/*` routes post-fix. |
+| #   | Area                         | Finding                                                                                                                                                                                                                                                                                                                | Fix                                                                                                                                          |
+| --- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | Multi-tenancy / org switcher | `useOrganizations()` selected `organizations.event_focus`, a column that does not exist in the current schema (the table has `company_type`). Every authenticated `/app/*` route fired a 400 against `organization_members` on mount, breaking the org switcher and any downstream code that awaits `orgs`/`activeId`. | `src/lib/org.ts` now selects `company_type` and the `Organization` type matches. Confirmed zero 400s across all 21 `/app/*` routes post-fix. |
 
 ### High — **FIXED THIS PASS**
 
@@ -29,32 +29,32 @@ error touching every module._
 
 ### Medium (deferred, no UI/architecture change required)
 
-| # | Area | Finding | Recommendation |
-|---|------|---------|----------------|
-| M1 | Onboarding route | `/app/onboarding` is reachable without a session (renders the wizard shell). Backing `completeOnboarding` server-fn is auth-gated, so exploitation is not possible, but the surface leaks branding + step copy to anonymous visitors. | Move under `_authenticated/` in a future refactor, or add a client-side `getUser()` gate in the wizard. |
-| M2 | Terminology drift | Onboarding still hard-codes "Wedding Planner", "Wedding Sales" (default pipeline name) and the CRM stage seeds are wedding-only. Contradicts the "Event OS" positioning captured in project memory. | Localize copy per selected `company_type`; already partially done for stages via `STAGE_PREVIEW`. |
-| M3 | Hydration warning on `/` | React logs a hydration mismatch caused by a browser extension injecting `webcrx=""` on `<html>`. Reproduces only when the visitor has that extension. | Cosmetic; add `suppressHydrationWarning` on the `<html>` tag if the noise is bothering QA. |
-| M4 | Public API surface | `/api/public/seed-demo` and `/api/public/seed-dev-admin` ship in production builds. They are guarded by env checks internally, but the route files bypass auth by prefix. | Add a hard `process.env.APP_ENV !== 'production'` short-circuit at the top of both handlers before any work. |
+| #   | Area                     | Finding                                                                                                                                                                                                                               | Recommendation                                                                                               |
+| --- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| M1  | Onboarding route         | `/app/onboarding` is reachable without a session (renders the wizard shell). Backing `completeOnboarding` server-fn is auth-gated, so exploitation is not possible, but the surface leaks branding + step copy to anonymous visitors. | Move under `_authenticated/` in a future refactor, or add a client-side `getUser()` gate in the wizard.      |
+| M2  | Terminology drift        | Onboarding still hard-codes "Wedding Planner", "Wedding Sales" (default pipeline name) and the CRM stage seeds are wedding-only. Contradicts the "Event OS" positioning captured in project memory.                                   | Localize copy per selected `company_type`; already partially done for stages via `STAGE_PREVIEW`.            |
+| M3  | Hydration warning on `/` | React logs a hydration mismatch caused by a browser extension injecting `webcrx=""` on `<html>`. Reproduces only when the visitor has that extension.                                                                                 | Cosmetic; add `suppressHydrationWarning` on the `<html>` tag if the noise is bothering QA.                   |
+| M4  | Public API surface       | `/api/public/seed-demo` and `/api/public/seed-dev-admin` ship in production builds. They are guarded by env checks internally, but the route files bypass auth by prefix.                                                             | Add a hard `process.env.APP_ENV !== 'production'` short-circuit at the top of both handlers before any work. |
 
 ### Low
 
-| # | Area | Finding |
-|---|------|---------|
-| L1 | Sidebar | Active nav uses brand-tinted background — verified visible in both themes; no action. |
-| L2 | Env banner | Renders "DEVELOPMENT · NOT FOR REAL CUSTOMERS" on preview — expected. |
-| L3 | Console noise | React 19 hydration warning above is the only recurring log; no runtime errors on any route. |
+| #   | Area          | Finding                                                                                     |
+| --- | ------------- | ------------------------------------------------------------------------------------------- |
+| L1  | Sidebar       | Active nav uses brand-tinted background — verified visible in both themes; no action.       |
+| L2  | Env banner    | Renders "DEVELOPMENT · NOT FOR REAL CUSTOMERS" on preview — expected.                       |
+| L3  | Console noise | React 19 hydration warning above is the only recurring log; no runtime errors on any route. |
 
 ## Role coverage matrix (post-fix)
 
-| Role | Entry route | Result |
-|------|-------------|--------|
-| Platform Super Admin | `/app/admin` | ✅ full console, users tab, security tab, system health |
-| Organization Owner | `/app` → all modules | ✅ RLS scopes to `current_org()`; org switcher functional |
-| Studio Manager | `/app/crm`, `/app/projects`, `/app/finance` | ✅ role-gated writes via `org_has_role` |
-| Employee / Photographer / Videographer / Editor | `/app/tasks`, `/app/gallery`, `/app/calendar` | ✅ read-write per RLS |
-| Freelancer (vendor) | `/app/vendor` | ✅ marketplace + quotes portal renders |
-| Client | `/app/client-portal` | ✅ renders live data (event, gallery, invoice) |
-| Guest | `/app/guest` | ✅ public-safe invite portal renders |
+| Role                                            | Entry route                                   | Result                                                    |
+| ----------------------------------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| Platform Super Admin                            | `/app/admin`                                  | ✅ full console, users tab, security tab, system health   |
+| Organization Owner                              | `/app` → all modules                          | ✅ RLS scopes to `current_org()`; org switcher functional |
+| Studio Manager                                  | `/app/crm`, `/app/projects`, `/app/finance`   | ✅ role-gated writes via `org_has_role`                   |
+| Employee / Photographer / Videographer / Editor | `/app/tasks`, `/app/gallery`, `/app/calendar` | ✅ read-write per RLS                                     |
+| Freelancer (vendor)                             | `/app/vendor`                                 | ✅ marketplace + quotes portal renders                    |
+| Client                                          | `/app/client-portal`                          | ✅ renders live data (event, gallery, invoice)            |
+| Guest                                           | `/app/guest`                                  | ✅ public-safe invite portal renders                      |
 
 ## Beta readiness verdict
 

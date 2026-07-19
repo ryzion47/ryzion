@@ -18,9 +18,11 @@ If the user asks something outside the wedding studio operations context, help b
 export const chatWithCopilot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      messages: z.array(MessageSchema).min(1).max(40),
-    }).parse(d),
+    z
+      .object({
+        messages: z.array(MessageSchema).min(1).max(40),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { enforce, logSecurityEvent } = await import("./rate-limit.server");
@@ -28,14 +30,17 @@ export const chatWithCopilot = createServerFn({ method: "POST" })
       const hit = await enforce(bucket, `user:${context.userId}`);
       if (!hit.allowed) {
         await logSecurityEvent({
-          eventType: "rate_limit_exceeded", severity: "warn",
-          userId: context.userId, bucket, route: "ai/copilot",
+          eventType: "rate_limit_exceeded",
+          severity: "warn",
+          userId: context.userId,
+          bucket,
+          route: "ai/copilot",
           detail: { retry_after: hit.retryAfter },
         });
-        throw new Response(
-          `AI rate limit reached. Try again in ${hit.retryAfter}s.`,
-          { status: 429, headers: { "Retry-After": String(hit.retryAfter) } },
-        );
+        throw new Response(`AI rate limit reached. Try again in ${hit.retryAfter}s.`, {
+          status: 429,
+          headers: { "Retry-After": String(hit.retryAfter) },
+        });
       }
     }
     const key = process.env.OPENROUTER_API_KEY;
@@ -51,8 +56,12 @@ export const chatWithCopilot = createServerFn({ method: "POST" })
       return { text };
     } catch (e: any) {
       const msg = String(e?.message ?? e);
-      if (msg.includes("429")) throw new Response("Rate limited — try again in a moment.", { status: 429 });
-      if (msg.includes("402")) throw new Response("AI credits exhausted. Add credits in Settings → Plans & credits.", { status: 402 });
+      if (msg.includes("429"))
+        throw new Response("Rate limited — try again in a moment.", { status: 429 });
+      if (msg.includes("402"))
+        throw new Response("AI credits exhausted. Add credits in Settings → Plans & credits.", {
+          status: 402,
+        });
       throw new Response(`AI failed: ${msg}`, { status: 500 });
     }
   });

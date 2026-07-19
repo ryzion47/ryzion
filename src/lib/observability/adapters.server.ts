@@ -29,9 +29,21 @@ export function initSentryAdapter() {
           tags: { route: entry.route, org_id: entry.org_id },
           user: entry.user_id ? { id: entry.user_id } : undefined,
           exception: entry.error
-            ? { values: [{ type: entry.error.name, value: entry.error.message, stacktrace: entry.error.stack ? { frames: [] } : undefined }] }
+            ? {
+                values: [
+                  {
+                    type: entry.error.name,
+                    value: entry.error.message,
+                    stacktrace: entry.error.stack ? { frames: [] } : undefined,
+                  },
+                ],
+              }
             : undefined,
-          extra: { ...entry.fields, request_id: entry.request_id, correlation_id: entry.correlation_id },
+          extra: {
+            ...entry.fields,
+            request_id: entry.request_id,
+            correlation_id: entry.correlation_id,
+          },
         };
         try {
           await fetch(endpoint, {
@@ -42,11 +54,15 @@ export function initSentryAdapter() {
             },
             body: JSON.stringify(payload),
           });
-        } catch { /* never throw from sinks */ }
+        } catch {
+          /* never throw from sinks */
+        }
       },
     };
     registerSink(sink);
-  } catch { /* invalid DSN — silently skip */ }
+  } catch {
+    /* invalid DSN — silently skip */
+  }
 }
 
 /** Better Stack (Logtail) — HTTP ingest. Ships all levels. */
@@ -63,7 +79,9 @@ export function initBetterStackAdapter() {
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify(entry),
         });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     },
   };
   registerSink(sink);
@@ -89,14 +107,21 @@ export function initPostHogAdapter() {
             distinct_id: entry.user_id ?? "system",
             timestamp: entry.ts,
             properties: {
-              level: entry.level, env: entry.env, route: entry.route,
-              request_id: entry.request_id, correlation_id: entry.correlation_id,
-              duration_ms: entry.duration_ms, ...entry.fields,
-              error_name: entry.error?.name, error_message: entry.error?.message,
+              level: entry.level,
+              env: entry.env,
+              route: entry.route,
+              request_id: entry.request_id,
+              correlation_id: entry.correlation_id,
+              duration_ms: entry.duration_ms,
+              ...entry.fields,
+              error_name: entry.error?.name,
+              error_message: entry.error?.message,
             },
           }),
         });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     },
   };
   registerSink(sink);

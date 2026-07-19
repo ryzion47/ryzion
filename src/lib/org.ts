@@ -23,7 +23,12 @@ export function useOrganizations() {
     setLoading(true);
     const { data: s } = await supabase.auth.getSession();
     const uid = s.session?.user?.id;
-    if (!uid) { setOrgs([]); setActiveId(null); setLoading(false); return; }
+    if (!uid) {
+      setOrgs([]);
+      setActiveId(null);
+      setLoading(false);
+      return;
+    }
 
     const [{ data: memberships }, { data: profile }] = await Promise.all([
       supabase
@@ -48,7 +53,9 @@ export function useOrganizations() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const switchOrg = useCallback(async (orgId: string) => {
     const { data: s } = await supabase.auth.getSession();

@@ -23,23 +23,23 @@ explicitly).
 
 Required for production:
 
-| Variable | Value | Notes |
-|---|---|---|
-| `SITE_URL` | `https://ryzion.app` | canonical URL |
-| `APP_URL` | `https://app.ryzion.app` | app URL |
-| `VITE_SUPABASE_URL` / `SUPABASE_URL` | your Supabase project URL | |
-| `VITE_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` | your anon key | |
-| `SUPABASE_SERVICE_ROLE_KEY` | service role | server-only |
-| `DATABASE_URL` | pooled Postgres URL (port 6543) | for prisma/pg queries |
-| `DIRECT_URL` | direct URL (port 5432) | migrations only |
-| `JWT_SECRET` | 32+ char random | app-issued |
-| `SESSION_SECRET` | 32+ char random | app-issued |
-| `STORAGE_PROVIDER` | `b2` | |
-| `BACKBLAZE_*` | see `docs/backblaze-storage.md` | five variables |
-| `RESEND_API_KEY` | Resend server API key | |
-| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay live keys | |
-| `RAZORPAY_WEBHOOK_SECRET` | webhook signing secret | HMAC verification |
-| `OPENROUTER_API_KEY` | AI Gateway | |
+| Variable                                       | Value                           | Notes                 |
+| ---------------------------------------------- | ------------------------------- | --------------------- |
+| `SITE_URL`                                     | `https://ryzion.app`            | canonical URL         |
+| `APP_URL`                                      | `https://app.ryzion.app`        | app URL               |
+| `VITE_SUPABASE_URL` / `SUPABASE_URL`           | your Supabase project URL       |                       |
+| `VITE_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` | your anon key                   |                       |
+| `SUPABASE_SERVICE_ROLE_KEY`                    | service role                    | server-only           |
+| `DATABASE_URL`                                 | pooled Postgres URL (port 6543) | for prisma/pg queries |
+| `DIRECT_URL`                                   | direct URL (port 5432)          | migrations only       |
+| `JWT_SECRET`                                   | 32+ char random                 | app-issued            |
+| `SESSION_SECRET`                               | 32+ char random                 | app-issued            |
+| `STORAGE_PROVIDER`                             | `b2`                            |                       |
+| `BACKBLAZE_*`                                  | see `docs/backblaze-storage.md` | five variables        |
+| `RESEND_API_KEY`                               | Resend server API key           |                       |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`      | Razorpay live keys              |                       |
+| `RAZORPAY_WEBHOOK_SECRET`                      | webhook signing secret          | HMAC verification     |
+| `OPENROUTER_API_KEY`                           | AI Gateway                      |                       |
 
 ## 3. Custom domain
 

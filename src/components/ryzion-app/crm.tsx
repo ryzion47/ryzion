@@ -17,13 +17,7 @@ import {
   Trash2,
   ChevronRight,
 } from "lucide-react";
-import {
-  createLead,
-  deleteLead,
-  getCrmBoard,
-  moveLead,
-  updateLead,
-} from "@/lib/crm.functions";
+import { createLead, deleteLead, getCrmBoard, moveLead, updateLead } from "@/lib/crm.functions";
 
 type Stage = {
   id: string;
@@ -87,9 +81,7 @@ export function CRMContent() {
   const leads = useMemo(
     () =>
       query
-        ? allLeads.filter((l) =>
-            l.couple_name.toLowerCase().includes(query.toLowerCase()),
-          )
+        ? allLeads.filter((l) => l.couple_name.toLowerCase().includes(query.toLowerCase()))
         : allLeads,
     [allLeads, query],
   );
@@ -110,9 +102,7 @@ export function CRMContent() {
         return {
           ...old,
           leads: old.leads.map((l: Lead) =>
-            l.id === v.lead_id
-              ? { ...l, stage_id: v.stage_id, position: v.position }
-              : l,
+            l.id === v.lead_id ? { ...l, stage_id: v.stage_id, position: v.position } : l,
           ),
         };
       });
@@ -137,7 +127,8 @@ export function CRMContent() {
   const patchMut = useMutation({
     mutationFn: async (v: any) => patch({ data: v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["crm-board"] }),
-    onError: (err: any) => toast.error("Could not update lead", { description: err?.message ?? String(err) }),
+    onError: (err: any) =>
+      toast.error("Could not update lead", { description: err?.message ?? String(err) }),
   });
 
   const removeMut = useMutation({
@@ -162,17 +153,11 @@ export function CRMContent() {
       <div className="flex items-end justify-between gap-6 flex-wrap">
         <div>
           <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">CRM</p>
-          <h1 className="mt-2 text-[32px] leading-[1.05] tracking-tight font-semibold">
-            Pipeline
-          </h1>
+          <h1 className="mt-2 text-[32px] leading-[1.05] tracking-tight font-semibold">Pipeline</h1>
           <p className="mt-1.5 text-[13.5px] text-white/50">
             <span className="text-white">{leads.length} leads</span> ·{" "}
-            <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in
-            pipeline ·{" "}
-            <span className="text-emerald-400">
-              ₹{(wonValue / 100000).toFixed(1)}L
-            </span>{" "}
-            booked
+            <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in pipeline ·{" "}
+            <span className="text-emerald-400">₹{(wonValue / 100000).toFixed(1)}L</span> booked
           </p>
         </div>
 
@@ -181,9 +166,7 @@ export function CRMContent() {
             <button
               onClick={() => setView("kanban")}
               className={`h-7 px-2.5 flex items-center gap-1 text-[11.5px] rounded ${
-                view === "kanban"
-                  ? "bg-white/10 text-white"
-                  : "text-white/50 hover:text-white"
+                view === "kanban" ? "bg-white/10 text-white" : "text-white/50 hover:text-white"
               }`}
             >
               <LayoutGrid className="h-3 w-3" /> Board
@@ -191,9 +174,7 @@ export function CRMContent() {
             <button
               onClick={() => setView("list")}
               className={`h-7 px-2.5 flex items-center gap-1 text-[11.5px] rounded ${
-                view === "list"
-                  ? "bg-white/10 text-white"
-                  : "text-white/50 hover:text-white"
+                view === "list" ? "bg-white/10 text-white" : "text-white/50 hover:text-white"
               }`}
             >
               <List className="h-3 w-3" /> List
@@ -239,10 +220,7 @@ export function CRMContent() {
               const items = leads
                 .filter((l) => l.stage_id === stage.id)
                 .sort((a, b) => a.position - b.position);
-              const total = items.reduce(
-                (s, l) => s + (l.budget_amount ?? 0),
-                0,
-              );
+              const total = items.reduce((s, l) => s + (l.budget_amount ?? 0), 0);
               return (
                 <div
                   key={stage.id}
@@ -261,9 +239,7 @@ export function CRMContent() {
                         className="h-1.5 w-1.5 rounded-full"
                         style={{ background: stage.color }}
                       />
-                      <span className="text-[12.5px] font-medium text-white/90">
-                        {stage.name}
-                      </span>
+                      <span className="text-[12.5px] font-medium text-white/90">{stage.name}</span>
                       <span className="text-[10.5px] text-white/40 rounded-full bg-white/[0.06] px-1.5 py-0.5">
                         {items.length}
                       </span>
@@ -281,9 +257,7 @@ export function CRMContent() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.24, delay: i * 0.03 }}
                         draggable
-                        onDragStart={(e: any) =>
-                          e.dataTransfer.setData("text/lead-id", l.id)
-                        }
+                        onDragStart={(e: any) => e.dataTransfer.setData("text/lead-id", l.id)}
                         onClick={() => setSelected(l)}
                         className="group w-full text-left rounded-xl border border-[var(--op-line)] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/15 transition p-3 cursor-grab active:cursor-grabbing"
                       >
@@ -387,11 +361,7 @@ function CountdownRibbon({ leads }: { leads: Lead[] }) {
     () =>
       leads
         .filter((l) => l.wedding_date && (daysUntil(l.wedding_date) ?? -1) >= 0)
-        .sort(
-          (a, b) =>
-            new Date(a.wedding_date!).getTime() -
-            new Date(b.wedding_date!).getTime(),
-        )
+        .sort((a, b) => new Date(a.wedding_date!).getTime() - new Date(b.wedding_date!).getTime())
         .slice(0, 5),
     [leads],
   );
@@ -409,9 +379,7 @@ function CountdownRibbon({ leads }: { leads: Lead[] }) {
               <Heart className="h-3.5 w-3.5 text-rose-300" />
             </div>
             <div className="min-w-0">
-              <div className="text-[12.5px] font-medium truncate">
-                {l.couple_name}
-              </div>
+              <div className="text-[12.5px] font-medium truncate">{l.couple_name}</div>
               <div className="text-[10.5px] text-white/50">
                 {new Date(l.wedding_date!).toLocaleDateString(undefined, {
                   month: "short",
@@ -555,9 +523,7 @@ function LeadDrawer({
           <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[var(--op-brand)] to-[#a855f7] ring-4 ring-[#0d0d0f] grid place-items-center text-[22px] font-semibold">
             {lead.couple_name.slice(0, 1)}
           </div>
-          <h2 className="mt-3 text-[22px] font-semibold tracking-tight">
-            {lead.couple_name}
-          </h2>
+          <h2 className="mt-3 text-[22px] font-semibold tracking-tight">{lead.couple_name}</h2>
           <p className="text-[12.5px] text-white/50">
             {lead.city ?? "—"} · {lead.source ?? "Direct"}
           </p>
@@ -578,9 +544,7 @@ function LeadDrawer({
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-[34px] font-semibold tabular-nums leading-none">
-                  {days}
-                </div>
+                <div className="text-[34px] font-semibold tabular-nums leading-none">{days}</div>
                 <div className="text-[10.5px] text-white/50 mt-1">
                   {days === 1 ? "day" : "days"}
                 </div>
@@ -589,23 +553,18 @@ function LeadDrawer({
           )}
 
           <div className="mt-5">
-            <label className="text-[10.5px] uppercase tracking-widest text-white/40">
-              Stage
-            </label>
+            <label className="text-[10.5px] uppercase tracking-widest text-white/40">Stage</label>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {stages.map((s) => (
                 <button
                   key={s.id}
                   onClick={() => onPatch({ stage_id: s.id })}
                   className={`text-[11.5px] px-2.5 py-1 rounded-full border transition ${
-                    s.id === lead.stage_id
-                      ? "text-white"
-                      : "text-white/60 hover:text-white"
+                    s.id === lead.stage_id ? "text-white" : "text-white/60 hover:text-white"
                   }`}
                   style={{
                     borderColor: s.id === lead.stage_id ? s.color : "rgba(255,255,255,0.1)",
-                    background:
-                      s.id === lead.stage_id ? `${s.color}22` : "transparent",
+                    background: s.id === lead.stage_id ? `${s.color}22` : "transparent",
                   }}
                 >
                   {s.name}
@@ -636,9 +595,7 @@ function LeadDrawer({
           </div>
 
           <div className="mt-6">
-            <label className="text-[10.5px] uppercase tracking-widest text-white/40">
-              Notes
-            </label>
+            <label className="text-[10.5px] uppercase tracking-widest text-white/40">Notes</label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -664,9 +621,7 @@ function LeadDrawer({
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.02] px-3 py-2.5">
-      <div className="text-[9.5px] uppercase tracking-widest text-white/40">
-        {label}
-      </div>
+      <div className="text-[9.5px] uppercase tracking-widest text-white/40">{label}</div>
       <div className="mt-1 text-[13.5px] text-white/90 truncate">{value}</div>
     </div>
   );
@@ -766,9 +721,7 @@ function CreateLeadDialog({
               placeholder="250000"
             />
             <div className="col-span-2">
-              <label className="text-[10.5px] uppercase tracking-widest text-white/40">
-                Stage
-              </label>
+              <label className="text-[10.5px] uppercase tracking-widest text-white/40">Stage</label>
               <select
                 value={form.stage_id}
                 onChange={(e) => setForm({ ...form, stage_id: e.target.value })}
@@ -792,9 +745,7 @@ function CreateLeadDialog({
                 city: form.city || null,
                 source: form.source || null,
                 wedding_date: form.wedding_date || null,
-                budget_amount: form.budget_amount
-                  ? Number(form.budget_amount)
-                  : null,
+                budget_amount: form.budget_amount ? Number(form.budget_amount) : null,
                 score: Number(form.score) || 60,
                 stage_id: form.stage_id || undefined,
               })

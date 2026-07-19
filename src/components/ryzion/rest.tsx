@@ -168,7 +168,9 @@ export function Pricing() {
                 </div>
               )}
 
-              <div className={`text-[11px] uppercase tracking-widest ${p.dark ? "text-white/50" : "text-black/40"}`}>
+              <div
+                className={`text-[11px] uppercase tracking-widest ${p.dark ? "text-white/50" : "text-black/40"}`}
+              >
                 {p.tag}
               </div>
               <div className="mt-1 text-2xl font-semibold">{p.name}</div>
@@ -192,15 +194,22 @@ export function Pricing() {
                 {p.cta}
               </button>
 
-              <div className={`mt-7 space-y-2.5 text-[13.5px] ${p.dark ? "text-white/80" : "text-black/75"}`}>
+              <div
+                className={`mt-7 space-y-2.5 text-[13.5px] ${p.dark ? "text-white/80" : "text-black/75"}`}
+              >
                 {p.features.map((f) => (
                   <div key={f} className="flex items-start gap-2">
-                    <Check className={`h-4 w-4 mt-0.5 shrink-0 ${p.dark ? "text-[#a5b8ff]" : "text-[#5B7FFF]"}`} />
+                    <Check
+                      className={`h-4 w-4 mt-0.5 shrink-0 ${p.dark ? "text-[#a5b8ff]" : "text-[#5B7FFF]"}`}
+                    />
                     <span>{f}</span>
                   </div>
                 ))}
                 {p.disabled.map((f) => (
-                  <div key={f} className={`flex items-start gap-2 line-through ${p.dark ? "text-white/30" : "text-black/30"}`}>
+                  <div
+                    key={f}
+                    className={`flex items-start gap-2 line-through ${p.dark ? "text-white/30" : "text-black/30"}`}
+                  >
                     <Minus className="h-4 w-4 mt-0.5 shrink-0" />
                     <span>{f}</span>
                   </div>
@@ -245,8 +254,7 @@ const tData = [
     tint: "from-[#a855f7] to-[#5B7FFF]",
   },
   {
-    quote:
-      "We shot 42 weddings last season with the same team. Ryzion made it feel like 20.",
+    quote: "We shot 42 weddings last season with the same team. Ryzion made it feel like 20.",
     name: "Rohan Desai",
     role: "Cinematographer",
     avatar: "RD",
@@ -290,11 +298,15 @@ export function Testimonials() {
                   <Star key={s} className="h-3.5 w-3.5 fill-current" />
                 ))}
               </div>
-              <blockquote className={`mt-4 leading-relaxed tracking-tight ${i === 0 ? "text-2xl sm:text-3xl" : "text-[16px]"} text-black/85`}>
+              <blockquote
+                className={`mt-4 leading-relaxed tracking-tight ${i === 0 ? "text-2xl sm:text-3xl" : "text-[16px]"} text-black/85`}
+              >
                 &ldquo;{t.quote}&rdquo;
               </blockquote>
               <figcaption className="mt-6 flex items-center gap-3">
-                <div className={`h-10 w-10 rounded-full bg-gradient-to-br ${t.tint} grid place-items-center text-white text-[12px] font-medium`}>
+                <div
+                  className={`h-10 w-10 rounded-full bg-gradient-to-br ${t.tint} grid place-items-center text-white text-[12px] font-medium`}
+                >
                   {t.avatar}
                 </div>
                 <div>
@@ -458,7 +470,10 @@ export function FinalCTA() {
 /* ---------- Footer ---------- */
 export function Footer() {
   const cols = [
-    { title: "Product", items: ["Platform", "AI", "Website Builder", "Gallery", "Client Portal", "Marketplace"] },
+    {
+      title: "Product",
+      items: ["Platform", "AI", "Website Builder", "Gallery", "Client Portal", "Marketplace"],
+    },
     { title: "Company", items: ["About", "Careers", "Press", "Contact", "Partners"] },
     { title: "Resources", items: ["Docs", "Blog", "Guides", "Changelog", "Status"] },
     { title: "Legal", items: ["Privacy", "Terms", "Security", "DPA"] },
@@ -495,13 +510,14 @@ export function Footer() {
 
           {cols.map((c) => (
             <div key={c.title}>
-              <div className="text-[11px] uppercase tracking-widest text-white/40">
-                {c.title}
-              </div>
+              <div className="text-[11px] uppercase tracking-widest text-white/40">{c.title}</div>
               <ul className="mt-4 space-y-2.5">
                 {c.items.map((i) => (
                   <li key={i}>
-                    <a href="#" className="text-[13.5px] text-white/70 hover:text-white transition-colors">
+                    <a
+                      href="#"
+                      className="text-[13.5px] text-white/70 hover:text-white transition-colors"
+                    >
                       {i}
                     </a>
                   </li>
@@ -516,10 +532,18 @@ export function Footer() {
             © {new Date().getFullYear()} Ryzion, Inc. All rights reserved.
           </div>
           <div className="flex items-center gap-4 text-[12px] text-white/50">
-            <a href="#" className="hover:text-white">Twitter</a>
-            <a href="#" className="hover:text-white">Instagram</a>
-            <a href="#" className="hover:text-white">LinkedIn</a>
-            <a href="#" className="hover:text-white">YouTube</a>
+            <a href="#" className="hover:text-white">
+              Twitter
+            </a>
+            <a href="#" className="hover:text-white">
+              Instagram
+            </a>
+            <a href="#" className="hover:text-white">
+              LinkedIn
+            </a>
+            <a href="#" className="hover:text-white">
+              YouTube
+            </a>
           </div>
         </div>
       </div>

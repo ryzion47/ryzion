@@ -41,7 +41,9 @@ function AppShellRoute() {
         }
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [navigate]);
   return <AppShell />;
 }

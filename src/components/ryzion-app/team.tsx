@@ -1,8 +1,19 @@
 import { motion } from "motion/react";
 import { Layout } from "./shell";
 import {
-  Plus, Search, MapPin, Award, TrendingUp, CheckCircle2, XCircle,
-  DollarSign, Fingerprint, Trash2, X, Loader2, UserPlus,
+  Plus,
+  Search,
+  MapPin,
+  Award,
+  TrendingUp,
+  CheckCircle2,
+  XCircle,
+  DollarSign,
+  Fingerprint,
+  Trash2,
+  X,
+  Loader2,
+  UserPlus,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -68,11 +79,16 @@ export function TeamPage() {
     return map;
   }, [attendance]);
 
-  const filtered = members.filter((m) =>
-    !query || m.full_name.toLowerCase().includes(query.toLowerCase()) || (m.role || "").toLowerCase().includes(query.toLowerCase()),
+  const filtered = members.filter(
+    (m) =>
+      !query ||
+      m.full_name.toLowerCase().includes(query.toLowerCase()) ||
+      (m.role || "").toLowerCase().includes(query.toLowerCase()),
   );
 
-  const presentCount = attendance.filter((a) => a.status === "present" || a.status === "half_day").length;
+  const presentCount = attendance.filter(
+    (a) => a.status === "present" || a.status === "half_day",
+  ).length;
   const monthlyPayroll = members.reduce((s, m) => s + Number(m.base_salary || 0), 0);
 
   const setStatus = async (id: string, status: "present" | "absent" | "leave" | "half_day") => {
@@ -97,7 +113,8 @@ export function TeamPage() {
         <div>
           <h1 className="text-4xl font-semibold tracking-tight">Team</h1>
           <p className="mt-2 text-sm text-white/50">
-            {members.length} {members.length === 1 ? "member" : "members"} · {presentCount} present today · {rupee(monthlyPayroll)} monthly payroll
+            {members.length} {members.length === 1 ? "member" : "members"} · {presentCount} present
+            today · {rupee(monthlyPayroll)} monthly payroll
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -114,7 +131,8 @@ export function TeamPage() {
             onClick={() => setModal(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black hover:bg-white/90"
           >
-            <Plus className="h-3.5 w-3.5" />Invite
+            <Plus className="h-3.5 w-3.5" />
+            Invite
           </button>
         </div>
       </div>
@@ -141,12 +159,15 @@ export function TeamPage() {
         <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
           <UserPlus className="mb-3 h-8 w-8 text-white/30" />
           <div className="text-sm font-medium text-white/80">No team members yet</div>
-          <div className="mt-1 text-xs text-white/40">Invite your photographers, editors, and crew to get started.</div>
+          <div className="mt-1 text-xs text-white/40">
+            Invite your photographers, editors, and crew to get started.
+          </div>
           <button
             onClick={() => setModal(true)}
             className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black"
           >
-            <Plus className="h-3.5 w-3.5" />Add first member
+            <Plus className="h-3.5 w-3.5" />
+            Add first member
           </button>
         </div>
       )}
@@ -163,18 +184,25 @@ export function TeamPage() {
                 transition={{ delay: i * 0.04 }}
                 className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl transition hover:border-white/20"
               >
-                <div className={`absolute -right-12 -top-12 h-32 w-32 rounded-full bg-gradient-to-br ${s.tint} opacity-20 blur-2xl`} />
+                <div
+                  className={`absolute -right-12 -top-12 h-32 w-32 rounded-full bg-gradient-to-br ${s.tint} opacity-20 blur-2xl`}
+                />
                 <div className="relative flex items-start gap-3">
-                  <div className={`h-12 w-12 flex-shrink-0 rounded-2xl bg-gradient-to-br ${s.tint}`} />
+                  <div
+                    className={`h-12 w-12 flex-shrink-0 rounded-2xl bg-gradient-to-br ${s.tint}`}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-sm font-medium">
                       {s.full_name}
-                      <span className={`h-1.5 w-1.5 rounded-full ${present ? "bg-emerald-400" : "bg-white/20"}`} />
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${present ? "bg-emerald-400" : "bg-white/20"}`}
+                      />
                     </div>
                     <div className="text-[11px] text-white/50">{s.role}</div>
                     {s.city && (
                       <div className="mt-1 text-[10px] text-white/40">
-                        <MapPin className="mb-0.5 mr-0.5 inline h-2.5 w-2.5" />{s.city}
+                        <MapPin className="mb-0.5 mr-0.5 inline h-2.5 w-2.5" />
+                        {s.city}
                       </div>
                     )}
                   </div>
@@ -198,7 +226,10 @@ export function TeamPage() {
                   />
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-3 text-[11px] text-white/50">
-                  <span><TrendingUp className="mb-0.5 mr-1 inline h-3 w-3" />{s.jobs_count} weddings</span>
+                  <span>
+                    <TrendingUp className="mb-0.5 mr-1 inline h-3 w-3" />
+                    {s.jobs_count} weddings
+                  </span>
                   <button
                     onClick={() => removeMember(s.id)}
                     className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
@@ -216,12 +247,23 @@ export function TeamPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {[
-              ["Present", attendance.filter((a) => a.status === "present").length, "text-emerald-300"],
+              [
+                "Present",
+                attendance.filter((a) => a.status === "present").length,
+                "text-emerald-300",
+              ],
               ["On leave", attendance.filter((a) => a.status === "leave").length, "text-amber-300"],
               ["Absent", attendance.filter((a) => a.status === "absent").length, "text-rose-300"],
-              ["Half-day", attendance.filter((a) => a.status === "half_day").length, "text-[#a8bcff]"],
+              [
+                "Half-day",
+                attendance.filter((a) => a.status === "half_day").length,
+                "text-[#a8bcff]",
+              ],
             ].map(([k, v, c]: any) => (
-              <div key={k} className="rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl">
+              <div
+                key={k}
+                className="rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl"
+              >
                 <div className="text-[11px] uppercase tracking-widest text-white/40">{k}</div>
                 <div className={`mt-2 text-3xl font-semibold ${c}`}>{v}</div>
               </div>
@@ -229,13 +271,17 @@ export function TeamPage() {
           </div>
           <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl">
             <h2 className="mb-4 inline-flex items-center gap-2 text-sm font-medium">
-              <Fingerprint className="h-4 w-4" />Today · {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+              <Fingerprint className="h-4 w-4" />
+              Today · {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
             </h2>
             <div className="space-y-2">
               {members.map((s) => {
                 const a = attnByMember.get(s.id);
                 return (
-                  <div key={s.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                  <div
+                    key={s.id}
+                    className="flex items-center gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3"
+                  >
                     <div className={`h-8 w-8 rounded-lg bg-gradient-to-br ${s.tint}`} />
                     <div className="flex-1">
                       <div className="text-sm">{s.full_name}</div>
@@ -244,13 +290,24 @@ export function TeamPage() {
                     <div className="flex items-center gap-1.5">
                       {(["present", "half_day", "leave", "absent"] as const).map((st) => {
                         const active = a?.status === st;
-                        const label = st === "half_day" ? "½" : st === "present" ? "P" : st === "leave" ? "L" : "A";
+                        const label =
+                          st === "half_day"
+                            ? "½"
+                            : st === "present"
+                              ? "P"
+                              : st === "leave"
+                                ? "L"
+                                : "A";
                         const tone =
-                          active && st === "present" ? "bg-emerald-400/20 border-emerald-400/40 text-emerald-200" :
-                          active && st === "leave" ? "bg-amber-400/20 border-amber-400/40 text-amber-200" :
-                          active && st === "absent" ? "bg-rose-400/20 border-rose-400/40 text-rose-200" :
-                          active ? "bg-white/10 border-white/30 text-white" :
-                          "border-white/10 text-white/50 hover:border-white/30";
+                          active && st === "present"
+                            ? "bg-emerald-400/20 border-emerald-400/40 text-emerald-200"
+                            : active && st === "leave"
+                              ? "bg-amber-400/20 border-amber-400/40 text-amber-200"
+                              : active && st === "absent"
+                                ? "bg-rose-400/20 border-rose-400/40 text-rose-200"
+                                : active
+                                  ? "bg-white/10 border-white/30 text-white"
+                                  : "border-white/10 text-white/50 hover:border-white/30";
                         return (
                           <button
                             key={st}
@@ -262,8 +319,12 @@ export function TeamPage() {
                           </button>
                         );
                       })}
-                      {a?.status === "present" && <CheckCircle2 className="ml-1 h-3.5 w-3.5 text-emerald-300" />}
-                      {a?.status === "absent" && <XCircle className="ml-1 h-3.5 w-3.5 text-rose-300" />}
+                      {a?.status === "present" && (
+                        <CheckCircle2 className="ml-1 h-3.5 w-3.5 text-emerald-300" />
+                      )}
+                      {a?.status === "absent" && (
+                        <XCircle className="ml-1 h-3.5 w-3.5 text-rose-300" />
+                      )}
                     </div>
                   </div>
                 );
@@ -278,12 +339,16 @@ export function TeamPage() {
           <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
             <div>
               <h2 className="text-sm font-medium">
-                {new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })} · Payroll
+                {new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })} ·
+                Payroll
               </h2>
-              <div className="mt-0.5 text-[11px] text-white/40">Base salary from member profiles</div>
+              <div className="mt-0.5 text-[11px] text-white/40">
+                Base salary from member profiles
+              </div>
             </div>
             <button className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black">
-              <DollarSign className="h-3.5 w-3.5" />Run payroll
+              <DollarSign className="h-3.5 w-3.5" />
+              Run payroll
             </button>
           </div>
           <table className="w-full text-sm">
@@ -300,14 +365,20 @@ export function TeamPage() {
                 <tr key={p.id} className="border-t border-white/5">
                   <td className="px-5 py-3 font-medium">{p.full_name}</td>
                   <td className="px-5 py-3 text-white/60">{p.role}</td>
-                  <td className="px-5 py-3 text-right text-white/70">{rupee(Number(p.base_salary || 0))}</td>
-                  <td className="px-5 py-3 text-right font-semibold">{rupee(Number(p.base_salary || 0))}</td>
+                  <td className="px-5 py-3 text-right text-white/70">
+                    {rupee(Number(p.base_salary || 0))}
+                  </td>
+                  <td className="px-5 py-3 text-right font-semibold">
+                    {rupee(Number(p.base_salary || 0))}
+                  </td>
                 </tr>
               ))}
               <tr className="border-t border-[var(--op-line-strong)] bg-white/[0.02]">
                 <td className="px-5 py-3 text-xs uppercase tracking-widest text-white/40">Total</td>
                 <td colSpan={2} />
-                <td className="px-5 py-3 text-right text-lg font-semibold">{rupee(monthlyPayroll)}</td>
+                <td className="px-5 py-3 text-right text-lg font-semibold">
+                  {rupee(monthlyPayroll)}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -333,7 +404,15 @@ function InviteModal({
   onCreate,
 }: {
   onClose: () => void;
-  onCreate: (p: { full_name: string; role: string; email?: string; phone?: string; city?: string; base_salary?: number; tint: string }) => Promise<void>;
+  onCreate: (p: {
+    full_name: string;
+    role: string;
+    email?: string;
+    phone?: string;
+    city?: string;
+    base_salary?: number;
+    tint: string;
+  }) => Promise<void>;
 }) {
   const [full_name, setName] = useState("");
   const [role, setRole] = useState("Lead Photographer");
@@ -374,26 +453,56 @@ function InviteModal({
 
         <div className="space-y-3">
           <Field label="Full name">
-            <input value={full_name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Ravi Iyer" />
+            <input
+              value={full_name}
+              onChange={(e) => setName(e.target.value)}
+              className={inputCls}
+              placeholder="Ravi Iyer"
+            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Role">
-              <input value={role} onChange={(e) => setRole(e.target.value)} className={inputCls} placeholder="Lead Photographer" />
+              <input
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className={inputCls}
+                placeholder="Lead Photographer"
+              />
             </Field>
             <Field label="City">
-              <input value={city} onChange={(e) => setCity(e.target.value)} className={inputCls} placeholder="Chennai" />
+              <input
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className={inputCls}
+                placeholder="Chennai"
+              />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Email">
-              <input value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="name@studio.in" />
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={inputCls}
+                placeholder="name@studio.in"
+              />
             </Field>
             <Field label="Phone">
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="+91…" />
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className={inputCls}
+                placeholder="+91…"
+              />
             </Field>
           </div>
           <Field label="Base salary (₹ / month)">
-            <input value={base} onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ""))} className={inputCls} placeholder="0" />
+            <input
+              value={base}
+              onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ""))}
+              className={inputCls}
+              placeholder="0"
+            />
           </Field>
           <Field label="Accent">
             <div className="flex flex-wrap gap-2">
@@ -409,13 +518,22 @@ function InviteModal({
         </div>
 
         <div className="mt-6 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded-xl border border-[var(--op-line-strong)] px-4 py-2 text-xs text-white/70">Cancel</button>
+          <button
+            onClick={onClose}
+            className="rounded-xl border border-[var(--op-line-strong)] px-4 py-2 text-xs text-white/70"
+          >
+            Cancel
+          </button>
           <button
             onClick={submit}
             disabled={saving || !full_name.trim()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black disabled:opacity-50"
           >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
             Add member
           </button>
         </div>

@@ -36,11 +36,7 @@ export function Hero() {
   }, [mx, my]);
 
   return (
-    <section
-      id="top"
-      ref={ref}
-      className="relative pt-36 sm:pt-44 pb-24 overflow-hidden hero-glow"
-    >
+    <section id="top" ref={ref} className="relative pt-36 sm:pt-44 pb-24 overflow-hidden hero-glow">
       {/* animated bg */}
       <div className="absolute inset-0 grid-lines opacity-60 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
       <motion.div
@@ -71,7 +67,9 @@ export function Hero() {
           <RevealLine delay={0.05}>One Platform.</RevealLine>
           <RevealLine delay={0.15}>Every Wedding Business.</RevealLine>
           <RevealLine delay={0.25}>
-            <span className="text-gradient-accent italic font-serif font-normal">Infinite Possibilities.</span>
+            <span className="text-gradient-accent italic font-serif font-normal">
+              Infinite Possibilities.
+            </span>
           </RevealLine>
         </h1>
 
@@ -224,9 +222,24 @@ function DashboardMockup() {
 
           {/* main */}
           <div className="col-span-12 sm:col-span-10 grid grid-cols-6 gap-3">
-            <StatCard label="Revenue" value="₹12.4L" delta="+24%" icon={<BarChart3 className="h-3.5 w-3.5" />} />
-            <StatCard label="Bookings" value="187" delta="+12%" icon={<Calendar className="h-3.5 w-3.5" />} />
-            <StatCard label="Clients" value="94" delta="+8%" icon={<Users className="h-3.5 w-3.5" />} />
+            <StatCard
+              label="Revenue"
+              value="₹12.4L"
+              delta="+24%"
+              icon={<BarChart3 className="h-3.5 w-3.5" />}
+            />
+            <StatCard
+              label="Bookings"
+              value="187"
+              delta="+12%"
+              icon={<Calendar className="h-3.5 w-3.5" />}
+            />
+            <StatCard
+              label="Clients"
+              value="94"
+              delta="+8%"
+              icon={<Users className="h-3.5 w-3.5" />}
+            />
 
             <FloatCard className="col-span-3 row-span-2 bg-black text-white">
               <div className="flex items-center justify-between">
@@ -236,7 +249,8 @@ function DashboardMockup() {
                 <span className="text-[10px] rounded-full bg-white/10 px-2 py-0.5">Live</span>
               </div>
               <div className="mt-3 text-[13px] leading-relaxed">
-                Draft an <span className="text-[#a5b8ff]">invoice</span> for Arjun & Kavya's Udaipur wedding — 5-day package.
+                Draft an <span className="text-[#a5b8ff]">invoice</span> for Arjun & Kavya's Udaipur
+                wedding — 5-day package.
               </div>
               <div className="mt-3 flex gap-1.5">
                 {["Contract", "Timeline", "Caption", "Seating"].map((t) => (
@@ -357,7 +371,9 @@ function StatCard({
   return (
     <FloatCard className="col-span-2">
       <div className="flex items-center justify-between text-[11px] text-black/60">
-        <span className="flex items-center gap-1.5">{icon} {label}</span>
+        <span className="flex items-center gap-1.5">
+          {icon} {label}
+        </span>
         <span className="text-emerald-600">{delta}</span>
       </div>
       <div className="mt-1 text-[22px] font-semibold tracking-tight">{value}</div>

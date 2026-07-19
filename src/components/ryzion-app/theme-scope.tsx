@@ -38,7 +38,11 @@ export function OperatorThemeScope({ children }: { children: ReactNode }) {
 
   const setDensity = (d: Density) => {
     setDensityState(d);
-    try { window.localStorage.setItem(STORAGE_KEY, d); } catch { /* ignore */ }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, d);
+    } catch {
+      /* ignore */
+    }
   };
 
   // styles.css only reads data-density="compact" and "comfortable".

@@ -5,7 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
   --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "SF Pro Display", sans-serif;
   --font-serif: "Instrument Serif", "New York", ui-serif, Georgia, serif;
 
@@ -64,7 +65,6 @@
   --color-op-info: var(--op-info);
 }
 
-
 :root {
   --radius: 1rem;
 
@@ -99,14 +99,21 @@
   --brand-2: oklch(0.62 0.22 300);
   --brand-3: oklch(0.78 0.13 240);
 
-  --gradient-hero: radial-gradient(60% 80% at 50% 0%, oklch(0.68 0.17 265 / 0.18), transparent 60%),
+  --gradient-hero:
+    radial-gradient(60% 80% at 50% 0%, oklch(0.68 0.17 265 / 0.18), transparent 60%),
     radial-gradient(50% 60% at 100% 20%, oklch(0.62 0.22 300 / 0.14), transparent 60%),
     radial-gradient(50% 60% at 0% 30%, oklch(0.78 0.13 240 / 0.12), transparent 60%);
-  --gradient-text: linear-gradient(135deg, oklch(0.09 0 0) 0%, oklch(0.35 0 0) 45%, oklch(0.68 0.17 265) 100%);
+  --gradient-text: linear-gradient(
+    135deg,
+    oklch(0.09 0 0) 0%,
+    oklch(0.35 0 0) 45%,
+    oklch(0.68 0.17 265) 100%
+  );
   --gradient-accent: linear-gradient(135deg, oklch(0.68 0.17 265), oklch(0.62 0.22 300));
   --gradient-dark: linear-gradient(180deg, oklch(0.06 0 0) 0%, oklch(0.11 0 0) 100%);
 
-  --shadow-glass: 0 1px 0 0 oklch(1 0 0 / 0.5) inset, 0 40px 80px -20px oklch(0 0 0 / 0.15),
+  --shadow-glass:
+    0 1px 0 0 oklch(1 0 0 / 0.5) inset, 0 40px 80px -20px oklch(0 0 0 / 0.15),
     0 8px 24px -8px oklch(0 0 0 / 0.08);
   --shadow-float: 0 30px 60px -20px oklch(0 0 0 / 0.25), 0 10px 24px -8px oklch(0 0 0 / 0.12);
   --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -8px oklch(0 0 0 / 0.06);
@@ -156,7 +163,11 @@
     color: var(--color-foreground);
   }
 
-  h1, h2, h3, h4, h5 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5 {
     font-family: var(--font-display);
     letter-spacing: -0.035em;
     font-weight: 600;
@@ -217,13 +228,22 @@
 }
 
 @keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 @keyframes float-y {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-14px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
 }
 
 @utility float-y {
@@ -231,8 +251,12 @@
 }
 
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
 }
 
 @utility shimmer {
@@ -275,8 +299,8 @@
   /* Semantic */
   --op-success: oklch(0.72 0.16 155);
   --op-warning: oklch(0.78 0.15 75);
-  --op-danger:  oklch(0.66 0.22 25);
-  --op-info:    oklch(0.72 0.14 235);
+  --op-danger: oklch(0.66 0.22 25);
+  --op-info: oklch(0.72 0.14 235);
 
   /* Radii — tighter than marketing (Linear-style) */
   --op-radius-sm: 6px;
@@ -285,7 +309,7 @@
   --op-radius-xl: 20px;
 
   /* Density — 8pt system */
-  --op-density: 1;                /* multiplier for spacing (0.875 = compact, 1 = default) */
+  --op-density: 1; /* multiplier for spacing (0.875 = compact, 1 = default) */
   --op-row-h: calc(36px * var(--op-density));
   --op-control-h: calc(32px * var(--op-density));
 
@@ -301,15 +325,23 @@
   color-scheme: dark;
 }
 
-.op-scope [data-density="compact"] { --op-density: 0.875; }
-.op-scope [data-density="comfortable"] { --op-density: 1.125; }
+.op-scope [data-density="compact"] {
+  --op-density: 0.875;
+}
+.op-scope [data-density="comfortable"] {
+  --op-density: 1.125;
+}
 
 /* Light mode overrides — applied when .op-scope does NOT contain .dark */
-.op-scope:has(> :not(.dark)) { /* fallback selector unused; real override below */ }
+.op-scope:has(> :not(.dark)) {
+  /* fallback selector unused; real override below */
+}
 .op-scope > *:not(.dark) {
   /* no-op wrapper */
 }
-.op-scope :not(.dark) > * { /* placeholder */ }
+.op-scope :not(.dark) > * {
+  /* placeholder */
+}
 
 /* Real light override: the shell wraps content in <div class={dark ? 'dark' : ''}>.
    When that wrapper lacks .dark, re-declare tokens on it. */
@@ -341,27 +373,53 @@
 /* Blanket remap: components across /app were authored with hardcoded
    text-white/bg-white/border-white utilities. In light mode we flip those
    to ink-on-light so text stays legible. Scoped to the light wrapper only. */
-.op-scope > div:not(.dark) [class*="text-white"] { color: var(--op-fg) !important; }
+.op-scope > div:not(.dark) [class*="text-white"] {
+  color: var(--op-fg) !important;
+}
 .op-scope > div:not(.dark) [class*="text-white\\/9"],
-.op-scope > div:not(.dark) [class*="text-white\\/8"] { color: color-mix(in oklab, var(--op-fg) 92%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/8"] {
+  color: color-mix(in oklab, var(--op-fg) 92%, transparent) !important;
+}
 .op-scope > div:not(.dark) [class*="text-white\\/7"],
-.op-scope > div:not(.dark) [class*="text-white\\/6"] { color: color-mix(in oklab, var(--op-fg) 70%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/6"] {
+  color: color-mix(in oklab, var(--op-fg) 70%, transparent) !important;
+}
 .op-scope > div:not(.dark) [class*="text-white\\/5"],
-.op-scope > div:not(.dark) [class*="text-white\\/4"] { color: color-mix(in oklab, var(--op-fg) 55%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/4"] {
+  color: color-mix(in oklab, var(--op-fg) 55%, transparent) !important;
+}
 .op-scope > div:not(.dark) [class*="text-white\\/3"],
-.op-scope > div:not(.dark) [class*="text-white\\/2"] { color: color-mix(in oklab, var(--op-fg) 42%, transparent) !important; }
-.op-scope > div:not(.dark) [class*="text-white\\/1"] { color: color-mix(in oklab, var(--op-fg) 30%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="text-white\\/2"] {
+  color: color-mix(in oklab, var(--op-fg) 42%, transparent) !important;
+}
+.op-scope > div:not(.dark) [class*="text-white\\/1"] {
+  color: color-mix(in oklab, var(--op-fg) 30%, transparent) !important;
+}
 
-.op-scope > div:not(.dark) [class*="bg-white\\/"] { background-color: color-mix(in oklab, oklch(0 0 0) 4%, transparent) !important; }
-.op-scope > div:not(.dark) [class*="bg-white\\/1"] { background-color: color-mix(in oklab, oklch(0 0 0) 3%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="bg-white\\/"] {
+  background-color: color-mix(in oklab, oklch(0 0 0) 4%, transparent) !important;
+}
+.op-scope > div:not(.dark) [class*="bg-white\\/1"] {
+  background-color: color-mix(in oklab, oklch(0 0 0) 3%, transparent) !important;
+}
 .op-scope > div:not(.dark) [class*="bg-white\\/2"],
-.op-scope > div:not(.dark) [class*="bg-white\\/3"] { background-color: color-mix(in oklab, oklch(0 0 0) 5%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="bg-white\\/3"] {
+  background-color: color-mix(in oklab, oklch(0 0 0) 5%, transparent) !important;
+}
 .op-scope > div:not(.dark) [class*="bg-white\\/4"],
-.op-scope > div:not(.dark) [class*="bg-white\\/5"] { background-color: color-mix(in oklab, oklch(0 0 0) 7%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="bg-white\\/5"] {
+  background-color: color-mix(in oklab, oklch(0 0 0) 7%, transparent) !important;
+}
 
-.op-scope > div:not(.dark) [class*="border-white\\/"] { border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important; }
-.op-scope > div:not(.dark) [class*="divide-white\\/"] > * + * { border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important; }
-.op-scope > div:not(.dark) [class*="ring-white\\/"] { --tw-ring-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important; }
+.op-scope > div:not(.dark) [class*="border-white\\/"] {
+  border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important;
+}
+.op-scope > div:not(.dark) [class*="divide-white\\/"] > * + * {
+  border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important;
+}
+.op-scope > div:not(.dark) [class*="ring-white\\/"] {
+  --tw-ring-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important;
+}
 
 /* Hard-coded near-black backgrounds used as page/panel surfaces */
 .op-scope > div:not(.dark) [class*="bg-[#0a0a0b]"],
@@ -374,12 +432,21 @@
 .op-scope > div:not(.dark) [class*="bg-[#0d0d0f]"],
 .op-scope > div:not(.dark) [class*="bg-[#0e1220]"],
 .op-scope > div:not(.dark) [class*="bg-[#101012]"],
-.op-scope > div:not(.dark) [class*="bg-black"] { background-color: var(--op-panel) !important; color: var(--op-fg); }
+.op-scope > div:not(.dark) [class*="bg-black"] {
+  background-color: var(--op-panel) !important;
+  color: var(--op-fg);
+}
 
 /* Gradients from-black etc — soften in light mode */
-.op-scope > div:not(.dark) [class*="from-black"] { --tw-gradient-from: var(--op-panel) !important; }
-.op-scope > div:not(.dark) [class*="to-black"] { --tw-gradient-to: var(--op-panel) !important; }
-.op-scope > div:not(.dark) [class*="via-black"] { --tw-gradient-via: var(--op-panel) !important; }
+.op-scope > div:not(.dark) [class*="from-black"] {
+  --tw-gradient-from: var(--op-panel) !important;
+}
+.op-scope > div:not(.dark) [class*="to-black"] {
+  --tw-gradient-to: var(--op-panel) !important;
+}
+.op-scope > div:not(.dark) [class*="via-black"] {
+  --tw-gradient-via: var(--op-panel) !important;
+}
 
 /* Reusable operator primitives */
 @utility op-panel {
@@ -402,7 +469,9 @@
 
 @utility op-ring-focus {
   outline: 2px solid transparent;
-  box-shadow: 0 0 0 2px var(--op-bg), 0 0 0 4px var(--op-focus);
+  box-shadow:
+    0 0 0 2px var(--op-bg),
+    0 0 0 4px var(--op-focus);
 }
 
 @utility op-brand-gradient {
@@ -414,4 +483,3 @@
   font-feature-settings: "tnum", "zero";
   letter-spacing: -0.005em;
 }
-

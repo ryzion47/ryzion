@@ -47,15 +47,15 @@ docs/                              (this folder)
 
 ## Why each folder
 
-| Folder | Purpose | Rules |
-| --- | --- | --- |
-| `src/routes/` | The router owns file → URL mapping. Never create `src/pages/`. | Dots in filenames become slashes. `app.crm.tsx` → `/app/crm`. |
-| `src/routes/api/public/` | External-caller HTTP endpoints (webhooks, cron). Auth is per-handler, not automatic. | Verify signatures inside the handler. |
-| `src/components/ryzion-app/` | One `.tsx` per user-facing module. Wrapped by `<AppShell>` from `shell.tsx`. | Consume server fns via `useServerFn` + TanStack Query. |
-| `src/components/ui/` | shadcn-generated primitives. | Never hardcode colors — use tokens. |
-| `src/lib/*.functions.ts` | `createServerFn` handlers (`.middleware([requireSupabaseAuth])` + Zod validation). Client-safe to import. | Never import `client.server.ts` at module scope. |
-| `src/lib/*.server.ts` | Server-only helpers (e.g. `admin-seed.server.ts`, `ai-gateway.server.ts`). | Filename-based import-protection blocks client bundling. |
-| `src/integrations/supabase/` | Generated clients + DB types. | **Never edit.** Regenerates on migration. |
+| Folder                       | Purpose                                                                                                   | Rules                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `src/routes/`                | The router owns file → URL mapping. Never create `src/pages/`.                                            | Dots in filenames become slashes. `app.crm.tsx` → `/app/crm`. |
+| `src/routes/api/public/`     | External-caller HTTP endpoints (webhooks, cron). Auth is per-handler, not automatic.                      | Verify signatures inside the handler.                         |
+| `src/components/ryzion-app/` | One `.tsx` per user-facing module. Wrapped by `<AppShell>` from `shell.tsx`.                              | Consume server fns via `useServerFn` + TanStack Query.        |
+| `src/components/ui/`         | shadcn-generated primitives.                                                                              | Never hardcode colors — use tokens.                           |
+| `src/lib/*.functions.ts`     | `createServerFn` handlers (`.middleware([requireSupabaseAuth])` + Zod validation). Client-safe to import. | Never import `client.server.ts` at module scope.              |
+| `src/lib/*.server.ts`        | Server-only helpers (e.g. `admin-seed.server.ts`, `ai-gateway.server.ts`).                                | Filename-based import-protection blocks client bundling.      |
+| `src/integrations/supabase/` | Generated clients + DB types.                                                                             | **Never edit.** Regenerates on migration.                     |
 
 ## Component Hierarchy
 
@@ -92,6 +92,7 @@ __root.tsx
 ## Contexts
 
 The project deliberately avoids global React context in favour of:
+
 - TanStack Query cache (server state).
 - `localStorage` for UI prefs (`ryzion.op.theme`, active org).
 - Supabase session (single source of truth for identity).
@@ -99,6 +100,7 @@ The project deliberately avoids global React context in favour of:
 ## API Layer
 
 Two shapes:
+
 1. **Server functions** (`src/lib/*.functions.ts`) — typed RPC, bearer-attached, RLS-scoped. Used for all app-internal work.
 2. **Server routes** (`src/routes/api/public/*`) — raw HTTP for webhooks and bootstrap. See `API_REFERENCE.md`.
 

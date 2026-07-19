@@ -2,7 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 type AppRole = "superadmin" | "admin" | "staff" | "photographer" | "vendor" | "client";
-const ALLOWED_ROLES: AppRole[] = ["superadmin", "admin", "staff", "photographer", "vendor", "client"];
+const ALLOWED_ROLES: AppRole[] = [
+  "superadmin",
+  "admin",
+  "staff",
+  "photographer",
+  "vendor",
+  "client",
+];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -14,7 +21,6 @@ async function assertSuperAdmin(context: { supabase: any; userId: string }) {
   if (error) throw new Error("Role check failed");
   if (!data) throw new Error("Forbidden — superadmin only");
 }
-
 
 /* ─────────── seed dev super admin (idempotent, env-driven) ─────────── */
 
@@ -41,7 +47,10 @@ export const adminListUsers = createServerFn({ method: "GET" })
     const roleMap = new Map<string, string>();
     (roles ?? []).forEach((r: any) => roleMap.set(r.user_id, r.role));
 
-    const authMap = new Map<string, { banned_until: string | null; last_sign_in_at: string | null }>();
+    const authMap = new Map<
+      string,
+      { banned_until: string | null; last_sign_in_at: string | null }
+    >();
     (authList?.users ?? []).forEach((u: any) =>
       authMap.set(u.id, {
         banned_until: u.banned_until ?? null,
@@ -87,8 +96,11 @@ export const adminCreateUser = createServerFn({ method: "POST" })
     const hit = await enforce("user_create", `admin:${context.userId}`);
     if (!hit.allowed) {
       await logSecurityEvent({
-        eventType: "rate_limit_exceeded", severity: "warn",
-        userId: context.userId, bucket: "user_create", route: "admin/createUser",
+        eventType: "rate_limit_exceeded",
+        severity: "warn",
+        userId: context.userId,
+        bucket: "user_create",
+        route: "admin/createUser",
         detail: { retry_after: hit.retryAfter },
       });
       throw new Error(`Rate limit: try again in ${hit.retryAfter}s.`);
@@ -96,7 +108,8 @@ export const adminCreateUser = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const full_name = [data.first_name, data.last_name].filter(Boolean).join(" ").trim() || data.email;
+    const full_name =
+      [data.first_name, data.last_name].filter(Boolean).join(" ").trim() || data.email;
 
     const { data: created, error } = await admin.auth.admin.createUser({
       email: data.email,
@@ -130,7 +143,10 @@ export const adminCreateUser = createServerFn({ method: "POST" })
 
     await admin
       .from("user_roles")
-      .upsert({ user_id: userId, role: (data.role ?? "staff") as AppRole }, { onConflict: "user_id,role" });
+      .upsert(
+        { user_id: userId, role: (data.role ?? "staff") as AppRole },
+        { onConflict: "user_id,role" },
+      );
 
     return { ok: true, userId };
   });
@@ -150,8 +166,11 @@ export const adminInviteUser = createServerFn({ method: "POST" })
     const hit = await enforce("invite", `admin:${context.userId}`);
     if (!hit.allowed) {
       await logSecurityEvent({
-        eventType: "rate_limit_exceeded", severity: "warn",
-        userId: context.userId, bucket: "invite", route: "admin/inviteUser",
+        eventType: "rate_limit_exceeded",
+        severity: "warn",
+        userId: context.userId,
+        bucket: "invite",
+        route: "admin/inviteUser",
         detail: { retry_after: hit.retryAfter, email: data.email },
       });
       throw new Error(`Invite rate limit: try again in ${hit.retryAfter}s.`);
@@ -190,7 +209,10 @@ export const adminUnsuspendUser = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
     await admin.auth.admin.updateUserById(data.userId, { ban_duration: "none" });
-    await admin.from("profiles").update({ status: "active", deleted_at: null }).eq("id", data.userId);
+    await admin
+      .from("profiles")
+      .update({ status: "active", deleted_at: null })
+      .eq("id", data.userId);
     return { ok: true };
   });
 
@@ -251,7 +273,10 @@ export const adminRestoreUser = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
     await admin.auth.admin.updateUserById(data.userId, { ban_duration: "none" });
-    await admin.from("profiles").update({ status: "active", deleted_at: null }).eq("id", data.userId);
+    await admin
+      .from("profiles")
+      .update({ status: "active", deleted_at: null })
+      .eq("id", data.userId);
     return { ok: true };
   });
 

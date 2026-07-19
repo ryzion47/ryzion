@@ -4,17 +4,18 @@
 
 ## Overview
 
-| Env | Purpose | `VITE_APP_ENV` | Razorpay | Data |
-| --- | --- | --- | --- | --- |
-| Development | Daily building, breaking changes, seeds | `development` | `rzp_test_*` | Throwaway |
-| Testing / Staging | Beta testers, QA, dry-runs | `staging` | `rzp_test_*` | Test personas |
-| Production | Real customers | `production` | `rzp_live_*` | Real |
+| Env               | Purpose                                 | `VITE_APP_ENV` | Razorpay     | Data          |
+| ----------------- | --------------------------------------- | -------------- | ------------ | ------------- |
+| Development       | Daily building, breaking changes, seeds | `development`  | `rzp_test_*` | Throwaway     |
+| Testing / Staging | Beta testers, QA, dry-runs              | `staging`      | `rzp_test_*` | Test personas |
+| Production        | Real customers                          | `production`   | `rzp_live_*` | Real          |
 
 Each environment project owns its **own** database, auth users, storage buckets, secrets. Nothing is shared.
 
 ## Env Banner
 
 Fixed banner at top of app:
+
 - **Red** = DEVELOPMENT
 - **Orange** = STAGING
 - **Hidden** = PRODUCTION
@@ -23,13 +24,13 @@ Body top-padding auto-set by `src/components/env-banner.tsx`.
 
 ## Differences
 
-| Concern | Dev | Staging | Prod |
-| --- | --- | --- | --- |
-| Backups | none | none | daily |
-| Email confirm | off | on | on |
-| Seed endpoint | on | on | **refuses** |
-| Razorpay | test | test | live |
-| AI limits | unrestricted | soft | per-plan |
+| Concern       | Dev          | Staging | Prod        |
+| ------------- | ------------ | ------- | ----------- |
+| Backups       | none         | none    | daily       |
+| Email confirm | off          | on      | on          |
+| Seed endpoint | on           | on      | **refuses** |
+| Razorpay      | test         | test    | live        |
+| AI limits     | unrestricted | soft    | per-plan    |
 
 ## Secrets per env
 
@@ -54,6 +55,7 @@ Each env has its own `auth.users`. Users never carry across.
 ## Deployment
 
 Publish per-project. Custom domain per env:
+
 - Dev: `dev.ryzion.app` (optional)
 - Staging: `staging.ryzion.app`
 - Prod: `app.ryzion.app`

@@ -1,7 +1,15 @@
 import { motion } from "motion/react";
 import { Layout } from "./shell";
 import {
-  Upload, Star, Trash2, Loader2, Plus, X, ImageIcon, ArrowLeft, FolderPlus,
+  Upload,
+  Star,
+  Trash2,
+  Loader2,
+  Plus,
+  X,
+  ImageIcon,
+  ArrowLeft,
+  FolderPlus,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -166,15 +174,24 @@ export function GalleryPage() {
   };
 
   return (
-    <Layout activePath="/app/gallery" breadcrumb={activeAlbum ? ["Studio", "Gallery", activeAlbum.name] : ["Studio", "Gallery"]}>
+    <Layout
+      activePath="/app/gallery"
+      breadcrumb={activeAlbum ? ["Studio", "Gallery", activeAlbum.name] : ["Studio", "Gallery"]}
+    >
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           {activeAlbum && (
-            <button onClick={backToAll} className="mb-2 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white">
-              <ArrowLeft className="h-3 w-3" />All albums
+            <button
+              onClick={backToAll}
+              className="mb-2 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              All albums
             </button>
           )}
-          <h1 className="truncate text-4xl font-semibold tracking-tight">{activeAlbum ? activeAlbum.name : "Gallery"}</h1>
+          <h1 className="truncate text-4xl font-semibold tracking-tight">
+            {activeAlbum ? activeAlbum.name : "Gallery"}
+          </h1>
           <p className="mt-2 text-sm text-white/50">
             {activeAlbum
               ? `${assets.length} photos in this album`
@@ -187,7 +204,8 @@ export function GalleryPage() {
               onClick={() => setModal(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs text-white/70 hover:border-white/20"
             >
-              <FolderPlus className="h-3.5 w-3.5" />New album
+              <FolderPlus className="h-3.5 w-3.5" />
+              New album
             </button>
           )}
           <input
@@ -204,9 +222,15 @@ export function GalleryPage() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-60"
           >
             {uploading > 0 ? (
-              <><Loader2 className="h-3.5 w-3.5 animate-spin" />Uploading {uploading}…</>
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Uploading {uploading}…
+              </>
             ) : (
-              <><Upload className="h-3.5 w-3.5" />Upload</>
+              <>
+                <Upload className="h-3.5 w-3.5" />
+                Upload
+              </>
             )}
           </button>
         </div>
@@ -224,13 +248,23 @@ export function GalleryPage() {
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
               <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
               <div className="text-sm font-medium text-white/80">No photos yet</div>
-              <div className="mt-1 text-xs text-white/40">Create an album or upload photos to get started.</div>
+              <div className="mt-1 text-xs text-white/40">
+                Create an album or upload photos to get started.
+              </div>
               <div className="mt-5 flex gap-2">
-                <button onClick={() => setModal(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-4 py-2 text-xs text-white/80">
-                  <FolderPlus className="h-3.5 w-3.5" />New album
+                <button
+                  onClick={() => setModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-4 py-2 text-xs text-white/80"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                  New album
                 </button>
-                <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black">
-                  <Upload className="h-3.5 w-3.5" />Upload
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Upload
                 </button>
               </div>
             </div>
@@ -249,7 +283,9 @@ export function GalleryPage() {
                     className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-4 backdrop-blur-xl transition hover:border-white/20"
                   >
                     <button onClick={() => openAlbum(a)} className="block w-full text-left">
-                      <div className={`relative h-40 overflow-hidden rounded-2xl bg-gradient-to-br ${a.cover_tint}`}>
+                      <div
+                        className={`relative h-40 overflow-hidden rounded-2xl bg-gradient-to-br ${a.cover_tint}`}
+                      >
                         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.35),transparent_60%)]" />
                         <div className="absolute inset-0 grid grid-cols-3 gap-1 p-2">
                           {Array.from({ length: 6 }).map((_, j) => (
@@ -287,7 +323,12 @@ export function GalleryPage() {
           {assets.length > 0 && (
             <div>
               <h2 className="mb-3 text-sm font-medium text-white/80">Recent uploads</h2>
-              <AssetGrid assets={assets} urls={urls} onStar={onToggleStar} onDelete={onDeleteAsset} />
+              <AssetGrid
+                assets={assets}
+                urls={urls}
+                onStar={onToggleStar}
+                onDelete={onDeleteAsset}
+              />
             </div>
           )}
         </>
@@ -299,12 +340,15 @@ export function GalleryPage() {
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
               <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
               <div className="text-sm font-medium text-white/80">Empty album</div>
-              <div className="mt-1 text-xs text-white/40">Upload photos into "{activeAlbum.name}".</div>
+              <div className="mt-1 text-xs text-white/40">
+                Upload photos into "{activeAlbum.name}".
+              </div>
               <button
                 onClick={() => fileRef.current?.click()}
                 className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black"
               >
-                <Upload className="h-3.5 w-3.5" />Upload photos
+                <Upload className="h-3.5 w-3.5" />
+                Upload photos
               </button>
             </div>
           ) : (
@@ -349,7 +393,12 @@ function AssetGrid({
           className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
         >
           {urls[a.id] ? (
-            <img src={urls[a.id]} alt={a.original_name ?? ""} className="h-full w-full object-cover" loading="lazy" />
+            <img
+              src={urls[a.id]}
+              alt={a.original_name ?? ""}
+              className="h-full w-full object-cover"
+              loading="lazy"
+            />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-white/20">
               <ImageIcon className="h-5 w-5" />
@@ -371,7 +420,9 @@ function AssetGrid({
           </button>
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
             <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
-            <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">{fmtBytes(Number(a.bytes || 0))}</span>
+            <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
+              {fmtBytes(Number(a.bytes || 0))}
+            </span>
           </div>
         </motion.div>
       ))}
@@ -411,7 +462,9 @@ function AlbumModal({
         </div>
         <div className="space-y-3">
           <label className="block">
-            <div className="mb-1 text-[11px] uppercase tracking-widest text-white/40">Album name</div>
+            <div className="mb-1 text-[11px] uppercase tracking-widest text-white/40">
+              Album name
+            </div>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -433,13 +486,22 @@ function AlbumModal({
           </label>
         </div>
         <div className="mt-6 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded-xl border border-[var(--op-line-strong)] px-4 py-2 text-xs text-white/70">Cancel</button>
+          <button
+            onClick={onClose}
+            className="rounded-xl border border-[var(--op-line-strong)] px-4 py-2 text-xs text-white/70"
+          >
+            Cancel
+          </button>
           <button
             onClick={submit}
             disabled={saving || !name.trim()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black disabled:opacity-50"
           >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
             Create album
           </button>
         </div>

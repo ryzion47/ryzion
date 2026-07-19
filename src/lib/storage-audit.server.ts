@@ -8,12 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type StorageAuditAction =
-  | "upload"
-  | "delete"
-  | "download"
-  | "signed_url"
-  | "pipeline"
-  | "retier";
+  "upload" | "delete" | "download" | "signed_url" | "pipeline" | "retier";
 
 export async function logStorageAudit(
   supabase: SupabaseClient,

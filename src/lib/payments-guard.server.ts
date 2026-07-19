@@ -9,7 +9,9 @@
 type PaymentEnv = "development" | "staging" | "production";
 
 function readAppEnv(): PaymentEnv {
-  const raw = String(process.env.VITE_APP_ENV ?? process.env.APP_ENV ?? "development").toLowerCase();
+  const raw = String(
+    process.env.VITE_APP_ENV ?? process.env.APP_ENV ?? "development",
+  ).toLowerCase();
   if (raw === "production" || raw === "prod" || raw === "live") return "production";
   if (raw === "staging" || raw === "stage" || raw === "test" || raw === "qa") return "staging";
   return "development";

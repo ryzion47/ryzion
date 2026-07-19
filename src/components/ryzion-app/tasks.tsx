@@ -31,7 +31,8 @@ const PRIO_STYLE: Record<TaskPriority, string> = {
 function formatDue(iso: string | null) {
   if (!iso) return "No due";
   const d = new Date(iso);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const diff = Math.round((d.getTime() - today.getTime()) / 86400000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Tomorrow";
@@ -90,7 +91,8 @@ export function TasksPage() {
     return d - Date.now() < 7 * 86400000 && d + 86400000 > Date.now();
   }).length;
   const overdue = tasks.filter(
-    (t) => t.due_date && t.status !== "done" && new Date(t.due_date).getTime() < Date.now() - 86400000,
+    (t) =>
+      t.due_date && t.status !== "done" && new Date(t.due_date).getTime() < Date.now() - 86400000,
   ).length;
 
   return (
@@ -105,14 +107,19 @@ export function TasksPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs opacity-60" disabled>
-            <Filter className="h-3.5 w-3.5" />Filter
+          <button
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs opacity-60"
+            disabled
+          >
+            <Filter className="h-3.5 w-3.5" />
+            Filter
           </button>
           <button
             onClick={() => setShowNew(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black hover:bg-white/90"
           >
-            <Plus className="h-3.5 w-3.5" />Task
+            <Plus className="h-3.5 w-3.5" />
+            Task
           </button>
         </div>
       </div>
@@ -123,7 +130,9 @@ export function TasksPage() {
           return (
             <div
               key={c.id}
-              onDragOver={(e) => { e.preventDefault(); }}
+              onDragOver={(e) => {
+                e.preventDefault();
+              }}
               onDrop={(e) => {
                 e.preventDefault();
                 if (dragId) {
@@ -136,10 +145,15 @@ export function TasksPage() {
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="inline-flex items-center gap-2 text-sm font-medium">
                   {c.name}
-                  <span className="rounded-full bg-white/10 px-1.5 text-[10px] text-white/70">{items.length}</span>
+                  <span className="rounded-full bg-white/10 px-1.5 text-[10px] text-white/70">
+                    {items.length}
+                  </span>
                 </h2>
                 <button
-                  onClick={() => { setShowNew(true); setDefaultStatus(c.id); }}
+                  onClick={() => {
+                    setShowNew(true);
+                    setDefaultStatus(c.id);
+                  }}
                   className="text-white/40 hover:text-white"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -163,22 +177,34 @@ export function TasksPage() {
                           onClick={() => toggleDone.mutate(t)}
                           className="text-left text-sm font-medium leading-snug hover:text-white"
                         >
-                          <span className={t.status === "done" ? "line-through text-white/40" : ""}>{t.title}</span>
+                          <span className={t.status === "done" ? "line-through text-white/40" : ""}>
+                            {t.title}
+                          </span>
                         </button>
-                        {t.notes && <div className="mt-1 line-clamp-2 text-[11px] text-white/40">{t.notes}</div>}
+                        {t.notes && (
+                          <div className="mt-1 line-clamp-2 text-[11px] text-white/40">
+                            {t.notes}
+                          </div>
+                        )}
                         <div className="mt-3 flex items-center justify-between">
-                          <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] ${PRIO_STYLE[t.priority]}`}>
-                            <Flag className="h-2.5 w-2.5" />{t.priority}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] ${PRIO_STYLE[t.priority]}`}
+                          >
+                            <Flag className="h-2.5 w-2.5" />
+                            {t.priority}
                           </span>
                           <div className="flex items-center gap-1.5 text-[10px] text-white/50">
-                            <Clock className="h-3 w-3" />{formatDue(t.due_date)}
+                            <Clock className="h-3 w-3" />
+                            {formatDue(t.due_date)}
                             {t.assignee && (
                               <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gradient-to-br from-[var(--op-brand)] to-purple-500 px-1 text-[9px] font-semibold text-white">
                                 {t.assignee.slice(0, 2).toUpperCase()}
                               </span>
                             )}
                             <button
-                              onClick={() => { if (confirm("Delete task?")) deleteMut.mutate(t.id); }}
+                              onClick={() => {
+                                if (confirm("Delete task?")) deleteMut.mutate(t.id);
+                              }}
                               className="ml-1 rounded p-0.5 text-white/30 opacity-0 transition hover:text-white/80 group-hover:opacity-100"
                             >
                               <X className="h-3 w-3" />
@@ -217,7 +243,9 @@ export function TasksPage() {
 
 // Simple module-scoped mutable ref for the "+" column-specific new task shortcut.
 let defaultStatusRef: TaskStatus = "backlog";
-function setDefaultStatus(s: TaskStatus) { defaultStatusRef = s; }
+function setDefaultStatus(s: TaskStatus) {
+  defaultStatusRef = s;
+}
 
 function NewTaskModal({
   defaultStatus,
@@ -249,7 +277,9 @@ function NewTaskModal({
       <div className="w-full max-w-md rounded-2xl border border-[var(--op-line-strong)] bg-[#0e1220] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-medium">New task</h3>
-          <button onClick={onClose} className="rounded p-1 text-white/50 hover:text-white"><X className="h-4 w-4" /></button>
+          <button onClick={onClose} className="rounded p-1 text-white/50 hover:text-white">
+            <X className="h-4 w-4" />
+          </button>
         </div>
         <div className="space-y-3">
           <Field label="Title">
@@ -279,7 +309,11 @@ function NewTaskModal({
                 onChange={(e) => setStatus(e.target.value as TaskStatus)}
                 className="mt-1.5 w-full h-9 rounded-lg bg-white/[0.03] border border-[var(--op-line-strong)] text-[13px] px-2.5 outline-none focus:border-white/25"
               >
-                {COLUMNS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {COLUMNS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="Due date">
@@ -309,7 +343,12 @@ function NewTaskModal({
           </Field>
         </div>
         <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs">Cancel</button>
+          <button
+            onClick={onClose}
+            className="rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs"
+          >
+            Cancel
+          </button>
           <button
             disabled={!title.trim() || submitting}
             onClick={() =>

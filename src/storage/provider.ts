@@ -52,11 +52,7 @@ export interface StorageProvider {
   signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl>;
 
   /** Signed URL for the client to upload an object directly. */
-  signPut(
-    objectKey: string,
-    contentType: string,
-    ttlSeconds?: number,
-  ): Promise<SignedUrl>;
+  signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl>;
 
   /** Delete an object. 404s are treated as success (idempotent). */
   delete(objectKey: string): Promise<void>;

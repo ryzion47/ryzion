@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { OperatorThemeScope, useOperatorTheme } from "@/components/ryzion-app/theme-scope";
@@ -44,39 +45,79 @@ import {
 } from "lucide-react";
 
 function useSessionUser() {
-  const [user, setUser] = useState<{ email: string; full_name: string; role: string; initials: string; user_type: string | null; studio: string | null } | null>(null);
+  const [user, setUser] = useState<{
+    id: string;
+    email: string;
+    full_name: string;
+    role: string;
+    initials: string;
+    user_type: string | null;
+    company_type: string | null;
+    disabled_modules: string[] | null;
+    studio: string | null;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
     let active = true;
     async function load() {
+      setLoading(true);
       const { data: s } = await supabase.auth.getSession();
       const authUser = s.session?.user;
-      if (!authUser) { if (active) setUser(null); return; }
-      const [{ data: profile, error: profErr }, { data: roles, error: rolesErr }] = await Promise.all([
-        supabase.from("profiles").select("full_name,email,user_type,studio").eq("id", authUser.id).maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", authUser.id),
-      ]);
+      if (!authUser) {
+        if (active) {
+          setUser(null);
+          setLoading(false);
+        }
+        return;
+      }
+      const [{ data: profile, error: profErr }, { data: roles, error: rolesErr }] =
+        await Promise.all([
+          supabase
+            .from("profiles")
+            .select("id,full_name,email,user_type,company_type,disabled_modules,studio")
+            .eq("id", authUser.id)
+            .maybeSingle(),
+          supabase.from("user_roles").select("role").eq("user_id", authUser.id),
+        ]);
       console.log("DEBUG [useSessionUser] authUser.id:", authUser.id);
       console.log("DEBUG [useSessionUser] profile:", profile, "error:", profErr);
       console.log("DEBUG [useSessionUser] roles:", roles, "error:", rolesErr);
       const name = profile?.full_name || authUser.email || "";
       const role = roles?.[0]?.role || "member";
-      const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "R";
-      if (active) setUser({
-        email: profile?.email || authUser.email || "",
-        full_name: name,
-        role,
-        initials,
-        user_type: profile?.user_type || null,
-        studio: profile?.studio || null,
-      });
+      const initials =
+        name
+          .split(" ")
+          .map((p) => p[0])
+          .slice(0, 2)
+          .join("")
+          .toUpperCase() || "R";
+      if (active) {
+        setUser({
+          id: authUser.id,
+          email: profile?.email || authUser.email || "",
+          full_name: name,
+          role,
+          initials,
+          user_type: profile?.user_type || null,
+          company_type: profile?.company_type || null,
+          disabled_modules: Array.isArray(profile?.disabled_modules)
+            ? profile.disabled_modules
+            : null,
+          studio: profile?.studio || null,
+        });
+        setLoading(false);
+      }
     }
     load();
     const { data: sub } = supabase.auth.onAuthStateChange(() => load());
-    return () => { active = false; sub.subscription.unsubscribe(); };
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
-  return user;
+  return { user, loading };
 }
-
 
 /* ============================================================
    RYZION APP SHELL — Studio workspace redesign reference.
@@ -86,7 +127,6 @@ function useSessionUser() {
    ============================================================ */
 
 // Nav registry has moved to `modules.tsx` (Wedding OS module registry).
-
 
 export function Layout({
   children,
@@ -107,7 +147,11 @@ export function Layout({
   const setDark = (v: boolean | ((p: boolean) => boolean)) => {
     setDarkState((prev) => {
       const next = typeof v === "function" ? (v as (p: boolean) => boolean)(prev) : v;
-      try { window.localStorage.setItem("ryzion.op.theme", next ? "dark" : "light"); } catch { /* ignore */ }
+      try {
+        window.localStorage.setItem("ryzion.op.theme", next ? "dark" : "light");
+      } catch {
+        /* ignore */
+      }
       return next;
     });
   };
@@ -128,13 +172,32 @@ export function Layout({
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
 
-  const user = useSessionUser();
+  const { user, loading } = useSessionUser();
   const location = useLocation();
+  const path = location.pathname;
+
+  const isRedirecting = useMemo(() => {
+    if (!user) return false;
+    if (user.user_type === "INVITATION") {
+      return (
+        path.startsWith("/app") &&
+        !path.startsWith("/app/welcome") &&
+        !path.startsWith("/app/onboarding")
+      );
+    } else if (user.user_type === "STUDIO") {
+      return path.startsWith("/invitations");
+    }
+    return false;
+  }, [user, path]);
+
   useEffect(() => {
     if (!user) return;
-    const path = location.pathname;
     if (user.user_type === "INVITATION") {
-      if (path.startsWith("/app") && !path.startsWith("/app/welcome") && !path.startsWith("/app/onboarding")) {
+      if (
+        path.startsWith("/app") &&
+        !path.startsWith("/app/welcome") &&
+        !path.startsWith("/app/onboarding")
+      ) {
         navigate({ to: "/invitations" });
       }
     } else if (user.user_type === "STUDIO") {
@@ -142,7 +205,7 @@ export function Layout({
         navigate({ to: "/app" });
       }
     }
-  }, [user, location.pathname, navigate]);
+  }, [user, path, navigate]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,7 +219,7 @@ export function Layout({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (!authChecked || !authed) {
+  if (!authChecked || !authed || loading || !user || isRedirecting) {
     return (
       <div className="min-h-screen grid place-items-center bg-[var(--op-bg)] text-white/40 text-sm">
         Loading workspace…
@@ -164,10 +227,9 @@ export function Layout({
     );
   }
 
-
   return (
     <OperatorThemeScope>
-      <ModuleRegistryProvider>
+      <ModuleRegistryProvider user={user}>
         <div className={dark ? "dark" : ""}>
           <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased selection:bg-[color-mix(in_oklab,var(--op-brand)_35%,transparent)]">
             <div className="pointer-events-none fixed inset-0 opacity-70">
@@ -196,7 +258,6 @@ export function Layout({
   );
 }
 
-
 export function AppShell() {
   return (
     <Layout activePath="/app" breadcrumb={["Studio", "Dashboard"]}>
@@ -205,20 +266,50 @@ export function AppShell() {
   );
 }
 
+function SidebarSkeleton() {
+  return (
+    <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-[#0a0a0b] p-4 text-white">
+      {/* Header Skeleton */}
+      <div className="flex items-center gap-2 rounded-xl px-2 py-4 mb-4 border-b border-white/10">
+        <Skeleton className="h-8 w-8 rounded-lg bg-white/10" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-3 w-24 bg-white/10" />
+          <Skeleton className="h-2.5 w-16 bg-white/10" />
+        </div>
+      </div>
+
+      {/* Nav Link Skeletons */}
+      <div className="flex-1 space-y-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3 px-3 py-2">
+            <Skeleton className="h-4 w-4 rounded-md bg-white/10" />
+            <Skeleton className="h-3 w-28 bg-white/10" />
+          </div>
+        ))}
+      </div>
+
+      {/* Footer Skeleton */}
+      <div className="border-t border-white/10 pt-4">
+        <div className="flex items-center gap-3 px-3 py-2">
+          <Skeleton className="h-4 w-4 rounded-md bg-white/10" />
+          <Skeleton className="h-3 w-16 bg-white/10" />
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 /* ---------- Sidebar (Wedding OS module registry) ---------- */
 function Sidebar({ activePath }: { activePath: string }) {
-  const user = useSessionUser();
+  const { user, loading } = useSessionUser();
   const navigate = useNavigate();
-  const isInvitation = user?.user_type === "INVITATION";
-
-  const { grouped, businessType, setBusinessType, disabled, toggleModule, role } = useModuleRegistry();
+  const { grouped, businessType, setBusinessType, disabled, toggleModule, role } =
+    useModuleRegistry();
   const { orgs, active: activeOrg, switchOrg } = useOrganizations();
   const [btOpen, setBtOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [modOpen, setModOpen] = useState(false);
   const [q, setQ] = useState("");
-
-  const activeBt = BUSINESS_TYPES.find((b) => b.id === businessType) ?? BUSINESS_TYPES[0];
 
   const filteredGrouped = useMemo(() => {
     if (!q.trim()) return grouped;
@@ -233,6 +324,14 @@ function Sidebar({ activePath }: { activePath: string }) {
     () => MODULES.filter((m) => role && m.roles.includes(role) && !m.core),
     [role],
   );
+
+  if (loading || !user || !role) {
+    return <SidebarSkeleton />;
+  }
+
+  const isInvitation = user.user_type === "INVITATION";
+
+  const activeBt = BUSINESS_TYPES.find((b) => b.id === businessType) ?? BUSINESS_TYPES[0];
 
   if (isInvitation) {
     const invitationLinks = [
@@ -256,7 +355,9 @@ function Sidebar({ activePath }: { activePath: string }) {
           </div>
           <div>
             <div className="text-[13px] font-bold text-white leading-none">Bride & Groom</div>
-            <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">Wedding Portal</div>
+            <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">
+              Wedding Portal
+            </div>
           </div>
         </div>
 
@@ -319,7 +420,9 @@ function Sidebar({ activePath }: { activePath: string }) {
               {activeOrg?.role ?? role ?? "…"}
             </div>
           </div>
-          <ChevronDown className={`h-3.5 w-3.5 text-white/40 transition ${orgOpen ? "rotate-180" : ""}`} />
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-white/40 transition ${orgOpen ? "rotate-180" : ""}`}
+          />
         </button>
 
         <AnimatePresence>
@@ -333,20 +436,24 @@ function Sidebar({ activePath }: { activePath: string }) {
               {orgs.map((o) => (
                 <button
                   key={o.id}
-                  onClick={() => { switchOrg(o.id); setOrgOpen(false); }}
+                  onClick={() => {
+                    switchOrg(o.id);
+                    setOrgOpen(false);
+                  }}
                   className={`w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] hover:bg-white/[0.06] transition ${o.id === activeOrg?.id ? "bg-white/[0.05]" : ""}`}
                 >
                   <span className="h-5 w-5 rounded-md bg-white/10 flex items-center justify-center text-[10px] font-bold">
                     {o.name.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="truncate text-white/85">{o.name}</span>
-                  <span className="ml-auto text-[10px] text-white/40 uppercase tracking-widest">{o.role}</span>
+                  <span className="ml-auto text-[10px] text-white/40 uppercase tracking-widest">
+                    {o.role}
+                  </span>
                 </button>
               ))}
             </motion.div>
           )}
         </AnimatePresence>
-
 
         {/* Business type pill */}
         {role === "superadmin" ? (
@@ -357,12 +464,12 @@ function Sidebar({ activePath }: { activePath: string }) {
             <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
             <span className="text-white/85 tracking-tight">{activeBt.label}</span>
             <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
-            <ChevronDown className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`} />
+            <ChevronDown
+              className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`}
+            />
           </button>
         ) : (
-          <div
-            className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.01] px-2.5 py-2 text-[12px]"
-          >
+          <div className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.01] px-2.5 py-2 text-[12px]">
             <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
             <span className="text-white/85 tracking-tight">{activeBt.label}</span>
             <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
@@ -382,14 +489,21 @@ function Sidebar({ activePath }: { activePath: string }) {
                 return (
                   <button
                     key={b.id}
-                    onClick={() => { setBusinessType(b.id as BusinessType); setBtOpen(false); }}
+                    onClick={() => {
+                      setBusinessType(b.id as BusinessType);
+                      setBtOpen(false);
+                    }}
                     className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left transition ${
-                      active ? "bg-white/[0.08] text-white" : "text-white/65 hover:bg-white/[0.05] hover:text-white"
+                      active
+                        ? "bg-white/[0.08] text-white"
+                        : "text-white/65 hover:bg-white/[0.05] hover:text-white"
                     }`}
                   >
                     <b.icon className="h-3.5 w-3.5" />
                     <span className="tracking-tight">{b.label}</span>
-                    {active && <Circle className="ml-auto h-2 w-2 fill-[var(--op-brand)] text-[var(--op-brand)]" />}
+                    {active && (
+                      <Circle className="ml-auto h-2 w-2 fill-[var(--op-brand)] text-[var(--op-brand)]" />
+                    )}
                   </button>
                 );
               })}
@@ -475,7 +589,9 @@ function Sidebar({ activePath }: { activePath: string }) {
             >
               <div className="max-h-64 overflow-y-auto p-1">
                 {toggleable.length === 0 && (
-                  <div className="px-3 py-4 text-[11px] text-white/40">No optional modules for this role.</div>
+                  <div className="px-3 py-4 text-[11px] text-white/40">
+                    No optional modules for this role.
+                  </div>
                 )}
                 {toggleable.map((m) => {
                   const on = !disabled.has(m.id);
@@ -485,8 +601,12 @@ function Sidebar({ activePath }: { activePath: string }) {
                       onClick={() => toggleModule(m.id)}
                       className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left hover:bg-white/5 transition"
                     >
-                      <m.icon className={`h-3.5 w-3.5 ${on ? "text-[#a3b8ff]" : "text-white/30"}`} />
-                      <span className={`tracking-tight ${on ? "text-white/90" : "text-white/45"}`}>{m.label}</span>
+                      <m.icon
+                        className={`h-3.5 w-3.5 ${on ? "text-[#a3b8ff]" : "text-white/30"}`}
+                      />
+                      <span className={`tracking-tight ${on ? "text-white/90" : "text-white/45"}`}>
+                        {m.label}
+                      </span>
                       <span
                         aria-hidden
                         className={`ml-auto h-4 w-7 rounded-full relative transition ${
@@ -536,11 +656,16 @@ function Topbar({
   setDark: (v: boolean) => void;
   breadcrumb: string[];
 }) {
-  const user = useSessionUser();
-  const isInvitation = user?.user_type === "INVITATION";
+  const { user, loading } = useSessionUser();
+
+  if (loading || !user) {
+    return null;
+  }
+
+  const isInvitation = user.user_type === "INVITATION";
 
   const displayBreadcrumb = isInvitation
-    ? ["Bride ❤️ Groom", ...breadcrumb.filter(b => b !== "Studio")]
+    ? ["Bride ❤️ Groom", ...breadcrumb.filter((b) => b !== "Studio")]
     : breadcrumb;
 
   return (
@@ -583,7 +708,6 @@ function Topbar({
             New
           </button>
           <UserChip />
-
         </div>
       </div>
     </header>
@@ -627,21 +751,22 @@ function DensityToggle() {
   );
 }
 
-
-
 /* ---------- Dashboard Content ---------- */
 function UserChip() {
-  const user = useSessionUser();
+  const { user, loading } = useSessionUser();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
     await supabase.auth.signOut();
     navigate({ to: "/login" });
   }
-  if (!user) return null;
+  if (loading || !user) return null;
   return (
     <div className="relative">
-      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 hover:bg-white/5">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 hover:bg-white/5"
+      >
         <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[var(--op-brand)] to-[#a855f7] ring-2 ring-white/10 grid place-items-center text-[11px] font-semibold">
           {user.initials}
         </span>
@@ -660,7 +785,10 @@ function UserChip() {
             </div>
           </div>
           <div className="my-1 h-px bg-white/5" />
-          <button onClick={signOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] text-white/80 hover:bg-white/5">
+          <button
+            onClick={signOut}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] text-white/80 hover:bg-white/5"
+          >
             <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
         </div>
@@ -675,9 +803,7 @@ function DashboardContent() {
       {/* Greeting */}
       <div className="flex items-end justify-between gap-6 flex-wrap">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">
-            Thursday, July 16
-          </p>
+          <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">Thursday, July 16</p>
           <h1 className="mt-2 text-[38px] leading-[1.05] tracking-tight font-semibold">
             Good morning, Riyaz.
           </h1>
@@ -758,9 +884,7 @@ function DashboardContent() {
                   <span className="text-[11.5px] text-white/60">{s.name}</span>
                   <span className="text-[11px] text-white/40">{s.count}</span>
                 </div>
-                <div className="mt-2 text-[18px] font-semibold tracking-tight">
-                  {s.value}
-                </div>
+                <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
                 <div className="mt-3 space-y-1.5">
                   {[0, 1, 2].map((i) => (
                     <div
@@ -768,9 +892,11 @@ function DashboardContent() {
                       className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
                     >
                       <div className="text-[11px] text-white/80 truncate">
-                        {["Priya × Arjun", "Kavya Wedding", "Rohan Sangeet", "Neha Reception"][
-                          (i + s.count) % 4
-                        ]}
+                        {
+                          ["Priya × Arjun", "Kavya Wedding", "Rohan Sangeet", "Neha Reception"][
+                            (i + s.count) % 4
+                          ]
+                        }
                       </div>
                       <div className="text-[10px] text-white/40">
                         {["Nov 22", "Dec 3", "Feb 14", "Jan 8"][(i + s.count) % 4]}
@@ -869,7 +995,14 @@ function DashboardContent() {
                   ["Kavya × Rahul · Wedding", "Sat, Jul 18", "6", "Confirmed", "₹4.2L", "emerald"],
                   ["Neha Reception", "Sun, Jul 19", "4", "Pending", "₹2.4L", "amber"],
                   ["Rohan Sangeet", "Tue, Jul 22", "2", "Draft", "₹95K", "white"],
-                  ["Meera × Arun · Save the date", "Wed, Jul 23", "1", "Confirmed", "₹35K", "emerald"],
+                  [
+                    "Meera × Arun · Save the date",
+                    "Wed, Jul 23",
+                    "1",
+                    "Confirmed",
+                    "₹35K",
+                    "emerald",
+                  ],
                 ].map(([p, d, t, s, v, tone], i) => (
                   <tr key={i} className="hover:bg-white/[0.03] transition group">
                     <td className="px-4 py-3">
@@ -881,12 +1014,14 @@ function DashboardContent() {
                     <td className="px-4 py-3 text-white/60">{d}</td>
                     <td className="px-4 py-3">
                       <div className="flex -space-x-1.5">
-                        {Array.from({ length: Number(t) }).slice(0, 3).map((_, j) => (
-                          <div
-                            key={j}
-                            className="h-5 w-5 rounded-full bg-gradient-to-br from-white/40 to-white/10 ring-2 ring-[#0a0a0b]"
-                          />
-                        ))}
+                        {Array.from({ length: Number(t) })
+                          .slice(0, 3)
+                          .map((_, j) => (
+                            <div
+                              key={j}
+                              className="h-5 w-5 rounded-full bg-gradient-to-br from-white/40 to-white/10 ring-2 ring-[#0a0a0b]"
+                            />
+                          ))}
                         {Number(t) > 3 && (
                           <span className="h-5 w-5 rounded-full bg-white/10 ring-2 ring-[#0a0a0b] text-[9px] grid place-items-center text-white/70">
                             +{Number(t) - 3}
@@ -915,11 +1050,9 @@ function DashboardContent() {
           <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]" />
           <CardHeader eyebrow="AI Copilot" title="Today's brief" />
           <p className="text-[13px] leading-relaxed text-white/70">
-            Revenue is up <span className="text-white">38% MoM</span>, driven by
-            referrals from <span className="text-white">Kavya's wedding</span>.
-            Three invoices ({" "}
-            <span className="text-white">₹1.2L</span> ) are overdue — I've drafted
-            gentle reminders.
+            Revenue is up <span className="text-white">38% MoM</span>, driven by referrals from{" "}
+            <span className="text-white">Kavya's wedding</span>. Three invoices ({" "}
+            <span className="text-white">₹1.2L</span> ) are overdue — I've drafted gentle reminders.
           </p>
           <div className="mt-4 flex gap-2">
             <button className="flex-1 rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90">
@@ -962,8 +1095,8 @@ function DashboardContent() {
           </div>
           <h3 className="mt-4 text-[16px] font-medium">No deliveries yet</h3>
           <p className="mt-1.5 text-[13px] text-white/50 max-w-sm mx-auto">
-            When you export a gallery or film, it appears here with signed
-            download links and analytics.
+            When you export a gallery or film, it appears here with signed download links and
+            analytics.
           </p>
           <button className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-3.5 py-2 hover:bg-white/90">
             <Plus className="h-3.5 w-3.5" /> Create delivery
@@ -1006,9 +1139,7 @@ function CardHeader({
     <div className="mb-4 flex items-end justify-between gap-4">
       <div>
         {eyebrow && (
-          <p className="text-[10.5px] uppercase tracking-[0.22em] text-white/40">
-            {eyebrow}
-          </p>
+          <p className="text-[10.5px] uppercase tracking-[0.22em] text-white/40">{eyebrow}</p>
         )}
         <h3 className="mt-1 text-[15.5px] font-semibold tracking-tight">{title}</h3>
       </div>
@@ -1046,8 +1177,8 @@ function Kpi({
     trend === "up"
       ? "text-emerald-400 bg-emerald-500/10"
       : trend === "down"
-      ? "text-red-400 bg-red-500/10"
-      : "text-white/60 bg-white/10";
+        ? "text-red-400 bg-red-500/10"
+        : "text-white/60 bg-white/10";
 
   return (
     <Card className={className}>
@@ -1058,9 +1189,7 @@ function Kpi({
           {delta}
         </span>
       </div>
-      <div className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums">
-        {value}
-      </div>
+      <div className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums">{value}</div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-2 h-10 w-full">
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
@@ -1098,13 +1227,7 @@ function QuickButton({
   );
 }
 
-function FilterPill({
-  children,
-  active,
-}: {
-  children: ReactNode;
-  active?: boolean;
-}) {
+function FilterPill({ children, active }: { children: ReactNode; active?: boolean }) {
   return (
     <button
       className={`text-[11.5px] rounded-full px-2.5 py-1 border transition ${

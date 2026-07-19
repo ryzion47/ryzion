@@ -1,18 +1,72 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, test, expect, vi } from "vitest";
-import { signUpUser, inviteEmployee } from "../lib/auth.functions";
+
+// Mock TanStack Start server function builder
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-start")>();
+  return {
+    ...actual,
+    createServerFn: vi.fn().mockImplementation(() => {
+      let validator: any = null;
+      const builder = {
+        middleware: vi.fn().mockImplementation(() => builder),
+        inputValidator: vi.fn().mockImplementation((val) => {
+          validator = val;
+          return builder;
+        }),
+        handler: vi.fn().mockImplementation((handlerFn) => {
+          const fn = async (args: any) => {
+            let payload = args;
+            if (args && typeof args === "object" && "data" in args) {
+              payload = args.data;
+            }
+            if (validator) {
+              validator(payload);
+            }
+            return handlerFn({
+              data: payload,
+              context: { userId: "mock-user-id" },
+            });
+          };
+          return fn;
+        }),
+      };
+      return builder;
+    }),
+  };
+});
+
+vi.mock("@tanstack/react-start/server", () => {
+  return {
+    getRequest: vi.fn().mockReturnValue({
+      headers: {
+        get: vi.fn().mockReturnValue("mock-user-agent"),
+      },
+    }),
+  };
+});
+
+import { signUpUser, onboardInvitation, inviteEmployee } from "../lib/auth.functions";
 
 // Mock Supabase Admin Client
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: vi.fn().mockImplementation((table) => {
-      return {
+      const queryBuilder: any = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
+        neq: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         single: vi.fn().mockResolvedValue({ data: { id: "mock-id" }, error: null }),
-        insert: vi.fn().mockResolvedValue({ error: null }),
+        insert: vi.fn().mockImplementation(() => queryBuilder),
         update: vi.fn().mockReturnThis(),
+        upsert: vi.fn().mockResolvedValue({ error: null }),
+        delete: vi.fn().mockReturnThis(),
+        then: vi
+          .fn()
+          .mockImplementation((resolve) => resolve({ data: { id: "mock-id" }, error: null })),
       };
+      return queryBuilder;
     }),
     auth: {
       admin: {
@@ -45,7 +99,7 @@ describe("Authentication Unit Tests", () => {
 
   test("signUpUser blocks duplicate emails", async () => {
     // Modify mock dynamically if needed or test local validations
-    expect(async () => {
+    await expect(async () => {
       await signUpUser({
         data: {
           firstName: "A",
@@ -59,5 +113,18 @@ describe("Authentication Unit Tests", () => {
         },
       });
     }).rejects.toThrow();
+  });
+
+  test("onboardInvitation creates client tenant, workspace, settings, role, and default invitation", async () => {
+    const input = {
+      brideName: "Priya",
+      groomName: "Arjun",
+      eventDate: "2026-12-14",
+      slug: "priya-arjun",
+    };
+
+    const result = await onboardInvitation({ data: input });
+    expect(result.ok).toBe(true);
+    expect(result.invitationAccountId).toBeDefined();
   });
 });

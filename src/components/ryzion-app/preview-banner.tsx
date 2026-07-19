@@ -10,7 +10,8 @@ export function PreviewBanner({ note }: { note?: string }) {
       <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--op-brand)]" />
       <span>
         <b className="text-white/90">Preview module.</b>{" "}
-        {note ?? "This surface is a design preview — actions are illustrative and won't persist yet."}
+        {note ??
+          "This surface is a design preview — actions are illustrative and won't persist yet."}
       </span>
     </div>
   );

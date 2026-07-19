@@ -46,9 +46,8 @@ export const preflightAuthRateLimit = createServerFn({ method: "POST" })
 
     const blocked = !ipHit.allowed || (emailHit && !emailHit.allowed);
     if (blocked) {
-      const worst = emailHit && !emailHit.allowed && emailHit.retryAfter > ipHit.retryAfter
-        ? emailHit
-        : ipHit;
+      const worst =
+        emailHit && !emailHit.allowed && emailHit.retryAfter > ipHit.retryAfter ? emailHit : ipHit;
       await logSecurityEvent({
         eventType: "rate_limit_exceeded",
         severity: "warn",
@@ -74,11 +73,16 @@ export const preflightAuthRateLimit = createServerFn({ method: "POST" })
 function friendly(action: string, seconds: number) {
   const t = seconds > 90 ? `${Math.ceil(seconds / 60)} minutes` : `${seconds}s`;
   switch (action) {
-    case "login":  return `Too many sign-in attempts. Try again in ${t}.`;
-    case "signup": return `Too many signup attempts. Try again in ${t}.`;
-    case "forgot": return `Too many password reset requests. Try again in ${t}.`;
-    case "reset":  return `Too many reset attempts. Try again in ${t}.`;
-    default:       return `Too many requests. Try again in ${t}.`;
+    case "login":
+      return `Too many sign-in attempts. Try again in ${t}.`;
+    case "signup":
+      return `Too many signup attempts. Try again in ${t}.`;
+    case "forgot":
+      return `Too many password reset requests. Try again in ${t}.`;
+    case "reset":
+      return `Too many reset attempts. Try again in ${t}.`;
+    default:
+      return `Too many requests. Try again in ${t}.`;
   }
 }
 
@@ -88,9 +92,7 @@ function friendly(action: string, seconds: number) {
  * independent budgets.
  */
 export const preflightPublicForm = createServerFn({ method: "POST" })
-  .inputValidator((raw: unknown) =>
-    z.object({ formId: z.string().min(1).max(64) }).parse(raw),
-  )
+  .inputValidator((raw: unknown) => z.object({ formId: z.string().min(1).max(64) }).parse(raw))
   .handler(async ({ data }): Promise<AuthPreflightResult> => {
     const { getRequest } = await import("@tanstack/react-start/server");
     const req = getRequest();

@@ -2,13 +2,62 @@ import { createFileRoute } from "@tanstack/react-router";
 
 type Role = "superadmin" | "admin" | "staff" | "photographer" | "client" | "vendor";
 
-const USERS: Array<{ email: string; password: string; full_name: string; role: Role; studio: string; label: string }> = [
-  { email: "admin@eternalinvite.com", password: "Admin@12345", full_name: "Platform Admin", role: "superadmin", studio: "Eternal Invite HQ", label: "Platform Super Admin" },
-  { email: "studio@demo.com", password: "Studio@12345", full_name: "Lens & Light Owner", role: "admin", studio: "Lens & Light Studios", label: "Studio Owner" },
-  { email: "priya@demo.com", password: "Staff@12345", full_name: "Priya Nair", role: "admin", studio: "Lens & Light Studios", label: "Studio Manager" },
-  { email: "vikram@demo.com", password: "Staff@12345", full_name: "Vikram Rao", role: "photographer", studio: "Lens & Light Studios", label: "Photographer" },
-  { email: "suresh@demo.com", password: "Staff@12345", full_name: "Suresh Kumar", role: "staff", studio: "Lens & Light Studios", label: "Editor" },
-  { email: "couple@demo.com", password: "Couple@12345", full_name: "Asha & Rohan", role: "client", studio: "asha-weds-rohan", label: "Client (Couple)" },
+const USERS: Array<{
+  email: string;
+  password: string;
+  full_name: string;
+  role: Role;
+  studio: string;
+  label: string;
+}> = [
+  {
+    email: "admin@eternalinvite.com",
+    password: "Admin@12345",
+    full_name: "Platform Admin",
+    role: "superadmin",
+    studio: "Eternal Invite HQ",
+    label: "Platform Super Admin",
+  },
+  {
+    email: "studio@demo.com",
+    password: "Studio@12345",
+    full_name: "Lens & Light Owner",
+    role: "admin",
+    studio: "Lens & Light Studios",
+    label: "Studio Owner",
+  },
+  {
+    email: "priya@demo.com",
+    password: "Staff@12345",
+    full_name: "Priya Nair",
+    role: "admin",
+    studio: "Lens & Light Studios",
+    label: "Studio Manager",
+  },
+  {
+    email: "vikram@demo.com",
+    password: "Staff@12345",
+    full_name: "Vikram Rao",
+    role: "photographer",
+    studio: "Lens & Light Studios",
+    label: "Photographer",
+  },
+  {
+    email: "suresh@demo.com",
+    password: "Staff@12345",
+    full_name: "Suresh Kumar",
+    role: "staff",
+    studio: "Lens & Light Studios",
+    label: "Editor",
+  },
+  {
+    email: "couple@demo.com",
+    password: "Couple@12345",
+    full_name: "Asha & Rohan",
+    role: "client",
+    studio: "asha-weds-rohan",
+    label: "Client (Couple)",
+  },
 ];
 
 export const Route = createFileRoute("/api/public/seed-demo")({
@@ -53,16 +102,14 @@ async function handle() {
       studio: u.studio,
     });
 
-    await supabaseAdmin.from("user_roles").upsert(
-      { user_id: existing.id, role: u.role },
-      { onConflict: "user_id,role" },
-    );
+    await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: existing.id, role: u.role }, { onConflict: "user_id,role" });
 
     results.push({ email: u.email, role: u.role, status: "ready" });
   }
 
-  return new Response(
-    JSON.stringify({ users: results }, null, 2),
-    { headers: { "content-type": "application/json" } },
-  );
+  return new Response(JSON.stringify({ users: results }, null, 2), {
+    headers: { "content-type": "application/json" },
+  });
 }

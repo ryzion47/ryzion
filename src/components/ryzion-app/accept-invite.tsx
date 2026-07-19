@@ -62,7 +62,8 @@ export function AcceptInvitePage() {
         <div className="max-w-md rounded-2xl border border-white/10 bg-white/[0.03] p-8 backdrop-blur-xl">
           <h2 className="text-xl font-bold text-red-400">Invalid Link</h2>
           <p className="mt-3 text-sm text-white/50">
-            This invitation link is invalid or expired. Please request a new invite from your studio owner.
+            This invitation link is invalid or expired. Please request a new invite from your studio
+            owner.
           </p>
         </div>
       </div>
@@ -85,7 +86,9 @@ export function AcceptInvitePage() {
           className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl"
         >
           <div className="mb-6 flex items-center gap-2 text-sm">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">R</span>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
+              R
+            </span>
             <span className="font-medium">Ryzion</span>
             <span className="text-white/40">· Event OS</span>
           </div>
@@ -167,15 +170,29 @@ export function AcceptInvitePage() {
             </label>
           </div>
 
-          {error && <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
-          {success && <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">{success}</div>}
+          {error && (
+            <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+              {error}
+            </div>
+          )}
+          {success && (
+            <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
+              {success}
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={loading}
             className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (<>Join workspace <ArrowRight className="h-4 w-4" /></>)}
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>
+                Join workspace <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
         </motion.form>
       </div>

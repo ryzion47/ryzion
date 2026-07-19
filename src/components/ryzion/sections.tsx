@@ -76,8 +76,18 @@ export function Trusted() {
 /* ---------- Problem ---------- */
 export function Problem() {
   const chaos = [
-    "Excel", "WhatsApp", "Google Drive", "Notion", "Canva", "Email",
-    "3 CRMs", "Paper", "Invoices", "SMS", "Dropbox", "Sticky Notes",
+    "Excel",
+    "WhatsApp",
+    "Google Drive",
+    "Notion",
+    "Canva",
+    "Email",
+    "3 CRMs",
+    "Paper",
+    "Invoices",
+    "SMS",
+    "Dropbox",
+    "Sticky Notes",
   ];
   return (
     <section id="platform" className="relative py-32">
@@ -136,19 +146,27 @@ export function Problem() {
                 All systems connected
               </div>
               <div className="mt-3 grid grid-cols-4 gap-2">
-                {["CRM", "AI", "Gallery", "Staff", "Website", "Invoices", "Portal", "Analytics"].map(
-                  (m) => (
-                    <div
-                      key={m}
-                      className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-center text-[11px]"
-                    >
-                      {m}
-                    </div>
-                  ),
-                )}
+                {[
+                  "CRM",
+                  "AI",
+                  "Gallery",
+                  "Staff",
+                  "Website",
+                  "Invoices",
+                  "Portal",
+                  "Analytics",
+                ].map((m) => (
+                  <div
+                    key={m}
+                    className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-center text-[11px]"
+                  >
+                    {m}
+                  </div>
+                ))}
               </div>
               <div className="mt-4 flex items-center gap-2 text-[11px] text-white/60">
-                <SparklesIcon className="h-3 w-3 text-[#a5b8ff]" /> One login. One workspace. One truth.
+                <SparklesIcon className="h-3 w-3 text-[#a5b8ff]" /> One login. One workspace. One
+                truth.
               </div>
             </div>
             <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-[#5B7FFF]/25 blur-3xl" />
@@ -181,7 +199,9 @@ export function PlatformOverview() {
         <SectionHeadline>
           Ten modules.
           <br />
-          <span className="text-gradient-accent italic font-serif font-normal">One connected system.</span>
+          <span className="text-gradient-accent italic font-serif font-normal">
+            One connected system.
+          </span>
         </SectionHeadline>
 
         <div className="relative mt-20 mx-auto max-w-4xl aspect-square">
@@ -269,7 +289,11 @@ export function PlatformOverview() {
 export function Industries() {
   const items = [
     ["Photography Studio", "Manage shoots, teams, and deliverables end-to-end.", Camera],
-    ["Wedding Planner", "Run every event, vendor and client from one command center.", ClipboardList],
+    [
+      "Wedding Planner",
+      "Run every event, vendor and client from one command center.",
+      ClipboardList,
+    ],
     ["Venue", "Bookings, calendars, contracts and payments — automated.", Building2],
     ["Decorator", "Mood boards, quotes and on-site crews in perfect sync.", Palette],
     ["Videographer", "Deliver cinematic edits with client-approved timelines.", Video],
@@ -325,7 +349,16 @@ const featureSections = [
     tag: "CRM",
     title: "Every lead. Every project. Every rupee.",
     desc: "A CRM designed for the way wedding businesses actually work. Pipelines, projects, contracts, invoices, calendar, tasks, attendance and payroll — all in one workspace.",
-    bullets: ["Lead Pipeline", "Projects", "Contracts", "Invoices", "Calendar", "Attendance", "Payroll", "Analytics"],
+    bullets: [
+      "Lead Pipeline",
+      "Projects",
+      "Contracts",
+      "Invoices",
+      "Calendar",
+      "Attendance",
+      "Payroll",
+      "Analytics",
+    ],
     tint: "from-[#5B7FFF]/10 to-transparent",
     Icon: BarChart3,
   },
@@ -334,7 +367,16 @@ const featureSections = [
     tag: "AI",
     title: "An AI teammate for every wedding.",
     desc: "Generate captions, contracts, invoices, albums, timelines, budgets, hashtags, vendor picks, seating charts, speeches and invitations — trained on the wedding industry.",
-    bullets: ["Captions", "Contracts", "Timelines", "Budgets", "Seating", "Speeches", "Invitations", "Vendors"],
+    bullets: [
+      "Captions",
+      "Contracts",
+      "Timelines",
+      "Budgets",
+      "Seating",
+      "Speeches",
+      "Invitations",
+      "Vendors",
+    ],
     tint: "from-[#a855f7]/12 to-transparent",
     Icon: Brain,
   },
@@ -343,7 +385,14 @@ const featureSections = [
     tag: "Website Builder",
     title: "Ship a stunning website in an afternoon.",
     desc: "Drag-and-drop builder tuned for wedding websites, photography portfolios, venue microsites and business landing pages. Fast. Beautiful. On-brand.",
-    bullets: ["Wedding Websites", "Portfolios", "Venue Sites", "Landing Pages", "Custom Domain", "SEO Ready"],
+    bullets: [
+      "Wedding Websites",
+      "Portfolios",
+      "Venue Sites",
+      "Landing Pages",
+      "Custom Domain",
+      "SEO Ready",
+    ],
     tint: "from-[#5B7FFF]/12 to-transparent",
     Icon: LayoutTemplate,
   },
@@ -352,7 +401,14 @@ const featureSections = [
     tag: "Gallery Delivery",
     title: "Delivery clients actually love.",
     desc: "Fullscreen galleries with AI face search, album selection, favorites, downloads, slideshows and password protection. Zero friction. Endless wow.",
-    bullets: ["Albums", "AI Face Search", "Selection", "Favorites", "Downloads", "Password Protect"],
+    bullets: [
+      "Albums",
+      "AI Face Search",
+      "Selection",
+      "Favorites",
+      "Downloads",
+      "Password Protect",
+    ],
     tint: "from-[#a855f7]/10 to-transparent",
     Icon: Images,
   },
@@ -379,7 +435,16 @@ const featureSections = [
     tag: "Marketplace",
     title: "The world's wedding network. Wired.",
     desc: "Discover and collaborate with venues, decorators, freelancers, bands, DJs, makeup artists, transportation and caterers — all inside Ryzion.",
-    bullets: ["Venues", "Decorators", "Bands", "DJs", "Makeup", "Transport", "Cakes", "Freelancers"],
+    bullets: [
+      "Venues",
+      "Decorators",
+      "Bands",
+      "DJs",
+      "Makeup",
+      "Transport",
+      "Cakes",
+      "Freelancers",
+    ],
     tint: "from-[#5B7FFF]/10 to-transparent",
     Icon: Store,
   },
@@ -414,19 +479,13 @@ function FeatureStack({
   const Icon = data.Icon;
 
   return (
-    <div
-      ref={ref}
-      id={data.id}
-      className="relative h-[110vh]"
-      style={{ zIndex: index + 1 }}
-    >
+    <div ref={ref} id={data.id} className="relative h-[110vh]" style={{ zIndex: index + 1 }}>
       <div className="sticky top-0 h-screen flex items-center">
-        <motion.div
-          style={{ scale, opacity }}
-          className="mx-auto max-w-7xl w-full px-6"
-        >
+        <motion.div style={{ scale, opacity }} className="mx-auto max-w-7xl w-full px-6">
           <div className="relative overflow-hidden rounded-[32px] border border-black/10 bg-white shadow-[0_40px_80px_-30px_rgba(0,0,0,0.15)]">
-            <div className={`absolute inset-0 bg-gradient-to-br ${data.tint} pointer-events-none`} />
+            <div
+              className={`absolute inset-0 bg-gradient-to-br ${data.tint} pointer-events-none`}
+            />
             <div className="absolute top-0 right-0 h-64 w-64 bg-gradient-to-br from-[#5B7FFF]/20 to-transparent blur-3xl" />
 
             <div className="relative grid lg:grid-cols-2 gap-10 p-8 sm:p-12 lg:p-16 min-h-[560px]">
@@ -435,7 +494,9 @@ function FeatureStack({
                   <span className="font-mono">{String(index + 1).padStart(2, "0")}</span>
                   <span className="h-px w-8 bg-black/20" />
                   <span>{data.tag}</span>
-                  <span className="text-black/30">· {index + 1} / {total}</span>
+                  <span className="text-black/30">
+                    · {index + 1} / {total}
+                  </span>
                 </div>
                 <h3 className="mt-4 text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.035em] leading-[1.02]">
                   {data.title}
@@ -494,7 +555,10 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
           </div>
         </div>
         {["New", "Booked", "Delivered", "Paid"].map((s, i) => (
-          <div key={s} className="col-span-3 row-span-2 rounded-2xl border border-black/10 bg-white p-4">
+          <div
+            key={s}
+            className="col-span-3 row-span-2 rounded-2xl border border-black/10 bg-white p-4"
+          >
             <div className="text-[10px] uppercase tracking-wider text-black/40">{s}</div>
             <div className="mt-1 text-2xl font-semibold">{[24, 18, 41, 62][i]}</div>
             <div className="mt-2 h-1.5 rounded-full bg-black/5 overflow-hidden">
@@ -586,13 +650,18 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
         </div>
         <div className="p-6">
           <div className="text-center">
-            <div className="text-[10px] tracking-[0.3em] text-black/40 uppercase">Save the date</div>
+            <div className="text-[10px] tracking-[0.3em] text-black/40 uppercase">
+              Save the date
+            </div>
             <div className="mt-2 font-serif italic text-3xl">Priya &amp; Rohan</div>
             <div className="mt-1 text-[12px] text-black/50">14 Feb 2026 · Udaipur</div>
           </div>
           <div className="mt-5 grid grid-cols-3 gap-1.5">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="aspect-[3/4] rounded-md bg-gradient-to-br from-neutral-200 to-neutral-400" />
+              <div
+                key={i}
+                className="aspect-[3/4] rounded-md bg-gradient-to-br from-neutral-200 to-neutral-400"
+              />
             ))}
           </div>
           <div className="mt-4 mx-auto w-fit rounded-full bg-black text-white text-[11px] px-4 py-1.5">
@@ -611,12 +680,17 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
             72<span className="text-2xl text-white/50 ml-2">days</span>
           </div>
           <div className="mt-6 space-y-2">
-            {([
-              [Calendar, "Sangeet · Sat"],
-              [MessageSquare, "3 new messages"],
-              [FileText, "Final invoice ready"],
-            ] as const).map(([Ico, l], i) => (
-              <div key={i} className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 text-[13px]">
+            {(
+              [
+                [Calendar, "Sangeet · Sat"],
+                [MessageSquare, "3 new messages"],
+                [FileText, "Final invoice ready"],
+              ] as const
+            ).map(([Ico, l], i) => (
+              <div
+                key={i}
+                className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 text-[13px]"
+              >
                 <Ico className="h-4 w-4 text-[#a5b8ff]" />
                 {l}
               </div>
@@ -666,8 +740,15 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
     return (
       <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 gap-2">
         {[
-          "Taj Falaknuma", "Zorawar Decor", "Rhythm Band", "DJ Nyx", "Blush Beauty",
-          "Skyline Cars", "La Patisserie", "Bloom Florist", "Frame Studio",
+          "Taj Falaknuma",
+          "Zorawar Decor",
+          "Rhythm Band",
+          "DJ Nyx",
+          "Blush Beauty",
+          "Skyline Cars",
+          "La Patisserie",
+          "Bloom Florist",
+          "Frame Studio",
         ].map((v, i) => (
           <motion.div
             key={v}
@@ -699,8 +780,14 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
 /* ---------- Integrations ---------- */
 export function Integrations() {
   const items = [
-    "Google Calendar", "WhatsApp", "Google Drive", "Cloudinary",
-    "Zoom", "Stripe", "Razorpay", "Email",
+    "Google Calendar",
+    "WhatsApp",
+    "Google Drive",
+    "Cloudinary",
+    "Zoom",
+    "Stripe",
+    "Razorpay",
+    "Email",
   ];
   return (
     <section className="py-32 bg-white border-t border-black/5">

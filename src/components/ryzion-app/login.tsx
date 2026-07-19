@@ -1,5 +1,16 @@
 import { motion, AnimatePresence } from "motion/react";
-import { Mail, Lock, ArrowRight, Sparkles, ShieldCheck, Loader2, Phone, KeyRound, Eye, EyeOff } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  ArrowRight,
+  Sparkles,
+  ShieldCheck,
+  Loader2,
+  Phone,
+  KeyRound,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,10 +24,10 @@ const COUNTRIES = [
 
 export function LoginPage() {
   const navigate = useNavigate();
-  
+
   // Auth Modes: 'password' | 'phone' | 'forgot'
   const [mode, setMode] = useState<"password" | "phone" | "forgot">("password");
-  
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -168,7 +179,9 @@ export function LoginPage() {
           {/* Brand header */}
           <div className="mb-6 flex items-center justify-between text-sm">
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">R</span>
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
+                R
+              </span>
               <span className="font-medium">Ryzion</span>
               <span className="text-white/40">· Event OS</span>
             </div>
@@ -178,8 +191,7 @@ export function LoginPage() {
           </div>
 
           <div className="mb-4 inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-            <Sparkles className="h-3 w-3 text-[#5B7FFF]" />{" "}
-            {mode === "password" && "Welcome back"}
+            <Sparkles className="h-3 w-3 text-[#5B7FFF]" /> {mode === "password" && "Welcome back"}
             {mode === "phone" && "OTP Sign In"}
             {mode === "forgot" && "Reset Password"}
           </div>
@@ -192,8 +204,10 @@ export function LoginPage() {
 
           <p className="mt-2 text-sm text-white/50">
             {mode === "password" && "Use your work email and password, or sign in via Google."}
-            {mode === "phone" && "Enter your registered mobile number to receive a secure OTP code."}
-            {mode === "forgot" && "Enter your registered email and we'll send you a link to reset password."}
+            {mode === "phone" &&
+              "Enter your registered mobile number to receive a secure OTP code."}
+            {mode === "forgot" &&
+              "Enter your registered email and we'll send you a link to reset password."}
           </p>
 
           {/* Render Active Sign In Forms */}
@@ -252,7 +266,13 @@ export function LoginPage() {
                 disabled={loading}
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
               >
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (<>Sign in <ArrowRight className="h-4 w-4" /></>)}
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    Sign in <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </button>
             </form>
           )}
@@ -299,7 +319,15 @@ export function LoginPage() {
                     disabled={loading || cooldown > 0}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
                   >
-                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : cooldown > 0 ? `Resend in ${cooldown}s` : (<>Send code <ArrowRight className="h-4 w-4" /></>)}
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : cooldown > 0 ? (
+                      `Resend in ${cooldown}s`
+                    ) : (
+                      <>
+                        Send code <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
                   </button>
                 </form>
               ) : (
@@ -341,7 +369,13 @@ export function LoginPage() {
                     disabled={loading}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
                   >
-                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (<>Verify & Login <ArrowRight className="h-4 w-4" /></>)}
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <>
+                        Verify & Login <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
                   </button>
                 </form>
               )}
@@ -369,21 +403,37 @@ export function LoginPage() {
                 disabled={loading}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
               >
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (<>Send reset link <ArrowRight className="h-4 w-4" /></>)}
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    Send reset link <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </button>
             </form>
           )}
 
           {/* Notification Messages */}
-          {error && <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
-          {notice && <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">{notice}</div>}
+          {error && (
+            <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
+              {notice}
+            </div>
+          )}
 
           {/* Google Sign In (only for normal password/phone signin, not forgot) */}
           {mode !== "forgot" && (
             <>
               <div className="relative my-6 flex items-center justify-center">
                 <span className="absolute inset-x-0 h-px bg-white/10" />
-                <span className="relative bg-[#0d0d0f] px-3 text-xs uppercase tracking-widest text-white/30">Or sign in with</span>
+                <span className="relative bg-[#0d0d0f] px-3 text-xs uppercase tracking-widest text-white/30">
+                  Or sign in with
+                </span>
               </div>
 
               <button
@@ -420,7 +470,11 @@ export function LoginPage() {
               {mode === "password" && (
                 <>
                   <div />
-                  <button type="button" onClick={() => setMode("forgot")} className="text-white/50 hover:text-white">
+                  <button
+                    type="button"
+                    onClick={() => setMode("forgot")}
+                    className="text-white/50 hover:text-white"
+                  >
                     Forgot password?
                   </button>
                 </>
@@ -428,7 +482,11 @@ export function LoginPage() {
 
               {mode === "phone" && (
                 <>
-                  <button type="button" onClick={() => setMode("password")} className="text-[#5B7FFF] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setMode("password")}
+                    className="text-[#5B7FFF] hover:underline"
+                  >
                     Sign in with Email & Password
                   </button>
                   <span className="text-white/30">·</span>
@@ -437,7 +495,11 @@ export function LoginPage() {
 
               {mode === "forgot" && (
                 <>
-                  <button type="button" onClick={() => setMode("password")} className="text-[#5B7FFF] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setMode("password")}
+                    className="text-[#5B7FFF] hover:underline"
+                  >
                     Back to sign in
                   </button>
                   <span className="text-white/30">·</span>

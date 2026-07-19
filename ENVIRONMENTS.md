@@ -4,11 +4,11 @@ Three isolated environment projects. Zero data mixing. This doc is the promotion
 
 ## 1. Projects
 
-| Env         | Purpose                          | VITE_APP_ENV  | Razorpay keys        | Data          |
-| ----------- | -------------------------------- | ------------- | -------------------- | ------------- |
-| Development | Daily building, seeds, breaking  | `development` | `rzp_test_...`       | Throwaway     |
-| Staging     | Beta testers, QA, dry-runs       | `staging`     | `rzp_test_...`       | Test personas |
-| Production  | Real paying customers only       | `production`  | `rzp_live_...`       | Real          |
+| Env         | Purpose                         | VITE_APP_ENV  | Razorpay keys  | Data          |
+| ----------- | ------------------------------- | ------------- | -------------- | ------------- |
+| Development | Daily building, seeds, breaking | `development` | `rzp_test_...` | Throwaway     |
+| Staging     | Beta testers, QA, dry-runs      | `staging`     | `rzp_test_...` | Test personas |
+| Production  | Real paying customers only      | `production`  | `rzp_live_...` | Real          |
 
 Each environment project has its **own database, auth users, storage buckets, secrets**. Nothing is shared. This is enforced by remixing, not by branches.
 
@@ -25,6 +25,7 @@ Each environment project has its **own database, auth users, storage buckets, se
    - Connect `app.ryzion.app`.
 
 The env banner at the top of every screen turns:
+
 - **Red** = DEVELOPMENT
 - **Orange** = STAGING
 - **Hidden** = PRODUCTION
@@ -38,9 +39,11 @@ build in DEV  →  remix/copy code to STAGING  →  QA passes  →  copy to PROD
 Two things move between environments: **code** and **migrations**. Never data.
 
 ### Code
+
 Remixing copies the whole codebase. For ongoing changes, mirror the file edits by hand or use GitHub sync per project.
 
 ### Migrations
+
 All schema is under `supabase/migrations/*.sql`. To promote:
 
 1. In staging/prod project, open the SQL editor (Cloud → Advanced).
@@ -50,6 +53,7 @@ All schema is under `supabase/migrations/*.sql`. To promote:
 The generated `src/integrations/supabase/types.ts` will regenerate automatically after each migration runs.
 
 ### Data — NEVER promoted
+
 - Users, invoices, leads, invitations stay in the environment they were created in.
 - Seed data belongs in DEV only. Use the `is_demo` column pattern for anything you want cleanable.
 
@@ -57,12 +61,12 @@ The generated `src/integrations/supabase/types.ts` will regenerate automatically
 
 Set separately in each environment project:
 
-| Secret                    | Dev            | Staging        | Prod           |
-| ------------------------- | -------------- | -------------- | -------------- |
-| `RAZORPAY_KEY_ID`         | `rzp_test_...` | `rzp_test_...` | `rzp_live_...` |
-| `RAZORPAY_KEY_SECRET`     | test           | test           | live           |
-| `OPENROUTER_API_KEY`      | auto           | auto           | auto           |
-| Cloudinary / R2 buckets   | `-dev`         | `-staging`     | `-prod`        |
+| Secret                  | Dev            | Staging        | Prod           |
+| ----------------------- | -------------- | -------------- | -------------- |
+| `RAZORPAY_KEY_ID`       | `rzp_test_...` | `rzp_test_...` | `rzp_live_...` |
+| `RAZORPAY_KEY_SECRET`   | test           | test           | live           |
+| `OPENROUTER_API_KEY`    | auto           | auto           | auto           |
+| Cloudinary / R2 buckets | `-dev`         | `-staging`     | `-prod`        |
 
 `src/lib/payments-guard.server.ts` blocks live keys anywhere except production at runtime.
 

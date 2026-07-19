@@ -181,10 +181,210 @@ export const publishInvitation = createServerFn({ method: "POST" })
       .from("invitation_accounts")
       .update({
         status: "published",
+        slug_status: "published",
         published_at: new Date().toISOString(),
-      })
+      } as any)
       .eq("id", acc.id);
 
     if (error) throw error;
     return { ok: true };
   });
+
+export const getInvitationOrders = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    // Get invitation account ID first
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", userId)
+      .single();
+
+    if (!acc) return [];
+
+    const { data: orders, error } = await supabaseAdmin
+      .from("invitation_orders")
+      .select("*")
+      .eq("invitation_account_id", acc.id)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    return orders || [];
+  });
+
+/* ============================================================
+   SLUG VALIDATION & AVAILABILITY
+   ============================================================ */
+
+const RESERVED_SLUGS = [
+  "admin",
+  "api",
+  "app",
+  "auth",
+  "billing",
+  "builder",
+  "calendar",
+  "dashboard",
+  "gallery",
+  "guest",
+  "help",
+  "invitations",
+  "login",
+  "logout",
+  "onboarding",
+  "privacy",
+  "publish",
+  "reset-password",
+  "settings",
+  "signup",
+  "storage",
+  "support",
+  "templates",
+  "terms",
+];
+
+/**
+ * Sanitise a raw slug string:
+ * - lowercased, trimmed
+ * - replace any non [a-z0-9-] chars with hyphens
+ * - collapse consecutive hyphens
+ * - strip leading / trailing hyphens
+ * - enforce length 3-50
+ */
+export function cleanSlug(raw: string): string {
+  let s = raw.toLowerCase().trim();
+  s = s.replace(/[^a-z0-9-]+/g, "-");
+  s = s.replace(/-{2,}/g, "-");
+  s = s.replace(/^-+|-+$/g, "");
+  return s.slice(0, 50);
+}
+
+export function validateSlug(slug: string): { ok: boolean; error?: string } {
+  if (slug.length < 3) return { ok: false, error: "URL must be at least 3 characters." };
+  if (slug.length > 50) return { ok: false, error: "URL must be 50 characters or fewer." };
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(slug))
+    return { ok: false, error: "URL must start and end with a letter or number." };
+  if (RESERVED_SLUGS.includes(slug))
+    return { ok: false, error: `"${slug}" is a reserved word and cannot be used.` };
+  return { ok: true };
+}
+
+const CheckSlugInput = z.object({ slug: z.string().min(1) });
+
+export const checkSlugAvailability = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => CheckSlugInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+    const slug = cleanSlug(data.slug);
+
+    const v = validateSlug(slug);
+    if (!v.ok) return { available: false, slug, error: v.error, suggestions: [] };
+
+    // Check if slug is taken by another user
+    const { data: existing } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id, user_id")
+      .eq("public_slug", slug)
+      .maybeSingle();
+
+    if (existing && existing.user_id !== userId) {
+      // Generate suggestions
+      const year = new Date().getFullYear();
+      const candidates = [
+        `${slug}-${year}`,
+        `${slug}-2`,
+        `${slug}-wedding`,
+        `${slug}-${year + 1}`,
+        `${slug}-3`,
+      ].map((s) => s.slice(0, 50));
+
+      const { data: taken } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("public_slug")
+        .in("public_slug", candidates);
+
+      const takenSet = new Set((taken || []).map((r: any) => r.public_slug));
+      const suggestions = candidates.filter((c) => !takenSet.has(c)).slice(0, 3);
+
+      return { available: false, slug, error: "This URL is already taken.", suggestions };
+    }
+
+    return { available: true, slug, error: null, suggestions: [] };
+  });
+
+const UpdateSlugInput = z.object({
+  websiteName: z.string().min(1),
+  publicSlug: z.string().min(3).max(50),
+});
+
+export const updateInvitationSlug = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => UpdateSlugInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    const slug = cleanSlug(data.publicSlug);
+    const v = validateSlug(slug);
+    if (!v.ok) throw new Error(v.error);
+
+    // Check uniqueness
+    const { data: existing } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id, user_id")
+      .eq("public_slug", slug)
+      .maybeSingle();
+
+    if (existing && existing.user_id !== userId) {
+      throw new Error("This URL slug is already taken by another couple.");
+    }
+
+    const { error } = await supabaseAdmin
+      .from("invitation_accounts")
+      .update({
+        website_name: data.websiteName.trim(),
+        public_slug: slug,
+        slug_reserved_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      } as any)
+      .eq("user_id", userId);
+
+    if (error) throw error;
+    return { ok: true, slug };
+  });
+
+/* ============================================================
+   PUBLIC INVITATION LOOKUP (unauthenticated)
+   ============================================================ */
+
+const GetPublicInput = z.object({ slug: z.string().min(1) });
+
+export const getPublicInvitation = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => GetPublicInput.parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Try public_slug first, then fall back to legacy slug field
+    let result = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("*")
+      .eq("public_slug", data.slug)
+      .maybeSingle();
+
+    if (!result.data) {
+      result = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("*")
+        .eq("slug", data.slug)
+        .maybeSingle();
+    }
+
+    if (result.error) throw result.error;
+    return result.data ?? null;
+  });
+

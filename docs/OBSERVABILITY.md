@@ -4,23 +4,23 @@ _Ryzion Production Hardening 3.0_
 
 ## Layers
 
-| Layer | Where | Purpose |
-| --- | --- | --- |
-| Structured logs | `src/lib/observability/logger.server.ts` | Request-scoped JSON logs with `request_id` / `correlation_id`. |
-| Provider adapters | `src/lib/observability/adapters.server.ts` | Optional Sentry, Better Stack, PostHog sinks — enabled purely by env vars. |
-| Health probes | `/api/public/live`, `/api/public/ready`, `/api/public/health` | Uptime, readiness, deep dependency check. |
-| System Health tab | `/app/admin → System Health` | Superadmin dashboard: DB latency, queue depth, security event volume, storage usage. |
+| Layer             | Where                                                         | Purpose                                                                              |
+| ----------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Structured logs   | `src/lib/observability/logger.server.ts`                      | Request-scoped JSON logs with `request_id` / `correlation_id`.                       |
+| Provider adapters | `src/lib/observability/adapters.server.ts`                    | Optional Sentry, Better Stack, PostHog sinks — enabled purely by env vars.           |
+| Health probes     | `/api/public/live`, `/api/public/ready`, `/api/public/health` | Uptime, readiness, deep dependency check.                                            |
+| System Health tab | `/app/admin → System Health`                                  | Superadmin dashboard: DB latency, queue depth, security event volume, storage usage. |
 
 ## Enabling providers
 
 Set any of the following in the environment. Missing keys silently disable the
 provider — nothing else needs to change.
 
-| Provider | Env var | Notes |
-| --- | --- | --- |
-| Sentry | `SENTRY_DSN` | Errors + captured exceptions. |
-| Better Stack Logs | `BETTERSTACK_SOURCE_TOKEN` | All structured logs at info+. |
-| PostHog | `POSTHOG_API_KEY` (+ optional `POSTHOG_HOST`) | Server-side product events. |
+| Provider          | Env var                                       | Notes                         |
+| ----------------- | --------------------------------------------- | ----------------------------- |
+| Sentry            | `SENTRY_DSN`                                  | Errors + captured exceptions. |
+| Better Stack Logs | `BETTERSTACK_SOURCE_TOKEN`                    | All structured logs at info+. |
+| PostHog           | `POSTHOG_API_KEY` (+ optional `POSTHOG_HOST`) | Server-side product events.   |
 
 Optional tuning:
 

@@ -22,8 +22,8 @@ Three levels, in order of authority:
 1. **Platform** — Ryzion itself. `superadmin`, `platform_admin` roles live
    here. No `organization_id`.
 2. **Organization** (new) — the tenant boundary. Every business-domain row
-   carries `organization_id`. Studios collapse into an org's *brands* /
-   *studios* child concept later; for now the org replaces the implicit
+   carries `organization_id`. Studios collapse into an org's _brands_ /
+   _studios_ child concept later; for now the org replaces the implicit
    "one owner = one tenant" model.
 3. **User** — belongs to zero or more organizations via
    `organization_members`, each with a role scoped to that org.
@@ -69,16 +69,16 @@ generated `functionMiddleware` in `src/start.ts`.
 
 To ship in the auth-hardening slice (next after terminology + org):
 
-| Concern | Where |
-| --- | --- |
-| Forgot password | `/forgot-password` route + `resetPasswordForEmail` |
-| Reset password | `/reset-password` route, reads `type=recovery` |
-| Email verification | `emailRedirectTo` in `signUp`, gate on `email_confirmed_at` |
-| Remember me | Supabase persists sessions by default; expose the toggle in UI copy |
-| Logout all devices | `supabase.auth.signOut({ scope: 'global' })` |
-| Rate limits | `supabase.configure_auth` `rate_limit_email_sent`; app-level throttle on server fns via a `rate_limit` table keyed by (user, action) |
-| Brute force | Supabase Auth handles login attempts; we add lockout UX after N failed resets |
-| Password strength | `password_hibp_enabled: true` |
+| Concern            | Where                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Forgot password    | `/forgot-password` route + `resetPasswordForEmail`                                                                                   |
+| Reset password     | `/reset-password` route, reads `type=recovery`                                                                                       |
+| Email verification | `emailRedirectTo` in `signUp`, gate on `email_confirmed_at`                                                                          |
+| Remember me        | Supabase persists sessions by default; expose the toggle in UI copy                                                                  |
+| Logout all devices | `supabase.auth.signOut({ scope: 'global' })`                                                                                         |
+| Rate limits        | `supabase.configure_auth` `rate_limit_email_sent`; app-level throttle on server fns via a `rate_limit` table keyed by (user, action) |
+| Brute force        | Supabase Auth handles login attempts; we add lockout UX after N failed resets                                                        |
+| Password strength  | `password_hibp_enabled: true`                                                                                                        |
 
 CSRF: server functions are same-origin RPC — the router enforces
 same-origin by design. Webhooks (`/api/public/*`) verify HMAC.
@@ -135,6 +135,7 @@ src/
 ```
 
 Rules already enforced by the template:
+
 - `.server.ts` files: never imported from client.
 - `.functions.ts` files: imports must be client-safe; load `client.server`
   inside handler with `await import(...)`.

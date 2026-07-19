@@ -7,43 +7,43 @@ Two independent role dimensions:
 
 ## Platform Roles
 
-| Role | Ability |
-| --- | --- |
+| Role         | Ability                                                             |
+| ------------ | ------------------------------------------------------------------- |
 | `superadmin` | Full access to `/app/admin`, all orgs, seed/reset, user management. |
-| `owner` | Reserved. |
-| `admin` | Reserved. |
-| `manager` | Reserved. |
-| `member` | Default authenticated user. |
-| `viewer` | Read-only stub. |
+| `owner`      | Reserved.                                                           |
+| `admin`      | Reserved.                                                           |
+| `manager`    | Reserved.                                                           |
+| `member`     | Default authenticated user.                                         |
+| `viewer`     | Read-only stub.                                                     |
 
 Checked via `public.has_role(auth.uid(), 'superadmin')`.
 
 ## Organization Roles (`org_role_enum`)
 
-| Role | Ability |
-| --- | --- |
-| `owner` | Full org control: billing, delete org, invite anyone, change plan. |
-| `admin` | Everything except billing + delete org. |
-| `manager` | Manage projects, CRM, team, gallery, finance write. |
-| `member` | Read + write own scope (assigned leads/projects/tasks). |
-| `viewer` | Read-only. |
+| Role      | Ability                                                            |
+| --------- | ------------------------------------------------------------------ |
+| `owner`   | Full org control: billing, delete org, invite anyone, change plan. |
+| `admin`   | Everything except billing + delete org.                            |
+| `manager` | Manage projects, CRM, team, gallery, finance write.                |
+| `member`  | Read + write own scope (assigned leads/projects/tasks).            |
+| `viewer`  | Read-only.                                                         |
 
 Checked via `public.org_has_role(auth.uid(), organization_id, ARRAY['owner','admin']::org_role_enum[])`.
 
 ## Permission Matrix
 
-| Surface | viewer | member | manager | admin | owner | superadmin |
-| --- | --- | --- | --- | --- | --- | --- |
-| Dashboard read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| CRM read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| CRM write | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Delete lead | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Finance read | ❌ | own | ✅ | ✅ | ✅ | ✅ |
-| Finance write (invoice/payment) | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Team management | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Settings (org) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Billing / delete org | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Platform admin (`/app/admin`) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Surface                         | viewer | member | manager | admin | owner | superadmin |
+| ------------------------------- | ------ | ------ | ------- | ----- | ----- | ---------- |
+| Dashboard read                  | ✅     | ✅     | ✅      | ✅    | ✅    | ✅         |
+| CRM read                        | ✅     | ✅     | ✅      | ✅    | ✅    | ✅         |
+| CRM write                       | ❌     | ✅     | ✅      | ✅    | ✅    | ✅         |
+| Delete lead                     | ❌     | ❌     | ✅      | ✅    | ✅    | ✅         |
+| Finance read                    | ❌     | own    | ✅      | ✅    | ✅    | ✅         |
+| Finance write (invoice/payment) | ❌     | ❌     | ✅      | ✅    | ✅    | ✅         |
+| Team management                 | ❌     | ❌     | ✅      | ✅    | ✅    | ✅         |
+| Settings (org)                  | ❌     | ❌     | ❌      | ✅    | ✅    | ✅         |
+| Billing / delete org            | ❌     | ❌     | ❌      | ❌    | ✅    | ✅         |
+| Platform admin (`/app/admin`)   | ❌     | ❌     | ❌      | ❌    | ❌    | ✅         |
 
 ## Role Hierarchy
 

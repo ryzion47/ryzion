@@ -7,7 +7,7 @@ test.describe("Ryzion Authentication Flows", () => {
 
   test("should load premium login page and show modes", async ({ page }) => {
     await expect(page.locator("h2")).toContainText("Sign in to Ryzion");
-    
+
     // Switch to Phone Login
     await page.click("text=Login with Phone OTP");
     await expect(page.locator("h2")).toContainText("Login with Phone");

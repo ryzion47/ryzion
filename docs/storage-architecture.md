@@ -26,7 +26,8 @@ Backblaze B2 (S3-compatible endpoint)
 ```
 
 Adding a new backend = one new `*.provider.ts` implementing `StorageProvider`
-+ a branch in `storage.service.ts`. No feature code changes.
+
+- a branch in `storage.service.ts`. No feature code changes.
 
 ## Object key layout
 

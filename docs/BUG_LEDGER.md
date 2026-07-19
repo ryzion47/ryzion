@@ -1,0 +1,170 @@
+# Ryzion Event OS - Bug Ledger
+
+This document tracks identified bugs, their root causes, and verification processes during Production Stabilization Mode.
+
+## BUG-0001: B2C Client Onboarding Crash and Missing Multi-Tenant Initialization
+
+### Description
+
+During B2C client onboarding (selecting the "Wedding Invitation" portal option), the application crashed due to an undefined reference to `invite.id` in `src/lib/auth.functions.ts` (the variable was only scoped within the `else` branch of code). Furthermore, it failed to initialize multi-tenant schema associations, default workspaces, settings, and legacy wedding invite rows.
+
+### Root Cause
+
+1. **Scope/Reference Error:** `return { ok: true, invitationAccountId: invite.id };` referenced `invite` which was declared locally in the `else` block (`const { data: invite, ... } = await ...`).
+2. **Missing Workspace Setup:** B2C client onboarding bypassed the tenant/workspace creation entirely, leaving the client without an organization/workspace context.
+3. **Vitest Runner Startup Crash:** Testing infrastructure failed to run because Vitest was scanning all third-party files in `node_modules_old` and playwright scripts, and lacked mocks for React Start AsyncLocalStorage request/server context.
+
+### Resolution
+
+1. **Fixed Reference Error:** Resolved the crash by using the shared `inviteId` string variable in `src/lib/auth.functions.ts`.
+2. **Multi-Tenant Integration:** Added tenant, workspace membership, and legacy default invitation initialization in `onboardInvitation`:
+   - Checks for existing workspace/tenant, and creates a new one under the `"FREE"` plan if missing.
+   - Maps role `"client"` to both `organization_members` and `user_roles`.
+   - Populates a default marigold template row in the legacy `wedding_invites` table if none exists.
+3. **Unit & Integration Test Isolation:**
+   - Appended scoped vitest options in `vite.config.ts` to scan only `src/tests/**/*.test.ts` and exclude `node_modules` and `node_modules_old`.
+   - Configured global mocks for `@tanstack/react-start` (preserving other exports via `importOriginal` and mocking `createServerFn` to expose inner handler + invoke validation logic) and `@tanstack/react-start/server` in `src/tests/auth.test.ts`.
+4. **Code Quality:** Added `node_modules_old` ignore patterns in `eslint.config.js` and `.prettierignore` to ensure rapid and clean verification loops.
+
+### Verification
+
+- **Unit Tests:** `npm run test` passes successfully.
+- **Build Quality:** `npm run build` succeeds without bundle errors.
+- **Linter & Format:** Formatting run successfully via `npm run format`.
+
+## BUG-0002: Navigation and Sidebar Role Flicker During Client Login and Page Transitions
+
+### Description
+
+When a Client (Bride & Groom) logged in and navigated between modules, the application briefly flashed the Studio Owner sidebar, topbar, and/or dashboard before resolving and rendering the correct Client sidebar and layouts.
+
+### Root Cause
+
+1. **Asynchronous State Race Conditions:** The user type/profile and role were resolved asynchronously in two separate, duplicate locations (`useSessionUser` and `ModuleRegistryProvider`). Because both hooks initialized state as `null`, the sidebar layout defaulted to rendering the Studio Owner container and links before the Supabase database fetches resolved.
+2. **Missing Redirection Block:** During transitions between `/app` (Studio) and `/invitations` (Client Portal) routes, the shells were allowed to mount and render their children before the redirection `navigate()` triggers ran.
+
+### Resolution
+
+1. **Single Source of Truth:** Consolidated all custom session, profile, and role query attributes into a single atomic fetch inside `useSessionUser()` (in `src/components/ryzion-app/shell.tsx`), selecting all required fields (`id, full_name, email, user_type, company_type, disabled_modules, studio`) and exposing a `loading` indicator.
+2. **Zero-Query Registry:** Modified `ModuleRegistryProvider` to accept `user` as a prop, eliminating the duplicate query calls and reactively deriving `role` and synchronizing preferences directly from it.
+3. **Rendering & Redirect Blocks:** Updated `Layout` in `shell.tsx` to compute an `isRedirecting` state. The layout blocks rendering and displays the `Loading workspace…` placeholder whenever `loading`, `!user`, or `isRedirecting` is true, preventing any flash of incorrect layouts or navigation items.
+4. **Defensive Layout Skeletons:** Defined `SidebarSkeleton` using the existing pulse `Skeleton` components, rendering it inside the `Sidebar` if the user or role states are not yet defined.
+
+### Verification
+
+- **Unit Tests:** `npm run test` passes successfully.
+- **Build & Linter:** Build compiles without errors (`npm run build`), formatting passes (`npm run format`), and the modified files are completely clean of new linter warnings.
+- **Flicker Isolation:** Layout blocks all render paths until the role is resolved, guaranteeing that users are never exposed to another role's navigation components even for a single frame.
+
+## BUG-0002A: Hook Order Violation and Application Error page on /invitations Route
+
+### Description
+
+After applying the sidebar flicker fix in BUG-0002, navigating to `/invitations` or doing a hard refresh sometimes caused the application to crash, displaying the generic error boundary page: "This page didn't load".
+
+### Root Cause
+
+1. **Conditional Hook Violations (Rules of Hooks):** In the `Sidebar` component in `src/components/ryzion-app/shell.tsx`, the newly introduced loading conditional early return statement:
+   ```typescript
+   if (loading || !user || !role) {
+     return <SidebarSkeleton />;
+   }
+   ```
+   was placed _above_ several React hook calls, including `useOrganizations()`, `useState()`, and `useMemo()` for `filteredGrouped` and `toggleable`.
+2. **Symptom:** During initial load, the component returned early and executed 8 hooks. Once loaded, the component skipped the early return and executed those additional hooks (10 hooks total), violating the React invariant that hooks must be executed in the exact same order on every render. This threw `Error: Rendered more hooks than during the previous render.` which triggered the root error boundary.
+
+### Resolution
+
+1. **Reordered Hook Declarations:** Moved all React hook declarations (`useSessionUser`, `useNavigate`, `useModuleRegistry`, `useOrganizations`, `useState`, and `useMemo` hooks) to the very top of the `Sidebar` component, preceding the early return loading checks.
+2. **Deterministic Render Paths:** Restored the deterministic lifecycle of React hooks while fully preserving the loading shell skeletons and flicker-free workspace redirect guards.
+
+### Verification
+
+- **Functional Validation:** Navigating to `/invitations` directly, hard refreshes, logging in/out, and going forward/backward in the browser history works seamlessly without error boundaries, blank pages, or flickering.
+- **Unit Tests:** `npm run test` executes and passes cleanly.
+- **Build Quality:** Production build (`npm run build`) compiles successfully without syntax or dependency bundle issues.
+
+## BUG-0003: White Flash / Layout Remount During Route Navigation Between Invitation Modules
+
+### Description
+
+Navigating between the `/invitations` sub-modules (Dashboard, Templates, Builder, Gallery, Guests, RSVP, Publish, Billing, Profile) briefly rendered a completely blank white page/viewport before showing the loading skeleton/content.
+
+### Root Cause
+
+1. **Layout Nesting Inside Child Routes:** Every single invitation view route component (e.g. `InvitationDashboard`, `InvitationTemplates`, etc.) independently wrapped its page content in `<InvitationViewWrapper>` which rendered a local instance of the layout shell `<Layout>`.
+2. **Layout Destruction and Re-creation:** When navigating between routes, the old route component was completely unmounted, destroying the layout shell, resetting the React state (including the session user query state `loading` back to `true`), and causing a full-page unmount/remount. This resulted in a brief white flash or viewport blanking as the layout re-instantiated and fetched database records.
+
+### Resolution
+
+1. **Persistent Parent Layout Route:** Moved the layout shell rendering into the parent layout route component `InvitationsLayout` in `src/routes/invitations.tsx` ([invitations.tsx](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/src/routes/invitations.tsx)).
+2. **Reactive Active Path & Breadcrumbs:** Updated the layout shell inside `InvitationsLayout` to dynamically read the URL path via `useLocation().pathname` and update the active menu item and breadcrumbs without layout unmounting.
+3. **Simplified Child Wrapper:** Modified `InvitationViewWrapper` in `src/components/ryzion-app/invitation-views.tsx` ([invitation-views.tsx](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/src/components/ryzion-app/invitation-views.tsx)) to be a simple pass-through component rendering only `{children}`.
+4. **Constrained Loading Skeleton:** The loading spinner skeleton is now rendered inside the layout shell's main content area, keeping the sidebar and topbar persistently mounted.
+
+### Verification
+
+- **Functional Validation:** Navigated through all invitation modules. The layout shell stays persistently mounted at all times, with only the inner content loading. Zero white flashes or full-viewport re-renders.
+- **Unit Tests:** `npm run test` passes successfully.
+- **Build & Linter:** Build succeeds (`npm run build`) and linter checks pass on the modified files.
+
+## BUG-0004: Development Payment Simulator
+
+### Description
+
+In order to test the complete paid user experience for B2C client wedding websites (specifically the Website Publish Standard Plan for ₹499) in local development and staging environments, we required a simulation script to securely activate and reset account statuses without raw/uncontrolled direct SQL manipulation or bypassing service layer validation flows.
+
+### Root Cause
+
+Testing paid features (such as template designs and publishing websites) required executing real Razorpay checkouts, which is impossible in sandboxed offline testing environments. Direct SQL table updates bypassed code paths, risking transaction or invoice/audit gaps.
+
+### Resolution
+
+1. **Created Development Payment Simulator:** Wrote a command-line script in `src/scripts/dev-activate-plan.js` ([dev-activate-plan.js](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/src/scripts/dev-activate-plan.js)) and exposed the execution mapping `"dev:activate-plan": "node src/scripts/dev-activate-plan.js"` inside `package.json`.
+2. **Deterministic Transaction Simulation:** Emulates the Razorpay verify and activation flows by inserting a paid order row in the `invitation_orders` table (with simulated Razorpay identifiers and amounts) and setting the client user's `invitation_accounts.payment_status` to `"paid"` under the Standard (`"STANDARD"`) plan.
+3. **Reset and Reversion Support:** Implemented `--reset` / `--deactivate` options in the simulator script to clean/delete simulation logs and restore the client account status to draft/pending for repeat checkout journey test runs.
+4. **Interactive Billing Interface:** Created the `getInvitationOrders` server function in `src/lib/invitation.functions.ts` and refactored the `InvitationBilling` view in `src/components/ryzion-app/invitation-views.tsx` to query and print all transaction listings dynamically in a modern table instead of returning a hardcoded "no history" state.
+
+### Verification
+
+- **Activation Command:** Verified running `npm run dev:activate-plan -- --email couple@demo.com --plan publish` completes successfully and updates the database records.
+- **Paid Experience Verification:** Checked Dashboard paid badges, publish website operations, and billing history tables in the browser. All features work seamlessly, showing the ₹499 paid status and transaction listing.
+- **Unit & Build Checks:** `npm run test` executes successfully, and `npm run build` compiles cleanly.
+
+---
+
+## BUG-0005: Website Identity & Human-Friendly Public URLs
+
+### Description
+
+Enable B2C clients to fully customize their wedding website (template switching, content editing, URL configuration) before making any payment. Payment is required only to publish the website publicly. Public wedding URLs are served at root-level human-friendly paths (e.g., `ryzion.app/asha-rohan`) instead of UUID-based paths.
+
+### Changes
+
+1. **Database Migration:** Added `public_slug` (unique, indexed), `website_name`, `slug_reserved_at`, and `slug_status` columns to `invitation_accounts`. Created a `slugify()` PG function and a backfill script for existing records. Migration file: `supabase/migrations/20260719183000_human_friendly_urls.sql`.
+2. **Slug Validation & Availability:** Implemented `cleanSlug()`, `validateSlug()`, `checkSlugAvailability`, and `updateInvitationSlug` server functions in `src/lib/invitation.functions.ts`. Enforces `a-z0-9-` characters, 3-50 length, and reserved word filtering. Returns automated slug suggestions when a slug is taken.
+3. **Builder Identity Panel:** Added a persistent "Website Identity" section to the Website Builder (`InvitationBuilder`) with live URL validation, availability indicators, and clickable alternative slug suggestions.
+4. **Enhanced Watermark:** Updated the Builder preview watermark to show "DRAFT PREVIEW — Purchase ₹499 to Publish" for unpaid accounts (previously only checked publish status).
+5. **Public Route:** Created `src/routes/$public_slug.tsx` for root-level public wedding pages with full SEO meta tags (OG, Twitter, robots). Unpublished pages show a "Coming Soon" screen. Published pages render a full-page wedding template.
+6. **Human-Friendly URLs:** Dashboard and Publish views updated to show `ryzion.app/{public_slug}` instead of `ryzion.app/i/{uuid}`.
+7. **Dev Script Updated:** `dev-activate-plan.js` now populates `public_slug` and `website_name` during account creation and plan activation.
+8. **Documentation:** Created `docs/URL_ROUTING.md`, `docs/PUBLISH_FLOW.md`, `docs/WEBSITE_BUILDER.md`, and `docs/SEO.md`.
+
+### Files Modified
+
+- `src/lib/invitation.functions.ts` — New server functions for slug management
+- `src/components/ryzion-app/invitation-views.tsx` — Builder identity panel, watermark, URL references
+- `src/scripts/dev-activate-plan.js` — public_slug backfill support
+- `supabase/all_migrations.sql` — Appended new DDL
+- `docs/BUG_LEDGER.md` — This entry
+
+### Files Created
+
+- `supabase/migrations/20260719183000_human_friendly_urls.sql`
+- `src/routes/$public_slug.tsx`
+- `src/scripts/run-migration.js`
+- `docs/URL_ROUTING.md`
+- `docs/PUBLISH_FLOW.md`
+- `docs/WEBSITE_BUILDER.md`
+- `docs/SEO.md`
+

@@ -20,7 +20,10 @@ export const listEvents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: { from?: string; to?: string }) => i ?? {})
   .handler(async ({ context, data }) => {
-    let q = context.supabase.from("calendar_events").select("*").order("starts_at", { ascending: true });
+    let q = context.supabase
+      .from("calendar_events")
+      .select("*")
+      .order("starts_at", { ascending: true });
     if (data?.from) q = q.gte("starts_at", data.from);
     if (data?.to) q = q.lte("starts_at", data.to);
     const { data: rows, error } = await q;

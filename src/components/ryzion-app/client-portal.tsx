@@ -5,8 +5,20 @@ import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  Heart, CheckCircle2, Clock, FileText, Image as ImageIcon, CreditCard,
-  Users, MapPin, Calendar, Download, ChevronDown, LogOut, Loader2, Sparkles
+  Heart,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Image as ImageIcon,
+  CreditCard,
+  Users,
+  MapPin,
+  Calendar,
+  Download,
+  ChevronDown,
+  LogOut,
+  Loader2,
+  Sparkles,
 } from "lucide-react";
 import { getUpcomingWeddings, getCrmBoard } from "@/lib/crm.functions";
 import { getFinanceOverview } from "@/lib/finance.functions";
@@ -46,9 +58,16 @@ export function ClientPortalPage() {
         navigate({ to: "/login" });
         return;
       }
-      const { data: profile } = await supabase.from("profiles").select("*").eq("id", session.user.id).single();
-      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", session.user.id);
-      
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", session.user.id)
+        .single();
+      const { data: roles } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", session.user.id);
+
       setSessionUser({
         ...session.user,
         fullName: profile?.full_name || session.user.email,
@@ -63,10 +82,26 @@ export function ClientPortalPage() {
   const financeFn = useServerFn(getFinanceOverview);
   const invitesFn = useServerFn(listInvites);
 
-  const { data: upcoming } = useQuery({ queryKey: ["client-upcoming"], queryFn: () => upcomingFn(), enabled: authChecked });
-  const { data: board } = useQuery({ queryKey: ["client-board"], queryFn: () => boardFn(), enabled: authChecked });
-  const { data: finance } = useQuery({ queryKey: ["client-finance"], queryFn: () => financeFn({ data: {} } as any), enabled: authChecked });
-  const { data: invites } = useQuery({ queryKey: ["client-invites"], queryFn: () => invitesFn(), enabled: authChecked });
+  const { data: upcoming } = useQuery({
+    queryKey: ["client-upcoming"],
+    queryFn: () => upcomingFn(),
+    enabled: authChecked,
+  });
+  const { data: board } = useQuery({
+    queryKey: ["client-board"],
+    queryFn: () => boardFn(),
+    enabled: authChecked,
+  });
+  const { data: finance } = useQuery({
+    queryKey: ["client-finance"],
+    queryFn: () => financeFn({ data: {} } as any),
+    enabled: authChecked,
+  });
+  const { data: invites } = useQuery({
+    queryKey: ["client-invites"],
+    queryFn: () => invitesFn(),
+    enabled: authChecked,
+  });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const featured = useMemo(() => {
@@ -97,12 +132,20 @@ export function ClientPortalPage() {
   const clientInvoices = useMemo(() => {
     if (!finance || !featured) return [];
     const name = featured.couple_name.toLowerCase();
-    return finance.invoices.filter((i) => i.client_name.toLowerCase().includes(name.split(/[×&]/)[0].trim()));
+    return finance.invoices.filter((i) =>
+      i.client_name.toLowerCase().includes(name.split(/[×&]/)[0].trim()),
+    );
   }, [finance, featured]);
 
-  const paid = clientInvoices.filter((i) => i.status === "paid").reduce((a, i) => a + Number(i.amount) + Number(i.tax_amount), 0);
-  const due = clientInvoices.filter((i) => i.status !== "paid" && i.status !== "void").reduce((a, i) => a + Number(i.amount) + Number(i.tax_amount), 0);
-  const nextDue = clientInvoices.filter((i) => i.status === "sent" || i.status === "overdue").sort((a, b) => new Date(a.due_date ?? 0).getTime() - new Date(b.due_date ?? 0).getTime())[0];
+  const paid = clientInvoices
+    .filter((i) => i.status === "paid")
+    .reduce((a, i) => a + Number(i.amount) + Number(i.tax_amount), 0);
+  const due = clientInvoices
+    .filter((i) => i.status !== "paid" && i.status !== "void")
+    .reduce((a, i) => a + Number(i.amount) + Number(i.tax_amount), 0);
+  const nextDue = clientInvoices
+    .filter((i) => i.status === "sent" || i.status === "overdue")
+    .sort((a, b) => new Date(a.due_date ?? 0).getTime() - new Date(b.due_date ?? 0).getTime())[0];
 
   const clientInvites = useMemo(() => {
     if (!invites || !featured) return [];
@@ -140,11 +183,15 @@ export function ClientPortalPage() {
       {/* Header Navigation */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0a0b]/70 backdrop-blur-xl px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">R</span>
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
+            R
+          </span>
           <span className="font-semibold tracking-tight">Ryzion Client Workspace</span>
         </div>
         <div className="flex items-center gap-4 text-sm">
-          <span className="text-white/40">Logged in as <strong className="text-white/80">{sessionUser.fullName}</strong></span>
+          <span className="text-white/40">
+            Logged in as <strong className="text-white/80">{sessionUser.fullName}</strong>
+          </span>
           <button
             onClick={handleSignOut}
             className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 transition"
@@ -167,7 +214,12 @@ export function ClientPortalPage() {
               >
                 {upcoming?.map((u) => (
                   <option key={u.id} value={u.id} className="bg-[#141416]">
-                    {u.couple_name} · {new Date(u.wedding_date!).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                    {u.couple_name} ·{" "}
+                    {new Date(u.wedding_date!).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
                   </option>
                 ))}
               </select>
@@ -183,15 +235,33 @@ export function ClientPortalPage() {
                 <Heart className="h-3 w-3 fill-rose-400 text-rose-400" /> Secure Client Portal
               </div>
               <h1 className="text-5xl font-semibold tracking-tight md:text-6xl">
-                {first || "—"} {second && <><span className="text-white/50">&</span> {second}</>}
+                {first || "—"}{" "}
+                {second && (
+                  <>
+                    <span className="text-white/50">&</span> {second}
+                  </>
+                )}
               </h1>
               <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-white/60">
                 {featured?.wedding_date && (
-                  <span className="inline-flex items-center gap-1.5"><Calendar className="h-4 w-4" />{new Date(featured.wedding_date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-4 w-4" />
+                    {new Date(featured.wedding_date).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </span>
                 )}
-                <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4" />{cityLabel}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4" />
+                  {cityLabel}
+                </span>
                 {featured?.budget_amount != null && (
-                  <span className="inline-flex items-center gap-1.5"><CreditCard className="h-4 w-4" />{inr(featured.budget_amount)} budget</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CreditCard className="h-4 w-4" />
+                    {inr(featured.budget_amount)} budget
+                  </span>
                 )}
               </div>
             </div>
@@ -206,8 +276,12 @@ export function ClientPortalPage() {
                     { v: cd.secs, l: "sec" },
                   ].map((u) => (
                     <div key={u.l}>
-                      <div className="text-4xl md:text-5xl font-semibold leading-none">{String(u.v).padStart(2, "0")}</div>
-                      <div className="mt-1 text-[10px] uppercase tracking-widest text-white/40">{u.l}</div>
+                      <div className="text-4xl md:text-5xl font-semibold leading-none">
+                        {String(u.v).padStart(2, "0")}
+                      </div>
+                      <div className="mt-1 text-[10px] uppercase tracking-widest text-white/40">
+                        {u.l}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -224,7 +298,9 @@ export function ClientPortalPage() {
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
               <div className="mb-5 flex items-center justify-between">
                 <h2 className="text-sm font-medium text-white/80">Journey Milestone Checklist</h2>
-                <span className="text-xs text-white/40">{done} of {total} · {Math.round((done / total) * 100)}%</span>
+                <span className="text-xs text-white/40">
+                  {done} of {total} · {Math.round((done / total) * 100)}%
+                </span>
               </div>
               {milestones.length ? (
                 <div className="space-y-3">
@@ -240,16 +316,28 @@ export function ClientPortalPage() {
                         className={`inline-flex h-6 w-6 items-center justify-center rounded-full ${m.done ? "bg-emerald-400 text-black" : m.active ? "text-white" : "border border-white/15 bg-black text-white/40"}`}
                         style={m.active ? { background: m.color } : undefined}
                       >
-                        {m.done ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3 w-3" />}
+                        {m.done ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
                       </span>
-                      <div className={`flex-1 text-sm ${m.done ? "text-white/50" : ""}`}>{m.title}</div>
-                      {m.active && <span className="text-[10px] uppercase tracking-widest text-white/50">Current</span>}
+                      <div className={`flex-1 text-sm ${m.done ? "text-white/50" : ""}`}>
+                        {m.title}
+                      </div>
+                      {m.active && (
+                        <span className="text-[10px] uppercase tracking-widest text-white/50">
+                          Current
+                        </span>
+                      )}
                     </motion.div>
                   ))}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-white/40">
-                  {featured ? "Assign this lead to a pipeline stage to see the journey." : "Add an upcoming wedding in CRM to activate the portal."}
+                  {featured
+                    ? "Assign this lead to a pipeline stage to see the journey."
+                    : "Add an upcoming wedding in CRM to activate the portal."}
                 </div>
               )}
             </div>
@@ -260,19 +348,26 @@ export function ClientPortalPage() {
                 <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-rose-400 to-orange-300 opacity-20 blur-2xl" />
                 <ImageIcon className="h-4 w-4 text-white/70" />
                 <div className="mt-3 text-sm font-medium">Invitations</div>
-                <div className="mt-1 text-xs text-white/50">{clientInvites.length} linked · {clientInvites.filter((i: any) => i.status === "published").length} published</div>
+                <div className="mt-1 text-xs text-white/50">
+                  {clientInvites.length} linked ·{" "}
+                  {clientInvites.filter((i: any) => i.status === "published").length} published
+                </div>
               </div>
               <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
                 <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-violet-400 to-indigo-300 opacity-20 blur-2xl" />
                 <FileText className="h-4 w-4 text-white/70" />
                 <div className="mt-3 text-sm font-medium">Documents</div>
-                <div className="mt-1 text-xs text-white/50">{clientInvoices.length} invoice{clientInvoices.length === 1 ? "" : "s"}</div>
+                <div className="mt-1 text-xs text-white/50">
+                  {clientInvoices.length} invoice{clientInvoices.length === 1 ? "" : "s"}
+                </div>
               </div>
               <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
                 <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-emerald-400 to-teal-300 opacity-20 blur-2xl" />
                 <CreditCard className="h-4 w-4 text-white/70" />
                 <div className="mt-3 text-sm font-medium">Payments</div>
-                <div className="mt-1 text-xs text-white/50">{inr(paid)} paid · {inr(due)} due</div>
+                <div className="mt-1 text-xs text-white/50">
+                  {inr(paid)} paid · {inr(due)} due
+                </div>
               </div>
             </div>
 
@@ -288,11 +383,19 @@ export function ClientPortalPage() {
                     <div key={i.id} className="flex items-center justify-between py-2.5 text-xs">
                       <div>
                         <div className="font-medium text-white/90">{i.number}</div>
-                        <div className="text-white/40">{new Date(i.issued_at).toLocaleDateString()} · {i.status}</div>
+                        <div className="text-white/40">
+                          {new Date(i.issued_at).toLocaleDateString()} · {i.status}
+                        </div>
                       </div>
                       <div className="text-right">
-                        <div className="tabular-nums">{inr(Number(i.amount) + Number(i.tax_amount))}</div>
-                        {i.due_date && <div className="text-white/40">Due {new Date(i.due_date).toLocaleDateString()}</div>}
+                        <div className="tabular-nums">
+                          {inr(Number(i.amount) + Number(i.tax_amount))}
+                        </div>
+                        {i.due_date && (
+                          <div className="text-white/40">
+                            Due {new Date(i.due_date).toLocaleDateString()}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -311,13 +414,21 @@ export function ClientPortalPage() {
               <h2 className="text-sm font-medium">Next payment</h2>
               {nextDue ? (
                 <>
-                  <div className="mt-3 text-3xl font-semibold">{inr(Number(nextDue.amount) + Number(nextDue.tax_amount))}</div>
-                  <div className="mt-1 text-xs text-white/50">
-                    {nextDue.due_date ? `Due ${new Date(nextDue.due_date).toLocaleDateString()}` : "No due date"} · {nextDue.number}
+                  <div className="mt-3 text-3xl font-semibold">
+                    {inr(Number(nextDue.amount) + Number(nextDue.tax_amount))}
                   </div>
-                  <button className="mt-4 w-full rounded-xl bg-white py-2 text-xs font-medium text-black">Pay Now</button>
+                  <div className="mt-1 text-xs text-white/50">
+                    {nextDue.due_date
+                      ? `Due ${new Date(nextDue.due_date).toLocaleDateString()}`
+                      : "No due date"}{" "}
+                    · {nextDue.number}
+                  </div>
+                  <button className="mt-4 w-full rounded-xl bg-white py-2 text-xs font-medium text-black">
+                    Pay Now
+                  </button>
                   <button className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 py-2 text-xs text-white/70">
-                    <Download className="h-3.5 w-3.5" />Invoice PDF
+                    <Download className="h-3.5 w-3.5" />
+                    Invoice PDF
                   </button>
                 </>
               ) : (
@@ -330,18 +441,30 @@ export function ClientPortalPage() {
             {/* Linked invites */}
             <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="inline-flex items-center gap-2 text-sm font-medium"><Users className="h-4 w-4" />Wedding Invitations</h2>
+                <h2 className="inline-flex items-center gap-2 text-sm font-medium">
+                  <Users className="h-4 w-4" />
+                  Wedding Invitations
+                </h2>
                 <span className="text-[10px] text-white/40">{clientInvites.length}</span>
               </div>
               {clientInvites.length ? (
                 <div className="space-y-2">
                   {clientInvites.slice(0, 6).map((i: any) => (
-                    <div key={i.id} className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-xs">
+                    <div
+                      key={i.id}
+                      className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-xs"
+                    >
                       <div className="truncate">
-                        <div className="truncate font-medium text-white/90">{i.couple_name || "Untitled invite"}</div>
+                        <div className="truncate font-medium text-white/90">
+                          {i.couple_name || "Untitled invite"}
+                        </div>
                         <div className="text-white/40">/{i.slug}</div>
                       </div>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] ${i.status === "published" ? "bg-emerald-400/20 text-emerald-300" : "bg-white/10 text-white/60"}`}>{i.status}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] ${i.status === "published" ? "bg-emerald-400/20 text-emerald-300" : "bg-white/10 text-white/60"}`}
+                      >
+                        {i.status}
+                      </span>
                     </div>
                   ))}
                 </div>

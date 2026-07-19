@@ -6,10 +6,10 @@
 2. Update nameservers at Cloudflare Registrar (if bought elsewhere, transfer or update NS).
 3. Records:
 
-| Type | Name | Value | Proxy |
-| --- | --- | --- | --- |
-| CNAME | app | `cname.vercel-dns.com` | ⚠️ DNS-only until Vercel issues cert, then Proxied |
-| CNAME | www | `cname.vercel-dns.com` | Proxied |
+| Type  | Name | Value                  | Proxy                                              |
+| ----- | ---- | ---------------------- | -------------------------------------------------- |
+| CNAME | app  | `cname.vercel-dns.com` | ⚠️ DNS-only until Vercel issues cert, then Proxied |
+| CNAME | www  | `cname.vercel-dns.com` | Proxied                                            |
 
 ## SSL / TLS
 
@@ -27,13 +27,13 @@
 
 ## Caching — Cache Rules
 
-| Rule | Match | Action |
-| --- | --- | --- |
-| Static assets | `URI Path matches "^/assets/.*"` | Cache eligible, Edge TTL 1 year, Browser TTL 1 year |
-| Images | `URI Path matches ".*\\.(png\|jpg\|jpeg\|webp\|avif\|svg\|ico)$"` | Cache eligible, Edge TTL 30 days |
-| Fonts | `URI Path matches ".*\\.(woff2)$"` | Cache eligible, Edge TTL 1 year |
-| API bypass | `URI Path starts with "/api/"` | Bypass cache |
-| Auth bypass | `URI Path starts with "/app/"` or `starts_with "/auth"` | Bypass cache |
+| Rule          | Match                                                             | Action                                              |
+| ------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| Static assets | `URI Path matches "^/assets/.*"`                                  | Cache eligible, Edge TTL 1 year, Browser TTL 1 year |
+| Images        | `URI Path matches ".*\\.(png\|jpg\|jpeg\|webp\|avif\|svg\|ico)$"` | Cache eligible, Edge TTL 30 days                    |
+| Fonts         | `URI Path matches ".*\\.(woff2)$"`                                | Cache eligible, Edge TTL 1 year                     |
+| API bypass    | `URI Path starts with "/api/"`                                    | Bypass cache                                        |
+| Auth bypass   | `URI Path starts with "/app/"` or `starts_with "/auth"`           | Bypass cache                                        |
 
 ## Security
 

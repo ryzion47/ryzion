@@ -15,11 +15,20 @@ const observabilityMiddleware = createMiddleware().server(async ({ next, request
   try {
     const res = await next();
     const dur = Math.round(performance.now() - started);
-    log.info("http.ok", { method: request.method, path: url.pathname, duration_ms: dur }, { request_id, correlation_id, route: url.pathname, duration_ms: dur });
+    log.info(
+      "http.ok",
+      { method: request.method, path: url.pathname, duration_ms: dur },
+      { request_id, correlation_id, route: url.pathname, duration_ms: dur },
+    );
     return res;
   } catch (err) {
     const dur = Math.round(performance.now() - started);
-    log.error("http.err", err, { method: request.method, path: url.pathname }, { request_id, correlation_id, route: url.pathname, duration_ms: dur });
+    log.error(
+      "http.err",
+      err,
+      { method: request.method, path: url.pathname },
+      { request_id, correlation_id, route: url.pathname, duration_ms: dur },
+    );
     throw err;
   }
 });

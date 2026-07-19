@@ -57,13 +57,7 @@ export type Role =
   | "vendor";
 
 export type BusinessType =
-  | "photography"
-  | "planner"
-  | "venue"
-  | "decor"
-  | "invitation"
-  | "catering"
-  | "makeup";
+  "photography" | "planner" | "venue" | "decor" | "invitation" | "catering" | "makeup";
 
 export type ModuleSection =
   | "Overview"
@@ -83,46 +77,204 @@ export type ModuleDef = {
   section: ModuleSection;
   roles: Role[];
   businessTypes?: BusinessType[]; // omit → all types
-  core?: boolean;                 // core cannot be disabled
+  core?: boolean; // core cannot be disabled
   badge?: string;
 };
 
 export const MODULES: ModuleDef[] = [
   // Overview
-  { id: "dashboard", label: "Dashboard", href: "/app", icon: LayoutDashboard, section: "Overview", roles: ["superadmin","admin","owner","manager","staff","photographer","editor"], core: true },
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    href: "/app",
+    icon: LayoutDashboard,
+    section: "Overview",
+    roles: ["superadmin", "admin", "owner", "manager", "staff", "photographer", "editor"],
+    core: true,
+  },
 
   // Sales & Clients
-  { id: "crm", label: "CRM", href: "/app/crm", icon: Users, section: "Sales & Clients", roles: ["admin","owner","manager","staff"], badge: "12" },
-  { id: "clients", label: "Client Portal", href: "/app/client-portal", icon: Heart, section: "Sales & Clients", roles: ["client","admin","owner","manager"] },
-  { id: "marketplace", label: "Marketplace", href: "/app/marketplace", icon: Store, section: "Sales & Clients", roles: ["admin","owner","manager","vendor"] },
-  { id: "vendors", label: "Vendor Portal", href: "/app/vendor", icon: Building2, section: "Sales & Clients", roles: ["vendor","admin","owner"] },
+  {
+    id: "crm",
+    label: "CRM",
+    href: "/app/crm",
+    icon: Users,
+    section: "Sales & Clients",
+    roles: ["admin", "owner", "manager", "staff"],
+    badge: "12",
+  },
+  {
+    id: "clients",
+    label: "Client Portal",
+    href: "/app/client-portal",
+    icon: Heart,
+    section: "Sales & Clients",
+    roles: ["client", "admin", "owner", "manager"],
+  },
+  {
+    id: "marketplace",
+    label: "Marketplace",
+    href: "/app/marketplace",
+    icon: Store,
+    section: "Sales & Clients",
+    roles: ["admin", "owner", "manager", "vendor"],
+  },
+  {
+    id: "vendors",
+    label: "Vendor Portal",
+    href: "/app/vendor",
+    icon: Building2,
+    section: "Sales & Clients",
+    roles: ["vendor", "admin", "owner"],
+  },
 
   // Operations
-  { id: "projects", label: "Projects", href: "/app/projects", icon: Briefcase, section: "Operations", roles: ["admin","owner","manager","staff","photographer","editor"] },
-  { id: "calendar", label: "Calendar", href: "/app/calendar", icon: Calendar, section: "Operations", roles: ["admin","owner","manager","staff","photographer"] },
-  { id: "tasks", label: "Tasks", href: "/app/tasks", icon: CheckSquare, section: "Operations", roles: ["admin","owner","manager","staff","photographer","editor"] },
-  { id: "guests", label: "Guest Portal", href: "/app/guest", icon: Mail, section: "Operations", roles: ["client","admin","owner","manager"], businessTypes: ["planner","invitation","venue"] },
+  {
+    id: "projects",
+    label: "Projects",
+    href: "/app/projects",
+    icon: Briefcase,
+    section: "Operations",
+    roles: ["admin", "owner", "manager", "staff", "photographer", "editor"],
+  },
+  {
+    id: "calendar",
+    label: "Calendar",
+    href: "/app/calendar",
+    icon: Calendar,
+    section: "Operations",
+    roles: ["admin", "owner", "manager", "staff", "photographer"],
+  },
+  {
+    id: "tasks",
+    label: "Tasks",
+    href: "/app/tasks",
+    icon: CheckSquare,
+    section: "Operations",
+    roles: ["admin", "owner", "manager", "staff", "photographer", "editor"],
+  },
+  {
+    id: "guests",
+    label: "Guest Portal",
+    href: "/app/guest",
+    icon: Mail,
+    section: "Operations",
+    roles: ["client", "admin", "owner", "manager"],
+    businessTypes: ["planner", "invitation", "venue"],
+  },
 
   // Creative
-  { id: "gallery", label: "Gallery", href: "/app/gallery", icon: ImageIcon, section: "Creative", roles: ["admin","owner","manager","photographer","editor","client"], businessTypes: ["photography","planner"] },
-  { id: "builder", label: "Website Builder", href: "/app/builder", icon: Globe, section: "Creative", roles: ["admin","owner","manager"] },
-  { id: "invitation", label: "Invitation Builder", href: "/app/invites", icon: Palette, section: "Creative", roles: ["admin","owner","manager","client"], businessTypes: ["invitation","planner"] },
-  { id: "ai", label: "AI Copilot", href: "/app/ai", icon: Sparkles, section: "Creative", roles: ["admin","owner","manager","staff","photographer","editor"], badge: "New" },
+  {
+    id: "gallery",
+    label: "Gallery",
+    href: "/app/gallery",
+    icon: ImageIcon,
+    section: "Creative",
+    roles: ["admin", "owner", "manager", "photographer", "editor", "client"],
+    businessTypes: ["photography", "planner"],
+  },
+  {
+    id: "builder",
+    label: "Website Builder",
+    href: "/app/builder",
+    icon: Globe,
+    section: "Creative",
+    roles: ["admin", "owner", "manager"],
+  },
+  {
+    id: "invitation",
+    label: "Invitation Builder",
+    href: "/app/invites",
+    icon: Palette,
+    section: "Creative",
+    roles: ["admin", "owner", "manager", "client"],
+    businessTypes: ["invitation", "planner"],
+  },
+  {
+    id: "ai",
+    label: "AI Copilot",
+    href: "/app/ai",
+    icon: Sparkles,
+    section: "Creative",
+    roles: ["admin", "owner", "manager", "staff", "photographer", "editor"],
+    badge: "New",
+  },
 
   // Finance
-  { id: "finance", label: "Finance", href: "/app/finance", icon: Wallet, section: "Finance", roles: ["admin","owner","manager"] },
-  { id: "invoices", label: "Invoices", href: "/app/finance", icon: Receipt, section: "Finance", roles: ["admin","owner","manager"] },
+  {
+    id: "finance",
+    label: "Finance",
+    href: "/app/finance",
+    icon: Wallet,
+    section: "Finance",
+    roles: ["admin", "owner", "manager"],
+  },
+  {
+    id: "invoices",
+    label: "Invoices",
+    href: "/app/finance",
+    icon: Receipt,
+    section: "Finance",
+    roles: ["admin", "owner", "manager"],
+  },
 
   // Team
-  { id: "team", label: "Team", href: "/app/team", icon: UserCog, section: "Team", roles: ["admin","owner","manager"] },
+  {
+    id: "team",
+    label: "Team",
+    href: "/app/team",
+    icon: UserCog,
+    section: "Team",
+    roles: ["admin", "owner", "manager"],
+  },
 
   // Growth
-  { id: "analytics", label: "Analytics", href: "/app/analytics", icon: BarChart3, section: "Growth", roles: ["admin","owner","manager","superadmin"] },
-  { id: "storage", label: "Storage", href: "/app/storage", icon: HardDrive, section: "Growth", roles: ["admin","owner","superadmin"] },
+  {
+    id: "analytics",
+    label: "Analytics",
+    href: "/app/analytics",
+    icon: BarChart3,
+    section: "Growth",
+    roles: ["admin", "owner", "manager", "superadmin"],
+  },
+  {
+    id: "storage",
+    label: "Storage",
+    href: "/app/storage",
+    icon: HardDrive,
+    section: "Growth",
+    roles: ["admin", "owner", "superadmin"],
+  },
 
   // Platform
-  { id: "admin", label: "Admin Console", href: "/app/admin", icon: Shield, section: "Platform", roles: ["superadmin"], core: true },
-  { id: "settings", label: "Settings", href: "/app/settings", icon: Settings, section: "Platform", roles: ["superadmin","admin","owner","manager","staff","photographer","editor","client","vendor"], core: true },
+  {
+    id: "admin",
+    label: "Admin Console",
+    href: "/app/admin",
+    icon: Shield,
+    section: "Platform",
+    roles: ["superadmin"],
+    core: true,
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    href: "/app/settings",
+    icon: Settings,
+    section: "Platform",
+    roles: [
+      "superadmin",
+      "admin",
+      "owner",
+      "manager",
+      "staff",
+      "photographer",
+      "editor",
+      "client",
+      "vendor",
+    ],
+    core: true,
+  },
 ];
 
 export const SECTION_ORDER: ModuleSection[] = [
@@ -136,7 +288,11 @@ export const SECTION_ORDER: ModuleSection[] = [
   "Platform",
 ];
 
-export const BUSINESS_TYPES: { id: BusinessType; label: string; icon: ComponentType<{ className?: string }> }[] = [
+export const BUSINESS_TYPES: {
+  id: BusinessType;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+}[] = [
   { id: "photography", label: "Photography", icon: Camera },
   { id: "planner", label: "Wedding Planner", icon: Heart },
   { id: "venue", label: "Venue", icon: Building2 },
@@ -168,12 +324,14 @@ function loadPersist(): Persist {
   try {
     const raw = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE) : null;
     if (raw) return JSON.parse(raw);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return { businessType: "photography", disabled: [] };
 }
 
-export function ModuleRegistryProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<Role | null>(null);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function ModuleRegistryProvider({ children, user }: { children: ReactNode; user: any }) {
   const [businessType, setBTState] = useState<BusinessType>("photography");
   const [disabled, setDisabled] = useState<Set<string>>(new Set());
 
@@ -184,52 +342,50 @@ export function ModuleRegistryProvider({ children }: { children: ReactNode }) {
     setDisabled(new Set(p.disabled));
   }, []);
 
-  // Resolve user role + workspace prefs from Supabase.
+  // Synchronize state with user details loaded from the session
   useEffect(() => {
-    let active = true;
-    async function load() {
-      const { data: s } = await supabase.auth.getSession();
-      const uid = s.session?.user?.id;
-      if (!uid) { if (active) setRole(null); return; }
-      const [{ data: roles }, { data: profile }] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", uid),
-        supabase
-          .from("profiles")
-          .select("company_type,disabled_modules")
-          .eq("id", uid)
-          .maybeSingle(),
-      ]);
-      if (!active) return;
-      setRole((roles?.[0]?.role as Role) ?? "staff");
-      const ct = profile?.company_type as BusinessType | undefined;
+    if (user) {
+      const ct = user.company_type as BusinessType | undefined;
       if (ct) setBTState(ct);
-      const dm = profile?.disabled_modules as unknown;
-      if (Array.isArray(dm)) setDisabled(new Set(dm as string[]));
+      if (Array.isArray(user.disabled_modules)) {
+        setDisabled(new Set(user.disabled_modules));
+      }
     }
-    load();
-    const { data: sub } = supabase.auth.onAuthStateChange(() => load());
-    return () => { active = false; sub.subscription.unsubscribe(); };
-  }, []);
+  }, [user]);
+
+  const role = user?.role ?? null;
 
   const persist = useCallback((bt: BusinessType, dis: Set<string>) => {
     try {
-      window.localStorage.setItem(STORAGE, JSON.stringify({ businessType: bt, disabled: [...dis] }));
-    } catch { /* ignore */ }
+      window.localStorage.setItem(
+        STORAGE,
+        JSON.stringify({ businessType: bt, disabled: [...dis] }),
+      );
+    } catch {
+      /* ignore */
+    }
   }, []);
 
-  const setBusinessType = useCallback((b: BusinessType) => {
-    setBTState(b);
-    persist(b, disabled);
-  }, [disabled, persist]);
+  const setBusinessType = useCallback(
+    (b: BusinessType) => {
+      setBTState(b);
+      persist(b, disabled);
+    },
+    [disabled, persist],
+  );
 
-  const toggleModule = useCallback((id: string) => {
-    setDisabled((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      persist(businessType, next);
-      return next;
-    });
-  }, [businessType, persist]);
+  const toggleModule = useCallback(
+    (id: string) => {
+      setDisabled((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        persist(businessType, next);
+        return next;
+      });
+    },
+    [businessType, persist],
+  );
 
   const isEnabled = useCallback((id: string) => !disabled.has(id), [disabled]);
 
@@ -250,13 +406,25 @@ export function ModuleRegistryProvider({ children }: { children: ReactNode }) {
       list.push(m);
       bySection.set(m.section, list);
     });
-    return SECTION_ORDER
-      .filter((s) => bySection.has(s))
-      .map((section) => ({ section, items: bySection.get(section)! }));
+    return SECTION_ORDER.filter((s) => bySection.has(s)).map((section) => ({
+      section,
+      items: bySection.get(section)!,
+    }));
   }, [visibleModules]);
 
   return (
-    <Ctx.Provider value={{ role, businessType, setBusinessType, disabled, toggleModule, isEnabled, visibleModules, grouped }}>
+    <Ctx.Provider
+      value={{
+        role,
+        businessType,
+        setBusinessType,
+        disabled,
+        toggleModule,
+        isEnabled,
+        visibleModules,
+        grouped,
+      }}
+    >
       {children}
     </Ctx.Provider>
   );

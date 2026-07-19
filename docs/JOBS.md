@@ -11,14 +11,14 @@ _Ryzion Production Hardening 3.0_
 
 ## Named queues
 
-| Import (`@/lib/jobs/queues.server`) | Kind key | Typical payload |
-| --- | --- | --- |
-| `EmailQueue.enqueue(...)` | `email` | `{ to, template, data }` |
-| `ThumbnailQueue.enqueue(...)` | `thumbnail` | `{ asset_id, sizes }` |
-| `NotificationQueue.enqueue(...)` | `notification` | `{ user_id, type, data }` |
-| `AiQueue.enqueue(...)` | `ai` | `{ user_id, prompt, model }` |
-| `ExportQueue.enqueue(...)` | `export` | `{ format, filter, requested_by }` |
-| `StorageCleanupQueue.enqueue(...)` | `storage_cleanup` | `{ bucket, prefix, older_than }` |
+| Import (`@/lib/jobs/queues.server`) | Kind key          | Typical payload                    |
+| ----------------------------------- | ----------------- | ---------------------------------- |
+| `EmailQueue.enqueue(...)`           | `email`           | `{ to, template, data }`           |
+| `ThumbnailQueue.enqueue(...)`       | `thumbnail`       | `{ asset_id, sizes }`              |
+| `NotificationQueue.enqueue(...)`    | `notification`    | `{ user_id, type, data }`          |
+| `AiQueue.enqueue(...)`              | `ai`              | `{ user_id, prompt, model }`       |
+| `ExportQueue.enqueue(...)`          | `export`          | `{ format, filter, requested_by }` |
+| `StorageCleanupQueue.enqueue(...)`  | `storage_cleanup` | `{ bucket, prefix, older_than }`   |
 
 ## Semantics
 

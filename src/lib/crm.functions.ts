@@ -63,9 +63,9 @@ async function ensurePipeline(supabase: any, userId: string): Promise<string> {
   if (cErr) throw new Error(`crm_stages count: ${cErr.message}`);
 
   if ((count ?? 0) === 0) {
-    const { error: sErr } = await supabase.from("crm_stages").insert(
-      DEFAULT_STAGES.map((s) => ({ ...s, pipeline_id: pipelineId, owner_id: userId })),
-    );
+    const { error: sErr } = await supabase
+      .from("crm_stages")
+      .insert(DEFAULT_STAGES.map((s) => ({ ...s, pipeline_id: pipelineId, owner_id: userId })));
     if (sErr) throw new Error(`crm_stages seed: ${sErr.message}`);
   }
 
@@ -172,9 +172,7 @@ export const moveLead = createServerFn({ method: "POST" })
 
 export const updateLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
-    leadInput.partial().extend({ id: z.string().uuid() }).parse(d),
-  )
+  .inputValidator((d: unknown) => leadInput.partial().extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { id, ...patch } = data;

@@ -55,16 +55,24 @@ function emit(level: LogLevel, msg: string, fields?: LogFields, ctx?: Partial<Lo
     fields,
   };
   for (const s of sinks) {
-    try { void s.write(entry); } catch { /* sink must never throw */ }
+    try {
+      void s.write(entry);
+    } catch {
+      /* sink must never throw */
+    }
   }
 }
 
 export const log = {
-  debug: (msg: string, fields?: LogFields, ctx?: Partial<LogEntry>) => emit("debug", msg, fields, ctx),
-  info:  (msg: string, fields?: LogFields, ctx?: Partial<LogEntry>) => emit("info",  msg, fields, ctx),
-  warn:  (msg: string, fields?: LogFields, ctx?: Partial<LogEntry>) => emit("warn",  msg, fields, ctx),
+  debug: (msg: string, fields?: LogFields, ctx?: Partial<LogEntry>) =>
+    emit("debug", msg, fields, ctx),
+  info: (msg: string, fields?: LogFields, ctx?: Partial<LogEntry>) =>
+    emit("info", msg, fields, ctx),
+  warn: (msg: string, fields?: LogFields, ctx?: Partial<LogEntry>) =>
+    emit("warn", msg, fields, ctx),
   error: (msg: string, err?: unknown, fields?: LogFields, ctx?: Partial<LogEntry>) => {
-    const e = err instanceof Error ? { name: err.name, message: err.message, stack: err.stack } : undefined;
+    const e =
+      err instanceof Error ? { name: err.name, message: err.message, stack: err.stack } : undefined;
     emit("error", msg, fields, { ...ctx, error: e });
   },
 };
@@ -78,20 +86,37 @@ export function newId(prefix = "req"): string {
 }
 
 /** Wrap a handler with timing + error capture. Returns a plain callable. */
-export async function timeIt<T>(name: string, fn: () => Promise<T>, ctx?: Partial<LogEntry>): Promise<T> {
+export async function timeIt<T>(
+  name: string,
+  fn: () => Promise<T>,
+  ctx?: Partial<LogEntry>,
+): Promise<T> {
   const start = performance.now();
   try {
     const out = await fn();
-    log.info(`op.ok ${name}`, undefined, { ...ctx, duration_ms: Math.round(performance.now() - start), route: name });
+    log.info(`op.ok ${name}`, undefined, {
+      ...ctx,
+      duration_ms: Math.round(performance.now() - start),
+      route: name,
+    });
     return out;
   } catch (err) {
-    log.error(`op.err ${name}`, err, undefined, { ...ctx, duration_ms: Math.round(performance.now() - start), route: name });
+    log.error(`op.err ${name}`, err, undefined, {
+      ...ctx,
+      duration_ms: Math.round(performance.now() - start),
+      route: name,
+    });
     throw err;
   }
 }
 
 /** Slow-query helper: log queries above threshold_ms. */
-export function slowQuery(label: string, duration_ms: number, threshold_ms = 500, fields?: LogFields) {
+export function slowQuery(
+  label: string,
+  duration_ms: number,
+  threshold_ms = 500,
+  fields?: LogFields,
+) {
   if (duration_ms >= threshold_ms) {
     log.warn(`slow_query ${label}`, { ...fields, duration_ms, threshold_ms });
   }

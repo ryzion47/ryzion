@@ -12,8 +12,16 @@ export const Route = createFileRoute("/api/public/health")({
         const checks: Record<string, { ok: boolean; detail?: string; ms?: number }> = {};
 
         // 1. env presence
-        const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL;
-        const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
+        const url =
+          process.env.SUPABASE_URL ||
+          process.env.VITE_SUPABASE_URL ||
+          import.meta.env.VITE_SUPABASE_URL;
+        const anonKey =
+          process.env.SUPABASE_ANON_KEY ||
+          process.env.VITE_SUPABASE_ANON_KEY ||
+          process.env.SUPABASE_PUBLISHABLE_KEY ||
+          process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+          import.meta.env.VITE_SUPABASE_ANON_KEY;
         checks.env = { ok: !!url && !!anonKey };
 
         // 2. DB round-trip
@@ -23,8 +31,15 @@ export const Route = createFileRoute("/api/public/health")({
           sb = createClient(url!, anonKey!, {
             auth: { persistSession: false, autoRefreshToken: false },
           });
-          const { error } = await sb.from("organizations").select("id", { count: "exact", head: true }).limit(1);
-          checks.database = { ok: !error, detail: error?.message, ms: Math.round(performance.now() - t0) };
+          const { error } = await sb
+            .from("organizations")
+            .select("id", { count: "exact", head: true })
+            .limit(1);
+          checks.database = {
+            ok: !error,
+            detail: error?.message,
+            ms: Math.round(performance.now() - t0),
+          };
         } catch (e) {
           checks.database = { ok: false, detail: e instanceof Error ? e.message : "unknown" };
         }
@@ -33,8 +48,15 @@ export const Route = createFileRoute("/api/public/health")({
         if (sb) {
           try {
             const t0 = performance.now();
-            const { error } = await sb.from("rate_limits").select("bucket", { count: "exact", head: true }).limit(1);
-            checks.rate_limits = { ok: !error, detail: error?.message, ms: Math.round(performance.now() - t0) };
+            const { error } = await sb
+              .from("rate_limits")
+              .select("bucket", { count: "exact", head: true })
+              .limit(1);
+            checks.rate_limits = {
+              ok: !error,
+              detail: error?.message,
+              ms: Math.round(performance.now() - t0),
+            };
           } catch (e) {
             checks.rate_limits = { ok: false, detail: e instanceof Error ? e.message : "unknown" };
           }
@@ -43,7 +65,10 @@ export const Route = createFileRoute("/api/public/health")({
         // 4. storage config
         checks.storage = {
           ok: true,
-          detail: (process.env.STORAGE_PROVIDER ?? "supabase") + " / " + (process.env.VITE_STORAGE_BUCKET ?? "ryzion-media"),
+          detail:
+            (process.env.STORAGE_PROVIDER ?? "supabase") +
+            " / " +
+            (process.env.VITE_STORAGE_BUCKET ?? "ryzion-media"),
         };
 
         // 5. auth (best-effort)

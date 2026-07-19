@@ -34,7 +34,9 @@ export const listTasks = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("crm_tasks")
-      .select("id,lead_id,title,notes,priority,status,due_date,assignee,position,completed_at,updated_at")
+      .select(
+        "id,lead_id,title,notes,priority,status,due_date,assignee,position,completed_at,updated_at",
+      )
       .eq("owner_id", context.userId)
       .order("status")
       .order("position");
@@ -69,7 +71,9 @@ export const createTask = createServerFn({ method: "POST" })
         lead_id: data.lead_id ?? null,
         position: nextPos,
       })
-      .select("id,lead_id,title,notes,priority,status,due_date,assignee,position,completed_at,updated_at")
+      .select(
+        "id,lead_id,title,notes,priority,status,due_date,assignee,position,completed_at,updated_at",
+      )
       .single();
     if (error) throw new Error(error.message);
     return inserted as Task;
@@ -95,11 +99,13 @@ export const updateTask = createServerFn({ method: "POST" })
 export const moveTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({
-      id: z.string().uuid(),
-      status: z.enum(["backlog", "in_progress", "review", "done"]),
-      position: z.number().int().min(0),
-    }).parse(d),
+    z
+      .object({
+        id: z.string().uuid(),
+        status: z.enum(["backlog", "in_progress", "review", "done"]),
+        position: z.number().int().min(0),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const patch: Partial<Task> = { status: data.status, position: data.position };

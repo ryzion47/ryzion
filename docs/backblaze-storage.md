@@ -8,8 +8,8 @@ the price of S3, and free egress via Cloudflare (Bandwidth Alliance).
 1. Log into https://secure.backblaze.com/
 2. **B2 Cloud Storage → Buckets → Create a Bucket**
    - Name: `ryzion-prod` (dev: `ryzion-dev`, staging: `ryzion-staging`)
-   - Files in Bucket are: **Private**   ← required
-   - Default Encryption: **SSE-B2**    ← recommended
+   - Files in Bucket are: **Private** ← required
+   - Default Encryption: **SSE-B2** ← recommended
    - Object Lock: off (unless compliance requires it)
 3. Note the **Endpoint** shown in bucket details, e.g.
    `s3.us-west-004.backblazeb2.com`. The region is the middle segment:

@@ -28,12 +28,16 @@ if (typeof window !== "undefined") {
   if (supabaseUrl) {
     console.log("✓ Supabase URL loaded");
   } else {
-    console.error("✗ Supabase URL is missing (VITE_SUPABASE_URL is not set). Please check your environment variables.");
+    console.error(
+      "✗ Supabase URL is missing (VITE_SUPABASE_URL is not set). Please check your environment variables.",
+    );
   }
 
   if (supabaseAnonKey) {
     console.log("✓ Supabase key loaded");
   } else {
-    console.error("✗ Supabase key is missing (VITE_SUPABASE_ANON_KEY is not set). Please check your environment variables.");
+    console.error(
+      "✗ Supabase key is missing (VITE_SUPABASE_ANON_KEY is not set). Please check your environment variables.",
+    );
   }
 }

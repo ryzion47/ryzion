@@ -8,18 +8,18 @@
 
 ## Scorecard
 
-| Area | Score | Notes |
-|---|---|---|
-| Architecture | 8/10 | Multi-tenancy schema landed; RLS still owner-scoped. |
-| Security | 5/10 | RLS enabled everywhere but not org-aware; no HIBP; no rate limiting; no CSP. |
-| Auth completeness | 4/10 | Login only. No signup email verification, no reset-password page (just added), no session-restore UX, no logout-all-devices. |
-| Multi-tenancy | 6/10 | `organization_id` on every tenant table + auto-fill trigger. RLS policies still filter by `owner_id`. |
-| Storage | 6/10 | Signed URLs and derivatives work. Bucket name was hardcoded (just centralized); no provider abstraction. |
-| Performance | 6/10 | Queries not analyzed; no pagination on lists; no code splitting beyond Vite defaults. |
-| Testing | 0/10 | Zero tests. |
-| Documentation | 5/10 | ARCHITECTURE / SECURITY / TERMINOLOGY / DEPLOYMENT docs exist. No API docs, no runbook. |
-| Observability | 2/10 | No structured logging, no error tracking, no metrics. |
-| **Overall** | **~55%** | Foundation-ready, not customer-ready. |
+| Area              | Score    | Notes                                                                                                                        |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Architecture      | 8/10     | Multi-tenancy schema landed; RLS still owner-scoped.                                                                         |
+| Security          | 5/10     | RLS enabled everywhere but not org-aware; no HIBP; no rate limiting; no CSP.                                                 |
+| Auth completeness | 4/10     | Login only. No signup email verification, no reset-password page (just added), no session-restore UX, no logout-all-devices. |
+| Multi-tenancy     | 6/10     | `organization_id` on every tenant table + auto-fill trigger. RLS policies still filter by `owner_id`.                        |
+| Storage           | 6/10     | Signed URLs and derivatives work. Bucket name was hardcoded (just centralized); no provider abstraction.                     |
+| Performance       | 6/10     | Queries not analyzed; no pagination on lists; no code splitting beyond Vite defaults.                                        |
+| Testing           | 0/10     | Zero tests.                                                                                                                  |
+| Documentation     | 5/10     | ARCHITECTURE / SECURITY / TERMINOLOGY / DEPLOYMENT docs exist. No API docs, no runbook.                                      |
+| Observability     | 2/10     | No structured logging, no error tracking, no metrics.                                                                        |
+| **Overall**       | **~55%** | Foundation-ready, not customer-ready.                                                                                        |
 
 ---
 

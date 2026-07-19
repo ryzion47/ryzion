@@ -2,7 +2,16 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, Heart, Sparkles, Loader2, ArrowRight, Calendar, Globe, User } from "lucide-react";
+import {
+  Building2,
+  Heart,
+  Sparkles,
+  Loader2,
+  ArrowRight,
+  Calendar,
+  Globe,
+  User,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { onboardStudio, onboardInvitation } from "@/lib/auth.functions";
 
@@ -67,7 +76,7 @@ export function WelcomeSelectionPage() {
           .from("invitation_accounts")
           .select("id")
           .eq("user_id", session.user.id)
-          .maybeSingle()
+          .maybeSingle(),
       ]);
 
       if (p?.user_type === "STUDIO" && p.onboarded_at) {
@@ -142,7 +151,9 @@ export function WelcomeSelectionPage() {
 
       <div className="relative w-full max-w-2xl">
         <div className="text-center mb-8">
-          <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-base font-semibold text-black mb-4">R</div>
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-base font-semibold text-black mb-4">
+            R
+          </div>
           <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion</h1>
           <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion?</p>
         </div>
@@ -163,7 +174,8 @@ export function WelcomeSelectionPage() {
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-white">Business / Studio</h3>
                   <p className="mt-3 text-sm text-white/50 leading-relaxed">
-                    Manage clients, events, finances, calendars, galleries, and team workflows in one central CRM.
+                    Manage clients, events, finances, calendars, galleries, and team workflows in
+                    one central CRM.
                   </p>
                 </div>
                 <button
@@ -182,7 +194,8 @@ export function WelcomeSelectionPage() {
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-white">Bride & Groom</h3>
                   <p className="mt-3 text-sm text-white/50 leading-relaxed">
-                    Create a beautiful, personalized wedding invitation website, track RSVPs, maps, and schedules.
+                    Create a beautiful, personalized wedding invitation website, track RSVPs, maps,
+                    and schedules.
                   </p>
                   <div className="mt-4 text-xs font-semibold text-rose-400">Starts at ₹499</div>
                 </div>
@@ -205,7 +218,9 @@ export function WelcomeSelectionPage() {
               className="rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl space-y-4"
             >
               <h2 className="text-2xl font-bold tracking-tight mb-2">Create My Studio</h2>
-              <p className="text-sm text-white/50 mb-4">Set up your business profile and workspace variables.</p>
+              <p className="text-sm text-white/50 mb-4">
+                Set up your business profile and workspace variables.
+              </p>
 
               <label className="block">
                 <span className="text-[11px] text-white/50">Studio / Business Name</span>
@@ -237,7 +252,11 @@ export function WelcomeSelectionPage() {
                 </div>
               </label>
 
-              {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
+              {error && (
+                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+                  {error}
+                </div>
+              )}
 
               <div className="flex gap-3 pt-4">
                 <button
@@ -267,7 +286,9 @@ export function WelcomeSelectionPage() {
               className="rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl space-y-4"
             >
               <h2 className="text-2xl font-bold tracking-tight mb-2">Create Wedding Invitation</h2>
-              <p className="text-sm text-white/50 mb-4">Set up the initial invitation details. You can customize templates later.</p>
+              <p className="text-sm text-white/50 mb-4">
+                Set up the initial invitation details. You can customize templates later.
+              </p>
 
               <div className="grid grid-cols-2 gap-4">
                 <label className="block">
@@ -315,14 +336,20 @@ export function WelcomeSelectionPage() {
                   <span className="text-xs text-white/30 font-medium">ryzion.app/i/</span>
                   <input
                     value={slug}
-                    onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))}
+                    onChange={(e) =>
+                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))
+                    }
                     placeholder="priya-arjun"
                     className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
                   />
                 </div>
               </label>
 
-              {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
+              {error && (
+                <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+                  {error}
+                </div>
+              )}
 
               <div className="flex gap-3 pt-4">
                 <button

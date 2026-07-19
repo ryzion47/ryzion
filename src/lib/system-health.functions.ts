@@ -17,8 +17,14 @@ export type SystemHealth = {
   storage_bytes: number | null;
 };
 
-async function assertSuper(context: { userId: string; supabase: import("@supabase/supabase-js").SupabaseClient }) {
-  const { data } = await context.supabase.rpc("has_role" as never, { _user_id: context.userId, _role: "superadmin" } as never);
+async function assertSuper(context: {
+  userId: string;
+  supabase: import("@supabase/supabase-js").SupabaseClient;
+}) {
+  const { data } = await context.supabase.rpc(
+    "has_role" as never,
+    { _user_id: context.userId, _role: "superadmin" } as never,
+  );
   if (!data) throw new Response("Forbidden", { status: 403 });
 }
 
@@ -30,7 +36,9 @@ export const getSystemHealth = createServerFn({ method: "GET" })
 
     // 1. DB ping
     const t0 = performance.now();
-    const dbPing = await supabase.from("organizations").select("id", { count: "exact", head: true });
+    const dbPing = await supabase
+      .from("organizations")
+      .select("id", { count: "exact", head: true });
     const dbMs = Math.round(performance.now() - t0);
 
     // 2. queues
@@ -38,16 +46,27 @@ export const getSystemHealth = createServerFn({ method: "GET" })
 
     // 3. recent security events
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { count: evCount } = await supabase.from("security_events").select("id", { count: "exact", head: true }).gte("created_at", since);
-    const { count: rlCount } = await supabase.from("security_events").select("id", { count: "exact", head: true })
-      .gte("created_at", since).eq("event_type", "rate_limit_exceeded");
+    const { count: evCount } = await supabase
+      .from("security_events")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", since);
+    const { count: rlCount } = await supabase
+      .from("security_events")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", since)
+      .eq("event_type", "rate_limit_exceeded");
 
     // 4. storage size (approx via storage_assets)
     let storageBytes: number | null = null;
     try {
-      const { data: agg } = await supabase.from("storage_assets").select("size_bytes.sum()" as never).maybeSingle();
+      const { data: agg } = await supabase
+        .from("storage_assets")
+        .select("size_bytes.sum()" as never)
+        .maybeSingle();
       storageBytes = agg ? Number((agg as { sum?: number }).sum ?? 0) : 0;
-    } catch { storageBytes = null; }
+    } catch {
+      storageBytes = null;
+    }
 
     return {
       ts: new Date().toISOString(),

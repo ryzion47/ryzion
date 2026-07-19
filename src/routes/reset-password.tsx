@@ -5,10 +5,7 @@ import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
-    meta: [
-      { title: "Reset password — Ryzion" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: [{ title: "Reset password — Ryzion" }, { name: "robots", content: "noindex" }],
   }),
   component: ResetPasswordPage,
 });
@@ -34,7 +31,10 @@ function ResetPasswordPage() {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
     });
-    return () => { active = false; sub.subscription.unsubscribe(); };
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -44,7 +44,10 @@ function ResetPasswordPage() {
     if (password !== confirm) return setErr("Passwords do not match.");
     setBusy(true);
     const gate = await preflightAuthRateLimit({ data: { action: "reset" } });
-    if (!gate.allowed) { setBusy(false); return setErr(gate.message ?? "Too many attempts."); }
+    if (!gate.allowed) {
+      setBusy(false);
+      return setErr(gate.message ?? "Too many attempts.");
+    }
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) return setErr(error.message);
@@ -62,13 +65,11 @@ function ResetPasswordPage() {
 
         {!ready ? (
           <p className="mt-6 text-[13px] text-white/70">
-            Preparing recovery session… If this doesn't finish in a few seconds,
-            click the reset link in your email again.
+            Preparing recovery session… If this doesn't finish in a few seconds, click the reset
+            link in your email again.
           </p>
         ) : ok ? (
-          <p className="mt-6 text-[13px] text-emerald-300">
-            Password updated. Redirecting…
-          </p>
+          <p className="mt-6 text-[13px] text-emerald-300">Password updated. Redirecting…</p>
         ) : (
           <form onSubmit={submit} className="mt-5 space-y-3">
             <input

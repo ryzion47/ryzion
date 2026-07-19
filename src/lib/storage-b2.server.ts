@@ -34,8 +34,7 @@ function readB2Config(): B2Config | null {
 
 export function isB2Enabled(): boolean {
   return (
-    (process.env.STORAGE_PROVIDER ?? "supabase").toLowerCase() === "b2" &&
-    readB2Config() !== null
+    (process.env.STORAGE_PROVIDER ?? "supabase").toLowerCase() === "b2" && readB2Config() !== null
   );
 }
 
@@ -54,10 +53,9 @@ export async function signGetB2(objectKey: string, ttlSeconds = 900): Promise<st
   if (!cfg) throw new Error("B2 not configured");
   const ttl = Math.min(Math.max(60, ttlSeconds), 900);
   const url = `${cfg.endpoint.replace(/\/+$/, "")}/${cfg.bucket}/${encodeURI(objectKey)}?X-Amz-Expires=${ttl}`;
-  const signed = await client(cfg).sign(
-    new Request(url, { method: "GET" }),
-    { aws: { signQuery: true } },
-  );
+  const signed = await client(cfg).sign(new Request(url, { method: "GET" }), {
+    aws: { signQuery: true },
+  });
   return signed.url;
 }
 

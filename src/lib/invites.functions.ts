@@ -23,18 +23,23 @@ export const listInvites = createServerFn({ method: "GET" })
 export const createInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      couple_a: z.string().min(1).max(80),
-      couple_b: z.string().min(1).max(80),
-      wedding_date: z.string().nullable().optional(),
-      venue: z.string().max(200).optional().default(""),
-      template: z.string().default("marigold"),
-      rsvp_slug: z.string().max(80).optional().default(""),
-    }).parse(d),
+    z
+      .object({
+        couple_a: z.string().min(1).max(80),
+        couple_b: z.string().min(1).max(80),
+        wedding_date: z.string().nullable().optional(),
+        venue: z.string().max(200).optional().default(""),
+        template: z.string().default("marigold"),
+        rsvp_slug: z.string().max(80).optional().default(""),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const slug = (data.rsvp_slug || `${data.couple_a}-${data.couple_b}`)
-      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 60);
     const { data: row, error } = await context.supabase
       .from("wedding_invites")
       .insert({
@@ -46,7 +51,8 @@ export const createInvite = createServerFn({ method: "POST" })
         template: data.template,
         rsvp_slug: slug,
       })
-      .select("*").single();
+      .select("*")
+      .single();
     if (error) throw new Response(error.message, { status: 400 });
     return row;
   });
@@ -54,18 +60,20 @@ export const createInvite = createServerFn({ method: "POST" })
 export const updateInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      id: z.string().uuid(),
-      couple_a: z.string().max(80).optional(),
-      couple_b: z.string().max(80).optional(),
-      wedding_date: z.string().nullable().optional(),
-      venue: z.string().max(200).optional(),
-      template: z.string().optional(),
-      rsvp_slug: z.string().max(80).optional(),
-      recipient_count: z.number().int().min(0).optional(),
-      channels: Channels.optional(),
-      status: z.enum(["draft", "scheduled", "sent"]).optional(),
-    }).parse(d),
+    z
+      .object({
+        id: z.string().uuid(),
+        couple_a: z.string().max(80).optional(),
+        couple_b: z.string().max(80).optional(),
+        wedding_date: z.string().nullable().optional(),
+        venue: z.string().max(200).optional(),
+        template: z.string().optional(),
+        rsvp_slug: z.string().max(80).optional(),
+        recipient_count: z.number().int().min(0).optional(),
+        channels: Channels.optional(),
+        status: z.enum(["draft", "scheduled", "sent"]).optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { id, ...patch } = data;
@@ -73,7 +81,8 @@ export const updateInvite = createServerFn({ method: "POST" })
       .from("wedding_invites")
       .update({ ...patch, version: undefined })
       .eq("id", id)
-      .select("*").single();
+      .select("*")
+      .single();
     if (error) throw new Response(error.message, { status: 400 });
     return row;
   });

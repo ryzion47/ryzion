@@ -2,11 +2,11 @@
 
 ## Buckets
 
-| Env | Bucket | Type |
-| --- | --- | --- |
-| Development | `ryzion-dev` | Private |
-| Testing | `ryzion-test` | Private |
-| Production | `ryzion-prod` | Private |
+| Env         | Bucket        | Type    |
+| ----------- | ------------- | ------- |
+| Development | `ryzion-dev`  | Private |
+| Testing     | `ryzion-test` | Private |
+| Production  | `ryzion-prod` | Private |
 
 Create at Backblaze → **B2 Cloud Storage → Buckets → Create Bucket** (Private, default encryption, S3-compatible endpoint enabled).
 

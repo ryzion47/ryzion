@@ -1,13 +1,35 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { Layout } from "./shell";
 import {
-  Heart, Palette, Sparkles, ImageIcon, Users, Mail, CreditCard,
-  UserCog, LogOut, CheckCircle, Rocket, Wallet, Loader2, Calendar, MapPin,
-  Clock, Trash2, Plus, Check, Link as LinkIcon, ShieldAlert, ArrowRight
+  Heart,
+  Palette,
+  Sparkles,
+  ImageIcon,
+  Users,
+  Mail,
+  CreditCard,
+  UserCog,
+  LogOut,
+  CheckCircle,
+  Rocket,
+  Wallet,
+  Loader2,
+  Calendar,
+  MapPin,
+  Clock,
+  Trash2,
+  Plus,
+  Check,
+  Link as LinkIcon,
+  ShieldAlert,
+  ArrowRight,
+  Globe,
+  AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -15,7 +37,10 @@ import {
   updateInvitationAccount,
   createInvitationOrder,
   verifyInvitationPayment,
-  publishInvitation
+  publishInvitation,
+  getInvitationOrders,
+  checkSlugAvailability,
+  updateInvitationSlug,
 } from "@/lib/invitation.functions";
 
 function loadRazorpay() {
@@ -51,39 +76,14 @@ function useCountdown(date: string | null | undefined) {
 /* ============================================================
    SHARED UTILITIES
    ============================================================ */
-function InvitationViewWrapper({ children, activeTab, title }: { children: React.ReactNode; activeTab: string; title: string }) {
-  const navigate = useNavigate();
-  const getAccount = useServerFn(getInvitationAccount);
-
-  const { data: account, isLoading, error } = useQuery({
-    queryKey: ["invitation-account"],
-    queryFn: () => getAccount(),
-  });
-
-  useEffect(() => {
-    if (account === null && !isLoading) {
-      // Not onboarded as invitation customer, redirect to welcome choice
-      navigate({ to: "/app/welcome" });
-    }
-  }, [account, isLoading, navigate]);
-
-  if (isLoading) {
-    return (
-      <Layout activePath={`/invitations`} breadcrumb={["Bride & Groom", title]}>
-        <div className="min-h-[50vh] grid place-items-center">
-          <Loader2 className="h-6 w-6 animate-spin opacity-50 text-rose-400" />
-        </div>
-      </Layout>
-    );
-  }
-
-  const coupleTitle = account ? `${account.bride_name} ❤️ ${account.groom_name}` : "Wedding";
-
-  return (
-    <Layout activePath={`/invitations/${activeTab}`} breadcrumb={[coupleTitle, title]}>
-      {children}
-    </Layout>
-  );
+function InvitationViewWrapper({
+  children,
+}: {
+  children: React.ReactNode;
+  activeTab: string;
+  title: string;
+}) {
+  return <>{children}</>;
 }
 
 /* ============================================================
@@ -91,7 +91,10 @@ function InvitationViewWrapper({ children, activeTab, title }: { children: React
    ============================================================ */
 export function InvitationDashboard() {
   const getAccount = useServerFn(getInvitationAccount);
-  const { data: account } = useQuery({ queryKey: ["invitation-account"], queryFn: () => getAccount() });
+  const { data: account } = useQuery({
+    queryKey: ["invitation-account"],
+    queryFn: () => getAccount(),
+  });
 
   const cd = useCountdown(account?.event_date);
 
@@ -110,25 +113,39 @@ export function InvitationDashboard() {
               </h1>
               <p className="mt-3 text-sm text-white/50 flex items-center gap-1.5">
                 <Calendar className="h-4 w-4" />
-                {account?.event_date ? new Date(account.event_date).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "Date unset"}
+                {account?.event_date
+                  ? new Date(account.event_date).toLocaleDateString(undefined, {
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    })
+                  : "Date unset"}
               </p>
             </div>
 
             <div className="text-right">
-              <span className="text-[10px] uppercase tracking-widest text-white/40 block">Countdown</span>
+              <span className="text-[10px] uppercase tracking-widest text-white/40 block">
+                Countdown
+              </span>
               {cd ? (
                 <div className="mt-2 flex gap-3 text-rose-400 font-semibold tabular-nums">
                   <div>
                     <span className="text-3xl font-bold">{cd.days}</span>
-                    <span className="text-[10px] uppercase tracking-wider block text-white/40">days</span>
+                    <span className="text-[10px] uppercase tracking-wider block text-white/40">
+                      days
+                    </span>
                   </div>
                   <div>
                     <span className="text-3xl font-bold">{cd.hours}</span>
-                    <span className="text-[10px] uppercase tracking-wider block text-white/40">hrs</span>
+                    <span className="text-[10px] uppercase tracking-wider block text-white/40">
+                      hrs
+                    </span>
                   </div>
                   <div>
                     <span className="text-3xl font-bold">{cd.mins}</span>
-                    <span className="text-[10px] uppercase tracking-wider block text-white/40">min</span>
+                    <span className="text-[10px] uppercase tracking-wider block text-white/40">
+                      min
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -141,20 +158,30 @@ export function InvitationDashboard() {
         {/* Quick info cards */}
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-            <span className="text-[11px] text-white/40 uppercase tracking-widest block">Status</span>
+            <span className="text-[11px] text-white/40 uppercase tracking-widest block">
+              Status
+            </span>
             <div className="mt-2 flex items-center gap-2">
-              <span className={`inline-block h-2 w-2 rounded-full ${account?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`} />
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${account?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
+              />
               <span className="text-lg font-semibold capitalize">{account?.status || "Draft"}</span>
             </div>
             {account?.status === "published" && (
-              <a href={`/i/${account.slug}`} target="_blank" className="mt-2 text-xs text-rose-400 flex items-center gap-1 hover:underline">
-                <LinkIcon className="h-3 w-3" /> ryzion.app/i/{account.slug}
+              <a
+                href={`/${(account as any).public_slug || account.slug}`}
+                target="_blank"
+                className="mt-2 text-xs text-rose-400 flex items-center gap-1 hover:underline"
+              >
+                <LinkIcon className="h-3 w-3" /> ryzion.app/{(account as any).public_slug || account.slug}
               </a>
             )}
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-            <span className="text-[11px] text-white/40 uppercase tracking-widest block">Active Plan</span>
+            <span className="text-[11px] text-white/40 uppercase tracking-widest block">
+              Active Plan
+            </span>
             <div className="mt-2 text-lg font-semibold">
               {account?.selected_plan || "No Active Plan"}
             </div>
@@ -164,7 +191,9 @@ export function InvitationDashboard() {
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-            <span className="text-[11px] text-white/40 uppercase tracking-widest block">Guests & RSVPs</span>
+            <span className="text-[11px] text-white/40 uppercase tracking-widest block">
+              Guests & RSVPs
+            </span>
             <div className="mt-2 text-lg font-semibold">0 RSVPs</div>
             <span className="text-xs text-white/40 block mt-1">Track wedding RSVPs instantly</span>
           </div>
@@ -178,14 +207,35 @@ export function InvitationDashboard() {
    2. TEMPLATES VIEW
    ============================================================ */
 const TEMPLATES_LIST = [
-  { id: "classic", name: "Classic Minimalist", tier: "STANDARD", color: "from-stone-800 to-stone-900", preview: "Elegance in simplicity, white linen styles." },
-  { id: "royal", name: "Royal Gold", tier: "PREMIUM", color: "from-amber-950 to-stone-900", preview: "Premium gold textures, luxury cards." },
-  { id: "floral", name: "Blossom Pink", tier: "PREMIUM", color: "from-rose-950 to-stone-900", preview: "Dynamic flower illustrations, beautiful colors." },
+  {
+    id: "classic",
+    name: "Classic Minimalist",
+    tier: "STANDARD",
+    color: "from-stone-800 to-stone-900",
+    preview: "Elegance in simplicity, white linen styles.",
+  },
+  {
+    id: "royal",
+    name: "Royal Gold",
+    tier: "PREMIUM",
+    color: "from-amber-950 to-stone-900",
+    preview: "Premium gold textures, luxury cards.",
+  },
+  {
+    id: "floral",
+    name: "Blossom Pink",
+    tier: "PREMIUM",
+    color: "from-rose-950 to-stone-900",
+    preview: "Dynamic flower illustrations, beautiful colors.",
+  },
 ];
 
 export function InvitationTemplates() {
   const getAccount = useServerFn(getInvitationAccount);
-  const { data: account } = useQuery({ queryKey: ["invitation-account"], queryFn: () => getAccount() });
+  const { data: account } = useQuery({
+    queryKey: ["invitation-account"],
+    queryFn: () => getAccount(),
+  });
 
   const [selectedTemplate, setSelectedTemplate] = useState("classic");
 
@@ -194,7 +244,9 @@ export function InvitationTemplates() {
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Select Template Design</h2>
-          <p className="text-sm text-white/50 mt-1">Choose a canvas for your wedding invitation website.</p>
+          <p className="text-sm text-white/50 mt-1">
+            Choose a canvas for your wedding invitation website.
+          </p>
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
@@ -209,14 +261,18 @@ export function InvitationTemplates() {
                 key={t.id}
                 onClick={() => !locked && setSelectedTemplate(t.id)}
                 className={`relative rounded-3xl border p-6 flex flex-col justify-between h-64 overflow-hidden transition-all ${
-                  active ? "border-rose-500 ring-2 ring-rose-500/20" : "border-white/10 hover:border-white/20"
+                  active
+                    ? "border-rose-500 ring-2 ring-rose-500/20"
+                    : "border-white/10 hover:border-white/20"
                 } ${locked ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
               >
                 <div className={`absolute inset-0 bg-gradient-to-br ${t.color} opacity-40`} />
-                
+
                 <div className="relative z-10">
                   <div className="flex justify-between items-start">
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${isPremium ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-white/10 text-white/80"}`}>
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${isPremium ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-white/10 text-white/80"}`}
+                    >
                       {t.tier}
                     </span>
                     {active && <Check className="h-5 w-5 text-rose-400" />}
@@ -227,7 +283,10 @@ export function InvitationTemplates() {
 
                 <div className="relative z-10 pt-4">
                   {locked ? (
-                    <Link to="/invitations/billing" className="text-xs text-rose-400 font-semibold hover:underline flex items-center gap-1">
+                    <Link
+                      to="/invitations/billing"
+                      className="text-xs text-rose-400 font-semibold hover:underline flex items-center gap-1"
+                    >
                       Upgrade to unlock <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   ) : active ? (
@@ -249,11 +308,90 @@ export function InvitationTemplates() {
    3. WEBSITE BUILDER VIEW
    ============================================================ */
 export function InvitationBuilder() {
+  const queryClient = useQueryClient();
   const getAccount = useServerFn(getInvitationAccount);
-  const { data: account } = useQuery({ queryKey: ["invitation-account"], queryFn: () => getAccount() });
+  const checkSlug = useServerFn(checkSlugAvailability);
+  const saveSlug = useServerFn(updateInvitationSlug);
 
-  const [story, setStory] = useState("We met in college and realized we were meant for each other...");
+  const { data: account, refetch } = useQuery({
+    queryKey: ["invitation-account"],
+    queryFn: () => getAccount(),
+  });
+
+  const [story, setStory] = useState(
+    "We met in college and realized we were meant for each other...",
+  );
   const [venueAddress, setVenueAddress] = useState("Grand Banquet Hall, MG Road, Bangalore");
+
+  // Website Identity state
+  const [websiteName, setWebsiteName] = useState("");
+  const [publicSlug, setPublicSlug] = useState("");
+  const [slugStatus, setSlugStatus] = useState<"idle" | "checking" | "available" | "taken" | "invalid">("idle");
+  const [slugError, setSlugError] = useState<string | null>(null);
+  const [slugSuggestions, setSlugSuggestions] = useState<string[]>([]);
+  const [identitySaving, setIdentitySaving] = useState(false);
+  const [identityMsg, setIdentityMsg] = useState<string | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Sync from account
+  useEffect(() => {
+    if (account) {
+      setWebsiteName((account as any).website_name || `${account.bride_name} & ${account.groom_name}`);
+      setPublicSlug((account as any).public_slug || account.slug || "");
+    }
+  }, [account]);
+
+  // Debounced slug availability check
+  const handleSlugChange = useCallback((raw: string) => {
+    const cleaned = raw.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+    setPublicSlug(cleaned);
+    setSlugError(null);
+    setSlugSuggestions([]);
+    setIdentityMsg(null);
+
+    if (cleaned.length < 3) {
+      setSlugStatus("idle");
+      return;
+    }
+
+    setSlugStatus("checking");
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await checkSlug({ data: { slug: cleaned } });
+        if (res.available) {
+          setSlugStatus("available");
+          setSlugError(null);
+        } else {
+          setSlugStatus(res.error?.includes("reserved") ? "invalid" : "taken");
+          setSlugError(res.error || "Not available");
+          setSlugSuggestions(res.suggestions || []);
+        }
+      } catch {
+        setSlugStatus("idle");
+      }
+    }, 500);
+  }, [checkSlug]);
+
+  async function handleSaveIdentity() {
+    if (!websiteName.trim() || !publicSlug.trim()) return;
+    if (slugStatus === "taken" || slugStatus === "invalid") return;
+
+    setIdentitySaving(true);
+    setIdentityMsg(null);
+    try {
+      await saveSlug({ data: { websiteName: websiteName.trim(), publicSlug } });
+      setIdentityMsg("Website identity saved!");
+      queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
+      refetch();
+    } catch (e: any) {
+      setSlugError(e.message || "Failed to save");
+    } finally {
+      setIdentitySaving(false);
+    }
+  }
+
+  const isPaid = account?.payment_status === "paid";
 
   return (
     <InvitationViewWrapper activeTab="builder" title="Website Builder">
@@ -261,11 +399,85 @@ export function InvitationBuilder() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Website Builder</h2>
-            <p className="text-sm text-white/50 mt-1">Customize content, events, maps, and story variables.</p>
+            <p className="text-sm text-white/50 mt-1">
+              Customize content, events, maps, and story variables.
+            </p>
           </div>
-          <Link to="/invitations/publish" className="rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold hover:bg-white/90">
+          <Link
+            to="/invitations/publish"
+            className="rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold hover:bg-white/90"
+          >
             Publish Settings
           </Link>
+        </div>
+
+        {/* Website Identity Section */}
+        <div className="rounded-2xl border border-rose-500/20 bg-gradient-to-br from-rose-500/5 via-transparent to-transparent p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-2">
+            <Globe className="h-5 w-5 text-rose-400" />
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider">Website Identity</h3>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-[11px] text-white/50">Website Name</span>
+              <input
+                value={websiteName}
+                onChange={(e) => { setWebsiteName(e.target.value); setIdentityMsg(null); }}
+                placeholder="Asha & Rohan's Wedding"
+                className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
+              />
+            </label>
+
+            <label className="block">
+              <span className="text-[11px] text-white/50">Public URL</span>
+              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
+                <span className="text-xs text-white/30 font-medium shrink-0">ryzion.app/</span>
+                <input
+                  value={publicSlug}
+                  onChange={(e) => handleSlugChange(e.target.value)}
+                  placeholder="asha-rohan"
+                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30 min-w-0"
+                />
+                <span className="shrink-0">
+                  {slugStatus === "checking" && <Loader2 className="h-4 w-4 animate-spin text-white/40" />}
+                  {slugStatus === "available" && <Check className="h-4 w-4 text-emerald-400" />}
+                  {(slugStatus === "taken" || slugStatus === "invalid") && <AlertCircle className="h-4 w-4 text-red-400" />}
+                </span>
+              </div>
+              {slugError && (
+                <p className="mt-1 text-[11px] text-red-400">{slugError}</p>
+              )}
+              {slugSuggestions.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {slugSuggestions.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => { setPublicSlug(s); handleSlugChange(s); }}
+                      className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-rose-300 hover:bg-white/10 transition"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </label>
+          </div>
+
+          {identityMsg && (
+            <p className="text-[11px] text-emerald-400">{identityMsg}</p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleSaveIdentity}
+            disabled={identitySaving || slugStatus === "taken" || slugStatus === "invalid" || !publicSlug || publicSlug.length < 3}
+            className="rounded-xl bg-white/10 hover:bg-white/15 px-5 py-2 text-xs font-semibold text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {identitySaving ? <Loader2 className="h-4 w-4 animate-spin inline mr-1" /> : null}
+            Save Identity
+          </button>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
@@ -293,22 +505,35 @@ export function InvitationBuilder() {
 
           {/* Live Mobile Device preview */}
           <div className="relative rounded-[40px] border-[8px] border-neutral-800 bg-[#0a0a0b] aspect-[9/16] overflow-hidden shadow-2xl p-4 flex flex-col justify-between">
-            {/* Draft watermark */}
-            {account?.status !== "published" && (
-              <div className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center border-4 border-dashed border-rose-500/30 bg-rose-500/5 rotate-12">
-                <span className="text-4xl font-extrabold text-rose-500/30 tracking-widest uppercase">DRAFT PREVIEW</span>
+            {/* Draft watermark — always shown for unpaid accounts */}
+            {!isPaid && (
+              <div className="absolute inset-0 z-20 pointer-events-none flex flex-col items-center justify-center gap-2">
+                <div className="rotate-[-20deg]">
+                  <span className="text-3xl font-extrabold text-rose-500/25 tracking-widest uppercase block text-center">
+                    DRAFT PREVIEW
+                  </span>
+                  <span className="text-[10px] font-bold text-rose-400/40 tracking-wider uppercase block text-center mt-1">
+                    Purchase ₹499 to Publish
+                  </span>
+                </div>
               </div>
             )}
 
             <div className="text-center pt-8">
-              <span className="text-[10px] text-rose-400 uppercase tracking-widest font-semibold block">Are getting married</span>
-              <h2 className="text-2xl font-serif text-white mt-4">{account?.bride_name} & {account?.groom_name}</h2>
+              <span className="text-[10px] text-rose-400 uppercase tracking-widest font-semibold block">
+                Are getting married
+              </span>
+              <h2 className="text-2xl font-serif text-white mt-4">
+                {account?.bride_name} & {account?.groom_name}
+              </h2>
               <div className="h-px w-24 bg-white/20 mx-auto my-6" />
               <p className="text-xs text-white/60 px-4">{story}</p>
             </div>
 
             <div className="border-t border-white/15 pt-4 text-center">
-              <span className="text-[10px] text-white/40 uppercase tracking-wider block">Join Us At</span>
+              <span className="text-[10px] text-white/40 uppercase tracking-wider block">
+                Join Us At
+              </span>
               <span className="text-xs text-white/80 font-medium block mt-1">{venueAddress}</span>
             </div>
           </div>
@@ -329,7 +554,8 @@ export function InvitationGallery() {
           <ImageIcon className="h-8 w-8 text-white/40 mx-auto" />
           <h3 className="text-lg font-semibold mt-4 text-white">Upload Wedding Album</h3>
           <p className="text-xs text-white/40 mt-1.5 px-4 leading-relaxed">
-            Drag and drop images to showcase your pre-wedding shoots, love story, or proposal photos (Premium plans support up to 50 high-res photos).
+            Drag and drop images to showcase your pre-wedding shoots, love story, or proposal photos
+            (Premium plans support up to 50 high-res photos).
           </p>
           <button className="mt-6 rounded-xl bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-semibold text-white">
             Choose Photos
@@ -355,7 +581,9 @@ export function InvitationGuests() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Guest List</h2>
-            <p className="text-sm text-white/50 mt-1">Manage attendees, family members, and invitation links.</p>
+            <p className="text-sm text-white/50 mt-1">
+              Manage attendees, family members, and invitation links.
+            </p>
           </div>
           <button className="rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold flex items-center gap-1 hover:bg-white/90">
             <Plus className="h-4 w-4" /> Add Guest
@@ -380,7 +608,9 @@ export function InvitationGuests() {
                   <td className="p-4">{g.email}</td>
                   <td className="p-4">{g.side}</td>
                   <td className="p-4 capitalize">
-                    <span className={`inline-block px-2 py-0.5 rounded text-[10px] ${g.rsvpStatus === "Going" ? "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" : "bg-yellow-500/10 text-yellow-300 border border-yellow-500/20"}`}>
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded text-[10px] ${g.rsvpStatus === "Going" ? "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" : "bg-yellow-500/10 text-yellow-300 border border-yellow-500/20"}`}
+                    >
                       {g.rsvpStatus}
                     </span>
                   </td>
@@ -408,7 +638,9 @@ export function InvitationRsvp() {
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">RSVP Tracker</h2>
-          <p className="text-sm text-white/50 mt-1">RSVP answers will update automatically as guests fill out your digital invite forms.</p>
+          <p className="text-sm text-white/50 mt-1">
+            RSVP answers will update automatically as guests fill out your digital invite forms.
+          </p>
         </div>
 
         <div className="rounded-2xl border border-white/10 p-12 text-center text-xs text-white/40">
@@ -429,7 +661,10 @@ export function InvitationPublish() {
   const verifyPayment = useServerFn(verifyInvitationPayment);
   const executePublish = useServerFn(publishInvitation);
 
-  const { data: account, refetch } = useQuery({ queryKey: ["invitation-account"], queryFn: () => getAccount() });
+  const { data: account, refetch } = useQuery({
+    queryKey: ["invitation-account"],
+    queryFn: () => getAccount(),
+  });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -510,24 +745,32 @@ export function InvitationPublish() {
       <div className="mx-auto max-w-2xl space-y-6 pt-4">
         <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-8 space-y-6">
           <div className="flex items-center gap-3">
-            <div className={`h-12 w-12 rounded-2xl flex items-center justify-center ${isPublished ? "bg-emerald-500/10 text-emerald-400" : "bg-yellow-500/10 text-yellow-400"}`}>
+            <div
+              className={`h-12 w-12 rounded-2xl flex items-center justify-center ${isPublished ? "bg-emerald-500/10 text-emerald-400" : "bg-yellow-500/10 text-yellow-400"}`}
+            >
               {isPublished ? <CheckCircle className="h-6 w-6" /> : <Rocket className="h-6 w-6" />}
             </div>
             <div>
               <h3 className="text-xl font-bold text-white">Publish Website</h3>
-              <p className="text-xs text-white/50 mt-1">Make your wedding invitation website live to the public.</p>
+              <p className="text-xs text-white/50 mt-1">
+                Make your wedding invitation website live to the public.
+              </p>
             </div>
           </div>
 
           <div className="border-t border-white/5 pt-4 space-y-4">
             <div className="flex justify-between text-sm">
               <span className="text-white/40">Current Status:</span>
-              <span className="font-semibold uppercase tracking-wider text-white capitalize">{account?.status}</span>
+              <span className="font-semibold uppercase tracking-wider text-white capitalize">
+                {account?.status}
+              </span>
             </div>
 
             <div className="flex justify-between text-sm">
               <span className="text-white/40">Payment Status:</span>
-              <span className={`font-semibold uppercase tracking-wider capitalize ${isPaid ? "text-emerald-400" : "text-yellow-400"}`}>
+              <span
+                className={`font-semibold uppercase tracking-wider capitalize ${isPaid ? "text-emerald-400" : "text-yellow-400"}`}
+              >
                 {account?.payment_status}
               </span>
             </div>
@@ -536,18 +779,26 @@ export function InvitationPublish() {
               <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4 text-xs text-emerald-300 space-y-2">
                 <span>Your wedding website is live! Share your unique URL link:</span>
                 <a
-                  href={`/i/${account?.slug}`}
+                  href={`/${(account as any)?.public_slug || account?.slug}`}
                   target="_blank"
                   className="block font-bold hover:underline flex items-center gap-1 mt-1 text-white"
                 >
-                  <LinkIcon className="h-4 w-4" /> https://ryzion.app/i/{account?.slug}
+                  <LinkIcon className="h-4 w-4" /> ryzion.app/{(account as any)?.public_slug || account?.slug}
                 </a>
               </div>
             )}
           </div>
 
-          {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
-          {success && <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">{success}</div>}
+          {error && (
+            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+              {error}
+            </div>
+          )}
+          {success && (
+            <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
+              {success}
+            </div>
+          )}
 
           {!isPaid ? (
             <div className="space-y-4 border-t border-white/5 pt-6">
@@ -560,9 +811,13 @@ export function InvitationPublish() {
                   className="rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.01] p-4 text-left hover:bg-white/[0.03] transition flex flex-col justify-between"
                 >
                   <div>
-                    <span className="text-xs font-bold text-white/40 uppercase block">Standard</span>
+                    <span className="text-xs font-bold text-white/40 uppercase block">
+                      Standard
+                    </span>
                     <span className="text-xl font-bold text-white mt-1 block">₹499</span>
-                    <span className="text-xs text-white/50 mt-2 block leading-relaxed">Single invitation link, templates & RSVPs.</span>
+                    <span className="text-xs text-white/50 mt-2 block leading-relaxed">
+                      Single invitation link, templates & RSVPs.
+                    </span>
                   </div>
                   <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
                 </button>
@@ -576,7 +831,9 @@ export function InvitationPublish() {
                   <div>
                     <span className="text-xs font-bold text-white/40 uppercase block">Premium</span>
                     <span className="text-xl font-bold text-white mt-1 block">₹899</span>
-                    <span className="text-xs text-white/50 mt-2 block leading-relaxed">Full countdown, story, gallery, maps, and templates.</span>
+                    <span className="text-xs text-white/50 mt-2 block leading-relaxed">
+                      Full countdown, story, gallery, maps, and templates.
+                    </span>
                   </div>
                   <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
                 </button>
@@ -591,12 +848,12 @@ export function InvitationPublish() {
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Publish Website Now"}
             </button>
           ) : (
-            <button
-              onClick={() => navigate({ to: "/invitations" })}
+            <Link
+              to="/invitations"
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 py-2.5 text-sm font-medium text-white hover:bg-white/5 transition"
             >
               Go to Dashboard
-            </button>
+            </Link>
           )}
         </div>
       </div>
@@ -608,17 +865,76 @@ export function InvitationPublish() {
    8. BILLING VIEW
    ============================================================ */
 export function InvitationBilling() {
+  const getOrders = useServerFn(getInvitationOrders);
+  const { data: orders, isLoading } = useQuery({
+    queryKey: ["invitation-orders"],
+    queryFn: () => getOrders(),
+  });
+
   return (
     <InvitationViewWrapper activeTab="billing" title="Billing & Invoices">
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Billing Settings</h2>
-          <p className="text-sm text-white/50 mt-1">Review wedding website plans, invoices, and payments.</p>
+          <p className="text-sm text-white/50 mt-1">
+            Review wedding website plans, invoices, and payments.
+          </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.01] overflow-hidden p-6 text-center text-xs text-white/40">
-          No billing history found. Purchase a plan to publish your page.
-        </div>
+        {isLoading ? (
+          <div className="flex justify-center p-8">
+            <Loader2 className="h-6 w-6 animate-spin opacity-50 text-rose-400" />
+          </div>
+        ) : !orders || orders.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.01] overflow-hidden p-6 text-center text-xs text-white/40">
+            No billing history found. Purchase a plan to publish your page.
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.01] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-white/80">
+                <thead className="bg-white/5 text-xs text-white/40 uppercase font-semibold">
+                  <tr>
+                    <th className="px-6 py-4">Plan Name</th>
+                    <th className="px-6 py-4">Amount</th>
+                    <th className="px-6 py-4">Transaction ID</th>
+                    <th className="px-6 py-4">Date</th>
+                    <th className="px-6 py-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {orders.map((o: any) => (
+                    <tr key={o.id} className="hover:bg-white/[0.02] transition">
+                      <td className="px-6 py-4 font-medium text-white capitalize">{o.plan} Plan</td>
+                      <td className="px-6 py-4">₹{o.amount}</td>
+                      <td className="px-6 py-4 font-mono text-xs text-white/50">
+                        {o.razorpay_payment_id || o.razorpay_order_id || o.id}
+                      </td>
+                      <td className="px-6 py-4 text-white/50">
+                        {o.paid_at
+                          ? new Date(o.paid_at).toLocaleDateString()
+                          : new Date(o.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                            o.payment_status === "paid"
+                              ? "bg-emerald-500/10 text-emerald-400"
+                              : o.payment_status === "failed"
+                                ? "bg-red-500/10 text-red-400"
+                                : "bg-yellow-500/10 text-yellow-400"
+                          }`}
+                        >
+                          {o.payment_status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </InvitationViewWrapper>
   );
@@ -632,7 +948,10 @@ export function InvitationProfile() {
   const getAccount = useServerFn(getInvitationAccount);
   const updateAccount = useServerFn(updateInvitationAccount);
 
-  const { data: account, refetch } = useQuery({ queryKey: ["invitation-account"], queryFn: () => getAccount() });
+  const { data: account, refetch } = useQuery({
+    queryKey: ["invitation-account"],
+    queryFn: () => getAccount(),
+  });
 
   const [brideName, setBrideName] = useState("");
   const [groomName, setGroomName] = useState("");
@@ -684,7 +1003,10 @@ export function InvitationProfile() {
   return (
     <InvitationViewWrapper activeTab="profile" title="Wedding Profile">
       <div className="mx-auto max-w-xl space-y-6 pt-4">
-        <form onSubmit={handleSubmit} className="rounded-3xl border border-white/10 bg-white/[0.03] p-8 space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-3xl border border-white/10 bg-white/[0.03] p-8 space-y-4"
+        >
           <h3 className="text-xl font-bold text-white">Edit Wedding Details</h3>
 
           <div className="grid grid-cols-2 gap-4">
@@ -728,8 +1050,16 @@ export function InvitationProfile() {
             </div>
           </label>
 
-          {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">{error}</div>}
-          {success && <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">{success}</div>}
+          {error && (
+            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+              {error}
+            </div>
+          )}
+          {success && (
+            <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
+              {success}
+            </div>
+          )}
 
           <button
             type="submit"

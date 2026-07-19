@@ -2,8 +2,29 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
 import { Layout } from "./shell";
-import { Plus, Download, Send, Wallet, CreditCard, TrendingUp, Clock, CheckCircle2, AlertTriangle, ArrowUpRight, ArrowDownRight, X, Loader2 } from "lucide-react";
-import { getFinanceOverview, createInvoice, updateInvoiceStatus, recordPayment, type FinanceOverview, type Invoice } from "@/lib/finance.functions";
+import {
+  Plus,
+  Download,
+  Send,
+  Wallet,
+  CreditCard,
+  TrendingUp,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowUpRight,
+  ArrowDownRight,
+  X,
+  Loader2,
+} from "lucide-react";
+import {
+  getFinanceOverview,
+  createInvoice,
+  updateInvoiceStatus,
+  recordPayment,
+  type FinanceOverview,
+  type Invoice,
+} from "@/lib/finance.functions";
 
 const fmtINR = (n: number) => {
   if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)}Cr`;
@@ -52,15 +73,30 @@ export function FinancePage() {
     if (!form.client_name || !form.amount) return;
     setSaving(true);
     try {
-      await createFn({ data: { client_name: form.client_name, amount: Number(form.amount), due_date: form.due_date || undefined } });
+      await createFn({
+        data: {
+          client_name: form.client_name,
+          amount: Number(form.amount),
+          due_date: form.due_date || undefined,
+        },
+      });
       setShowNew(false);
       setForm({ client_name: "", amount: "", due_date: "" });
       reload();
-    } finally { setSaving(false); }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const markPaid = async (inv: Invoice) => {
-    await recordFn({ data: { invoice_id: inv.id, amount: Number(inv.amount) + Number(inv.tax_amount), method: "manual", client_name: inv.client_name } });
+    await recordFn({
+      data: {
+        invoice_id: inv.id,
+        amount: Number(inv.amount) + Number(inv.tax_amount),
+        method: "manual",
+        client_name: inv.client_name,
+      },
+    });
     reload();
   };
 
@@ -71,21 +107,62 @@ export function FinancePage() {
 
   const exportCsv = () => {
     if (!data) return;
-    const rows = [["Invoice", "Client", "Amount", "Tax", "Status", "Due", "Issued"],
-      ...data.invoices.map((i) => [i.number, i.client_name, i.amount, i.tax_amount, i.status, i.due_date ?? "", i.issued_at])];
+    const rows = [
+      ["Invoice", "Client", "Amount", "Tax", "Status", "Due", "Issued"],
+      ...data.invoices.map((i) => [
+        i.number,
+        i.client_name,
+        i.amount,
+        i.tax_amount,
+        i.status,
+        i.due_date ?? "",
+        i.issued_at,
+      ]),
+    ];
     const csv = rows.map((r) => r.join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "ryzion-gst-invoices.csv"; a.click();
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ryzion-gst-invoices.csv";
+    a.click();
     URL.revokeObjectURL(url);
   };
 
   const k = data;
   const kpis = [
-    { icon: Wallet, label: "Collected (30d)", value: k ? fmtINR(k.collected30d) : "—", trend: k ? `${k.payments.length} payments` : "", up: true, tint: "from-emerald-400 to-teal-300" },
-    { icon: Clock, label: "Outstanding", value: k ? fmtINR(k.outstanding) : "—", trend: k ? `${k.outstandingCount} invoices` : "", up: null, tint: "from-amber-300 to-rose-300" },
-    { icon: AlertTriangle, label: "Overdue", value: k ? fmtINR(k.overdue) : "—", trend: k ? `${k.overdueCount} clients` : "", up: false, tint: "from-rose-400 to-orange-300" },
-    { icon: TrendingUp, label: "Avg. days to pay", value: k ? String(k.avgDaysToPay || "—") : "—", trend: "rolling avg", up: true, tint: "from-[var(--op-brand)] to-purple-500" },
+    {
+      icon: Wallet,
+      label: "Collected (30d)",
+      value: k ? fmtINR(k.collected30d) : "—",
+      trend: k ? `${k.payments.length} payments` : "",
+      up: true,
+      tint: "from-emerald-400 to-teal-300",
+    },
+    {
+      icon: Clock,
+      label: "Outstanding",
+      value: k ? fmtINR(k.outstanding) : "—",
+      trend: k ? `${k.outstandingCount} invoices` : "",
+      up: null,
+      tint: "from-amber-300 to-rose-300",
+    },
+    {
+      icon: AlertTriangle,
+      label: "Overdue",
+      value: k ? fmtINR(k.overdue) : "—",
+      trend: k ? `${k.overdueCount} clients` : "",
+      up: false,
+      tint: "from-rose-400 to-orange-300",
+    },
+    {
+      icon: TrendingUp,
+      label: "Avg. days to pay",
+      value: k ? String(k.avgDaysToPay || "—") : "—",
+      trend: "rolling avg",
+      up: true,
+      tint: "from-[var(--op-brand)] to-purple-500",
+    },
   ] as const;
 
   return (
@@ -94,32 +171,55 @@ export function FinancePage() {
         <div>
           <h1 className="text-4xl font-semibold tracking-tight">Finance</h1>
           <p className="mt-2 text-sm text-white/50">
-            {loading ? "Loading…" : k
-              ? `${fmtINR(k.collected30d)} collected · ${fmtINR(k.outstanding)} outstanding · ${k.overdueCount} overdue`
-              : "No data yet"}
+            {loading
+              ? "Loading…"
+              : k
+                ? `${fmtINR(k.collected30d)} collected · ${fmtINR(k.outstanding)} outstanding · ${k.overdueCount} overdue`
+                : "No data yet"}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={exportCsv} disabled={!data}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs disabled:opacity-40">
-            <Download className="h-3.5 w-3.5" />Export GST
+          <button
+            onClick={exportCsv}
+            disabled={!data}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export GST
           </button>
-          <button onClick={() => setShowNew(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black">
-            <Plus className="h-3.5 w-3.5" />New invoice
+          <button
+            onClick={() => setShowNew(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New invoice
           </button>
         </div>
       </div>
 
       <div className="mb-8 grid gap-4 md:grid-cols-4">
         {kpis.map((k, i) => (
-          <motion.div key={k.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-            className="relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl">
-            <div className={`absolute -right-12 -top-12 h-32 w-32 rounded-full bg-gradient-to-br ${k.tint} opacity-15 blur-2xl`} />
+          <motion.div
+            key={k.label}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.04 }}
+            className="relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl"
+          >
+            <div
+              className={`absolute -right-12 -top-12 h-32 w-32 rounded-full bg-gradient-to-br ${k.tint} opacity-15 blur-2xl`}
+            />
             <k.icon className="h-4 w-4 text-white/70" />
-            <div className="mt-3 text-[11px] uppercase tracking-widest text-white/40">{k.label}</div>
+            <div className="mt-3 text-[11px] uppercase tracking-widest text-white/40">
+              {k.label}
+            </div>
             <div className="mt-1 text-2xl font-semibold">{k.value}</div>
-            <div className={`mt-1 inline-flex items-center gap-1 text-[11px] ${k.up === null ? "text-white/50" : k.up ? "text-emerald-300" : "text-rose-300"}`}>
-              {k.up === true && <ArrowUpRight className="h-3 w-3" />}{k.up === false && <ArrowDownRight className="h-3 w-3" />}{k.trend}
+            <div
+              className={`mt-1 inline-flex items-center gap-1 text-[11px] ${k.up === null ? "text-white/50" : k.up ? "text-emerald-300" : "text-rose-300"}`}
+            >
+              {k.up === true && <ArrowUpRight className="h-3 w-3" />}
+              {k.up === false && <ArrowDownRight className="h-3 w-3" />}
+              {k.trend}
             </div>
           </motion.div>
         ))}
@@ -131,15 +231,24 @@ export function FinancePage() {
             <h2 className="text-sm font-medium">Invoices</h2>
             <div className="flex gap-1.5 text-[10px]">
               {(["all", "sent", "paid", "overdue"] as const).map((t) => (
-                <button key={t} onClick={() => setFilter(t)}
-                  className={`rounded-full px-2 py-0.5 capitalize ${filter === t ? "bg-white text-black" : "border border-[var(--op-line-strong)]"}`}>{t}</button>
+                <button
+                  key={t}
+                  onClick={() => setFilter(t)}
+                  className={`rounded-full px-2 py-0.5 capitalize ${filter === t ? "bg-white text-black" : "border border-[var(--op-line-strong)]"}`}
+                >
+                  {t}
+                </button>
               ))}
             </div>
           </div>
           {loading ? (
-            <div className="flex items-center justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-white/40" /></div>
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-5 w-5 animate-spin text-white/40" />
+            </div>
           ) : invoicesFiltered.length === 0 ? (
-            <div className="py-16 text-center text-sm text-white/40">No invoices yet. Click <b className="text-white/70">New invoice</b> to create one.</div>
+            <div className="py-16 text-center text-sm text-white/40">
+              No invoices yet. Click <b className="text-white/70">New invoice</b> to create one.
+            </div>
           ) : (
             <table className="w-full text-sm">
               <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
@@ -157,16 +266,45 @@ export function FinancePage() {
                   <tr key={inv.id} className="border-t border-white/5 hover:bg-white/[0.03]">
                     <td className="px-5 py-3 font-mono text-[11px]">{inv.number}</td>
                     <td className="px-5 py-3 font-medium">{inv.client_name}</td>
-                    <td className="px-5 py-3 text-right">₹{(Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN")}</td>
-                    <td className="px-5 py-3 text-white/60">{inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-IN", { month: "short", day: "numeric" }) : "—"}</td>
-                    <td className="px-5 py-3"><span className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${STATUS_TINT[inv.status]}`}>{inv.status}</span></td>
+                    <td className="px-5 py-3 text-right">
+                      ₹{(Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN")}
+                    </td>
+                    <td className="px-5 py-3 text-white/60">
+                      {inv.due_date
+                        ? new Date(inv.due_date).toLocaleDateString("en-IN", {
+                            month: "short",
+                            day: "numeric",
+                          })
+                        : "—"}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${STATUS_TINT[inv.status]}`}
+                      >
+                        {inv.status}
+                      </span>
+                    </td>
                     <td className="px-5 py-3 text-right">
                       {inv.status === "paid" ? (
-                        <span className="text-[10px] text-emerald-300 inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" />Paid</span>
+                        <span className="text-[10px] text-emerald-300 inline-flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Paid
+                        </span>
                       ) : (
                         <div className="inline-flex gap-1">
-                          <button onClick={() => remind(inv)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px]"><Send className="h-3 w-3" />Remind</button>
-                          <button onClick={() => markPaid(inv)} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black">Mark paid</button>
+                          <button
+                            onClick={() => remind(inv)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px]"
+                          >
+                            <Send className="h-3 w-3" />
+                            Remind
+                          </button>
+                          <button
+                            onClick={() => markPaid(inv)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black"
+                          >
+                            Mark paid
+                          </button>
                         </div>
                       )}
                     </td>
@@ -179,18 +317,35 @@ export function FinancePage() {
 
         <div className="space-y-6">
           <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl">
-            <h2 className="mb-3 inline-flex items-center gap-2 text-sm font-medium"><CreditCard className="h-4 w-4" />Recent payments</h2>
+            <h2 className="mb-3 inline-flex items-center gap-2 text-sm font-medium">
+              <CreditCard className="h-4 w-4" />
+              Recent payments
+            </h2>
             <div className="space-y-2">
               {(data?.payments ?? []).slice(0, 5).map((p) => (
-                <div key={p.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400/25 to-teal-300/25 text-[10px] font-semibold uppercase text-emerald-200">{p.method.slice(0, 3)}</div>
+                <div
+                  key={p.id}
+                  className="flex items-center gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-3"
+                >
+                  <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400/25 to-teal-300/25 text-[10px] font-semibold uppercase text-emerald-200">
+                    {p.method.slice(0, 3)}
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex justify-between text-sm"><span className="truncate capitalize">{p.method.replace("_", " ")}</span><span className="font-medium">₹{Number(p.amount).toLocaleString("en-IN")}</span></div>
-                    <div className="mt-0.5 text-[11px] text-white/40">{p.client_name ?? "—"} · {new Date(p.received_at).toLocaleDateString()}</div>
+                    <div className="flex justify-between text-sm">
+                      <span className="truncate capitalize">{p.method.replace("_", " ")}</span>
+                      <span className="font-medium">
+                        ₹{Number(p.amount).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-white/40">
+                      {p.client_name ?? "—"} · {new Date(p.received_at).toLocaleDateString()}
+                    </div>
                   </div>
                 </div>
               ))}
-              {!loading && !data?.payments.length && <div className="text-xs text-white/40">No payments recorded yet.</div>}
+              {!loading && !data?.payments.length && (
+                <div className="text-xs text-white/40">No payments recorded yet.</div>
+              )}
             </div>
           </div>
 
@@ -209,40 +364,82 @@ export function FinancePage() {
                 </div>
               ))}
             </div>
-            <button onClick={exportCsv} className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-xs font-medium text-black">
-              <CheckCircle2 className="h-3.5 w-3.5" />Export GSTR-1 draft
+            <button
+              onClick={exportCsv}
+              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-xs font-medium text-black"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Export GSTR-1 draft
             </button>
           </div>
         </div>
       </div>
 
       {showNew && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowNew(false)}>
-          <form onClick={(e) => e.stopPropagation()} onSubmit={submitInvoice}
-            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b10] p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setShowNew(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={submitInvoice}
+            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b10] p-6"
+          >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">New invoice</h3>
-              <button type="button" onClick={() => setShowNew(false)} className="text-white/40 hover:text-white"><X className="h-4 w-4" /></button>
+              <button
+                type="button"
+                onClick={() => setShowNew(false)}
+                className="text-white/40 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
             <div className="space-y-3">
               <label className="block text-xs">
                 <span className="text-white/50">Client</span>
-                <input required value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none" placeholder="Aarav × Sneha" />
+                <input
+                  required
+                  value={form.client_name}
+                  onChange={(e) => setForm({ ...form, client_name: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                  placeholder="Aarav × Sneha"
+                />
               </label>
               <label className="block text-xs">
                 <span className="text-white/50">Amount (₹, ex-GST)</span>
-                <input required type="number" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none" placeholder="250000" />
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  value={form.amount}
+                  onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                  placeholder="250000"
+                />
               </label>
               <label className="block text-xs">
                 <span className="text-white/50">Due date</span>
-                <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none" />
+                <input
+                  type="date"
+                  value={form.due_date}
+                  onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                />
               </label>
             </div>
-            <button disabled={saving} className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-sm font-medium text-black disabled:opacity-50">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Plus className="h-4 w-4" />Create & send</>}
+            <button
+              disabled={saving}
+              className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-sm font-medium text-black disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  Create & send
+                </>
+              )}
             </button>
           </form>
         </div>

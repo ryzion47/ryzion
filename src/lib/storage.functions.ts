@@ -68,12 +68,17 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     const hit = await enforce("upload", `user:${userId}`);
     if (!hit.allowed) {
       await logSecurityEvent({
-        eventType: "rate_limit_exceeded", severity: "warn",
-        userId, bucket: "upload", route: "storage/request-upload",
+        eventType: "rate_limit_exceeded",
+        severity: "warn",
+        userId,
+        bucket: "upload",
+        route: "storage/request-upload",
         detail: { retry_after: hit.retryAfter },
       });
-      throw new Response(`Too many uploads. Try again in ${hit.retryAfter}s.`,
-        { status: 429, headers: { "Retry-After": String(hit.retryAfter) } });
+      throw new Response(`Too many uploads. Try again in ${hit.retryAfter}s.`, {
+        status: 429,
+        headers: { "Retry-After": String(hit.retryAfter) },
+      });
     }
 
     // 2. Resolve tenant.
@@ -126,8 +131,12 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
-      action: "signed_url", actorId: userId, organizationId,
-      assetId: asset.id, objectKey, detail: { method: "PUT", provider: provider.id },
+      action: "signed_url",
+      actorId: userId,
+      organizationId,
+      assetId: asset.id,
+      objectKey,
+      detail: { method: "PUT", provider: provider.id },
     });
 
     return {
@@ -198,8 +207,12 @@ export const finalizeUpload = createServerFn({ method: "POST" })
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
-      action: "upload", actorId: userId, organizationId: asset.organization_id,
-      assetId: asset.id, objectKey: asset.path, bytes: head.size,
+      action: "upload",
+      actorId: userId,
+      organizationId: asset.organization_id,
+      assetId: asset.id,
+      objectKey: asset.path,
+      bytes: head.size,
       detail: { provider: provider.id, module: asset.module },
     });
 
@@ -224,12 +237,17 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
     const hit = await enforce("signed_url", `user:${userId}`);
     if (!hit.allowed) {
       await logSecurityEvent({
-        eventType: "rate_limit_exceeded", severity: "warn",
-        userId, bucket: "signed_url", route: "storage/signed-url",
+        eventType: "rate_limit_exceeded",
+        severity: "warn",
+        userId,
+        bucket: "signed_url",
+        route: "storage/signed-url",
         detail: { retry_after: hit.retryAfter },
       });
-      throw new Response(`Too many signed-URL requests. Try again in ${hit.retryAfter}s.`,
-        { status: 429, headers: { "Retry-After": String(hit.retryAfter) } });
+      throw new Response(`Too many signed-URL requests. Try again in ${hit.retryAfter}s.`, {
+        status: 429,
+        headers: { "Retry-After": String(hit.retryAfter) },
+      });
     }
 
     // RLS enforces tenant + ownership: this SELECT returns null for other tenants' assets.
@@ -247,7 +265,7 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
 
     const derivatives = (asset.derivatives ?? {}) as Record<string, string | undefined>;
     const objectPath =
-      data.variant === "original" ? asset.path : derivatives[data.variant] ?? asset.path;
+      data.variant === "original" ? asset.path : (derivatives[data.variant] ?? asset.path);
 
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
@@ -255,8 +273,11 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
-      action: "signed_url", actorId: userId, organizationId: asset.organization_id,
-      assetId: asset.id, objectKey: objectPath,
+      action: "signed_url",
+      actorId: userId,
+      organizationId: asset.organization_id,
+      assetId: asset.id,
+      objectKey: objectPath,
       detail: { method: "GET", variant: data.variant, provider: provider.id },
     });
 
@@ -289,16 +310,17 @@ export const deleteAsset = createServerFn({ method: "POST" })
     const provider = await getStorageProvider();
     await provider.delete(asset.path);
 
-    const { error: delErr } = await supabase
-      .from("storage_assets")
-      .delete()
-      .eq("id", asset.id);
+    const { error: delErr } = await supabase.from("storage_assets").delete().eq("id", asset.id);
     if (delErr) throw new Response(delErr.message, { status: 500 });
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
-      action: "delete", actorId: userId, organizationId: asset.organization_id,
-      assetId: asset.id, objectKey: asset.path, bytes: asset.bytes,
+      action: "delete",
+      actorId: userId,
+      organizationId: asset.organization_id,
+      assetId: asset.id,
+      objectKey: asset.path,
+      bytes: asset.bytes,
       detail: { provider: provider.id },
     });
 
@@ -323,9 +345,11 @@ export const enqueuePipeline = createServerFn({ method: "POST" })
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
-      action: "pipeline", actorId: userId,
+      action: "pipeline",
+      actorId: userId,
       organizationId: asset?.organization_id ?? null,
-      assetId: data.assetId, objectKey: asset?.path ?? null,
+      assetId: data.assetId,
+      objectKey: asset?.path ?? null,
       detail: { queued: jobs?.length ?? 0 },
     });
 
@@ -349,9 +373,11 @@ export const retierAsset = createServerFn({ method: "POST" })
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
-      action: "retier", actorId: userId,
+      action: "retier",
+      actorId: userId,
       organizationId: updated?.organization_id ?? null,
-      assetId: updated?.id ?? null, objectKey: updated?.path ?? null,
+      assetId: updated?.id ?? null,
+      objectKey: updated?.path ?? null,
       detail: { toTier: data.toTier },
     });
 

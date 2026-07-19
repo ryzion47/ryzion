@@ -15,7 +15,9 @@ export const getStudioSettings = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("profiles")
-      .select("id,email,full_name,studio,company_type,legal_name,gstin,phone,address,website,preferences,avatar_url,recommended_plan")
+      .select(
+        "id,email,full_name,studio,company_type,legal_name,gstin,phone,address,website,preferences,avatar_url,recommended_plan",
+      )
       .eq("id", context.userId)
       .maybeSingle();
     if (error) throw new Response(error.message, { status: 400 });
@@ -25,22 +27,25 @@ export const getStudioSettings = createServerFn({ method: "GET" })
 export const updateStudioSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({
-      studio: z.string().max(120).optional(),
-      full_name: z.string().max(120).optional(),
-      legal_name: z.string().max(200).nullable().optional(),
-      gstin: z.string().max(20).nullable().optional(),
-      phone: z.string().max(30).nullable().optional(),
-      address: z.string().max(400).nullable().optional(),
-      website: z.string().max(200).nullable().optional(),
-    }).parse(d),
+    z
+      .object({
+        studio: z.string().max(120).optional(),
+        full_name: z.string().max(120).optional(),
+        legal_name: z.string().max(200).nullable().optional(),
+        gstin: z.string().max(20).nullable().optional(),
+        phone: z.string().max(30).nullable().optional(),
+        address: z.string().max(400).nullable().optional(),
+        website: z.string().max(200).nullable().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("profiles")
       .update(data)
       .eq("id", context.userId)
-      .select("*").single();
+      .select("*")
+      .single();
     if (error) throw new Response(error.message, { status: 400 });
     return row;
   });
@@ -53,7 +58,8 @@ export const updatePreferences = createServerFn({ method: "POST" })
       .from("profiles")
       .update({ preferences: data.preferences })
       .eq("id", context.userId)
-      .select("preferences").single();
+      .select("preferences")
+      .single();
     if (error) throw new Response(error.message, { status: 400 });
     return row;
   });

@@ -18,6 +18,7 @@ Ryzion is a multi-tenant SaaS OS for the **event industry** (weddings included, 
 ## Folder responsibilities
 
 See `PROJECT_ARCHITECTURE.md`. Short version:
+
 - `src/routes/` — pages + api routes.
 - `src/components/ryzion-app/<module>.tsx` — module UI.
 - `src/lib/<module>.functions.ts` — server RPC.

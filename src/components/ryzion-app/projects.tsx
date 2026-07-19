@@ -34,8 +34,24 @@ const ACCENTS = [
   "from-fuchsia-400 to-pink-300",
 ];
 
-const STATUSES = ["Kickoff", "Planning", "On track", "At risk", "Delivery", "Wrap-up", "Completed", "Cancelled"];
-const TYPES = ["Wedding", "Engagement", "Reception", "Sangeet + Wedding", "Destination", "Anniversary"];
+const STATUSES = [
+  "Kickoff",
+  "Planning",
+  "On track",
+  "At risk",
+  "Delivery",
+  "Wrap-up",
+  "Completed",
+  "Cancelled",
+];
+const TYPES = [
+  "Wedding",
+  "Engagement",
+  "Reception",
+  "Sangeet + Wedding",
+  "Destination",
+  "Anniversary",
+];
 
 function daysUntil(d: string | null): number | null {
   if (!d) return null;
@@ -46,7 +62,11 @@ function daysUntil(d: string | null): number | null {
 
 function fmtDate(d: string | null): string {
   if (!d) return "No date";
-  return new Date(d).toLocaleDateString(undefined, { month: "short", day: "2-digit", year: "numeric" });
+  return new Date(d).toLocaleDateString(undefined, {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
 }
 
 function fmtBudget(n: number): string {
@@ -90,7 +110,8 @@ export function ProjectsPage() {
   });
 
   const updateMut = useMutation({
-    mutationFn: (input: { id: string; progress?: number; status?: string }) => updateFn({ data: input }),
+    mutationFn: (input: { id: string; progress?: number; status?: string }) =>
+      updateFn({ data: input }),
     onSuccess: invalidate,
   });
 
@@ -101,7 +122,9 @@ export function ProjectsPage() {
 
   const totals = useMemo(() => {
     const total = projects.reduce((s, p) => s + Number(p.budget_inr || 0), 0);
-    const active = projects.filter((p) => p.status !== "Completed" && p.status !== "Cancelled").length;
+    const active = projects.filter(
+      (p) => p.status !== "Completed" && p.status !== "Cancelled",
+    ).length;
     const team = projects.reduce((s, p) => s + (p.team_size || 0), 0);
     return { total, active, team };
   }, [projects]);
@@ -112,7 +135,8 @@ export function ProjectsPage() {
         <div>
           <h1 className="text-4xl font-semibold tracking-tight">Projects</h1>
           <p className="mt-2 text-sm text-white/50">
-            {totals.active} active · {fmtBudget(totals.total)} in flight · {totals.team} team members allocated
+            {totals.active} active · {fmtBudget(totals.total)} in flight · {totals.team} team
+            members allocated
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -187,7 +211,9 @@ export function ProjectsPage() {
                 <tr key={p.id} className="border-t border-white/5 transition hover:bg-white/[0.03]">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2">
-                      <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${p.accent}`}>
+                      <span
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${p.accent}`}
+                      >
                         <Heart className="h-3.5 w-3.5 text-black/70" />
                       </span>
                       <span className="font-medium">{p.name}</span>
@@ -198,7 +224,10 @@ export function ProjectsPage() {
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/5">
-                        <div className={`h-full bg-gradient-to-r ${p.accent}`} style={{ width: `${p.progress}%` }} />
+                        <div
+                          className={`h-full bg-gradient-to-r ${p.accent}`}
+                          style={{ width: `${p.progress}%` }}
+                        />
                       </div>
                       <span className="text-xs text-white/60">{p.progress}%</span>
                     </div>
@@ -293,11 +322,15 @@ function ProjectCard({
       transition={{ delay: i * 0.04 }}
       className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl transition hover:border-white/20 hover:bg-white/[0.05]"
     >
-      <div className={`absolute -top-24 -right-24 h-56 w-56 rounded-full bg-gradient-to-br ${p.accent} opacity-20 blur-3xl transition group-hover:opacity-40`} />
+      <div
+        className={`absolute -top-24 -right-24 h-56 w-56 rounded-full bg-gradient-to-br ${p.accent} opacity-20 blur-3xl transition group-hover:opacity-40`}
+      />
       <div className="relative">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${p.accent} text-black/70`}>
+            <span
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${p.accent} text-black/70`}
+            >
               <Heart className="h-4 w-4" />
             </span>
             <div>
@@ -306,7 +339,10 @@ function ProjectCard({
             </div>
           </div>
           <div className="relative">
-            <button className="text-white/40 hover:text-white/70" onClick={() => setMenu((v) => !v)}>
+            <button
+              className="text-white/40 hover:text-white/70"
+              onClick={() => setMenu((v) => !v)}
+            >
               <MoreHorizontal className="h-4 w-4" />
             </button>
             {menu && (
@@ -377,7 +413,15 @@ function ProjectCard({
   );
 }
 
-function InsightCard({ icon: Icon, title, body }: { icon: typeof Sparkles; title: string; body: string }) {
+function InsightCard({
+  icon: Icon,
+  title,
+  body,
+}: {
+  icon: typeof Sparkles;
+  title: string;
+  body: string;
+}) {
   return (
     <div className="rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl">
       <Icon className="h-4 w-4 text-[var(--op-brand)]" />
@@ -547,7 +591,11 @@ function NewProjectModal({
               disabled={submitting || !name.trim()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black disabled:opacity-50"
             >
-              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              {submitting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
               Create project
             </button>
           </div>

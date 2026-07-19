@@ -10,7 +10,7 @@
 
 Ryzion consolidates the fragmented stack of tools event businesses juggle (CRM in a spreadsheet, invoicing in Word, galleries on Google Drive, invitations on Canva) into a single multi-tenant SaaS platform. It ships 21 first-class modules bound by a shared organization/role model, a tiered storage pipeline, and an AI-backed copilot.
 
-`[SCREENSHOT: dashboard]`  `[SCREENSHOT: crm]`  `[SCREENSHOT: builder]`
+`[SCREENSHOT: dashboard]` `[SCREENSHOT: crm]` `[SCREENSHOT: builder]`
 
 ## Problem
 
@@ -31,29 +31,29 @@ Ryzion is a **multi-tenant, org-scoped OS** with:
 
 ## Key Features
 
-| Module | Path | State |
-| --- | --- | --- |
-| Dashboard | `/app` | Live |
-| CRM (Kanban leads + pipelines + AI scoring) | `/app/crm` | Live |
-| Projects | `/app/projects` | Live |
-| Tasks | `/app/tasks` | Live |
-| Calendar | `/app/calendar` | Live |
-| Team + attendance | `/app/team` | Live |
-| Gallery + albums | `/app/gallery` | Live |
-| Storage (multi-tier + jobs) | `/app/storage` | Live |
-| Website Builder (21 sections, cream/gold) | `/app/builder` | Live |
-| Invitations | `/app/invites` | Live |
-| Guest Portal | `/app/guest` | Live |
-| Client Portal | `/app/client-portal` | Live |
-| Vendor Portal | `/app/vendor` | Live |
-| Marketplace (vendor quotes) | `/app/marketplace` | Live |
-| Finance (invoices, payments) | `/app/finance` | Live |
-| Analytics | `/app/analytics` | Live |
-| AI Copilot | `/app/ai` | Live |
-| Settings | `/app/settings` | Live |
-| Platform Admin | `/app/admin` | Live (superadmin only) |
-| Onboarding wizard | `/app/onboarding` | Live |
-| Marketing site | `/` | Live |
+| Module                                      | Path                 | State                  |
+| ------------------------------------------- | -------------------- | ---------------------- |
+| Dashboard                                   | `/app`               | Live                   |
+| CRM (Kanban leads + pipelines + AI scoring) | `/app/crm`           | Live                   |
+| Projects                                    | `/app/projects`      | Live                   |
+| Tasks                                       | `/app/tasks`         | Live                   |
+| Calendar                                    | `/app/calendar`      | Live                   |
+| Team + attendance                           | `/app/team`          | Live                   |
+| Gallery + albums                            | `/app/gallery`       | Live                   |
+| Storage (multi-tier + jobs)                 | `/app/storage`       | Live                   |
+| Website Builder (21 sections, cream/gold)   | `/app/builder`       | Live                   |
+| Invitations                                 | `/app/invites`       | Live                   |
+| Guest Portal                                | `/app/guest`         | Live                   |
+| Client Portal                               | `/app/client-portal` | Live                   |
+| Vendor Portal                               | `/app/vendor`        | Live                   |
+| Marketplace (vendor quotes)                 | `/app/marketplace`   | Live                   |
+| Finance (invoices, payments)                | `/app/finance`       | Live                   |
+| Analytics                                   | `/app/analytics`     | Live                   |
+| AI Copilot                                  | `/app/ai`            | Live                   |
+| Settings                                    | `/app/settings`      | Live                   |
+| Platform Admin                              | `/app/admin`         | Live (superadmin only) |
+| Onboarding wizard                           | `/app/onboarding`    | Live                   |
+| Marketing site                              | `/`                  | Live                   |
 
 ## Architecture (high level)
 
@@ -104,6 +104,7 @@ See `PROJECT_ARCHITECTURE.md` for full breakdown.
 ## Getting Started
 
 ### Prerequisites
+
 - Bun or Node 20+
 - Access to a Supabase project
 
@@ -149,13 +150,13 @@ Three deployment environments: `ryzion-dev`, `ryzion-staging`, `ryzion-prod`. Se
 
 ## Commands / Scripts
 
-| Command | Purpose |
-| --- | --- |
-| `bun run dev` | Vite dev server |
-| `bun run build` | Production build |
+| Command             | Purpose                            |
+| ------------------- | ---------------------------------- |
+| `bun run dev`       | Vite dev server                    |
+| `bun run build`     | Production build                   |
 | `bun run build:dev` | Dev-mode build (used by prerender) |
-| `bun run lint` | ESLint |
-| `bun run format` | Prettier |
+| `bun run lint`      | ESLint                             |
+| `bun run format`    | Prettier                           |
 
 ## Contributing
 

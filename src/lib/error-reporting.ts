@@ -5,6 +5,6 @@ export function reportError(error: unknown, context: Record<string, unknown> = {
       : error instanceof Error
         ? error.message
         : String(error);
-  
+
   console.error("Captured error:", message, "Context:", context, error);
 }

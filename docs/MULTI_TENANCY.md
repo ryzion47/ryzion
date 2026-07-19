@@ -28,6 +28,7 @@ Three levels:
 ## Tenant Filtering
 
 Every server fn either:
+
 1. Runs under `requireSupabaseAuth` — RLS handles filtering, or
 2. Explicitly passes `organizationId` and asserts membership before service-role writes.
 
