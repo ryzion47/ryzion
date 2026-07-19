@@ -36,6 +36,7 @@ import { Route as AppTasksRouteImport } from './routes/app.tasks'
 import { Route as AppTeamRouteImport } from './routes/app.team'
 import { Route as AppVendorRouteImport } from './routes/app.vendor'
 import { Route as AppWelcomeRouteImport } from './routes/app.welcome'
+import { Route as InvitationsIndexRouteImport } from './routes/invitations.index'
 import { Route as InvitationsBillingRouteImport } from './routes/invitations.billing'
 import { Route as InvitationsBuilderRouteImport } from './routes/invitations.builder'
 import { Route as InvitationsGalleryRouteImport } from './routes/invitations.gallery'
@@ -185,6 +186,11 @@ const AppWelcomeRoute = AppWelcomeRouteImport.update({
   path: '/app/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InvitationsIndexRoute = InvitationsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => InvitationsRoute,
+} as any)
 const InvitationsBillingRoute = InvitationsBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -287,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
   '/app/': typeof AppIndexRoute
+  '/invitations/': typeof InvitationsIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
@@ -296,7 +303,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accept-invite': typeof AcceptInviteRoute
-  '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
@@ -329,6 +335,7 @@ export interface FileRoutesByTo {
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
   '/app': typeof AppIndexRoute
+  '/invitations': typeof InvitationsIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
@@ -372,6 +379,7 @@ export interface FileRoutesById {
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
   '/app/': typeof AppIndexRoute
+  '/invitations/': typeof InvitationsIndexRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
@@ -416,6 +424,7 @@ export interface FileRouteTypes {
     | '/invitations/rsvp'
     | '/invitations/templates'
     | '/app/'
+    | '/invitations/'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/ready'
@@ -425,7 +434,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/accept-invite'
-    | '/invitations'
     | '/login'
     | '/reset-password'
     | '/signup'
@@ -458,6 +466,7 @@ export interface FileRouteTypes {
     | '/invitations/rsvp'
     | '/invitations/templates'
     | '/app'
+    | '/invitations'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/ready'
@@ -500,6 +509,7 @@ export interface FileRouteTypes {
     | '/invitations/rsvp'
     | '/invitations/templates'
     | '/app/'
+    | '/invitations/'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/ready'
@@ -733,6 +743,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/invitations/': {
+      id: '/invitations/'
+      path: '/'
+      fullPath: '/invitations/'
+      preLoaderRoute: typeof InvitationsIndexRouteImport
+      parentRoute: typeof InvitationsRoute
+    }
     '/invitations/billing': {
       id: '/invitations/billing'
       path: '/billing'
@@ -836,6 +853,7 @@ interface InvitationsRouteChildren {
   InvitationsPublishRoute: typeof InvitationsPublishRoute
   InvitationsRsvpRoute: typeof InvitationsRsvpRoute
   InvitationsTemplatesRoute: typeof InvitationsTemplatesRoute
+  InvitationsIndexRoute: typeof InvitationsIndexRoute
 }
 
 const InvitationsRouteChildren: InvitationsRouteChildren = {
@@ -847,6 +865,7 @@ const InvitationsRouteChildren: InvitationsRouteChildren = {
   InvitationsPublishRoute: InvitationsPublishRoute,
   InvitationsRsvpRoute: InvitationsRsvpRoute,
   InvitationsTemplatesRoute: InvitationsTemplatesRoute,
+  InvitationsIndexRoute: InvitationsIndexRoute,
 }
 
 const InvitationsRouteWithChildren = InvitationsRoute._addFileChildren(

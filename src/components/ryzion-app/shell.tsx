@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { OperatorThemeScope, useOperatorTheme } from "@/components/ryzion-app/theme-scope";
 import {
   ModuleRegistryProvider,
@@ -129,9 +129,10 @@ export function Layout({
   }, [navigate]);
 
   const user = useSessionUser();
+  const location = useLocation();
   useEffect(() => {
     if (!user) return;
-    const path = window.location.pathname;
+    const path = location.pathname;
     if (user.user_type === "INVITATION") {
       if (path.startsWith("/app") && !path.startsWith("/app/welcome") && !path.startsWith("/app/onboarding")) {
         navigate({ to: "/invitations" });
@@ -141,7 +142,7 @@ export function Layout({
         navigate({ to: "/app" });
       }
     }
-  }, [user, navigate]);
+  }, [user, location.pathname, navigate]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -348,18 +349,28 @@ function Sidebar({ activePath }: { activePath: string }) {
 
 
         {/* Business type pill */}
-        <button
-          onClick={() => setBtOpen((v) => !v)}
-          className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-2.5 py-2 text-[12px] hover:bg-white/[0.06] transition"
-        >
-          <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
-          <span className="text-white/85 tracking-tight">{activeBt.label}</span>
-          <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
-          <ChevronDown className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`} />
-        </button>
+        {role === "superadmin" ? (
+          <button
+            onClick={() => setBtOpen((v) => !v)}
+            className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-2.5 py-2 text-[12px] hover:bg-white/[0.06] transition"
+          >
+            <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
+            <span className="text-white/85 tracking-tight">{activeBt.label}</span>
+            <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
+            <ChevronDown className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`} />
+          </button>
+        ) : (
+          <div
+            className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.01] px-2.5 py-2 text-[12px]"
+          >
+            <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
+            <span className="text-white/85 tracking-tight">{activeBt.label}</span>
+            <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
+          </div>
+        )}
 
         <AnimatePresence>
-          {btOpen && (
+          {btOpen && role === "superadmin" && (
             <motion.div
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}

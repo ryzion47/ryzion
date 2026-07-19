@@ -190,23 +190,48 @@ export const onboardInvitation = createServerFn({ method: "POST" })
       throw new Error("This wedding URL slug is already taken. Try another name.");
     }
 
-    // 1. Create invitation account
-    const { data: invite, error: inviteErr } = await supabaseAdmin
+    // 1. Create or update invitation account
+    const { data: existing } = await supabaseAdmin
       .from("invitation_accounts")
-      .insert({
-        user_id: userId,
-        bride_name: data.brideName.trim(),
-        groom_name: data.groomName.trim(),
-        event_date: data.eventDate,
-        slug: data.slug.trim().toLowerCase(),
-        status: "draft",
-        payment_status: "pending",
-      })
       .select("id")
-      .single();
+      .eq("user_id", userId)
+      .maybeSingle();
 
-    if (inviteErr || !invite) {
-      throw new Error(inviteErr?.message ?? "Failed to create invitation account");
+    let inviteId: string;
+    if (existing) {
+      inviteId = existing.id;
+      const { error: inviteErr } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update({
+          bride_name: data.brideName.trim(),
+          groom_name: data.groomName.trim(),
+          event_date: data.eventDate,
+          slug: data.slug.trim().toLowerCase(),
+        })
+        .eq("id", existing.id);
+
+      if (inviteErr) {
+        throw new Error(inviteErr.message);
+      }
+    } else {
+      const { data: invite, error: inviteErr } = await supabaseAdmin
+        .from("invitation_accounts")
+        .insert({
+          user_id: userId,
+          bride_name: data.brideName.trim(),
+          groom_name: data.groomName.trim(),
+          event_date: data.eventDate,
+          slug: data.slug.trim().toLowerCase(),
+          status: "draft",
+          payment_status: "pending",
+        })
+        .select("id")
+        .single();
+
+      if (inviteErr || !invite) {
+        throw new Error(inviteErr?.message ?? "Failed to create invitation account");
+      }
+      inviteId = invite.id;
     }
 
     // 2. Update profile
