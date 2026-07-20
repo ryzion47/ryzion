@@ -289,10 +289,11 @@ export function AdminPanel() {
   };
 
   const handleGrantPurchase = async () => {
-    if (!grantRef.trim() || !grantReason.trim()) {
-      toast.error("Reference Number and Reason are mandatory");
+    if (!grantReason.trim()) {
+      toast.error("Reason is mandatory for audit history");
       return;
     }
+    const finalRef = grantRef.trim() || `MANUAL-${grantMethod.toUpperCase()}-${Date.now().toString().slice(-6)}`;
     try {
       const res = await grantPurchaseFn({
         data: {
@@ -300,12 +301,12 @@ export function AdminPanel() {
           itemType: grantItem,
           amount: grantAmount,
           paymentMethod: grantMethod,
-          referenceNumber: grantRef,
+          referenceNumber: finalRef,
           reason: grantReason,
         },
       });
       if (res.ok) {
-        toast.success(`Purchase Granted! Invoice: ${res.invoiceId}`);
+        toast.success(`Purchase Granted! Invoice: ${res.invoiceId} (Account Paid & Upgraded)`);
         setPurchaseModal({ open: false, user: null });
         setGrantRef("");
         setGrantReason("");
