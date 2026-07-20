@@ -313,6 +313,78 @@ Switching website templates replaced the logged-in user's authentic invitation d
 - `src/tests/invitation.test.ts`
 - `docs/BUG_LEDGER.md`
 
+---
+
+## BUG-0010: Production Workflow Integration Audit
+
+### Description
+
+Verified that every Platform Administration action (Subscription Changes, Manual Purchase Grants, Manual Module Visibility Overrides, Account Quick Actions, Impersonation) traces cleanly from UI → Server Action → Database → Audit Log → Notifications → Permission Refresh → Realtime Event → Customer UI (Dashboard, Builder, Billing, Sidebar, Module Access, Public Website).
+
+### Root Cause & Audit Findings
+
+1. **Storage Metrics Allocation Fallback**: `adminGetCustomerDetails` hardcoded `storage.usedGb` to `2.4` when profile data was absent, rather than reading dynamic `storage_used_mb` / `storage_limit_mb` from `invitation_accounts`.
+2. **Missing Customer Details Sub-Tabs Renderers**: 8 out of 11 Customer Details drawer sub-tabs (`subscriptions`, `purchases`, `invitations`, `billing`, `storage`, `sessions`, `permissions`, `audit`) were defined in the tab list but lacked component rendering blocks.
+3. **Cross-Table Sync Gaps**: `adminManageSubscription` updated `subscriptions` but did not update `invitation_accounts.selected_plan`. `adminGrantPurchase` inserted `purchases` and `billing_ledgers` but did not update `invitation_accounts.payment_status` / `status` / `storage_limit_mb`.
+4. **Realtime Cross-Tab Event Listeners**: Changing subscriptions or granting purchases in Platform Admin did not trigger custom events (`ryzion:subscription_updated`, `ryzion:modules_updated`) to instantly refresh client navigation, sidebar, builder, and billing without page reloads.
+
+### Resolution
+
+1. **Dynamic Storage Resolution**: Refactored `adminGetCustomerDetails` in `src/lib/platform-admin.functions.ts` to calculate `allocatedGb` and `usedGb` dynamically from `invitation_accounts` (`storage_limit_mb`, `storage_used_mb`).
+2. **Complete 11-Tab Customer Details UI**: Added complete production data UI blocks for all 11 sub-tabs (`profile`, `subscriptions`, `purchases`, `invitations`, `billing`, `storage`, `sessions`, `permissions`, `modules`, `audit`, `actions`) in `src/components/ryzion-app/admin.tsx`.
+3. **Database Cross-Table Synchronization**:
+   - `adminManageSubscription` auto-syncs `invitation_accounts.selected_plan = newPlan`.
+   - `adminGrantPurchase` auto-syncs `invitation_accounts.payment_status = "paid"` and `status = "published"` for website grants, and increments `storage_limit_mb` for storage top-ups.
+4. **Realtime Custom Events & Listeners**: Added `ryzion:subscription_updated` and `ryzion:modules_updated` event dispatches and hook listeners in `admin.tsx` and `shell.tsx` (`useSessionUser`). UI updates instantly in real-time across Dashboard, Builder, Sidebar, Module Access, and Billing.
+5. **Centralized Placeholder System**: Created `src/lib/placeholders.ts` exporting `PLACEHOLDERS` dictionary and `resolvePlaceholder()` helper for zero-mock, zero-placeholder single source of truth across website builder.
+
+### Files Modified
+
+- `src/lib/placeholders.ts` *(NEW Centralized Placeholder System)*
+- `src/lib/platform-admin.functions.ts`
+- `src/components/ryzion-app/admin.tsx`
+- `src/components/ryzion-app/shell.tsx`
+- `src/tests/platform-admin.test.ts`
+- `docs/BUG_LEDGER.md`
+
+---
+
+## BUG-0011: Template Marketplace, Event Type Architecture & Builder Integration
+
+### Description
+
+Fixed Template Marketplace active state visual indicators and preview routing disconnections, and established Event Type as a first-class entity governing builder configurations, section compatibility, dynamic form field labels, and event-aware placeholders across 12 supported event categories.
+
+### Root Cause
+
+1. **Unidentified Active Template**: The Template Marketplace rendered identical "Use This Template" buttons across active and inactive cards, without visual badges or disabled states on the currently applied template.
+2. **Preview Routing Disconnect**: Clicking "Preview in Builder" passed `previewTemplate` URL search parameter, but `use-builder.tsx` ignored the query parameter, causing the builder to display the user's saved draft theme instead of rendering a non-mutating preview of the selected template.
+3. **Implicit Wedding Assumption**: Builder section catalogs, inspector input labels (`nameA` -> "Name A"), and placeholder engines assumed every account was a Wedding, providing no dynamic adaptation for Birthdays, Corporate Events, Nikah, Engagement, Baby Shower, Naming Ceremonies, or Housewarming.
+
+### Resolution
+
+1. **Event Type Architecture (`src/lib/event-types.ts`)**: Established 12 first-class event types (`WEDDING`, `BIRTHDAY`, `ENGAGEMENT`, `NIKAH`, `CORPORATE`, `HOUSEWARMING`, `BABY_SHOWER`, `NAMING_CEREMONY`, `ANNIVERSARY`, `GRADUATION`, `FESTIVAL`, `CUSTOM`). Each owns an `EventTypeConfig` defining section lists, field labels, placeholders, and person visibility.
+2. **Current Template Active State**: Marketplace now renders a prominent `"✓ CURRENT TEMPLATE"` badge, emerald border highlight, and disables the action button on the currently saved template.
+3. **Non-Mutating Preview Mode**: `use-builder.tsx` inspects `previewTemplate` search parameter, applies template preview styling in memory without mutating saved draft, blocks autosave, and renders an amber top banner (`"PREVIEW MODE — Showing template preview..."`) with options to confirm or cancel.
+4. **Event-Aware Placeholders & Forms**: `placeholders.ts` exports `getEventPlaceholders(eventType)`. Inspector (`right-sidebar.tsx`) resolves dynamic labels (e.g. "Birthday Person", "Company / Event Title", "Nikah Date & Time", "Party Venue"). Add Section catalog (`left-sidebar.tsx`) filters sections compatible with the active event type.
+5. **Unit Test Suite (`src/tests/event-types.test.ts`)**: Added unit tests covering all 12 event types, event placeholder resolution, event-aware draft document factories, and template switching data integrity.
+
+### Files Modified
+
+- `src/lib/event-types.ts` *(NEW Event Type Architecture Engine)*
+- `src/lib/placeholders.ts` *(Event-aware placeholder provider)*
+- `src/lib/builder-types.ts` *(Re-exported event-types & event-aware createDocumentForAccount)*
+- `src/lib/invitation.functions.ts` *(event_type DB field support & fallback)*
+- `src/components/ryzion-app/invitation-views.tsx` *(Current Template badge & Marketplace controls)*
+- `src/components/ryzion-app/builder/use-builder.tsx` *(Non-mutating preview template loader & autosave guard)*
+- `src/components/ryzion-app/builder/topbar.tsx` *(Preview mode top banner & confirmation buttons)*
+- `src/components/ryzion-app/builder/right-sidebar.tsx` *(Event-aware inspector field labelizer)*
+- `src/components/ryzion-app/builder/left-sidebar.tsx` *(Event-aware section catalog filtering)*
+- `src/tests/event-types.test.ts` *(New unit test suite)*
+- `docs/BUG_LEDGER.md`
+
+
+
 
 
 

@@ -57,21 +57,54 @@ export function Topbar() {
     }
   }
 
+  const isPreviewMode = typeof window !== "undefined" && window.location.search.includes("previewTemplate");
+  const previewTplId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("previewTemplate") : null;
+
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 bg-black/60 px-3 backdrop-blur-xl text-white">
-      <Link
-        to="/invitations"
-        className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-        aria-label="Back to dashboard"
-      >
-        <ArrowLeft className="h-4 w-4" />
-      </Link>
-      <div className="mr-2 hidden sm:block">
-        <p className="text-sm font-semibold leading-tight">Website Builder</p>
-        <p className="text-[10px] text-white/40">
-          {state.doc.settings.seoTitle || "Our Wedding Invitation"} · Draft
-        </p>
-      </div>
+    <>
+      {isPreviewMode && (
+        <div className="bg-amber-500 text-black px-4 py-2 text-xs font-bold flex items-center justify-between z-50 shrink-0">
+          <div className="flex items-center gap-2">
+            <Eye className="h-4 w-4" />
+            <span>PREVIEW MODE — Showing template preview. Your actual draft remains unchanged until confirmed.</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={async () => {
+                if (previewTplId) {
+                  await useTemplate(previewTplId);
+                  window.history.replaceState({}, "", window.location.pathname);
+                  void saveNow();
+                }
+              }}
+              aria-label="Confirm and apply previewed template"
+              className="px-3 py-1 bg-black text-white rounded-lg font-bold text-xs hover:bg-neutral-800 transition"
+            >
+              Use This Template
+            </button>
+            <Link
+              to="/invitations/templates"
+              className="px-3 py-1 bg-black/20 text-black hover:bg-black/30 rounded-lg font-bold text-xs transition"
+            >
+              Exit Preview / Back to Marketplace
+            </Link>
+          </div>
+        </div>
+      )}
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 bg-black/60 px-3 backdrop-blur-xl text-white">
+        <Link
+          to="/invitations"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+          aria-label="Back to dashboard"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <div className="mr-2 hidden sm:block">
+          <p className="text-sm font-semibold leading-tight">Website Builder</p>
+          <p className="text-[10px] text-white/40">
+            {state.doc.settings.seoTitle || "Our Invitation"} · {isPreviewMode ? "Preview Mode" : "Draft"}
+          </p>
+        </div>
 
       {/* Undo / redo */}
       <div className="flex items-center gap-0.5 rounded-full bg-white/5 p-1">
@@ -174,6 +207,7 @@ export function Topbar() {
         )}
         {justPublished ? "Live!" : "Publish"}
       </button>
-    </header>
+      </header>
+    </>
   );
 }

@@ -30,7 +30,14 @@ import { cn } from "@/lib/utils";
 const MULTILINE_KEYS = /(^|[A-Z_])(text|bio|note|description|address|a)$/i;
 const MEDIA_KEYS = /image|qrimage|poster|photo/i;
 
-function labelize(key: string): string {
+import { getEventTypeConfig } from "@/lib/event-types";
+
+function labelize(key: string, eventType?: string): string {
+  const cfg = getEventTypeConfig(eventType);
+  if (key === "nameA") return cfg.nameALabel;
+  if (key === "nameB") return cfg.nameBLabel || "Partner B Name";
+  if (key === "dateLabel") return cfg.dateLabel;
+  if (key === "venueLine") return cfg.venueLabel;
   return key
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[_-]/g, " ")

@@ -91,11 +91,16 @@ const TABS: Array<{ id: Tab; label: string; icon: LucideIcon }> = [
 
 /* ---------------- Sections tab ---------------- */
 
+import { getEventTypeConfig } from "@/lib/event-types";
+
 function SectionsTab() {
   const { state, dispatch } = useBuilder();
+  const evtCfg = getEventTypeConfig(state.doc.settings.seoTitle);
+  const supportedTypes = SECTION_TYPES.filter((t) => evtCfg.supportedSections.includes(t));
+
   return (
     <div className="grid grid-cols-2 gap-2 p-3">
-      {SECTION_TYPES.map((type) => {
+      {supportedTypes.map((type) => {
         const meta = SECTION_META[type];
         const Icon = SECTION_ICONS[meta.icon] ?? Sparkles;
         return (

@@ -209,11 +209,23 @@ export function BuilderProvider({ invitationId, children }: { invitationId: stri
     getBuilderDocument({ data: invitationId })
       .then((res) => {
         if (cancelled) return;
+        let baseDoc = (res || defaultDocument()) as BuilderDocument;
+
+        // Check for previewTemplate parameter in URL
+        const params = new URLSearchParams(window.location.search);
+        const pTplId = params.get("previewTemplate");
+        if (pTplId) {
+          const tpl = WEBSITE_TEMPLATES.find((t) => t.id === pTplId);
+          if (tpl) {
+            baseDoc = applyTemplateToDocument(baseDoc, tpl);
+          }
+        }
+
         dispatch({
           type: "loaded",
           payload: {
             websiteId: invitationId,
-            doc: (res || defaultDocument()) as BuilderDocument,
+            doc: baseDoc,
           },
         });
       })
@@ -239,6 +251,11 @@ export function BuilderProvider({ invitationId, children }: { invitationId: stri
   const saveNow = React.useCallback(async () => {
     const s = stateRef.current;
     if (s.status !== "ready" || s.saving) return;
+
+    // Block autosave if in preview mode (URL search parameter present)
+    if (typeof window !== "undefined" && window.location.search.includes("previewTemplate")) {
+      return;
+    }
 
     dispatch({ type: "save-start" });
     try {

@@ -436,9 +436,9 @@ export function InvitationTemplates() {
             return (
               <div
                 key={t.id}
-                className={`relative rounded-3xl border p-6 flex flex-col justify-between h-[360px] overflow-hidden transition-all bg-white/[0.01] ${
+                className={`relative rounded-3xl border p-6 flex flex-col justify-between h-[370px] overflow-hidden transition-all bg-white/[0.01] ${
                   active
-                    ? "border-rose-500 ring-2 ring-rose-500/20"
+                    ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/[0.03]"
                     : "border-white/10 hover:border-white/20"
                 }`}
               >
@@ -457,21 +457,27 @@ export function InvitationTemplates() {
                     <span className="text-[10px] text-white/40 uppercase tracking-widest block font-medium">
                       {t.eventType.replace(/_/g, " ")}
                     </span>
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                        t.isPremium
-                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                          : "bg-white/10 text-white/80"
-                      }`}
-                    >
-                      {t.isPremium ? "PREMIUM" : "STANDARD"}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {active && (
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                          <CheckCircle className="h-3 w-3 text-emerald-400" /> CURRENT TEMPLATE
+                        </span>
+                      )}
+                      <span
+                        className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                          t.isPremium
+                            ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
+                            : "bg-white/10 text-white/80"
+                        }`}
+                      >
+                        {t.isPremium ? "PREMIUM" : "STANDARD"}
+                      </span>
+                    </div>
                   </div>
 
                   <div>
                     <h4 className="text-lg font-bold text-white flex items-center gap-1.5">
                       {t.name}
-                      {active && <CheckCircle className="h-4 w-4 text-rose-400" />}
                     </h4>
                     <p className="text-xs text-white/50 mt-2 leading-relaxed h-16 overflow-y-auto pr-1">
                       Featuring beautiful display typography ({theme?.fonts.display || "Serif"}) combined with {t.sectionTypes.length} customized builder card sections.
@@ -494,7 +500,7 @@ export function InvitationTemplates() {
                     onClick={() => handleUseTemplate(t.id)}
                     className={`w-full rounded-xl py-2.5 text-xs font-bold transition flex items-center justify-center gap-1 ${
                       active
-                        ? "bg-rose-500/10 border border-rose-500/20 text-rose-400 cursor-default"
+                        ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 cursor-default opacity-90"
                         : "bg-rose-500 hover:bg-rose-600 text-white disabled:opacity-50"
                     }`}
                   >
@@ -502,7 +508,7 @@ export function InvitationTemplates() {
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : active ? (
                       <>
-                        <Check className="h-3.5 w-3.5" /> Currently Active
+                        <Check className="h-3.5 w-3.5" /> Current Template
                       </>
                     ) : (
                       "Use This Template"

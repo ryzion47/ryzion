@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { PLACEHOLDERS } from "./placeholders";
+import { getEventTypeConfig } from "./event-types";
 export * from "./placeholders";
+export * from "./event-types";
 
 /**
  * Website Builder contract — the single source of truth for section types,
@@ -449,18 +451,13 @@ export function defaultDocument(): BuilderDocument {
   return instantiateTemplate(WEBSITE_TEMPLATES[0]!);
 }
 
-export function createDocumentForAccount(acc?: {
-  bride_name?: string | null;
-  groom_name?: string | null;
-  event_date?: string | null;
-  venue_address?: string | null;
-  slug?: string | null;
-}): BuilderDocument {
+export function createDocumentForAccount(acc: any): BuilderDocument {
   const doc = defaultDocument();
   if (!acc) return doc;
 
-  const bride = acc.bride_name?.trim() || "Bride";
-  const groom = acc.groom_name?.trim() || "Groom";
+  const evtCfg = getEventTypeConfig(acc.event_type);
+  const bride = acc.bride_name?.trim() || evtCfg.nameAPlaceholder;
+  const groom = acc.groom_name?.trim() || (evtCfg.showSecondPerson ? evtCfg.nameBPlaceholder || "" : "");
   const dateStr = acc.event_date
     ? new Date(acc.event_date).toLocaleDateString(undefined, {
         weekday: "long",
@@ -468,9 +465,9 @@ export function createDocumentForAccount(acc?: {
         month: "long",
         year: "numeric",
       })
-    : "Select Wedding Date";
-  const venue = acc.venue_address?.trim() || "Enter Venue";
-  const hashtag = `#${bride.replace(/\s+/g, "")}Weds${groom.replace(/\s+/g, "")}`;
+    : `Select ${evtCfg.dateLabel}`;
+  const venue = acc.venue_address?.trim() || `Enter ${evtCfg.venueLabel}`;
+  const hashtag = `#${bride.replace(/\s+/g, "")}${groom ? "And" + groom.replace(/\s+/g, "") : "Event"}`;
 
   doc.sections = doc.sections.map((sec) => {
     if (sec.type === "HERO") {
@@ -482,6 +479,7 @@ export function createDocumentForAccount(acc?: {
           nameB: groom,
           dateLabel: dateStr,
           venueLine: venue,
+          tagline: sec.data?.tagline || evtCfg.taglinePlaceholder,
         },
       };
     }
@@ -490,10 +488,14 @@ export function createDocumentForAccount(acc?: {
         ...sec,
         data: {
           ...sec.data,
-          people: [
-            { name: bride, role: "The Bride", bio: "Tell your story...", image: "" },
-            { name: groom, role: "The Groom", bio: "Tell your story...", image: "" },
-          ],
+          people: evtCfg.showSecondPerson
+            ? [
+                { name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" },
+                { name: groom, role: evtCfg.nameBLabel || "Partner", bio: "Tell your story...", image: "" },
+              ]
+            : [
+                { name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" },
+              ],
         },
       };
     }

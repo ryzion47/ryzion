@@ -172,12 +172,16 @@ export function useSessionUser() {
 
     const { data: sub } = supabase.auth.onAuthStateChange(() => load());
     window.addEventListener("ryzion:impersonation_changed", load);
+    window.addEventListener("ryzion:subscription_updated", load);
+    window.addEventListener("ryzion:modules_updated", load);
     window.addEventListener("storage", load);
 
     return () => {
       active = false;
       sub.subscription.unsubscribe();
       window.removeEventListener("ryzion:impersonation_changed", load);
+      window.removeEventListener("ryzion:subscription_updated", load);
+      window.removeEventListener("ryzion:modules_updated", load);
       window.removeEventListener("storage", load);
     };
   }, []);

@@ -35,6 +35,7 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
       bride_name: "Bride",
       groom_name: "Groom",
       event_date: "2026-11-20",
+      event_type: "WEDDING",
       slug: "wedding-invitation",
       story: "Our beautiful journey together.",
       venue_address: "Enter Venue",
@@ -49,6 +50,7 @@ const UpdateInvitationInput = z.object({
   slug: z.string().min(2),
   story: z.string().optional(),
   venueAddress: z.string().optional(),
+  eventType: z.string().optional(),
 });
 
 export const updateInvitationAccount = createServerFn({ method: "POST" })
@@ -78,9 +80,10 @@ export const updateInvitationAccount = createServerFn({ method: "POST" })
       updated_at: new Date().toISOString(),
     };
 
-    // Defensively update story and venue_address if provided
+    // Defensively update story, venue_address, and event_type if provided
     if (data.story !== undefined) payload.story = data.story;
     if (data.venueAddress !== undefined) payload.venue_address = data.venueAddress;
+    if (data.eventType !== undefined) payload.event_type = data.eventType.toUpperCase();
 
     let updateErr = null;
     try {

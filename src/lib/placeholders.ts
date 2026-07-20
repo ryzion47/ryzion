@@ -27,6 +27,25 @@ export const PLACEHOLDERS = {
   SEO_DESCRIPTION: "Join us in celebrating our wedding day.",
 } as const;
 
+import { getEventTypeConfig } from "./event-types";
+
+export function getEventPlaceholders(eventType?: string) {
+  const cfg = getEventTypeConfig(eventType);
+  return {
+    ...PLACEHOLDERS,
+    BRIDE_NAME: cfg.nameAPlaceholder,
+    GROOM_NAME: cfg.nameBPlaceholder || "",
+    COUPLE_NAMES: cfg.showSecondPerson && cfg.nameBPlaceholder
+      ? `${cfg.nameAPlaceholder} & ${cfg.nameBPlaceholder}`
+      : cfg.nameAPlaceholder,
+    DATE_LABEL: `Select ${cfg.dateLabel}`,
+    VENUE_LINE: `Enter ${cfg.venueLabel}`,
+    TAGLINE: cfg.taglinePlaceholder,
+    SEO_TITLE: `${cfg.label} Invitation`,
+    SEO_DESCRIPTION: `Join us in celebrating our ${cfg.label.toLowerCase()}.`,
+  };
+}
+
 export function resolvePlaceholder(
   value: string | null | undefined,
   fallback: string

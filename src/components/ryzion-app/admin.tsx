@@ -309,6 +309,8 @@ export function AdminPanel() {
         setPurchaseModal({ open: false, user: null });
         setGrantRef("");
         setGrantReason("");
+        window.dispatchEvent(new CustomEvent("ryzion:subscription_updated"));
+        window.dispatchEvent(new CustomEvent("ryzion:modules_updated"));
         loadData();
       }
     } catch (err: any) {
@@ -335,6 +337,8 @@ export function AdminPanel() {
         toast.success(`Subscription ${res.action} applied successfully`);
         setSubModal({ open: false, user: null });
         setSubReason("");
+        window.dispatchEvent(new CustomEvent("ryzion:subscription_updated"));
+        window.dispatchEvent(new CustomEvent("ryzion:modules_updated"));
         loadData();
       }
     } catch (err: any) {
@@ -984,75 +988,203 @@ export function AdminPanel() {
                       </div>
                     )}
 
-                    {customerSubTab === "modules" && (
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                          <div>
-                            <h4 className="text-sm font-bold text-white">Manual Module Visibility Overrides</h4>
-                            <p className="text-xs text-white/50">Checkbox list governs dynamic sidebar rendering. Unchecked modules will NOT render.</p>
-                          </div>
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            Highest Priority Override
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {MODULE_OPTIONS.map((m) => {
-                            const isChecked = !(customerDetails?.modules || []).includes(m.code);
-                            return (
-                              <div key={m.code} className="p-3 rounded-2xl border border-white/10 bg-white/5 space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <label className="flex items-center gap-2.5 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={isChecked}
-                                      onChange={async (e) => {
-                                        const currentDisabled: string[] = customerDetails?.modules || [];
-                                        const nextDisabled = e.target.checked
-                                          ? currentDisabled.filter((c: string) => c !== m.code)
-                                          : [...currentDisabled, m.code];
-                                        
-                                        const { setManualModuleOverride } = await import("@/lib/module-access.server");
-                                        await setManualModuleOverride({
-                                          data: {
-                                            targetId: selectedUser.id,
-                                            targetType: "user",
-                                            moduleCode: m.code,
-                                            state: e.target.checked ? "Visible" : "Hidden",
-                                            reason: `Platform Admin manual ${e.target.checked ? "enable" : "disable"} override`,
-                                          },
-                                        });
-
-                                        setCustomerDetails({ ...customerDetails, modules: nextDisabled });
-                                        window.dispatchEvent(
-                                          new CustomEvent("ryzion:modules_updated", {
-                                            detail: { disabledModules: nextDisabled },
-                                          })
-                                        );
-                                        toast.success(`Module ${m.label} set to '${e.target.checked ? "Visible" : "Hidden"}'`);
-                                      }}
-                                      className="h-4 w-4 accent-emerald-500 rounded"
-                                    />
-                                    <span className="text-xs font-bold text-white">{m.label}</span>
-                                  </label>
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold ${
-                                      isChecked
-                                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                                        : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                                    }`}
-                                  >
-                                    {isChecked ? "Visible" : "Hidden"}
-                                  </span>
+                    {customerSubTab === "subscriptions" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Active Subscriptions & Tier History</h4>
+                        {(customerDetails?.subscriptions || []).length === 0 ? (
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No active subscriptions found for this user.</div>
+                        ) : (
+                          <div className="space-y-2">
+                            {(customerDetails?.subscriptions || []).map((s: any) => (
+                              <div key={s.id || s.created_at} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                                <div>
+                                  <div className="font-bold text-emerald-400 text-sm">{s.plan} Plan</div>
+                                  <div className="text-white/40 text-[11px] mt-0.5">
+                                    Renews: {s.renews_at ? new Date(s.renews_at).toLocaleDateString() : "Lifetime"} • Status: {s.status || "Active"}
+                                  </div>
                                 </div>
-                                <div className="flex items-center justify-between text-[10px] text-white/40 border-t border-white/5 pt-1.5">
-                                  <span>Resolution Hierarchy:</span>
-                                  <span className="text-amber-400 font-semibold">Manual Override</span>
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                  {s.status || "Active"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {customerSubTab === "purchases" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Item Purchases & One-Off Grants</h4>
+                        {(customerDetails?.purchases || []).length === 0 ? (
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No purchases found for this user.</div>
+                        ) : (
+                          <div className="space-y-2">
+                            {(customerDetails?.purchases || []).map((p: any) => (
+                              <div key={p.id || p.created_at} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                                <div>
+                                  <div className="font-bold text-purple-300 text-sm">{p.item_type}</div>
+                                  <div className="text-white/40 text-[11px] mt-0.5">
+                                    Invoice: {p.invoice_id || "N/A"} • Method: {p.payment_method} • Ref: {p.reference_number || "Direct"}
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="font-bold text-white text-sm">₹{p.amount}</div>
+                                  <div className="text-[10px] text-emerald-400 font-mono capitalize">{p.status || "completed"}</div>
                                 </div>
                               </div>
-                            );
-                          })}
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {customerSubTab === "invitations" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Digital Invitation Portals</h4>
+                        {(customerDetails?.invitations || []).length === 0 ? (
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No invitation accounts associated with this user.</div>
+                        ) : (
+                          <div className="space-y-2">
+                            {(customerDetails?.invitations || []).map((inv: any) => (
+                              <div key={inv.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                                <div>
+                                  <div className="font-bold text-white text-sm">{inv.bride_name || "Bride"} & {inv.groom_name || "Groom"}</div>
+                                  <div className="text-white/40 text-[11px] mt-0.5">
+                                    URL: ryzion.app/{inv.slug || "invite"} • Event Date: {inv.event_date || "Not set"}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${inv.status === "published" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-amber-500/20 text-amber-300 border border-amber-500/30"}`}>
+                                    {inv.status || "Draft"}
+                                  </span>
+                                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 text-white/80 border border-white/20">
+                                    {inv.payment_status === "paid" ? "Paid Account" : "Draft"}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {customerSubTab === "billing" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Billing Ledgers & Transaction Invoices</h4>
+                        {(customerDetails?.billing || []).length === 0 ? (
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No billing ledger entries recorded for this user.</div>
+                        ) : (
+                          <div className="space-y-2">
+                            {(customerDetails?.billing || []).map((b: any) => (
+                              <div key={b.id || b.created_at} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                                <div>
+                                  <div className="font-bold text-white">{b.description || "Transaction"}</div>
+                                  <div className="text-white/40 text-[10px] font-mono mt-0.5">{new Date(b.created_at).toLocaleString()}</div>
+                                </div>
+                                <div className="font-bold text-emerald-400 text-sm">₹{b.amount}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {customerSubTab === "storage" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Storage Quota & Asset Usage</h4>
+                        <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+                          <div className="flex justify-between items-center text-sm font-bold">
+                            <span className="text-white">Allocated Storage</span>
+                            <span className="text-emerald-400">{customerDetails?.storage?.usedGb || 0} GB / {customerDetails?.storage?.allocatedGb || 10} GB</span>
+                          </div>
+                          <div className="w-full bg-white/10 rounded-full h-3 overflow-hidden">
+                            <div
+                              className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  (((customerDetails?.storage?.usedGb || 0) / (customerDetails?.storage?.allocatedGb || 10)) * 100)
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="text-[11px] text-white/40">Includes uploaded photos, wedding videos, gallery assets, and custom media files.</p>
                         </div>
+                      </div>
+                    )}
+
+                    {customerSubTab === "sessions" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Active Sessions & Device Audit</h4>
+                        {(customerDetails?.sessions || []).length === 0 ? (
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No active login sessions recorded.</div>
+                        ) : (
+                          <div className="space-y-2">
+                            {(customerDetails?.sessions || []).map((sess: any) => (
+                              <div key={sess.session_id || sess.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                                <div>
+                                  <div className="font-bold text-white">{sess.device_name || "Browser Session"} ({sess.browser || "Web"})</div>
+                                  <div className="text-white/40 text-[10px] font-mono mt-0.5">
+                                    IP: {sess.ip_address || "Internal"} • OS: {sess.os || "Unknown"} • Last active: {new Date(sess.last_activity).toLocaleString()}
+                                  </div>
+                                </div>
+                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${sess.revoked ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}>
+                                  {sess.revoked ? "Revoked" : "Active"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {customerSubTab === "permissions" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Role & Access Control Matrix</h4>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <span className="text-white/40 font-semibold block mb-2">Assigned Roles</span>
+                            <div className="flex flex-wrap gap-2">
+                              {(customerDetails?.roles || []).map((r: any) => (
+                                <span key={r.role || r} className="px-2.5 py-1 rounded-full font-mono text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                  {r.role || r}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <span className="text-white/40 font-semibold block mb-2">Effective Privileges</span>
+                            <p className="text-white/80 font-mono text-[11px]">
+                              {selectedUser.role === "superadmin"
+                                ? "FULL PLATFORM ADMIN ACCESS (*)"
+                                : selectedUser.role === "client"
+                                ? "CLIENT PORTAL & WEDDING WEBSITE BUILDER"
+                                : "STUDIO WORKSPACE MEMBER ACCESS"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {customerSubTab === "audit" && (
+                      <div className="space-y-4 text-xs">
+                        <h4 className="text-sm font-bold text-white mb-2">Customer Audit Log Trajectory</h4>
+                        {(customerDetails?.audit || []).length === 0 ? (
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No audit events recorded for this user.</div>
+                        ) : (
+                          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                            {(customerDetails?.audit || []).map((a: any) => (
+                              <div key={a.id || a.created_at} className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-[11px]">
+                                <div>
+                                  <span className="font-bold text-emerald-400 font-mono">{a.event_type}</span>
+                                  <span className="text-white/50 ml-3">{JSON.stringify(a.details)}</span>
+                                </div>
+                                <span className="text-[10px] text-white/40 font-mono">{new Date(a.created_at).toLocaleString()}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -163,6 +163,10 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
     const { data: authUser } = await admin.auth.admin.getUserById(data.userId);
 
+    const invAccount = (invitations || [])[0];
+    const allocMb = invAccount?.storage_limit_mb || 10240;
+    const usedMb = invAccount?.storage_used_mb || 0;
+
     return {
       profile: {
         ...profile,
@@ -176,7 +180,10 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
       purchases: purchases || [],
       invitations: invitations || [],
       billing: ledgers || [],
-      storage: { allocatedGb: 20, usedGb: profile?.storage_used_gb || 2.4 },
+      storage: {
+        allocatedGb: Number((allocMb / 1024).toFixed(1)),
+        usedGb: Number((usedMb / 1024).toFixed(1)),
+      },
       sessions: sessions || [],
       audit: audits || [],
       notifications: notifications || [],
@@ -269,6 +276,16 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       { onConflict: "user_id" },
     );
 
+    // 1b. Sync selected_plan in invitation_accounts
+    try {
+      await admin.from("invitation_accounts").update({
+        selected_plan: newPlan,
+        updated_at: new Date().toISOString(),
+      }).eq("user_id", data.userId);
+    } catch {
+      /* ignore if row doesn't exist yet */
+    }
+
     // 2. Subscription History
     await admin.from("subscription_history").insert({
       user_id: data.userId,
@@ -338,6 +355,27 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
       .single();
 
     if (pErr) throw new Error(pErr.message);
+
+    // 1b. Sync invitation_accounts payment status or storage limits
+    try {
+      if (data.itemType === "invitation_website") {
+        await admin.from("invitation_accounts").update({
+          payment_status: "paid",
+          status: "published",
+          updated_at: new Date().toISOString(),
+        }).eq("user_id", data.userId);
+      } else if (data.itemType.startsWith("storage_")) {
+        const addMb = data.itemType === "storage_100gb" ? 102400 : data.itemType === "storage_20gb" ? 20480 : 5120;
+        const { data: inv } = await admin.from("invitation_accounts").select("storage_limit_mb").eq("user_id", data.userId).maybeSingle();
+        const curLimit = inv?.storage_limit_mb || 10240;
+        await admin.from("invitation_accounts").update({
+          storage_limit_mb: curLimit + addMb,
+          updated_at: new Date().toISOString(),
+        }).eq("user_id", data.userId);
+      }
+    } catch {
+      /* ignore if row doesn't exist yet */
+    }
 
     // 2. Billing Ledger
     await admin.from("billing_ledgers").insert({
