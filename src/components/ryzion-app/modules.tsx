@@ -249,7 +249,7 @@ export const MODULES: ModuleDef[] = [
   // Platform
   {
     id: "admin",
-    label: "Admin Console",
+    label: "Platform Administration",
     href: "/app/admin",
     icon: Shield,
     section: "Platform",
@@ -352,6 +352,17 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
       }
     }
   }, [user]);
+
+  // Event-driven live refresh without page reload
+  useEffect(() => {
+    const handleModulesUpdated = (e: any) => {
+      if (e?.detail?.disabledModules && Array.isArray(e.detail.disabledModules)) {
+        setDisabled(new Set(e.detail.disabledModules));
+      }
+    };
+    window.addEventListener("ryzion:modules_updated", handleModulesUpdated);
+    return () => window.removeEventListener("ryzion:modules_updated", handleModulesUpdated);
+  }, []);
 
   const role = user?.role ?? null;
 

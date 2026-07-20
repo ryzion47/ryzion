@@ -44,7 +44,7 @@ import {
   UserCog,
 } from "lucide-react";
 
-function useSessionUser() {
+export function useSessionUser() {
   const [user, setUser] = useState<{
     id: string;
     email: string;
@@ -64,13 +64,19 @@ function useSessionUser() {
       setLoading(true);
       const { data: s } = await supabase.auth.getSession();
       const authUser = s.session?.user;
+
       if (!authUser) {
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem("ryzion.impersonating_user");
+        }
         if (active) {
           setUser(null);
           setLoading(false);
         }
         return;
       }
+
+      // Fetch logged-in user profile & roles first
       const [{ data: profile, error: profErr }, { data: roles, error: rolesErr }] =
         await Promise.all([
           supabase
@@ -80,11 +86,63 @@ function useSessionUser() {
             .maybeSingle(),
           supabase.from("user_roles").select("role").eq("user_id", authUser.id),
         ]);
-      console.log("DEBUG [useSessionUser] authUser.id:", authUser.id);
-      console.log("DEBUG [useSessionUser] profile:", profile, "error:", profErr);
-      console.log("DEBUG [useSessionUser] roles:", roles, "error:", rolesErr);
+
+      const loggedInRole = roles?.[0]?.role || "member";
+      const isSuperAdmin = loggedInRole === "superadmin";
+
+      const impersonatedEmail =
+        isSuperAdmin && typeof window !== "undefined"
+          ? window.localStorage.getItem("ryzion.impersonating_user")
+          : null;
+
+      if (!isSuperAdmin && typeof window !== "undefined") {
+        window.localStorage.removeItem("ryzion.impersonating_user");
+      }
+
+      if (impersonatedEmail) {
+        const { data: impProfile } = await supabase
+          .from("profiles")
+          .select("id,full_name,email,user_type,company_type,disabled_modules,studio")
+          .eq("email", impersonatedEmail)
+          .maybeSingle();
+
+        if (impProfile) {
+          const { data: impRoles } = await supabase
+            .from("user_roles")
+            .select("role")
+            .eq("user_id", impProfile.id);
+
+          const impRole = impRoles?.[0]?.role || (impProfile.user_type === "INVITATION" ? "client" : "member");
+          const name = impProfile.full_name || impProfile.email;
+          const initials =
+            name
+              .split(" ")
+              .map((p: string) => p[0])
+              .slice(0, 2)
+              .join("")
+              .toUpperCase() || "I";
+
+          if (active) {
+            setUser({
+              id: impProfile.id,
+              email: impProfile.email,
+              full_name: name,
+              role: impRole,
+              initials,
+              user_type: impProfile.user_type || (impRole === "client" ? "INVITATION" : "STUDIO"),
+              company_type: impProfile.company_type || null,
+              disabled_modules: Array.isArray(impProfile.disabled_modules)
+                ? (impProfile.disabled_modules as string[])
+                : null,
+              studio: impProfile.studio || null,
+            });
+            setLoading(false);
+          }
+          return;
+        }
+      }
+
       const name = profile?.full_name || authUser.email || "";
-      const role = roles?.[0]?.role || "member";
       const initials =
         name
           .split(" ")
@@ -92,12 +150,13 @@ function useSessionUser() {
           .slice(0, 2)
           .join("")
           .toUpperCase() || "R";
+
       if (active) {
         setUser({
           id: authUser.id,
           email: profile?.email || authUser.email || "",
           full_name: name,
-          role,
+          role: loggedInRole,
           initials,
           user_type: profile?.user_type || null,
           company_type: profile?.company_type || null,
@@ -110,23 +169,71 @@ function useSessionUser() {
       }
     }
     load();
+
     const { data: sub } = supabase.auth.onAuthStateChange(() => load());
+    window.addEventListener("ryzion:impersonation_changed", load);
+    window.addEventListener("storage", load);
+
     return () => {
       active = false;
       sub.subscription.unsubscribe();
+      window.removeEventListener("ryzion:impersonation_changed", load);
+      window.removeEventListener("storage", load);
     };
   }, []);
   return { user, loading };
 }
 
-/* ============================================================
-   RYZION APP SHELL — Studio workspace redesign reference.
-   Port markup + Tailwind classes into apps/web/src/app/(studio).
-   Tokens live in src/styles.css (@theme) — mirror to your
-   tailwind.config.ts theme.extend for the Next.js app.
-   ============================================================ */
+function TopBanner() {
+  const [impersonatedUser, setImpersonatedUser] = useState<string | null>(null);
 
-// Nav registry has moved to `modules.tsx` (Wedding OS module registry).
+  useEffect(() => {
+    const check = () => {
+      const u = typeof window !== "undefined" ? window.localStorage.getItem("ryzion.impersonating_user") : null;
+      setImpersonatedUser(u);
+    };
+    check();
+    window.addEventListener("storage", check);
+    window.addEventListener("ryzion:impersonation_changed", check);
+    return () => {
+      window.removeEventListener("storage", check);
+      window.removeEventListener("ryzion:impersonation_changed", check);
+    };
+  }, []);
+
+  const handleExitImpersonation = async () => {
+    try {
+      const { adminExitImpersonation } = await import("@/lib/platform-admin.functions");
+      await adminExitImpersonation();
+    } catch {
+      /* ignore */
+    }
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem("ryzion.impersonating_user");
+      window.dispatchEvent(new Event("ryzion:impersonation_changed"));
+      window.location.href = "/app/admin";
+    }
+  };
+
+  if (impersonatedUser) {
+    return (
+      <div className="w-full bg-amber-400 text-amber-950 px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-md z-50 sticky top-0 border-b border-amber-500">
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-700 animate-pulse" />
+          <span>Currently Impersonating: <strong className="underline font-bold">{impersonatedUser}</strong></span>
+        </div>
+        <button
+          onClick={handleExitImpersonation}
+          className="px-3 py-1 rounded-lg bg-amber-950 text-amber-100 hover:bg-black font-medium transition-colors text-xs shadow cursor-pointer"
+        >
+          Exit Impersonation
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}
 
 export function Layout({
   children,
@@ -179,11 +286,7 @@ export function Layout({
   const isRedirecting = useMemo(() => {
     if (!user) return false;
     if (user.user_type === "INVITATION") {
-      return (
-        path.startsWith("/app") &&
-        !path.startsWith("/app/welcome") &&
-        !path.startsWith("/app/onboarding")
-      );
+      return path.startsWith("/app/admin");
     } else if (user.user_type === "STUDIO") {
       return path.startsWith("/invitations");
     }
@@ -193,17 +296,36 @@ export function Layout({
   useEffect(() => {
     if (!user) return;
     if (user.user_type === "INVITATION") {
-      if (
-        path.startsWith("/app") &&
-        !path.startsWith("/app/welcome") &&
-        !path.startsWith("/app/onboarding")
-      ) {
+      if (path.startsWith("/app/admin")) {
         navigate({ to: "/invitations" });
       }
     } else if (user.user_type === "STUDIO") {
       if (path.startsWith("/invitations")) {
         navigate({ to: "/app" });
       }
+    }
+
+    // Module Security Guard (Enforce backend & route security)
+    const ROUTE_MODULE_MAP: Record<string, string> = {
+      "/app/crm": "crm",
+      "/app/client-portal": "client-portal",
+      "/app/marketplace": "marketplace",
+      "/app/vendor": "vendors",
+      "/app/projects": "projects",
+      "/app/calendar": "calendar",
+      "/app/tasks": "tasks",
+      "/app/builder": "builder",
+      "/app/ai": "ai",
+      "/app/finance": "finance",
+      "/app/team": "team",
+      "/app/analytics": "analytics",
+      "/app/storage": "storage",
+    };
+
+    const targetModule = ROUTE_MODULE_MAP[path];
+    if (targetModule && Array.isArray(user.disabled_modules) && user.disabled_modules.includes(targetModule)) {
+      toast.error(`Access Denied: The '${targetModule}' module is restricted by permission hierarchy.`);
+      navigate({ to: "/app" });
     }
   }, [user, path, navigate]);
 
@@ -248,6 +370,7 @@ export function Layout({
       <ModuleRegistryProvider user={user}>
         <div className={dark ? "dark" : ""}>
           <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased selection:bg-[color-mix(in_oklab,var(--op-brand)_35%,transparent)]">
+            <TopBanner />
             <div className="pointer-events-none fixed inset-0 opacity-70">
               <div className="absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand)_22%,transparent),transparent)]" />
               <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand-2)_18%,transparent),transparent)]" />
@@ -362,6 +485,9 @@ function Sidebar({ activePath }: { activePath: string }) {
       { id: "profile", label: "Profile", href: "/invitations/profile", icon: UserCog },
     ];
 
+    const disabledSet = new Set(user.disabled_modules || []);
+    const visibleLinks = invitationLinks.filter((link) => !disabledSet.has(link.id));
+
     return (
       <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-[#0a0a0b] p-4 text-white">
         {/* Bride & Groom Header */}
@@ -378,7 +504,7 @@ function Sidebar({ activePath }: { activePath: string }) {
         </div>
 
         <nav className="flex-1 space-y-1">
-          {invitationLinks.map((link) => {
+          {visibleLinks.map((link) => {
             const isActive = activePath === link.href;
             return (
               <Link

@@ -87,6 +87,12 @@ export function LoginPage() {
 
     setLoading(false);
     if (signErr) return setError(signErr.message);
+
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem("ryzion.impersonating_user");
+      window.dispatchEvent(new Event("ryzion:impersonation_changed"));
+    }
+
     navigate({ to: "/app" });
   }
 

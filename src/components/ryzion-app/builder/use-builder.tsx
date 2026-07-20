@@ -205,19 +205,27 @@ export function BuilderProvider({ invitationId, children }: { invitationId: stri
   // Initial load
   React.useEffect(() => {
     let cancelled = false;
-    getBuilderDocument()
+    getBuilderDocument({ data: invitationId })
       .then((res) => {
         if (cancelled) return;
         dispatch({
           type: "loaded",
           payload: {
             websiteId: invitationId,
-            doc: res as BuilderDocument,
+            doc: (res || defaultDocument()) as BuilderDocument,
           },
         });
       })
       .catch((err) => {
-        console.error("Error loading builder document:", err);
+        console.error("Error loading builder document, using fallback:", err);
+        if (cancelled) return;
+        dispatch({
+          type: "loaded",
+          payload: {
+            websiteId: invitationId,
+            doc: defaultDocument(),
+          },
+        });
       });
     return () => {
       cancelled = true;

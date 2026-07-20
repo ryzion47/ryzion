@@ -1,0 +1,311 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+export type ModuleState =
+  | "Visible"
+  | "Hidden"
+  | "Disabled"
+  | "Read Only"
+  | "Upgrade Required"
+  | "Coming Soon"
+  | "Beta"
+  | "Internal";
+
+export type ResolutionLevel =
+  | "Platform Default"
+  | "Subscription Plan"
+  | "Studio Override"
+  | "Role Override"
+  | "User Override"
+  | "Manual Override";
+
+export type ResolvedModulePermission = {
+  module_code: string;
+  state: ModuleState;
+  isAllowed: boolean;
+  isRendered: boolean;
+  resolvedLevel: ResolutionLevel;
+  reason?: string;
+};
+
+export const ALL_MODULE_CODES = [
+  "dashboard",
+  "builder",
+  "templates",
+  "gallery",
+  "guests",
+  "rsvp",
+  "crm",
+  "finance",
+  "storage",
+  "analytics",
+  "reports",
+  "ai",
+  "marketing",
+  "client-portal",
+  "website-builder",
+  "vendors",
+  "marketplace",
+  "projects",
+  "calendar",
+  "tasks",
+  "team",
+  "settings",
+  "admin",
+];
+
+async function assertSuperAdmin(context: { supabase: any; userId: string }) {
+  const { data, error } = await context.supabase.rpc("has_role", {
+    _user_id: context.userId,
+    _role: "superadmin",
+  });
+  if (error || !data) {
+    throw new Error("Forbidden — Platform Administration access required");
+  }
+}
+
+/* ───────────────────────────────────────────────────────────── 1. Core Resolver Engine */
+
+export async function resolveUserModuleAccess(userId: string): Promise<Record<string, ResolvedModulePermission>> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const admin = supabaseAdmin as any;
+
+  // 1. Fetch User Profile, Roles, Studio
+  const [{ data: profile }, { data: userRoles }, { data: studio }] = await Promise.all([
+    admin.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    admin.from("user_roles").select("role").eq("user_id", userId),
+    admin.from("studios").select("*").maybeSingle(),
+  ]);
+
+  const userPlan = profile?.plan || studio?.plan || "FREE";
+  const userRole = userRoles?.[0]?.role || "member";
+  const studioId = profile?.studio_id || studio?.id || null;
+
+  // 2. Fetch Overrides Across All 6 Levels
+  const [
+    { data: planDefaults },
+    { data: studioOverrides },
+    { data: roleOverrides },
+    { data: userOverrides },
+    { data: manualOverrides },
+  ] = await Promise.all([
+    admin.from("plan_module_defaults").select("*").eq("plan", userPlan),
+    studioId
+      ? admin.from("studio_module_overrides").select("*").eq("studio_id", studioId)
+      : Promise.resolve({ data: [] }),
+    admin.from("role_module_overrides").select("*").eq("role", userRole),
+    admin.from("user_module_overrides").select("*").eq("user_id", userId),
+    admin
+      .from("manual_module_overrides")
+      .select("*")
+      .or(`target_id.eq.${userId},target_id.eq.${studioId || "00000000-0000-0000-0000-000000000000"}`),
+  ]);
+
+  // Index maps for lookup
+  const planMap = new Map<string, string>();
+  (planDefaults || []).forEach((d: any) => planMap.set(d.module_code, d.state));
+
+  const studioMap = new Map<string, string>();
+  (studioOverrides || []).forEach((d: any) => studioMap.set(d.module_code, d.state));
+
+  const roleMap = new Map<string, string>();
+  (roleOverrides || []).forEach((d: any) => roleMap.set(d.module_code, d.state));
+
+  const userMap = new Map<string, string>();
+  (userOverrides || []).forEach((d: any) => userMap.set(d.module_code, d.state));
+
+  const manualMap = new Map<string, { state: string; reason: string }>();
+  (manualOverrides || []).forEach((d: any) => manualMap.set(d.module_code, { state: d.state, reason: d.reason }));
+
+  // Legacy profile disabled_modules check fallback
+  const disabledSet = new Set(profile?.disabled_modules || []);
+
+  const result: Record<string, ResolvedModulePermission> = {};
+
+  for (const code of ALL_MODULE_CODES) {
+    let state: ModuleState = "Visible";
+    let resolvedLevel: ResolutionLevel = "Platform Default";
+    let reason: string | undefined = undefined;
+
+    // Level 1: Platform Default
+    state = "Visible";
+    resolvedLevel = "Platform Default";
+
+    // Level 2: Subscription Plan
+    if (planMap.has(code)) {
+      state = planMap.get(code) as ModuleState;
+      resolvedLevel = "Subscription Plan";
+    }
+
+    // Level 3: Studio Override
+    if (studioMap.has(code)) {
+      state = studioMap.get(code) as ModuleState;
+      resolvedLevel = "Studio Override";
+    }
+
+    // Level 4: Role Override
+    if (roleMap.has(code)) {
+      state = roleMap.get(code) as ModuleState;
+      resolvedLevel = "Role Override";
+    }
+
+    // Level 5: User Override / Legacy profile disabled_modules
+    if (userMap.has(code)) {
+      state = userMap.get(code) as ModuleState;
+      resolvedLevel = "User Override";
+    } else if (disabledSet.has(code)) {
+      state = "Hidden";
+      resolvedLevel = "User Override";
+    }
+
+    // Level 6: Manual Module Visibility Override (Highest Priority Always Wins)
+    if (manualMap.has(code)) {
+      const m = manualMap.get(code)!;
+      state = m.state as ModuleState;
+      resolvedLevel = "Manual Override";
+      reason = m.reason;
+    }
+
+    const isAllowed = state === "Visible" || state === "Read Only" || state === "Beta";
+    const isRendered = state !== "Hidden" && state !== "Internal" && state !== "Disabled";
+
+    result[code] = {
+      module_code: code,
+      state,
+      isAllowed,
+      isRendered,
+      resolvedLevel,
+      reason,
+    };
+  }
+
+  return result;
+}
+
+/* ───────────────────────────────────────────────────────────── 2. Server Security Middleware Guard */
+
+export async function assertModuleAccess(userId: string, moduleCode: string): Promise<ResolvedModulePermission> {
+  const resolved = await resolveUserModuleAccess(userId);
+  const perm = resolved[moduleCode];
+  if (!perm || !perm.isAllowed) {
+    throw new Error(`Forbidden — Access to module '${moduleCode}' is restricted (${perm?.state || "Hidden"})`);
+  }
+  return perm;
+}
+
+/* ───────────────────────────────────────────────────────────── 3. Server Functions Exports */
+
+export const getResolvedUserModules = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId?: string }) => data)
+  .handler(async ({ data, context }) => {
+    const targetUserId = data?.userId || context.userId;
+    return resolveUserModuleAccess(targetUserId);
+  });
+
+export const setManualModuleOverride = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    targetId: string;
+    targetType: "user" | "studio";
+    moduleCode: string;
+    state: ModuleState;
+    reason: string;
+  }) => {
+    if (!data?.targetId || !data?.moduleCode || !data?.state || !data?.reason) {
+      throw new Error("Target ID, Module Code, State, and mandatory Reason required");
+    }
+    return data;
+  })
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    // Fetch Old State for Audit Log
+    const { data: oldRow } = await admin
+      .from("manual_module_overrides")
+      .select("state")
+      .eq("target_id", data.targetId)
+      .eq("module_code", data.moduleCode)
+      .maybeSingle();
+
+    const oldState = oldRow?.state || "None";
+
+    // 1. Upsert Manual Override
+    await admin.from("manual_module_overrides").upsert(
+      {
+        target_id: data.targetId,
+        target_type: data.targetType,
+        module_code: data.moduleCode,
+        state: data.state,
+        is_forced: true,
+        reason: data.reason,
+        updated_by: context.userId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "target_id,target_type,module_code" }
+    );
+
+    // Also update legacy profile disabled_modules if user
+    if (data.targetType === "user") {
+      const { data: profile } = await admin.from("profiles").select("disabled_modules").eq("id", data.targetId).maybeSingle();
+      const currentDisabled: string[] = profile?.disabled_modules || [];
+      let updatedDisabled: string[];
+      if (data.state === "Hidden" || data.state === "Disabled") {
+        updatedDisabled = Array.from(new Set([...currentDisabled, data.moduleCode]));
+      } else {
+        updatedDisabled = currentDisabled.filter((c) => c !== data.moduleCode);
+      }
+      await admin.from("profiles").update({ disabled_modules: updatedDisabled }).eq("id", data.targetId);
+    }
+
+    // 2. Module Audit Event
+    await admin.from("module_audit_events").insert({
+      admin_id: context.userId,
+      target_id: data.targetType === "user" ? data.targetId : null,
+      module_code: data.moduleCode,
+      old_state: oldState,
+      new_state: data.state,
+      reason: data.reason,
+    });
+
+    // 3. User Notification
+    if (data.targetType === "user") {
+      const actionText = data.state === "Visible" || data.state === "Beta" ? "GRANTED" : "REVOKED / RESTRICTED";
+      await admin.from("notifications").insert({
+        user_id: data.targetId,
+        title: `Module Access ${actionText}: ${data.moduleCode.toUpperCase()}`,
+        message: `Your access to the ${data.moduleCode} module has been updated to '${data.state}'. Reason: ${data.reason}`,
+        type: "module_visibility",
+      });
+    }
+
+    return { ok: true, moduleCode: data.moduleCode, state: data.state };
+  });
+
+export const setPlanModuleDefault = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { plan: string; moduleCode: string; state: ModuleState }) => {
+    if (!data?.plan || !data?.moduleCode || !data?.state) {
+      throw new Error("Plan, Module Code, and State required");
+    }
+    return data;
+  })
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    await admin.from("plan_module_defaults").upsert(
+      {
+        plan: data.plan,
+        module_code: data.moduleCode,
+        state: data.state,
+      },
+      { onConflict: "plan,module_code" }
+    );
+
+    return { ok: true };
+  });

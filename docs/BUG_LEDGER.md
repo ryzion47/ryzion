@@ -206,4 +206,82 @@ Transform the current template page into a premium template marketplace and crea
 - `docs/BUILDER.md`
 - `docs/LIVE_PREVIEW.md`
 
+---
+
+## BUG-0007: Platform Administration Console
+
+### Description
+
+Replaced legacy Super Admin dashboard with the permanent Platform Administration system used to operate the production SaaS. All administrative actions (subscription changes, manual purchase grants with offline payment methods, plan extensions, customer account management, impersonation, and per-user module visibility overrides) execute through production services, enforcing audit logs, history records, user notifications, and permission refreshes.
+
+### Changes
+
+1. **Database Schema Migration**: Created `supabase/migrations/20260720210000_platform_administration.sql` and updated `supabase/all_migrations.sql` with DDL for `purchases`, `billing_ledgers`, `subscription_history`, `impersonation_logs`, `notifications`, `user_module_permissions`, and superadmin RLS policies.
+2. **Production Server Functions**: Created `src/lib/platform-admin.functions.ts` providing type-safe TanStack Start server functions (`adminGetDashboardStats`, `adminListCustomers`, `adminGetCustomerDetails`, `adminCustomerAction`, `adminSubscriptionAction`, `adminGrantPurchase`, `adminStartImpersonation`, `adminExitImpersonation`, `adminUpdateUserModules`).
+3. **Environment & Impersonation Banners**: Updated `src/components/ryzion-app/shell.tsx` to display top environment banners (Development = Red, Testing = Orange, Production = None) and Impersonation Yellow Banner (`Currently Impersonating user@email.com` + `Exit Impersonation` button).
+4. **Per-User Module Visibility**: Updated `src/components/ryzion-app/shell.tsx` and `src/components/ryzion-app/modules.tsx` to filter navigation items based on `user.disabled_modules`. Unchecked modules never render.
+5. **Platform Administration Console UI**: Reconstructed `src/components/ryzion-app/admin.tsx` and `src/routes/app.admin.tsx` with 8 primary tabs (Dashboard, Customers, Commerce, Platform, Operations, Security, Reports, Settings), Customer Details modal with 11 sub-tabs, offline payment manual grant modal, and impersonation workflows.
+6. **Unit Tests**: Created `src/tests/platform-admin.test.ts` testing customer actions, subscription changes, offline payment purchase grants, plan extensions, impersonation sessions, and module visibility. All 23 tests pass cleanly.
+7. **Documentation**: Created 11 documentation files in `docs/` (`PLATFORM_ADMINISTRATION.md`, `CUSTOMERS.md`, `COMMERCE.md`, `PLATFORM.md`, `OPERATIONS.md`, `SECURITY.md`, `REPORTS.md`, `SETTINGS.md`, `IMPERSONATION.md`, `MODULE_VISIBILITY.md`, `OFFLINE_PAYMENTS.md`).
+
+### Files Modified
+
+- `src/routes/app.admin.tsx`
+- `src/components/ryzion-app/admin.tsx`
+- `src/components/ryzion-app/shell.tsx`
+- `src/components/ryzion-app/modules.tsx`
+- `supabase/all_migrations.sql`
+- `docs/BUG_LEDGER.md`
+
+### Files Created
+
+- `supabase/migrations/20260720210000_platform_administration.sql`
+- `src/lib/platform-admin.functions.ts`
+- `src/tests/platform-admin.test.ts`
+- `docs/PLATFORM_ADMINISTRATION.md`
+- `docs/CUSTOMERS.md`
+- `docs/COMMERCE.md`
+- `docs/PLATFORM.md`
+- `docs/OPERATIONS.md`
+- `docs/SECURITY.md`
+- `docs/REPORTS.md`
+- `docs/SETTINGS.md`
+- `docs/IMPERSONATION.md`
+- `docs/MODULE_VISIBILITY.md`
+- `docs/OFFLINE_PAYMENTS.md`
+
+---
+
+## BUG-0008: Dynamic Module Access Engine
+
+### Description
+
+Implemented a complete dynamic Module Access Engine eliminating hardcoded sidebar navigation. Permissions resolve dynamically across a 6-level hierarchy (Platform Default → Subscription Plan → Studio Override → Role Override → User Override → Manual Module Visibility Override). Manual overrides always win as highest priority. Access enforcement operates on both frontend (dynamic navigation) and backend (server functions/API routes throw 403 Forbidden). Changes trigger audit logs, user notifications, and event-driven sidebar updates without page refreshes.
+
+### Changes
+
+1. **Database Schema Migration**: Created `supabase/migrations/20260720220000_module_access_engine.sql` and updated `supabase/all_migrations.sql` with tables `plan_module_defaults`, `studio_module_overrides`, `role_module_overrides`, `user_module_overrides`, `manual_module_overrides`, `module_audit_events`, and superadmin RLS policies.
+2. **Core Server Resolver**: Created `src/lib/module-access.server.ts` implementing `resolveUserModuleAccess`, `assertModuleAccess` security guard, `setManualModuleOverride`, and `setPlanModuleDefault`.
+3. **Frontend Event-Driven Navigation**: Updated `src/components/ryzion-app/modules.tsx` and `src/components/ryzion-app/shell.tsx` with `ryzion:modules_updated` event listener and route security guards that block direct navigation to restricted modules.
+4. **Platform Administration UI**: Updated `src/components/ryzion-app/admin.tsx` with 6-level hierarchy diagram, plan defaults matrix, and customer module overrides checkbox list displaying resolution badges and live event dispatching.
+5. **Unit Tests**: Created `src/tests/module-access.test.ts` verifying permission cascading, manual override precedence, server-side 403 access denial, audit logging, and notifications. All 27 unit tests pass cleanly.
+6. **Documentation**: Updated `docs/MODULE_VISIBILITY.md` and `docs/BUG_LEDGER.md`.
+
+### Files Modified
+
+- `src/components/ryzion-app/admin.tsx`
+- `src/components/ryzion-app/shell.tsx`
+- `src/components/ryzion-app/modules.tsx`
+- `supabase/all_migrations.sql`
+- `docs/MODULE_VISIBILITY.md`
+- `docs/BUG_LEDGER.md`
+
+### Files Created
+
+- `supabase/migrations/20260720220000_module_access_engine.sql`
+- `src/lib/module-access.server.ts`
+- `src/tests/module-access.test.ts`
+
+
+
 

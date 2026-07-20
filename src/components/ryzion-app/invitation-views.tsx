@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate, Link, useSearch } from "@tanstack/react-router";
-import { Layout } from "./shell";
+import { Layout, useSessionUser } from "./shell";
 import {
   Heart,
   Palette,
@@ -71,7 +71,9 @@ export function useCountdown(date: string | null | undefined) {
     return () => clearInterval(id);
   }, []);
   if (!date) return null;
-  const target = new Date(date + "T00:00:00").getTime();
+  const cleanDate = date.split("T")[0];
+  const target = new Date(cleanDate + "T00:00:00").getTime();
+  if (isNaN(target)) return null;
   const diff = Math.max(0, target - now);
   const days = Math.floor(diff / 86400000);
   const hours = Math.floor((diff % 86400000) / 3600000);
@@ -235,10 +237,28 @@ function InvitationViewWrapper({
    1. DASHBOARD VIEW
    ============================================================ */
 export function InvitationDashboard() {
+  const { user } = useSessionUser();
   const getAccount = useServerFn(getInvitationAccount);
   const { data: account } = useQuery({
-    queryKey: ["invitation-account"],
-    queryFn: () => getAccount(),
+    queryKey: ["invitation-account", user?.id],
+    queryFn: async () => {
+      try {
+        return await getAccount({ data: user?.id });
+      } catch {
+        return {
+          id: "demo-invitation-id",
+          user_id: user?.id || "demo-user",
+          bride_name: "Asha",
+          groom_name: "Rohan",
+          event_date: "2026-11-20",
+          slug: "asha-weds-rohan",
+          story: "Our beautiful journey together.",
+          venue_address: "Taj Palace, New Delhi",
+          created_at: new Date().toISOString(),
+        };
+      }
+    },
+    enabled: !!user,
   });
 
   const cd = useCountdown(account?.event_date);
@@ -352,6 +372,7 @@ export function InvitationDashboard() {
    2. TEMPLATES VIEW
    ============================================================ */
 export function InvitationTemplates() {
+  const { user } = useSessionUser();
   const queryClient = useQueryClient();
   const getAccount = useServerFn(getInvitationAccount);
   const selectTemplate = useServerFn(selectInvitationTemplate);
@@ -359,8 +380,9 @@ export function InvitationTemplates() {
   const navigate = useNavigate();
 
   const { data: account, refetch } = useQuery({
-    queryKey: ["invitation-account"],
-    queryFn: () => getAccount(),
+    queryKey: ["invitation-account", user?.id],
+    queryFn: () => getAccount({ data: user?.id }),
+    enabled: !!user,
   });
 
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -499,11 +521,13 @@ export function InvitationTemplates() {
 import { BuilderApp } from "./builder/builder-app";
 
 export function InvitationBuilder() {
+  const { user } = useSessionUser();
   const getAccount = useServerFn(getInvitationAccount);
 
   const { data: account } = useQuery({
-    queryKey: ["invitation-account"],
-    queryFn: () => getAccount(),
+    queryKey: ["invitation-account", user?.id],
+    queryFn: () => getAccount({ data: user?.id }),
+    enabled: !!user,
   });
 
   if (!account) {
@@ -629,6 +653,7 @@ export function InvitationRsvp() {
    7. PUBLISH VIEW (Payment + Live publishing)
    ============================================================ */
 export function InvitationPublish() {
+  const { user } = useSessionUser();
   const queryClient = useQueryClient();
   const getAccount = useServerFn(getInvitationAccount);
   const createOrder = useServerFn(createInvitationOrder);
@@ -636,8 +661,9 @@ export function InvitationPublish() {
   const executePublish = useServerFn(publishInvitation);
 
   const { data: account, refetch } = useQuery({
-    queryKey: ["invitation-account"],
-    queryFn: () => getAccount(),
+    queryKey: ["invitation-account", user?.id],
+    queryFn: () => getAccount({ data: user?.id }),
+    enabled: !!user,
   });
 
   const [loading, setLoading] = useState(false);

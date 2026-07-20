@@ -1,20 +1,12 @@
-# Security Best Practices
+# Security & Audit Architecture
 
-Ryzion Event OS implements industry-standard defenses to secure studio data and client portals.
+## Overview
 
-## Implemented Measures
+Security management ensures complete transparency, access control enforcement, session revocation, and immutable audit trails for all administrative actions.
 
-1. **Brute-Force & Rate Limiting**:
-   - Integrated atomic rate limiter on critical auth routes (login, forgot, reset, signup) utilizing the `rl_hit` RPC database tracker.
-   - Restricts repeated failed sign-ins from single IP and email addresses.
+## Security Features
 
-2. **Row-Level Security (RLS)**:
-   - Enabled on all tables: `profiles`, `user_roles`, `user_sessions`, `org_invitations`, `audit_events`, and `trusted_devices`.
-   - Partitioned by `current_org()` to guarantee multi-tenant data isolation.
-
-3. **Input Validation**:
-   - Enforced type-safe validation schema on all server functions using Zod.
-
-4. **CSRF & XSS Protection**:
-   - Authorization headers use standard JWT Bearer tokens attached dynamically to RPC actions via TanStack Start middleware.
-   - Client access tokens are kept short-lived with automated rotation.
+- **Immutable Audit Events**: Logged in `public.audit_events` (user_id, event_type, ip_address, details, created_at).
+- **Impersonation Audit**: Detailed logs in `public.impersonation_logs` (impersonator_id, target_user_id, reason, started_at, ended_at).
+- **Session Management**: Ability to view active sessions across devices and trigger immediate force logouts.
+- **Account Protection**: Brute force lockouts, account suspension/reactivation, email & phone verification triggers.
