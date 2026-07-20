@@ -53,9 +53,9 @@ const USERS: Array<{
   {
     email: "couple@demo.com",
     password: "Couple@12345",
-    full_name: "Asha & Rohan",
+    full_name: "Bride & Groom",
     role: "client",
-    studio: "asha-weds-rohan",
+    studio: "wedding-invitation",
     label: "Client (Couple)",
   },
 ];

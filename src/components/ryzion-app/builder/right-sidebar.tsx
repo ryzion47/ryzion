@@ -362,7 +362,7 @@ function SiteSettings() {
 
       <PanelGroup title="SEO & sharing">
         <Field label="Page title">
-          <TextControl value={settings.seoTitle ?? ""} onChange={(v) => patchSettings({ seoTitle: v || undefined })} placeholder="Asha weds Rohan" />
+          <TextControl value={settings.seoTitle ?? ""} onChange={(v) => patchSettings({ seoTitle: v || undefined })} placeholder="e.g. Priya & Rahul's Wedding" />
         </Field>
         <Field label="Description">
           <TextControl value={settings.seoDescription ?? ""} onChange={(v) => patchSettings({ seoDescription: v || undefined })} multiline />

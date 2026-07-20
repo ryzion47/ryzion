@@ -150,4 +150,40 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
       expect(res.templateId).toBe("royal");
     });
   });
+
+  describe("BUG-0009 Template Engine Data Integrity Tests", () => {
+    test("applyTemplateToDocument preserves user invitation content (Priya & Rahul) when switching templates", async () => {
+      const { applyTemplateToDocument, WEBSITE_TEMPLATES, createDocumentForAccount } = await import("../lib/builder-types");
+
+      // User's custom invitation document
+      const userDoc = createDocumentForAccount({
+        bride_name: "Priya",
+        groom_name: "Rahul",
+        event_date: "2026-12-15",
+        venue_address: "Taj Lake Palace, Udaipur",
+      });
+
+      const heroSecBefore = userDoc.sections.find((s) => s.type === "HERO");
+      expect(heroSecBefore?.data.nameA).toBe("Priya");
+      expect(heroSecBefore?.data.nameB).toBe("Rahul");
+
+      // Switch to Minimal Editorial template
+      const minimalTpl = WEBSITE_TEMPLATES.find((t) => t.id === "tpl-minimal-wedding")!;
+      const switchedDoc = applyTemplateToDocument(userDoc, minimalTpl);
+
+      const heroSecAfter = switchedDoc.sections.find((s) => s.type === "HERO");
+      expect(heroSecAfter?.data.nameA).toBe("Priya");
+      expect(heroSecAfter?.data.nameB).toBe("Rahul");
+      expect(switchedDoc.theme.preset).toBe("minimal-white");
+    });
+
+    test("DEFAULT_CONTENT uses generic placeholders and never outputs demo names Asha/Rohan", async () => {
+      const { DEFAULT_CONTENT } = await import("../lib/builder-types");
+      expect(DEFAULT_CONTENT.HERO.nameA).toBe("Bride");
+      expect(DEFAULT_CONTENT.HERO.nameB).toBe("Groom");
+      expect(DEFAULT_CONTENT.HERO.dateLabel).toBe("Select Wedding Date");
+      expect(DEFAULT_CONTENT.HERO.venueLine).toBe("Enter Venue");
+      expect(DEFAULT_CONTENT.FOOTER.hashtag).toBe("#YourWedding");
+    });
+  });
 });

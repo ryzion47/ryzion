@@ -65,15 +65,15 @@ export const SECTION_CATALOG: {
     sub: "Names, date & opening moment",
     defaults: {
       eyebrow: "Together with their families",
-      nameA: "Asha",
-      nameB: "Rohan",
+      nameA: "Bride",
+      nameB: "Groom",
       joiner: "&",
       tagline: "Two families, one celebration",
-      dateLabel: "Thursday, 20 August 2026",
-      venueLine: "The Leela Palace, Bengaluru",
+      dateLabel: "Select Wedding Date",
+      venueLine: "Enter Venue",
       ctaLabel: "RSVP now",
       ctaHref: "#rsvp",
-      hashtag: "#AshaWedsRohan",
+      hashtag: "#YourWedding",
     },
   },
   {
@@ -83,7 +83,7 @@ export const SECTION_CATALOG: {
     sub: "Live days · hours · min · sec",
     defaults: {
       title: "Counting every moment",
-      targetDate: "2026-08-20T18:00:00",
+      targetDate: "",
     },
   },
   {
@@ -93,14 +93,14 @@ export const SECTION_CATALOG: {
     sub: "Portraits and short bios",
     defaults: {
       bride: {
-        name: "Asha Menon",
+        name: "Bride",
         role: "The Bride",
-        bio: "Architect from Kochi. Loves rain and slow mornings.",
+        bio: "Tell your story...",
       },
       groom: {
-        name: "Rohan Sharma",
+        name: "Groom",
         role: "The Groom",
-        bio: "Product designer from Delhi. Runs on filter coffee.",
+        bio: "Tell your story...",
       },
     },
   },
@@ -113,15 +113,15 @@ export const SECTION_CATALOG: {
       title: "Our Story",
       items: [
         {
-          date: "May 2021",
+          date: "May 2024",
           title: "The first message",
-          body: "A late-night reply that turned into 3 hours.",
+          body: "Tell your story...",
         },
-        { date: "Feb 2023", title: "Kodaikanal", body: "One trip. One decision. Everything." },
+        { date: "Feb 2025", title: "Special moment", body: "Tell your story..." },
         {
-          date: "Dec 2025",
+          date: "Dec 2026",
           title: "The proposal",
-          body: "On the terrace, exactly where it started.",
+          body: "Tell your story...",
         },
       ],
     },
@@ -133,8 +133,8 @@ export const SECTION_CATALOG: {
     sub: "Blessings from both sides",
     defaults: {
       title: "With the blessings of",
-      brideParents: { line1: "Mr. & Mrs. Menon", line2: "Kochi" },
-      groomParents: { line1: "Mr. & Mrs. Sharma", line2: "New Delhi" },
+      brideParents: { line1: "Enter Parent Names", line2: "City" },
+      groomParents: { line1: "Enter Parent Names", line2: "City" },
     },
   },
   {
@@ -145,10 +145,8 @@ export const SECTION_CATALOG: {
     defaults: {
       title: "Our Wedding Squad",
       members: [
-        { name: "Neha", role: "Maid of Honor" },
-        { name: "Arjun", role: "Best Man" },
-        { name: "Kavya", role: "Bridesmaid" },
-        { name: "Vikram", role: "Groomsman" },
+        { name: "Family Member", role: "Maid of Honor" },
+        { name: "Family Member", role: "Best Man" },
       ],
     },
   },
@@ -160,10 +158,7 @@ export const SECTION_CATALOG: {
     defaults: {
       title: "The Celebrations",
       events: [
-        { name: "Haldi", date: "18 Aug 2026", time: "10:00 AM", venue: "Bride's home" },
-        { name: "Mehendi", date: "18 Aug 2026", time: "5:00 PM", venue: "Poolside lawn" },
-        { name: "Sangeet", date: "19 Aug 2026", time: "7:00 PM", venue: "Grand ballroom" },
-        { name: "Wedding", date: "20 Aug 2026", time: "6:00 PM", venue: "The Leela Palace" },
+        { name: "Wedding Ceremony", date: "Select Date", time: "10:00 AM", venue: "Enter Venue" },
       ],
     },
   },
@@ -175,11 +170,8 @@ export const SECTION_CATALOG: {
     defaults: {
       title: "Day of Schedule",
       rows: [
-        { time: "4:00 PM", event: "Guests arrive" },
-        { time: "5:30 PM", event: "Baraat" },
-        { time: "6:30 PM", event: "Ceremony begins" },
-        { time: "8:00 PM", event: "Dinner & Reception" },
-        { time: "11:00 PM", event: "Send-off" },
+        { time: "10:00 AM", event: "Guests arrive" },
+        { time: "11:00 AM", event: "Ceremony begins" },
       ],
     },
   },
@@ -190,9 +182,9 @@ export const SECTION_CATALOG: {
     sub: "Location, hero image, notes",
     defaults: {
       title: "The Venue",
-      name: "The Leela Palace",
-      address: "23, Airport Road, Bengaluru 560008",
-      note: "Valet parking available at the East entrance.",
+      name: "Enter Venue",
+      address: "Enter Address",
+      note: "Parking available.",
     },
   },
   {
@@ -202,7 +194,7 @@ export const SECTION_CATALOG: {
     sub: "Directions and pinned locations",
     defaults: {
       title: "Find your way",
-      query: "The Leela Palace, Bengaluru",
+      query: "Enter Venue",
       note: "Tap the map to open in Google Maps.",
     },
   },
@@ -214,9 +206,7 @@ export const SECTION_CATALOG: {
     defaults: {
       title: "Where to stay",
       hotels: [
-        { name: "The Leela Palace", tier: "Luxury", note: "On-site · Code ASHA-ROHAN" },
-        { name: "Taj Yeshwantpur", tier: "Premium", note: "12 min · Special rate ₹8,500" },
-        { name: "Novotel Techpark", tier: "Comfort", note: "18 min · Bus shuttle" },
+        { name: "Hotel Name", tier: "Luxury", note: "Room block available" },
       ],
     },
   },
@@ -347,7 +337,7 @@ export const SECTION_CATALOG: {
     icon: Flower2,
     sub: "Closing note + hashtag",
     defaults: {
-      hashtag: "#AshaWedsRohan",
+      hashtag: "#YourWedding",
       tagline: "With love, from both families.",
     },
   },

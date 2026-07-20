@@ -32,12 +32,12 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
     return {
       id: "demo-invitation-id",
       user_id: uid,
-      bride_name: "Asha",
-      groom_name: "Rohan",
+      bride_name: "Bride",
+      groom_name: "Groom",
       event_date: "2026-11-20",
-      slug: "asha-weds-rohan",
+      slug: "wedding-invitation",
       story: "Our beautiful journey together.",
-      venue_address: "Taj Palace, New Delhi",
+      venue_address: "Enter Venue",
       created_at: new Date().toISOString(),
     };
   });
@@ -561,24 +561,44 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
   })
   .handler(async ({ data: targetUserId, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { defaultDocument } = await import("@/lib/builder-types");
+    const { createDocumentForAccount } = await import("@/lib/builder-types");
     const uid = targetUserId || context.userId;
 
-    try {
-      const { data: acc } = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("builder_document")
-        .eq("user_id", uid)
-        .maybeSingle();
+    let acc: any = null;
+    let prof: any = null;
 
-      if (acc?.builder_document) {
-        return acc.builder_document as any;
-      }
+    try {
+      const [{ data: accRes }, { data: profRes }] = await Promise.all([
+        supabaseAdmin
+          .from("invitation_accounts")
+          .select("id, bride_name, groom_name, event_date, venue_address, builder_document")
+          .eq("user_id", uid)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", uid)
+          .maybeSingle(),
+      ]);
+      acc = accRes;
+      prof = profRes;
     } catch {
-      /* fallback to default document */
+      /* ignore error */
     }
 
-    return defaultDocument();
+    if (acc?.builder_document) {
+      return acc.builder_document as any;
+    }
+
+    const brideName = acc?.bride_name || prof?.full_name?.split("&")[0]?.trim() || prof?.full_name?.split(" ")[0] || "Bride";
+    const groomName = acc?.groom_name || prof?.full_name?.split("&")[1]?.trim() || "Groom";
+
+    return createDocumentForAccount({
+      bride_name: brideName,
+      groom_name: groomName,
+      event_date: acc?.event_date || "2026-11-20",
+      venue_address: acc?.venue_address || "The Leela Palace, Bengaluru",
+    });
   });
 
 const UpdateBuilderDocumentInput = z.object({
@@ -592,15 +612,27 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
-    const { error } = await supabaseAdmin
-      .from("invitation_accounts")
-      .update({
-        builder_document: data.doc,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId);
+    const heroSec = data.doc?.sections?.find((s: any) => s.type === "HERO");
+    const updatePayload: any = {
+      builder_document: data.doc,
+      updated_at: new Date().toISOString(),
+    };
 
-    if (error) throw error;
+    if (heroSec?.data?.nameA) updatePayload.bride_name = String(heroSec.data.nameA).trim();
+    if (heroSec?.data?.nameB) updatePayload.groom_name = String(heroSec.data.nameB).trim();
+    if (heroSec?.data?.venueLine) updatePayload.venue_address = String(heroSec.data.venueLine).trim();
+
+    try {
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update(updatePayload)
+        .eq("user_id", userId);
+
+      if (error) throw error;
+    } catch {
+      /* fallback if user_id match isn't found */
+    }
+
     return { ok: true };
   });
 

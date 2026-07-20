@@ -9,6 +9,7 @@ import {
   defaultDocument,
   THEME_PRESETS,
   instantiateTemplate,
+  applyTemplateToDocument,
   WEBSITE_TEMPLATES,
 } from "@/lib/builder-types";
 import { getBuilderDocument, updateBuilderDocument } from "@/lib/invitation.functions";
@@ -263,8 +264,8 @@ export function BuilderProvider({ invitationId, children }: { invitationId: stri
     const s = stateRef.current;
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
     if (tpl) {
-      const doc = instantiateTemplate(tpl);
-      dispatch({ type: "replace-doc", doc });
+      const doc = applyTemplateToDocument(s.doc, tpl);
+      dispatch({ type: "replace-doc", doc, keepHistory: true });
     }
   }, []);
 

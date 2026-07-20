@@ -282,6 +282,37 @@ Implemented a complete dynamic Module Access Engine eliminating hardcoded sideba
 - `src/lib/module-access.server.ts`
 - `src/tests/module-access.test.ts`
 
+---
+
+## BUG-0009: Dynamic Builder Data Integrity & Template Engine Overwriting User Data
+
+### Description
+
+Switching website templates replaced the logged-in user's authentic invitation data (Bride Name, Groom Name, Dates, Venue, Story) with hardcoded template demo content (e.g. `Asha & Rohan`, `The Leela Palace`). Hardcoded demo names also persisted in template instantiations and default section catalogs.
+
+### Root Cause
+
+1. **Destructive Template Switcher**: `handleUseTemplate` in `invitation-views.tsx` and `useTemplate` in `use-builder.tsx` called `instantiateTemplate(tpl)`, which generated a brand new document from hardcoded section defaults and executed `updateBuilderDocument` / `replace-doc`, completely overwriting the user's existing section data (`nameA`, `nameB`, `dateLabel`, `venueLine`, `people`, `stories`, `events`, etc.).
+2. **Hardcoded Demo Content**: `DEFAULT_CONTENT` in `builder-types.ts` and `SECTION_CATALOG` in `builder-sections.tsx` contained static demo strings (`Asha`, `Rohan`, `The Leela Palace`, `Bengaluru`, `20 August 2026`) instead of generic placeholders.
+
+### Resolution
+
+1. **Non-Destructive Template Engine**: Created `applyTemplateToDocument(currentDoc, tpl, accContext)` in `src/lib/builder-types.ts`. Switching templates updates the theme (colors, typography, button style, visual effects) and section structure without wiping out user section content (`nameA`, `nameB`, `dateLabel`, `venueLine`, `people`, `stories`, `events`).
+2. **Placeholder System**: Replaced static demo strings in `DEFAULT_CONTENT` and `SECTION_CATALOG` with generic placeholders (`Bride`, `Groom`, `Select Wedding Date`, `Enter Venue`, `Tell your story...`, `#YourWedding`).
+3. **Data Source Resolution Hierarchy**: Implemented resolution priority: `Draft Document` → `Invitation Database` → `Authenticated User` → `Generated Placeholder` → `Null`.
+4. **Bi-Directional Synchronization**: Edits in the Website Builder inspector (Name A, Name B, Venue Line) auto-sync back to `invitation_accounts` (`bride_name`, `groom_name`, `venue_address`), keeping preview mode, canvas, inspector, database, and published websites synchronized.
+5. **Unit Tests**: Added template engine data integrity tests in `src/tests/invitation.test.ts` verifying that switching templates preserves custom user content (`Priya & Rahul`).
+
+### Files Modified
+
+- `src/lib/builder-types.ts`
+- `src/lib/invitation.functions.ts`
+- `src/components/ryzion-app/invitation-views.tsx`
+- `src/components/ryzion-app/builder/use-builder.tsx`
+- `src/components/ryzion-app/builder-sections.tsx`
+- `src/tests/invitation.test.ts`
+- `docs/BUG_LEDGER.md`
+
 
 
 

@@ -28,12 +28,12 @@ function InvitationsLayout() {
         return {
           id: "demo-invitation-id",
           user_id: user?.id || "demo-user",
-          bride_name: "Asha",
-          groom_name: "Rohan",
+          bride_name: "Bride",
+          groom_name: "Groom",
           event_date: "2026-11-20",
-          slug: "asha-weds-rohan",
+          slug: "wedding-invitation",
           story: "Our beautiful journey together.",
-          venue_address: "Taj Palace, New Delhi",
+          venue_address: "Enter Venue",
           created_at: new Date().toISOString(),
         };
       }

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { PLACEHOLDERS } from "./placeholders";
+export * from "./placeholders";
 
 /**
  * Website Builder contract — the single source of truth for section types,
@@ -226,12 +228,12 @@ export function sectionId(): string {
 export const DEFAULT_CONTENT: Record<SectionType, Record<string, any>> = {
   HERO: {
     eyebrow: "Together with their families",
-    nameA: "Asha",
-    nameB: "Rohan",
+    nameA: "Bride",
+    nameB: "Groom",
     joiner: "&",
     tagline: "Two families, one celebration",
-    dateLabel: "Thursday, 20 August 2026",
-    venueLine: "The Leela Palace, Bengaluru",
+    dateLabel: "Select Wedding Date",
+    venueLine: "Enter Venue",
     ctaLabel: "RSVP now",
     ctaHref: "#rsvp",
     image: "",
@@ -240,109 +242,102 @@ export const DEFAULT_CONTENT: Record<SectionType, Record<string, any>> = {
   COUPLE: {
     heading: "Meet the couple",
     people: [
-      { name: "Asha Sharma", role: "The Bride", bio: "Architect, chai enthusiast, keeper of the family playlist.", image: "" },
-      { name: "Rohan Mehta", role: "The Groom", bio: "Engineer, amateur chef, loses every argument to Asha happily.", image: "" },
+      { name: "Bride", role: "The Bride", bio: "Tell your story...", image: "" },
+      { name: "Groom", role: "The Groom", bio: "Tell your story...", image: "" },
     ],
   },
   STORY: {
     heading: "Our story",
     chapters: [
-      { year: "2019", title: "First met", text: "A rainy evening, a shared cab, and a conversation that refused to end." },
-      { year: "2021", title: "The yes", text: "On a trek at sunrise, the question was asked — and answered instantly." },
-      { year: "2026", title: "Forever begins", text: "And now we begin our forever, with you beside us." },
+      { year: "2024", title: "First met", text: "Tell your story..." },
+      { year: "2025", title: "The proposal", text: "Tell your story..." },
+      { year: "2026", title: "Forever begins", text: "Tell your story..." },
     ],
   },
   PARENTS: {
     heading: "With the blessings of",
     sides: [
-      { label: "Bride's parents", names: "Mrs. Sunita & Mr. Rajesh Sharma" },
-      { label: "Groom's parents", names: "Mrs. Kavita & Mr. Anil Mehta" },
+      { label: "Bride's parents", names: "Enter Parent Names" },
+      { label: "Groom's parents", names: "Enter Parent Names" },
     ],
   },
   FAMILY: {
     heading: "The families",
     groups: [
-      { label: "Bride side", members: [{ name: "Priya Sharma", relation: "Sister" }, { name: "Aarav Sharma", relation: "Brother" }] },
-      { label: "Groom side", members: [{ name: "Neha Mehta", relation: "Sister" }, { name: "Dadi Mehta", relation: "Grandmother" }] },
+      { label: "Bride side", members: [{ name: "Family Member", relation: "Relation" }] },
+      { label: "Groom side", members: [{ name: "Family Member", relation: "Relation" }] },
     ],
   },
   EVENTS: {
     heading: "Celebrations",
     items: [
-      { name: "Haldi", date: "18 Aug", time: "10:00 AM", venue: "Sharma Residence", dressCode: "Shades of yellow" },
-      { name: "Sangeet", date: "19 Aug", time: "7:00 PM", venue: "The Leela Palace — Lawns", dressCode: "Sparkle & shine" },
-      { name: "Wedding", date: "20 Aug", time: "11:15 AM Muhurtham", venue: "Grand Ballroom", dressCode: "Traditional" },
+      { name: "Wedding Ceremony", date: "Select Date", time: "10:00 AM", venue: "Enter Venue", dressCode: "Traditional" },
     ],
   },
   SCHEDULE: {
     heading: "Programme",
     days: [
       {
-        label: "Day 1 — 19 August",
+        label: "Wedding Day",
         items: [
-          { time: "7:00 PM", title: "Welcome drinks" },
-          { time: "8:00 PM", title: "Sangeet performances" },
-          { time: "10:00 PM", title: "Dinner & dancing" },
+          { time: "10:00 AM", title: "Welcome Guests" },
+          { time: "11:00 AM", title: "Ceremony" },
         ],
       },
     ],
   },
   VENUE: {
     heading: "The venue",
-    name: "The Leela Palace",
-    city: "Bengaluru",
-    address: "23 HAL Old Airport Rd, Kodihalli, Bengaluru 560008",
-    note: "Valet parking · Rooms blocked for guests",
-    mapsUrl: "https://maps.google.com/?q=The+Leela+Palace+Bengaluru",
+    name: "Enter Venue",
+    city: "City",
+    address: "Enter Address",
+    note: "Parking available",
+    mapsUrl: "",
     image: "",
   },
-  MAP: { heading: "Find your way", embedQuery: "The Leela Palace Bengaluru", zoom: 15 },
+  MAP: { heading: "Find your way", embedQuery: "Enter Venue", zoom: 15 },
   ACCOMMODATION: {
     heading: "Stay with us",
     hotels: [
-      { name: "The Leela Palace", note: "Room block — quote SHARMA-MEHTA", distance: "At the venue", phone: "+91 80 2521 1234" },
-      { name: "Taj MG Road", note: "10 rooms reserved", distance: "4.5 km", phone: "+91 80 6660 4444" },
+      { name: "Hotel Name", note: "Room block available", distance: "Near venue", phone: "Enter Phone" },
     ],
   },
   TRAVEL: {
     heading: "Getting here",
     tips: [
-      { title: "By air", text: "Kempegowda International (BLR) is 40 km away — allow 90 minutes by cab." },
-      { title: "By train", text: "Bengaluru City Junction (SBC) is 9 km from the venue." },
-      { title: "Around town", text: "Uber/Ola work everywhere; the venue has a taxi desk." },
+      { title: "By air", text: "Nearest airport details..." },
+      { title: "By train", text: "Nearest railway station details..." },
     ],
   },
   GALLERY: { heading: "Moments", layout: "grid", images: [] },
   VIDEOS: { heading: "Films", items: [{ title: "Save the date", url: "", provider: "youtube" }] },
   RSVP: {
     heading: "Will you join us?",
-    note: "Please respond by 1 August so we can plan the feast, the rooms and the dance floor.",
-    deadline: "1 August 2026",
+    note: "Please respond so we can plan our special day.",
+    deadline: "Select Deadline",
     collectFood: true,
     collectTravel: true,
   },
   GIFTS: {
     heading: "Your presence is our present",
-    note: "If you wish to bless us, our registry links are below.",
-    links: [{ label: "Amazon wishlist", url: "" }],
+    note: "If you wish to bless us, registry links are below.",
+    links: [{ label: "Registry wishlist", url: "" }],
   },
-  UPI_QR: { heading: "A digital blessing", upiId: "asha@upi", note: "Scan with any UPI app", qrImage: "" },
-  BLESSINGS: { heading: "Blessing wall", note: "Leave a photo, a video or a few kind words — we'll treasure them all." },
+  UPI_QR: { heading: "A digital blessing", upiId: "yourname@upi", note: "Scan with any UPI app", qrImage: "" },
+  BLESSINGS: { heading: "Blessing wall", note: "Leave a photo, a video or a few kind words." },
   FAQ: {
     heading: "Good to know",
     items: [
-      { q: "Can I bring my children?", a: "Absolutely — there's a kids' corner with a nanny at the reception." },
-      { q: "Is there parking?", a: "Yes, complimentary valet at the main porch." },
+      { q: "Is there parking available?", a: "Complimentary parking at the venue." },
     ],
   },
   CONTACT: {
     heading: "Reach us",
     people: [
-      { name: "Priya (Bride's sister)", phone: "+91 98765 43210" },
-      { name: "Karan (Groom's cousin)", phone: "+91 91234 56789" },
+      { name: "Contact Person", phone: "Enter Contact Details" },
     ],
   },
-  FOOTER: { hashtag: "#AshaWedsRohan", note: "We can't wait to celebrate with you.", credit: true },
+  FOOTER: { hashtag: "#YourWedding", note: "We can't wait to celebrate with you.", credit: true },
 };
 
 export function createSection(type: SectionType): BuilderSection {
@@ -452,4 +447,110 @@ export function instantiateTemplate(tpl: WebsiteTemplateDef): BuilderDocument {
 
 export function defaultDocument(): BuilderDocument {
   return instantiateTemplate(WEBSITE_TEMPLATES[0]!);
+}
+
+export function createDocumentForAccount(acc?: {
+  bride_name?: string | null;
+  groom_name?: string | null;
+  event_date?: string | null;
+  venue_address?: string | null;
+  slug?: string | null;
+}): BuilderDocument {
+  const doc = defaultDocument();
+  if (!acc) return doc;
+
+  const bride = acc.bride_name?.trim() || "Bride";
+  const groom = acc.groom_name?.trim() || "Groom";
+  const dateStr = acc.event_date
+    ? new Date(acc.event_date).toLocaleDateString(undefined, {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "Select Wedding Date";
+  const venue = acc.venue_address?.trim() || "Enter Venue";
+  const hashtag = `#${bride.replace(/\s+/g, "")}Weds${groom.replace(/\s+/g, "")}`;
+
+  doc.sections = doc.sections.map((sec) => {
+    if (sec.type === "HERO") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          nameA: bride,
+          nameB: groom,
+          dateLabel: dateStr,
+          venueLine: venue,
+        },
+      };
+    }
+    if (sec.type === "COUPLE") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          people: [
+            { name: bride, role: "The Bride", bio: "Tell your story...", image: "" },
+            { name: groom, role: "The Groom", bio: "Tell your story...", image: "" },
+          ],
+        },
+      };
+    }
+    if (sec.type === "FOOTER") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          hashtag: hashtag,
+        },
+      };
+    }
+    return sec;
+  });
+
+  return doc;
+}
+
+export function applyTemplateToDocument(
+  currentDoc: BuilderDocument,
+  tpl: WebsiteTemplateDef,
+  accContext?: {
+    bride_name?: string | null;
+    groom_name?: string | null;
+    event_date?: string | null;
+    venue_address?: string | null;
+  }
+): BuilderDocument {
+  const newTheme = JSON.parse(
+    JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"])
+  );
+
+  const updatedSections = (currentDoc.sections || []).map((sec) => ({
+    ...sec,
+    style: {
+      ...sec.style,
+      headingFont: newTheme.fonts.display,
+      bodyFont: newTheme.fonts.body,
+    },
+  }));
+
+  const existingTypes = new Set(updatedSections.map((s) => s.type));
+  for (const type of tpl.sectionTypes) {
+    if (!existingTypes.has(type)) {
+      const newSec = createSection(type);
+      if (type === "HERO" && accContext) {
+        if (accContext.bride_name) newSec.data.nameA = accContext.bride_name;
+        if (accContext.groom_name) newSec.data.nameB = accContext.groom_name;
+        if (accContext.venue_address) newSec.data.venueLine = accContext.venue_address;
+      }
+      updatedSections.push(newSec);
+    }
+  }
+
+  return {
+    ...currentDoc,
+    theme: newTheme,
+    sections: updatedSections,
+  };
 }
