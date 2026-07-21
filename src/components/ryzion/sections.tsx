@@ -516,7 +516,7 @@ function FeatureStack({
                 </div>
                 <div className="mt-8">
                   <a
-                    href="#pricing"
+                    href="/pricing"
                     className="inline-flex items-center gap-1.5 text-[14px] font-medium text-black hover:text-[#5B7FFF] transition-colors"
                   >
                     Explore {data.tag} <ArrowRight className="h-4 w-4" />

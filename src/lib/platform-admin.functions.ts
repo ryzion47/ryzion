@@ -24,7 +24,7 @@ export type PurchaseItem =
   | "SMS Credits"
   | "Extra Edit Packs";
 
-export type SubscriptionPlan = "FREE" | "STARTER" | "PROFESSIONAL" | "BUSINESS" | "ENTERPRISE";
+export type SubscriptionPlan = "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "ENTERPRISE";
 
 async function assertSuperAdmin(context: { supabase: any; userId: string }) {
   const { data, error } = await context.supabase.rpc("has_role", {
@@ -260,7 +260,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const newPlan = data.targetPlan || "PROFESSIONAL";
+    const newPlan = data.targetPlan || "STUDIO";
 
     // 1. Update/Insert Subscription Record
     await admin.from("subscriptions").upsert(
@@ -348,7 +348,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
       data.itemType === "Extra Storage" ||
       data.itemType.startsWith("storage_");
 
-    const targetPlan = data.itemType === "Premium Invitation" ? "PROFESSIONAL" : "STANDARD";
+    const targetPlan = data.itemType === "Premium Invitation" ? "PREMIUM" : "STANDARD";
 
     try {
       if (isPublishGrant) {

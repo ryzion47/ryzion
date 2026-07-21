@@ -135,10 +135,10 @@ describe("Platform Administration Unit Tests", () => {
 
   test("adminSubscriptionAction processes subscription upgrades and plan extensions with reason", async () => {
     const upgradeRes = await adminSubscriptionAction({
-      data: { userId: "test-user-id", action: "upgrade", targetPlan: "BUSINESS", reason: "Customer requested upgrade" },
+      data: { userId: "test-user-id", action: "upgrade", targetPlan: "STUDIO", reason: "Customer requested upgrade" },
     });
     expect(upgradeRes.ok).toBe(true);
-    expect(upgradeRes.plan).toBe("BUSINESS");
+    expect(upgradeRes.plan).toBe("STUDIO");
 
     const extendRes = await adminSubscriptionAction({
       data: { userId: "test-user-id", action: "extend", extendDays: 30, reason: "Compensatory extension" },

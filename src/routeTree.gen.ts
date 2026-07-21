@@ -14,6 +14,7 @@ import { Route as Public_slugRouteImport } from './routes/$public_slug'
 import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as InvitationsRouteImport } from './routes/invitations'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AppIndexRouteImport } from './routes/app.index'
@@ -75,6 +76,11 @@ const InvitationsRoute = InvitationsRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -269,6 +275,7 @@ export interface FileRoutesByFullPath {
   '/accept-invite': typeof AcceptInviteRoute
   '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
+  '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/app/admin': typeof AppAdminRoute
@@ -312,6 +319,7 @@ export interface FileRoutesByTo {
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
+  '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/app/admin': typeof AppAdminRoute
@@ -357,6 +365,7 @@ export interface FileRoutesById {
   '/accept-invite': typeof AcceptInviteRoute
   '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
+  '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/app/admin': typeof AppAdminRoute
@@ -403,6 +412,7 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/invitations'
     | '/login'
+    | '/pricing'
     | '/reset-password'
     | '/signup'
     | '/app/admin'
@@ -446,6 +456,7 @@ export interface FileRouteTypes {
     | '/$public_slug'
     | '/accept-invite'
     | '/login'
+    | '/pricing'
     | '/reset-password'
     | '/signup'
     | '/app/admin'
@@ -490,6 +501,7 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/invitations'
     | '/login'
+    | '/pricing'
     | '/reset-password'
     | '/signup'
     | '/app/admin'
@@ -535,6 +547,7 @@ export interface RootRouteChildren {
   AcceptInviteRoute: typeof AcceptInviteRoute
   InvitationsRoute: typeof InvitationsRouteWithChildren
   LoginRoute: typeof LoginRoute
+  PricingRoute: typeof PricingRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   AppAdminRoute: typeof AppAdminRoute
@@ -600,6 +613,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -898,6 +918,7 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptInviteRoute: AcceptInviteRoute,
   InvitationsRoute: InvitationsRouteWithChildren,
   LoginRoute: LoginRoute,
+  PricingRoute: PricingRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   AppAdminRoute: AppAdminRoute,

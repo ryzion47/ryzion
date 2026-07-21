@@ -60,7 +60,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
           maybeSingle: vi.fn().mockResolvedValue({
-            data: { id: "test-user-id", email: "user@test.com", plan: "STARTER", disabled_modules: ["ai"] },
+            data: { id: "test-user-id", email: "user@test.com", plan: "CREATOR", disabled_modules: ["ai"] },
             error: null,
           }),
           update: vi.fn().mockReturnThis(),
@@ -75,7 +75,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       if (table === "studios") {
         return {
           select: vi.fn().mockReturnThis(),
-          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "studio-123", plan: "STARTER" }, error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "studio-123", plan: "CREATOR" }, error: null }),
         };
       }
       if (table === "plan_module_defaults") {

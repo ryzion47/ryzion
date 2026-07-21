@@ -78,7 +78,16 @@ export async function resolveUserModuleAccess(userId: string): Promise<Record<st
     admin.from("studios").select("*").maybeSingle(),
   ]);
 
-  const userPlan = profile?.plan || studio?.plan || "FREE";
+  let userPlan = profile?.plan || studio?.plan || "FREE";
+  // Normalize legacy plans for backward compatibility
+  const upperPlan = userPlan.toUpperCase();
+  if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
+    userPlan = "CREATOR";
+  } else if (upperPlan === "PROFESSIONAL" || upperPlan === "BUSINESS" || upperPlan === "STUDIO") {
+    userPlan = "STUDIO";
+  } else {
+    userPlan = upperPlan;
+  }
   const userRole = userRoles?.[0]?.role || "member";
   const studioId = profile?.studio_id || studio?.id || null;
 

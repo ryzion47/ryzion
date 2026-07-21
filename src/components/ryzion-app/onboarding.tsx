@@ -34,7 +34,7 @@ import { getOnboardingStatus, completeOnboarding } from "@/lib/onboarding.functi
 type CompanyType =
   "photography" | "planner" | "venue" | "decor" | "invitation" | "catering" | "makeup";
 type RoleId = "admin" | "staff" | "photographer" | "vendor";
-type PlanId = "starter" | "pro" | "business";
+type PlanId = "creator" | "studio" | "enterprise";
 
 const COMPANY_TYPES: { id: CompanyType; label: string; blurb: string; Icon: any }[] = [
   {
@@ -193,30 +193,30 @@ const OPTIONAL_MODULES: OptModule[] = [
 ];
 
 const PLAN_DETAILS: Record<PlanId, { label: string; price: string; blurb: string; Icon: any }> = {
-  starter: {
-    label: "Starter",
-    price: "₹0",
-    blurb: "Solo operators, up to 3 weddings/mo",
+  creator: {
+    label: "Creator",
+    price: "₹1,499/mo",
+    blurb: "Freelancers & solo operators, up to 3 team seats",
     Icon: Zap,
   },
-  pro: {
-    label: "Pro",
-    price: "₹1,999",
-    blurb: "Growing teams, up to 15 weddings/mo",
+  studio: {
+    label: "Studio",
+    price: "₹3,499/mo",
+    blurb: "Growing studios & teams, up to 15 team seats",
     Icon: Rocket,
   },
-  business: {
-    label: "Business",
-    price: "₹4,999",
-    blurb: "Large studios, unlimited volume",
+  enterprise: {
+    label: "Enterprise",
+    price: "Custom",
+    blurb: "Large agencies, white-labeling & custom systems",
     Icon: Crown,
   },
 };
 
 function recommendPlan(teamSize: number, weddings: number): PlanId {
-  if (teamSize <= 2 && weddings <= 3) return "starter";
-  if (teamSize <= 10 && weddings <= 15) return "pro";
-  return "business";
+  if (teamSize <= 3 && weddings <= 20) return "creator";
+  if (teamSize <= 15) return "studio";
+  return "enterprise";
 }
 
 const STEPS = ["Company", "Role", "Services", "Team", "Modules", "Plan"] as const;

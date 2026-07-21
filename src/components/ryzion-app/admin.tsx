@@ -136,9 +136,8 @@ const PURCHASE_ITEMS: { name: PurchaseItem; price: number }[] = [
 
 const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   "FREE",
-  "STARTER",
-  "PROFESSIONAL",
-  "BUSINESS",
+  "CREATOR",
+  "STUDIO",
   "ENTERPRISE",
 ];
 
@@ -216,7 +215,7 @@ export function AdminPanel() {
 
   const [subModal, setSubModal] = useState<{ open: boolean; user: any }>({ open: false, user: null });
   const [subAction, setSubAction] = useState<any>("upgrade");
-  const [subTargetPlan, setSubTargetPlan] = useState<SubscriptionPlan>("PROFESSIONAL");
+  const [subTargetPlan, setSubTargetPlan] = useState<SubscriptionPlan>("STUDIO");
   const [subExtendDays, setSubExtendDays] = useState(30);
   const [subReason, setSubReason] = useState("");
 
@@ -668,7 +667,7 @@ export function AdminPanel() {
                   <Card key={plan} className="border-emerald-500/20">
                     <div className="text-xs font-bold text-emerald-400 uppercase tracking-widest">{plan}</div>
                     <div className="text-xl font-black text-white mt-2">
-                      {plan === "FREE" ? "₹0" : plan === "STARTER" ? "₹1,499" : plan === "PROFESSIONAL" ? "₹3,499" : plan === "BUSINESS" ? "₹7,999" : "₹14,999"}
+                      {plan === "FREE" ? "₹0" : plan === "CREATOR" ? "₹1,499" : plan === "STUDIO" ? "₹3,499" : "Custom"}
                       <span className="text-xs font-normal text-white/40">/mo</span>
                     </div>
                     <p className="text-[11px] text-white/50 mt-2">Default workspace tier with full feature capabilities.</p>

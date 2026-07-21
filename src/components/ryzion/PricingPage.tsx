@@ -1,0 +1,1206 @@
+import { useState, useMemo } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { 
+  Check, 
+  Sparkles, 
+  HardDrive, 
+  Users, 
+  Globe, 
+  Building, 
+  HelpCircle, 
+  ChevronDown, 
+  Zap, 
+  Moon, 
+  Sun, 
+  ArrowRight,
+  Shield,
+  MessageSquare
+} from "lucide-react";
+import { Nav } from "./nav";
+import { Footer } from "./rest";
+
+import { 
+  PERSONAL_PLANS, 
+  BUSINESS_PLANS, 
+  STORAGE_TIERS, 
+  ADDONS as CONFIG_ADDONS,
+  type PersonalPlanConfig as PersonalPlan,
+  type BusinessPlanConfig as BusinessPlan,
+  type StorageTierConfig as StorageTier
+} from "@/lib/pricing.config";
+
+const ADDONS = CONFIG_ADDONS.map(a => {
+  const iconMap: Record<string, any> = {
+    team_member: Users,
+    domain: Globe,
+    whitelabel: Building,
+    whatsapp: MessageSquare,
+    sms: Zap,
+    ai: Sparkles
+  };
+  return {
+    ...a,
+    icon: iconMap[a.id] || Sparkles
+  };
+});
+
+// FAQs Definition
+const FAQS = [
+  {
+    q: "Can I upgrade anytime?",
+    a: "Absolutely. You can upgrade, downgrade, or switch between plans at any time. When upgrading, changes are applied instantly and prorated. When downgrading, changes take effect at the end of your billing cycle."
+  },
+  {
+    q: "Can I buy extra storage?",
+    a: "Yes. You can add extra storage (100 GB, 500 GB, or 1 TB) directly inside the billing dashboard. The billing frequency of your extra storage will match your main subscription plan and is subject to the same discounts."
+  },
+  {
+    q: "Can I use my own domain?",
+    a: "Yes! Custom domains are supported on the Personal Premium plan, and all Business plans (Creator, Studio, Enterprise). You can purchase a domain through us or easily configure your existing domain via DNS records."
+  },
+  {
+    q: "Can I invite my team?",
+    a: "Yes. The Creator plan allows up to 3 team members, and the Studio plan includes 15 team seats. If you need more seats on either plan, you can purchase additional seats for ₹199/month per member, or upgrade to Enterprise for unlimited seats."
+  },
+  {
+    q: "Can I cancel anytime?",
+    a: "Yes. Ryzion is a contract-free service for Starter, Premium, Creator, and Studio plans. You can cancel your subscription with a single click in your dashboard. You will continue to have access to your workspace until the end of your billing period."
+  }
+];
+
+export function PricingPage() {
+  const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("yearly");
+  const [isDark, setIsDark] = useState<boolean>(true); // Starting in stunning dark theme by default
+
+  // Calculator State
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("studio");
+  const [extraStorageId, setExtraStorageId] = useState<string | null>(null);
+  const [selectedAddons, setSelectedAddons] = useState<Record<string, boolean>>({});
+  const [teamCount, setTeamCount] = useState<number>(0);
+
+  // FAQ Accordion State
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+
+  // Helper values
+  const isYearly = billingPeriod === "yearly";
+  const discountMultiplier = isYearly ? 0.8 : 1.0;
+
+  // Find active plan details
+  const activeBusinessPlan = useMemo(() => {
+    return BUSINESS_PLANS.find(p => p.id === selectedPlanId) || null;
+  }, [selectedPlanId]);
+
+  const activePersonalPlan = useMemo(() => {
+    return PERSONAL_PLANS.find(p => p.id === selectedPlanId) || null;
+  }, [selectedPlanId]);
+
+  // Calculate live price
+  const priceBreakdown = useMemo(() => {
+    let subtotal = 0;
+    let details: { label: string; price: number; unit: string }[] = [];
+    let isUsageBilled = false;
+    let isOneTime = false;
+
+    // Base Plan
+    if (activePersonalPlan) {
+      isOneTime = true;
+      subtotal += activePersonalPlan.price;
+      details.push({
+        label: `${activePersonalPlan.name} Plan`,
+        price: activePersonalPlan.price,
+        unit: "one-time"
+      });
+    } else if (activeBusinessPlan) {
+      if (activeBusinessPlan.priceMonthly > 0) {
+        const planPrice = Math.round(activeBusinessPlan.priceMonthly * discountMultiplier);
+        subtotal += planPrice;
+        details.push({
+          label: `${activeBusinessPlan.name} Plan`,
+          price: planPrice,
+          unit: "/mo"
+        });
+      } else {
+        // Enterprise custom price
+        return { total: "Custom", details: [], isUsageBilled: false, isOneTime: false, monthlyTotalVal: 0 };
+      }
+    }
+
+    // Extra Storage
+    if (extraStorageId && !isOneTime) {
+      const storageOpt = STORAGE_TIERS.find(s => s.id === extraStorageId);
+      if (storageOpt) {
+        const storagePrice = Math.round(storageOpt.priceMonthly * discountMultiplier);
+        subtotal += storagePrice;
+        details.push({
+          label: `Extra Storage (${storageOpt.size})`,
+          price: storagePrice,
+          unit: "/mo"
+        });
+      }
+    }
+
+    // Addons
+    ADDONS.forEach(addon => {
+      if (selectedAddons[addon.id]) {
+        if (addon.isUsageBased) {
+          isUsageBilled = true;
+        } else if (addon.id === "team_member") {
+          // Extra Team Members (quantity based)
+          const seatPrice = Math.round((addon.priceMonthly || 0) * discountMultiplier);
+          const totalSeatCost = seatPrice * teamCount;
+          if (totalSeatCost > 0) {
+            details.push({
+              label: `${teamCount} × Extra Team Seats`,
+              price: totalSeatCost,
+              unit: "/mo"
+            });
+            subtotal += totalSeatCost;
+          }
+        } else if (addon.priceMonthly && addon.type === "monthly") {
+          const addonPrice = Math.round(addon.priceMonthly * discountMultiplier);
+          subtotal += addonPrice;
+          details.push({
+            label: addon.name,
+            price: addonPrice,
+            unit: "/mo"
+          });
+        } else if (addon.priceYearly && addon.type === "yearly") {
+          // Annual cost divided by 12 for monthly calculation, or shown as yearly
+          if (isYearly) {
+            const yearlyPrice = addon.priceYearly;
+            subtotal += Math.round(yearlyPrice / 12);
+            details.push({
+              label: `${addon.name} (Billed annually)`,
+              price: Math.round(yearlyPrice / 12),
+              unit: "/mo equivalent"
+            });
+          } else {
+            // If monthly billing, custom domain is billed flat yearly
+            details.push({
+              label: `${addon.name} (Billed yearly)`,
+              price: addon.priceYearly,
+              unit: "/yr"
+            });
+          }
+        }
+      }
+    });
+
+    return {
+      total: subtotal,
+      details,
+      isUsageBilled,
+      isOneTime,
+      monthlyTotalVal: subtotal
+    };
+  }, [activePersonalPlan, activeBusinessPlan, extraStorageId, selectedAddons, teamCount, discountMultiplier, isYearly]);
+
+  // Handle plan toggle in calculator
+  const handleSelectPlan = (id: string) => {
+    setSelectedPlanId(id);
+    // Personal plans cannot have subscriptions/storage/team members, reset if personal
+    if (PERSONAL_PLANS.some(p => p.id === id)) {
+      setExtraStorageId(null);
+      setTeamCount(0);
+      setSelectedAddons(prev => ({
+        ...prev,
+        team_member: false,
+        whitelabel: false
+      }));
+    }
+  };
+
+  const toggleAddon = (id: string) => {
+    // Prevent adding team members or whitelabel to personal plans
+    if (PERSONAL_PLANS.some(p => p.id === selectedPlanId) && (id === "team_member" || id === "whitelabel")) {
+      return;
+    }
+    
+    setSelectedAddons(prev => {
+      const next = { ...prev, [id]: !prev[id] };
+      if (id === "team_member" && next[id] && teamCount === 0) {
+        setTeamCount(1);
+      }
+      if (id === "team_member" && !next[id]) {
+        setTeamCount(0);
+      }
+      return next;
+    });
+  };
+
+  const handleAdjustTeamCount = (amount: number) => {
+    const nextCount = Math.max(0, teamCount + amount);
+    setTeamCount(nextCount);
+    if (nextCount > 0) {
+      setSelectedAddons(prev => ({ ...prev, team_member: true }));
+    } else {
+      setSelectedAddons(prev => ({ ...prev, team_member: false }));
+    }
+  };
+
+  return (
+    <div className={`min-h-screen antialiased selection:bg-[#5B7FFF]/20 transition-colors duration-500 ${
+      isDark ? "dark bg-[#050505] text-white" : "bg-[#fafafa] text-black"
+    }`}>
+      {/* Header Nav */}
+      <Nav />
+
+      {/* Hero Section */}
+      <section className="relative pt-36 pb-20 overflow-hidden">
+        {/* Background glow and grids */}
+        <div className={`absolute inset-0 transition-opacity duration-500 ${isDark ? "grid-lines-dark opacity-40" : "grid-lines opacity-20"}`} />
+        
+        {/* Animated Glow Globes */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <motion.div
+            animate={{
+              scale: [1, 1.15, 1],
+              opacity: [0.15, 0.25, 0.15],
+              x: ["-5%", "5%", "-5%"],
+              y: ["-5%", "5%", "-5%"],
+            }}
+            transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
+            className="absolute -top-40 left-1/4 h-[550px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.3),transparent)] filter blur-3xl"
+          />
+          <motion.div
+            animate={{
+              scale: [1.1, 1, 1.1],
+              opacity: [0.12, 0.2, 0.12],
+              x: ["5%", "-5%", "5%"],
+              y: ["5%", "-5%", "5%"],
+            }}
+            transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
+            className="absolute top-10 right-1/4 h-[450px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.25),transparent)] filter blur-3xl"
+          />
+        </div>
+
+        <div className="relative mx-auto max-w-7xl px-6 text-center">
+          {/* Theme switcher */}
+          <div className="absolute top-0 right-6 z-20">
+            <button
+              onClick={() => setIsDark(!isDark)}
+              className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold backdrop-blur transition-all duration-300 ${
+                isDark 
+                  ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20" 
+                  : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
+              }`}
+            >
+              {isDark ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-yellow-400" />
+                  <span>Light Mode</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>Dark Mode</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium tracking-wide uppercase ${
+            isDark ? "border-white/10 bg-white/5 text-white/50" : "border-black/10 bg-black/5 text-black/55"
+          }`}>
+            Pricing Plans
+          </span>
+          
+          <h1 className={`mt-8 font-display text-5xl sm:text-6xl lg:text-[76px] font-semibold tracking-[-0.035em] leading-[0.96] max-w-4xl mx-auto`}>
+            Simple pricing that grows
+            <br />
+            <span className="italic font-serif font-normal bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#d4b8ff] bg-clip-text text-transparent">
+              with your business.
+            </span>
+          </h1>
+          
+          <p className={`mt-6 text-lg max-w-2xl mx-auto leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
+            Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.
+          </p>
+
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+            <a
+              href="/signup"
+              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:shadow-[0_8px_30px_-6px_rgba(91,127,255,0.4)] transition-all"
+            >
+              Start Free
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </a>
+            <a
+              href="#calculator"
+              className={`rounded-full px-7 py-3.5 text-sm font-semibold border transition-all ${
+                isDark 
+                  ? "border-white/10 bg-white/5 text-white hover:bg-white/10" 
+                  : "border-black/10 bg-black/5 text-black hover:bg-black/10"
+              }`}
+            >
+              Interactive Calculator
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing Toggle Section */}
+      <section className="pb-16 flex flex-col items-center justify-center relative z-10">
+        <div className={`p-1.5 rounded-full border flex items-center gap-1 backdrop-blur-md relative ${
+          isDark ? "border-white/10 bg-white/5" : "border-black/10 bg-black/5"
+        }`}>
+          {/* Highlight pill */}
+          <motion.div
+            layoutId="billing-pill"
+            className="absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] shadow-sm pointer-events-none"
+            animate={{
+              x: billingPeriod === "monthly" ? "0%" : "100%"
+            }}
+            transition={{ type: "spring", stiffness: 350, damping: 30 }}
+          />
+
+          <button
+            onClick={() => setBillingPeriod("monthly")}
+            className={`relative px-6 py-2 rounded-full text-xs font-semibold transition-colors duration-300 z-10 ${
+              billingPeriod === "monthly" ? "text-white" : isDark ? "text-white/60 hover:text-white" : "text-black/60 hover:text-black"
+            }`}
+          >
+            Monthly Billing
+          </button>
+          
+          <button
+            onClick={() => setBillingPeriod("yearly")}
+            className={`relative px-6 py-2 rounded-full text-xs font-semibold transition-colors duration-300 z-10 ${
+              billingPeriod === "yearly" ? "text-white" : isDark ? "text-white/60 hover:text-white" : "text-black/60 hover:text-black"
+            }`}
+          >
+            Yearly Billing
+          </button>
+        </div>
+        
+        <span className="mt-3 text-xs font-semibold text-purple-500 flex items-center gap-1">
+          <Sparkles className="h-3 w-3" /> Save 20% yearly on subscriptions & storage
+        </span>
+      </section>
+
+      {/* Personal Plans Section */}
+      <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">
+        <div className="text-center md:text-left mb-12">
+          <span className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}>
+            One-time Event Licenses
+          </span>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
+            For Individuals & Couples
+          </h2>
+          <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
+            Perfect for hosting single milestones, portfolios, or wedding websites. No recurring fees.
+          </p>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+          {PERSONAL_PLANS.map((plan) => (
+            <div
+              key={plan.id}
+              onClick={() => handleSelectPlan(plan.id)}
+              className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                selectedPlanId === plan.id
+                  ? plan.highlighted
+                    ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
+                    : isDark ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]" : "border-[#5B7FFF] bg-blue-50/30"
+                  : isDark 
+                    ? "border-white/10 bg-white/[0.02] hover:border-white/20" 
+                    : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
+              }`}
+            >
+              {plan.highlighted && (
+                <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
+                  Recommended
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className={`text-xs uppercase tracking-wider font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}>
+                    {plan.bestFor}
+                  </span>
+                  {selectedPlanId === plan.id && (
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  )}
+                </div>
+                <h3 className="mt-3 text-2xl font-bold">{plan.name}</h3>
+                <p className={`mt-2 text-xs leading-relaxed ${isDark ? "text-white/50" : "text-black/50"}`}>
+                  {plan.description}
+                </p>
+
+                <div className="mt-6 flex items-baseline gap-1">
+                  <span className="text-4xl font-bold tracking-tight">₹{plan.price}</span>
+                  <span className={`text-xs font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}>
+                    one-time per event
+                  </span>
+                </div>
+
+                <ul className="mt-8 space-y-3.5 text-xs">
+                  {plan.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
+                        <Check className="h-3 w-3 text-[#5B7FFF]" />
+                      </div>
+                      <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-8">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelectPlan(plan.id);
+                  }}
+                  className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
+                    selectedPlanId === plan.id
+                      ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                      : isDark
+                        ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                        : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                  }`}
+                >
+                  {plan.cta}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Business Plans Section */}
+      <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">
+        <div className="text-center md:text-left mb-12">
+          <span className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}>
+            Operating Subscriptions
+          </span>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
+            For Agencies & Businesses
+          </h2>
+          <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
+            Built for wedding planners, photography studios, decorators, and multi-tenant creative agencies.
+          </p>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8 items-stretch">
+          {BUSINESS_PLANS.map((plan) => {
+            const isStudio = plan.id === "studio";
+            const price = plan.priceMonthly > 0 ? Math.round(plan.priceMonthly * discountMultiplier) : null;
+            
+            return (
+              <div
+                key={plan.id}
+                onClick={() => handleSelectPlan(plan.id)}
+                className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                  selectedPlanId === plan.id
+                    ? isStudio
+                      ? "border-[#a855f7] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(168,85,247,0.45)] ring-2 ring-[#a855f7]/30"
+                      : isDark 
+                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]" 
+                        : "border-[#5B7FFF] bg-blue-50/30 text-black"
+                    : isStudio
+                      ? "border-[#a855f7]/30 bg-black text-white hover:border-[#a855f7]/60 hover:shadow-lg shadow-sm"
+                      : isDark
+                        ? "border-white/10 bg-white/[0.02] hover:border-white/20"
+                        : "border-black/10 bg-white hover:border-black/20 hover:shadow-md text-black"
+                }`}
+              >
+                {/* Purple soft glow for Studio */}
+                {isStudio && (
+                  <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.18),transparent)] pointer-events-none" />
+                )}
+
+                {isStudio && (
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-lg">
+                    Studio Selection
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[10px] uppercase font-bold tracking-widest ${
+                      isStudio ? "text-purple-300" : isDark ? "text-white/40" : "text-black/40"
+                    }`}>
+                      {isStudio ? "Most Popular" : plan.name === "Creator" ? "Freelance Suite" : "Enterprise Grade"}
+                    </span>
+                    {selectedPlanId === plan.id && (
+                      <span className="h-2 w-2 rounded-full bg-[#a855f7] animate-pulse" />
+                    )}
+                  </div>
+
+                  <h3 className="mt-3 text-2xl font-bold font-display">{plan.name}</h3>
+                  <p className={`mt-2 text-xs leading-relaxed ${
+                    isStudio ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
+                  }`}>
+                    {plan.description}
+                  </p>
+
+                  <div className="mt-6 flex items-baseline gap-1">
+                    {price ? (
+                      <>
+                        <span className="text-4xl font-bold tracking-tight">₹{price}</span>
+                        <span className={`text-xs font-semibold ${
+                          isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
+                        }`}>
+                          / month
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-4xl font-bold tracking-tight">Custom</span>
+                    )}
+                  </div>
+
+                  {/* Limits block */}
+                  <div className={`mt-6 p-4 rounded-2xl text-xs space-y-2.5 border ${
+                    isStudio 
+                      ? "bg-white/5 border-white/10 text-white/90" 
+                      : isDark 
+                        ? "bg-white/[0.02] border-white/5 text-white/80" 
+                        : "bg-black/[0.02] border-black/5 text-black/80"
+                  }`}>
+                    <div className="flex justify-between">
+                      <span className="opacity-60">Organizations:</span>
+                      <span className="font-semibold">{plan.limits.orgs}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="opacity-60">Team Seats:</span>
+                      <span className="font-semibold">{plan.limits.team}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="opacity-60">Active Clients:</span>
+                      <span className="font-semibold">{plan.limits.clients}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="opacity-60">Active Events:</span>
+                      <span className="font-semibold">{plan.limits.events}</span>
+                    </div>
+                  </div>
+
+                  <ul className="mt-6 space-y-3.5 text-xs">
+                    {plan.features.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2.5">
+                        <div className={`mt-0.5 rounded-full p-0.5 ${
+                          isStudio ? "bg-purple-400/20" : "bg-[#5B7FFF]/10"
+                        }`}>
+                          <Check className={`h-3 w-3 ${isStudio ? "text-purple-400" : "text-[#5B7FFF]"}`} />
+                        </div>
+                        <span className={isStudio ? "text-white/80" : isDark ? "text-white/80" : "text-black/80"}>
+                          {feat}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-8">
+                  {/* Storage detail */}
+                  <div className={`mb-3 text-[11px] text-center font-medium opacity-60 ${
+                    isStudio ? "text-purple-300" : ""
+                  }`}>
+                    Storage: <span className="font-bold">{plan.storageDesc}</span>
+                  </div>
+
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectPlan(plan.id);
+                    }}
+                    className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
+                      selectedPlanId === plan.id
+                        ? isStudio
+                          ? "bg-white text-black hover:bg-white/90"
+                          : "bg-black text-white dark:bg-white dark:text-black"
+                        : isStudio
+                          ? "bg-purple-600 text-white hover:bg-purple-700"
+                          : isDark
+                            ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                            : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                    }`}
+                  >
+                    {plan.cta}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Storage and Addons Interactive Section */}
+      <section id="calculator" className="py-20 border-y border-white/5 relative z-10 bg-black/[0.02] dark:bg-white/[0.01]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="grid lg:grid-cols-12 gap-12 items-start">
+            
+            {/* Configurator Controls - Left */}
+            <div className="lg:col-span-8 space-y-12">
+              
+              {/* Storage Section */}
+              <div className="space-y-6">
+                <div>
+                  <span className="text-[10px] font-bold tracking-widest text-[#a855f7] uppercase">
+                    Storage Add-on
+                  </span>
+                  <h3 className="text-2xl font-bold font-display mt-1">Choose Extra Storage</h3>
+                  <p className={`text-xs mt-1 ${isDark ? "text-white/50" : "text-black/50"}`}>
+                    Need high-speed delivery storage? Select extra allocation. Personal plans have preset limits.
+                  </p>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-4">
+                  {STORAGE_TIERS.map((tier) => {
+                    const price = Math.round(tier.priceMonthly * discountMultiplier);
+                    const disabled = PERSONAL_PLANS.some(p => p.id === selectedPlanId) || selectedPlanId === "enterprise";
+                    
+                    return (
+                      <div
+                        key={tier.id}
+                        onClick={() => !disabled && setExtraStorageId(extraStorageId === tier.id ? null : tier.id)}
+                        className={`relative rounded-2xl p-6 border-2 flex flex-col justify-between transition-all duration-300 ${
+                          disabled
+                            ? "opacity-40 cursor-not-allowed border-dashed bg-transparent"
+                            : extraStorageId === tier.id
+                              ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_8px_30px_rgba(168,85,247,0.15)] cursor-pointer"
+                              : isDark
+                                ? "border-white/10 bg-white/[0.02] hover:border-white/20 cursor-pointer"
+                                : "border-black/10 bg-white hover:border-black/20 cursor-pointer"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <HardDrive className={`h-5 w-5 ${extraStorageId === tier.id ? "text-[#a855f7]" : "opacity-60"}`} />
+                          {extraStorageId === tier.id && (
+                            <div className="h-2 w-2 rounded-full bg-[#a855f7]" />
+                          )}
+                        </div>
+                        <div className="mt-6">
+                          <div className="text-lg font-bold">{tier.size}</div>
+                          <div className="mt-1 flex items-baseline gap-0.5">
+                            <span className="text-sm font-semibold">₹{price}</span>
+                            <span className="text-[10px] opacity-60">/mo</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {PERSONAL_PLANS.some(p => p.id === selectedPlanId) && (
+                  <p className="text-[10px] text-amber-500 font-medium">
+                    * Extra storage add-ons require a Business Plan (Creator or Studio).
+                  </p>
+                )}
+                {selectedPlanId === "enterprise" && (
+                  <p className="text-[10px] text-purple-400 font-medium">
+                    * Enterprise plan includes customizable unlimited storage. Contact sales for details.
+                  </p>
+                )}
+              </div>
+
+              {/* Add-ons Section */}
+              <div className="space-y-6">
+                <div>
+                  <span className="text-[10px] font-bold tracking-widest text-[#a855f7] uppercase">
+                    Custom Integrations
+                  </span>
+                  <h3 className="text-2xl font-bold font-display mt-1">Select Custom Add-ons</h3>
+                  <p className={`text-xs mt-1 ${isDark ? "text-white/50" : "text-black/50"}`}>
+                    Customize your experience with targeted operational integrations.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  {ADDONS.map((addon) => {
+                    const isSelected = !!selectedAddons[addon.id];
+                    const AddonIcon = addon.icon;
+                    
+                    // Disable specific monthly addons for personal plans
+                    const isPersonal = PERSONAL_PLANS.some(p => p.id === selectedPlanId);
+                    const disabled = isPersonal && (addon.id === "team_member" || addon.id === "whitelabel");
+
+                    let displayPrice = addon.displayPrice;
+                    if (addon.priceMonthly && addon.id !== "team_member") {
+                      displayPrice = `₹${Math.round(addon.priceMonthly * discountMultiplier)}/mo`;
+                    }
+
+                    return (
+                      <button
+                        key={addon.id}
+                        disabled={disabled}
+                        onClick={() => toggleAddon(addon.id)}
+                        className={`inline-flex items-center gap-2 rounded-full border px-4.5 py-2.5 text-xs font-semibold transition-all duration-300 relative ${
+                          disabled
+                            ? "opacity-30 cursor-not-allowed border-dashed"
+                            : isSelected
+                              ? "border-[#a855f7] bg-[#a855f7]/10 text-white dark:text-white"
+                              : isDark
+                                ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20"
+                                : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
+                        }`}
+                      >
+                        <AddonIcon className={`h-4 w-4 ${isSelected ? "text-[#a855f7]" : "opacity-60"}`} />
+                        <span>{addon.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold ${
+                          isSelected 
+                            ? "bg-[#a855f7]/20 text-[#a855f7]" 
+                            : isDark ? "bg-white/10 text-white/60" : "bg-black/10 text-black/60"
+                        }`}>
+                          {displayPrice}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Team member quantity editor */}
+                {selectedAddons.team_member && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={`p-5 rounded-2xl border flex items-center justify-between max-w-md ${
+                      isDark ? "bg-white/[0.02] border-white/10" : "bg-black/[0.01] border-black/5"
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-bold">Extra Team Members</div>
+                      <div className={`text-[10px] ${isDark ? "text-white/40" : "text-black/40"}`}>
+                        ₹{Math.round(199 * discountMultiplier)}/month per seat
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <button
+                        onClick={() => handleAdjustTeamCount(-1)}
+                        className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
+                          isDark ? "border-white/10 hover:bg-white/10" : "border-black/10 hover:bg-black/10"
+                        }`}
+                      >
+                        -
+                      </button>
+                      <span className="text-sm font-bold w-4 text-center">{teamCount}</span>
+                      <button
+                        onClick={() => handleAdjustTeamCount(1)}
+                        className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
+                          isDark ? "border-white/10 hover:bg-white/10" : "border-black/10 hover:bg-black/10"
+                        }`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+            </div>
+
+            {/* Dynamic Sticky Cost Estimator - Right */}
+            <div className="lg:col-span-4 lg:sticky lg:top-28">
+              <div className={`rounded-3xl border p-8 space-y-6 ${
+                isDark 
+                  ? "bg-black border-[#a855f7]/30 shadow-[0_20px_50px_rgba(168,85,247,0.15)]" 
+                  : "bg-white border-black/10 shadow-lg"
+              }`}>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-purple-500">
+                  Plan Configuration
+                </h4>
+                
+                {/* Active Plan Detail */}
+                <div className="pb-4 border-b border-white/5 dark:border-white/5">
+                  <div className="text-lg font-bold font-display">
+                    {activePersonalPlan?.name || activeBusinessPlan?.name || "Enterprise"}
+                  </div>
+                  <div className={`text-[11px] mt-1 ${isDark ? "text-white/40" : "text-black/40"}`}>
+                    {activePersonalPlan ? "One-time Event License" : "Operating Business License"}
+                  </div>
+                </div>
+
+                {/* Live cost list */}
+                <div className="space-y-3.5 text-xs">
+                  {priceBreakdown.details.map((item, idx) => (
+                    <div key={idx} className="flex justify-between items-center">
+                      <span className="opacity-70">{item.label}</span>
+                      <span className="font-semibold">
+                        ₹{item.price}
+                        <span className="text-[10px] font-normal opacity-50 ml-0.5">{item.unit}</span>
+                      </span>
+                    </div>
+                  ))}
+
+                  {priceBreakdown.isUsageBilled && (
+                    <div className="flex justify-between items-center text-purple-400">
+                      <span>Usage-based add-ons</span>
+                      <span className="font-semibold text-[10px] uppercase tracking-wider">
+                        + Active usage billing
+                      </span>
+                    </div>
+                  )}
+
+                  {priceBreakdown.details.length === 0 && selectedPlanId === "enterprise" && (
+                    <div className="text-center py-4 text-white/50 text-xs font-medium">
+                      Enterprise customizations require contact. All parameters are negotiable.
+                    </div>
+                  )}
+                </div>
+
+                {/* Total Cost Display */}
+                <div className="pt-5 border-t border-white/5 dark:border-white/5">
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-xs font-bold opacity-60">Estimated Total:</span>
+                    <div className="text-right">
+                      {typeof priceBreakdown.total === "string" ? (
+                        <div className="text-3xl font-extrabold tracking-tight">Custom</div>
+                      ) : (
+                        <>
+                          <div className="text-4xl font-extrabold tracking-tight">
+                            ₹{priceBreakdown.total}
+                          </div>
+                          <div className={`text-[10px] font-semibold mt-1 ${isDark ? "text-white/40" : "text-black/40"}`}>
+                            {priceBreakdown.isOneTime 
+                              ? "One-time fee" 
+                              : isYearly 
+                                ? `Billed annually (₹${priceBreakdown.total * 12}/yr)` 
+                                : "Billed monthly"}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* CTA */}
+                <div className="pt-2">
+                  <a
+                    href={selectedPlanId === "enterprise" ? "/book-demo" : `/signup?plan=${selectedPlanId}`}
+                    className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(91,127,255,0.4)] transition-all"
+                  >
+                    <span>{selectedPlanId === "enterprise" ? "Book Demo Call" : "Get Started Now"}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </a>
+                  <div className={`text-center mt-3 text-[10px] ${isDark ? "text-white/30" : "text-black/30"}`}>
+                    SSL Encrypted. 30-day money-back guarantee.
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* Feature Comparison Table Section */}
+      <section className="py-20 max-w-7xl mx-auto px-6 relative z-10">
+        <div className="text-center mb-16">
+          <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}>
+            Feature Matrix
+          </span>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
+            Compare all plans and capabilities
+          </h2>
+          <p className={`mt-2 text-sm max-w-md mx-auto ${isDark ? "text-white/50" : "text-black/50"}`}>
+            Review standard capabilities to select the perfect plan for your operations.
+          </p>
+        </div>
+
+        {/* Responsive Table Wrapper */}
+        <div className="overflow-x-auto rounded-3xl border border-white/5 dark:border-white/5 shadow-md">
+          <table className="w-full border-collapse text-left text-xs min-w-[700px]">
+            <thead>
+              <tr className={`border-b ${isDark ? "border-white/5 bg-white/[0.01]" : "border-black/5 bg-black/[0.01]"}`}>
+                <th className="p-5 font-bold w-1/4">Features</th>
+                <th className="p-5 font-bold text-center">Starter</th>
+                <th className="p-5 font-bold text-center">Premium</th>
+                <th className="p-5 font-bold text-center">Creator</th>
+                <th className="p-5 font-bold text-center text-purple-400">Studio</th>
+                <th className="p-5 font-bold text-center">Enterprise</th>
+              </tr>
+            </thead>
+            <tbody className={`divide-y ${isDark ? "divide-white/5" : "divide-black/5"}`}>
+              {/* Category: Limits */}
+              <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
+                <td colSpan={6} className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]">
+                  Operational Limits
+                </td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Organizations</td>
+                <td className="p-5 text-center text-opacity-70">-</td>
+                <td className="p-5 text-center text-opacity-70">-</td>
+                <td className="p-5 text-center font-semibold">1</td>
+                <td className="p-5 text-center font-semibold text-purple-400">1</td>
+                <td className="p-5 text-center font-semibold">Unlimited</td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Team Members / Users</td>
+                <td className="p-5 text-center text-opacity-70">1 User</td>
+                <td className="p-5 text-center text-opacity-70">1 User</td>
+                <td className="p-5 text-center font-semibold">3 Seats</td>
+                <td className="p-5 text-center font-semibold text-purple-400">15 Seats</td>
+                <td className="p-5 text-center font-semibold">Unlimited</td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Active Clients</td>
+                <td className="p-5 text-center text-opacity-70">-</td>
+                <td className="p-5 text-center text-opacity-70">-</td>
+                <td className="p-5 text-center font-semibold">50</td>
+                <td className="p-5 text-center font-semibold text-purple-400">Unlimited</td>
+                <td className="p-5 text-center font-semibold">Unlimited</td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Events Managed</td>
+                <td className="p-5 text-center">1 Event</td>
+                <td className="p-5 text-center">1 Event</td>
+                <td className="p-5 text-center font-semibold">20 Active</td>
+                <td className="p-5 text-center font-semibold text-purple-400">Unlimited</td>
+                <td className="p-5 text-center font-semibold">Unlimited</td>
+              </tr>
+
+              {/* Category: Software Capability */}
+              <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
+                <td colSpan={6} className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]">
+                  Module access
+                </td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">CRM Integration</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Website Builder</td>
+                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Digital Invitations</td>
+                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">RSVP & Guest Management</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Client Delivery Gallery</td>
+                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Interactive Client Portal</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Staff & Attendance Portal</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Payroll Automation</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Invoices & Finance</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Analytical Reports</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">AI Assistant</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+
+              {/* Category: Infrastructure & Hosting */}
+              <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
+                <td colSpan={6} className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]">
+                  Hosting & Customization
+                </td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Storage Included</td>
+                <td className="p-5 text-center">1 GB</td>
+                <td className="p-5 text-center">5 GB</td>
+                <td className="p-5 text-center">BYO / Add-on</td>
+                <td className="p-5 text-center text-purple-400 font-semibold">100 GB Included</td>
+                <td className="p-5 text-center">Custom / Unlimited</td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Custom Domain Setup</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Developer API Access</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">White Labeling</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center">-</td>
+                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+              </tr>
+              <tr>
+                <td className="p-5 font-medium">Support Tier</td>
+                <td className="p-5 text-center opacity-70">Community</td>
+                <td className="p-5 text-center opacity-70">Priority</td>
+                <td className="p-5 text-center opacity-70">Standard Email</td>
+                <td className="p-5 text-center opacity-70 text-purple-400 font-semibold">Priority Support</td>
+                <td className="p-5 text-center opacity-70">Dedicated 24/7 SLA</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* FAQ Section */}
+      <section className="py-20 border-t border-white/5 relative z-10 max-w-4xl mx-auto px-6">
+        <div className="text-center mb-16">
+          <HelpCircle className="h-8 w-8 mx-auto text-[#a855f7] mb-3" />
+          <h2 className="text-3xl font-semibold tracking-tight font-display">
+            Frequently Asked Questions
+          </h2>
+          <p className={`mt-2 text-sm ${isDark ? "text-white/50" : "text-black/50"}`}>
+            Got questions? We've got answers. Reach out if you need additional help.
+          </p>
+        </div>
+
+        <div className="space-y-4">
+          {FAQS.map((faq, idx) => {
+            const isOpen = openFaqIndex === idx;
+            
+            return (
+              <div
+                key={idx}
+                className={`rounded-2xl border transition-all duration-300 ${
+                  isOpen
+                    ? isDark 
+                      ? "border-[#a855f7] bg-white/[0.02]" 
+                      : "border-[#a855f7] bg-black/[0.01]"
+                    : isDark 
+                      ? "border-white/5 bg-white/[0.01]" 
+                      : "border-black/5 bg-white hover:border-black/15"
+                }`}
+              >
+                <button
+                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                  className="w-full flex items-center justify-between p-6 text-left"
+                >
+                  <span className="text-sm font-semibold tracking-tight">
+                    {faq.q}
+                  </span>
+                  <motion.div
+                    animate={{ rotate: isOpen ? 180 : 0 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    <ChevronDown className={`h-4.5 w-4.5 ${isOpen ? "text-[#a855f7]" : "opacity-50"}`} />
+                  </motion.div>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.25, ease: "easeInOut" }}
+                      className="overflow-hidden"
+                    >
+                      <div className={`px-6 pb-6 pt-1 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
+                        {faq.a}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* CTA section */}
+      <section className="relative py-32 overflow-hidden border-t border-white/5">
+        {/* Glow effect */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -bottom-40 left-1/2 -translate-x-1/2 h-[400px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.18),transparent)] filter blur-3xl" />
+        </div>
+
+        <div className="relative mx-auto max-w-4xl px-6 text-center">
+          <h2 className="font-display text-4xl sm:text-6xl font-bold tracking-tight leading-[0.98]">
+            Grow your business
+            <br />
+            <span className="italic font-serif font-normal bg-gradient-to-r from-[#a5b8ff] via-white to-[#d4b8ff] bg-clip-text text-transparent">
+              without operational friction.
+            </span>
+          </h2>
+          <p className={`mt-6 text-sm max-w-lg mx-auto ${isDark ? "text-white/50" : "text-black/50"}`}>
+            Ready to configure your workflows, build responsive client sites, and coordinate your studio on one operating system? Start today.
+          </p>
+
+          <div className="mt-8 flex flex-wrap justify-center items-center gap-4">
+            <a
+              href="/signup"
+              className="inline-flex items-center gap-2 rounded-full bg-white text-black px-7 py-3.5 text-xs font-bold shadow-md hover:bg-white/90 transition-all"
+            >
+              Get Started Free
+            </a>
+            <a
+              href="/book-demo"
+              className={`inline-flex items-center gap-2 rounded-full border px-7 py-3.5 text-xs font-bold transition-all ${
+                isDark ? "border-white/10 hover:bg-white/10" : "border-black/10 hover:bg-black/10"
+              }`}
+            >
+              Schedule Sales Call
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <Footer />
+    </div>
+  );
+}

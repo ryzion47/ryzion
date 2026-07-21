@@ -136,92 +136,112 @@ const plans = [
 
 export function Pricing() {
   return (
-    <section id="pricing" className="py-32 bg-white">
-      <div className="mx-auto max-w-7xl px-6">
+    <section id="pricing" className="py-32 bg-white relative overflow-hidden">
+      {/* Background decoration */}
+      <div className="absolute inset-0 grid-lines opacity-40 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]" />
+      <div className="mx-auto max-w-7xl px-6 relative">
         <SectionEyebrow>Pricing</SectionEyebrow>
         <SectionHeadline>
-          Simple pricing.
+          Flexible options.
           <br />
-          <span className="italic font-serif font-normal">Serious platform.</span>
+          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] bg-clip-text text-transparent">Transparent growth.</span>
         </SectionHeadline>
         <p className="mt-6 text-center text-black/55 max-w-xl mx-auto">
-          Start free. Scale to enterprise. No lock-in. Cancel anytime.
+          Start for free, configure your event website, or scale your corporate agency. Pay for what you actually use.
         </p>
 
-        <div className="mt-16 grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {plans.map((p, i) => (
-            <motion.div
-              key={p.name}
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ delay: i * 0.08, duration: 0.6 }}
-              className={`relative rounded-3xl p-7 flex flex-col ${
-                p.dark
-                  ? "bg-black text-white border border-black shadow-[0_30px_60px_-15px_rgba(91,127,255,0.5)]"
-                  : "bg-white border border-black/10"
-              }`}
+        {/* 2-Column Grid representing Personal vs Business */}
+        <div className="mt-16 grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+          {/* Personal teaser */}
+          <div className="rounded-3xl border border-black/10 bg-black/[0.01] p-8 md:p-10 flex flex-col justify-between hover:border-black/20 hover:bg-black/[0.02] transition-all">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                For Individuals
+              </span>
+              <h3 className="mt-4 text-2xl font-semibold">Personal & Event Plans</h3>
+              <p className="mt-3 text-black/60 text-sm leading-relaxed">
+                Best for single events, photography portfolios, or wedding websites. Simple pay-per-event pricing with no monthly subscription.
+              </p>
+              <div className="mt-6 flex items-baseline gap-2">
+                <span className="text-sm text-black/50 font-medium">Starting at</span>
+                <span className="text-3xl font-bold tracking-tight">₹499</span>
+                <span className="text-xs text-black/55 uppercase tracking-wider">one-time</span>
+              </div>
+              <ul className="mt-8 space-y-3 text-sm text-black/70">
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#5B7FFF] shrink-0" />
+                  <span>1 Event Website + RSVP</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#5B7FFF] shrink-0" />
+                  <span>Guest & QR Check-in Management</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#5B7FFF] shrink-0" />
+                  <span>Interactive Photo Gallery & Invites</span>
+                </li>
+              </ul>
+            </div>
+            <a
+              href="/pricing"
+              className="mt-8 block w-full rounded-full bg-black hover:bg-black/90 py-3 text-center text-sm font-semibold text-white shadow-md transition-all"
             >
-              {p.highlight && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3 py-1 text-[10.5px] font-medium tracking-wide uppercase text-white">
-                  Most Popular
-                </div>
-              )}
+              Explore Personal Plans →
+            </a>
+          </div>
 
-              <div
-                className={`text-[11px] uppercase tracking-widest ${p.dark ? "text-white/50" : "text-black/40"}`}
-              >
-                {p.tag}
+          {/* Business teaser */}
+          <div className="rounded-3xl border-2 border-[#a855f7]/20 bg-black text-white p-8 md:p-10 flex flex-col justify-between relative overflow-hidden shadow-[0_30px_60px_-15px_rgba(91,127,255,0.15)]">
+            <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.15),transparent)] pointer-events-none" />
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3 py-1 text-xs font-semibold text-white">
+                  For Businesses
+                </span>
+                <span className="text-xs font-medium text-purple-300">Save 20% Yearly</span>
               </div>
-              <div className="mt-1 text-2xl font-semibold">{p.name}</div>
-
-              <div className="mt-6 flex items-baseline gap-1">
-                <span className="text-5xl font-semibold tracking-tight">{p.price}</span>
+              <h3 className="mt-4 text-2xl font-semibold">Creative & Agency Suite</h3>
+              <p className="mt-3 text-white/70 text-sm leading-relaxed">
+                Complete Event Operating System. Built for wedding planners, photography studios, decorators, and agencies.
+              </p>
+              <div className="mt-6 flex items-baseline gap-2">
+                <span className="text-sm text-white/50 font-medium">Starting at</span>
+                <span className="text-3xl font-bold tracking-tight">₹1,499</span>
+                <span className="text-xs text-white/60 uppercase tracking-wider">/ month</span>
               </div>
-              <div className={`mt-1 text-[13px] ${p.dark ? "text-white/50" : "text-black/50"}`}>
-                {p.unit}
-              </div>
-
-              <button
-                className={`mt-6 rounded-full py-3 text-[14px] font-medium transition-all ${
-                  p.dark
-                    ? "bg-white text-black hover:bg-white/90"
-                    : p.highlight
-                      ? "bg-black text-white hover:bg-black/90"
-                      : "border border-black/15 text-black hover:bg-black/5"
-                }`}
-              >
-                {p.cta}
-              </button>
-
-              <div
-                className={`mt-7 space-y-2.5 text-[13.5px] ${p.dark ? "text-white/80" : "text-black/75"}`}
-              >
-                {p.features.map((f) => (
-                  <div key={f} className="flex items-start gap-2">
-                    <Check
-                      className={`h-4 w-4 mt-0.5 shrink-0 ${p.dark ? "text-[#a5b8ff]" : "text-[#5B7FFF]"}`}
-                    />
-                    <span>{f}</span>
-                  </div>
-                ))}
-                {p.disabled.map((f) => (
-                  <div
-                    key={f}
-                    className={`flex items-start gap-2 line-through ${p.dark ? "text-white/30" : "text-black/30"}`}
-                  >
-                    <Minus className="h-4 w-4 mt-0.5 shrink-0" />
-                    <span>{f}</span>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          ))}
+              <ul className="mt-8 space-y-3 text-sm text-white/80">
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#a5b8ff] shrink-0" />
+                  <span>Team CRM, Invoices & Workspace Tasks</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#a5b8ff] shrink-0" />
+                  <span>Client & Staff Portals with Uptime SLA</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#a5b8ff] shrink-0" />
+                  <span>Ryzion AI Assistant & White Label Options</span>
+                </li>
+              </ul>
+            </div>
+            <a
+              href="/pricing"
+              className="mt-8 block w-full rounded-full bg-white hover:bg-white/90 py-3 text-center text-sm font-semibold text-black shadow-md transition-all"
+            >
+              Configure & Calculate Cost →
+            </a>
+          </div>
         </div>
 
-        <p className="mt-10 text-center text-[13px] text-black/45">
-          All plans include SSL, 99.99% uptime, and unlimited team seats.
-        </p>
+        <div className="mt-16 text-center">
+          <a
+            href="/pricing"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-black/70 hover:text-black transition-colors"
+          >
+            <span>Compare all plans and features</span>
+            <ArrowRight className="h-4 w-4" />
+          </a>
+        </div>
       </div>
     </section>
   );
@@ -445,7 +465,7 @@ export function FinalCTA() {
           className="mt-10 flex flex-wrap items-center justify-center gap-3"
         >
           <a
-            href="#pricing"
+            href="/pricing"
             className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-white text-black px-7 py-3.5 text-[15px] font-medium shadow-[0_20px_50px_-10px_rgba(255,255,255,0.3)]"
           >
             Start Free

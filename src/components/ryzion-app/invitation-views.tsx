@@ -821,7 +821,7 @@ export function InvitationPublish() {
                 >
                   <div>
                     <span className="text-xs font-bold text-white/40 uppercase block">
-                      Standard
+                      Starter
                     </span>
                     <span className="text-xl font-bold text-white mt-1 block">₹499</span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
