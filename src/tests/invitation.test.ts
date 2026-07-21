@@ -53,12 +53,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         delete: vi.fn().mockReturnThis(),
         then: vi.fn().mockImplementation((resolve) =>
           resolve({
-            data: [
-              { public_slug: "test-slug-2026" },
-              { public_slug: "test-slug-2" },
-            ],
+            data: [{ public_slug: "test-slug-2026" }, { public_slug: "test-slug-2" }],
             error: null,
-          })
+          }),
         ),
       };
       return queryBuilder;
@@ -66,7 +63,12 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-import { cleanSlug, validateSlug, checkSlugAvailability, selectInvitationTemplate } from "../lib/invitation.functions";
+import {
+  cleanSlug,
+  validateSlug,
+  checkSlugAvailability,
+  selectInvitationTemplate,
+} from "../lib/invitation.functions";
 
 describe("Invitation Website Identity & URL Slug Tests", () => {
   describe("cleanSlug formatting utility", () => {
@@ -153,7 +155,8 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
 
   describe("BUG-0009 Template Engine Data Integrity Tests", () => {
     test("applyTemplateToDocument preserves user invitation content (Priya & Rahul) when switching templates", async () => {
-      const { applyTemplateToDocument, WEBSITE_TEMPLATES, createDocumentForAccount } = await import("../lib/builder-types");
+      const { applyTemplateToDocument, WEBSITE_TEMPLATES, createDocumentForAccount } =
+        await import("../lib/builder-types");
 
       // User's custom invitation document
       const userDoc = createDocumentForAccount({

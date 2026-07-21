@@ -78,7 +78,7 @@ export function StoragePage() {
 
   const signMut = useMutation({
     mutationFn: (v: { assetId: string; variant: "original" | "thumb" | "webp" | "avif" }) =>
-      sign({ data: { assetId: v.assetId, ttl: 3600, variant: v.variant } }),
+      sign({ data: { assetId: v.assetId, ttl: 900, variant: v.variant } }),
     onSuccess: (r) => {
       navigator.clipboard?.writeText(r.url).catch(() => {});
       setFlash(

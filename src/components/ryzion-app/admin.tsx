@@ -134,19 +134,16 @@ const PURCHASE_ITEMS: { name: PurchaseItem; price: number }[] = [
   { name: "Extra Edit Packs", price: 399 },
 ];
 
-const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
-  "FREE",
-  "CREATOR",
-  "STUDIO",
-  "ENTERPRISE",
-];
+const SUBSCRIPTION_PLANS: SubscriptionPlan[] = ["FREE", "CREATOR", "STUDIO", "ENTERPRISE"];
 
 const inr = (n: number) =>
   "₹" + (n >= 100000 ? (n / 100000).toFixed(2) + "L" : n.toLocaleString("en-IN"));
 
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-3xl border border-white/10 bg-white/[0.03] backdrop-blur-xl p-6 ${className}`}>
+    <div
+      className={`rounded-3xl border border-white/10 bg-white/[0.03] backdrop-blur-xl p-6 ${className}`}
+    >
       {children}
     </div>
   );
@@ -171,10 +168,10 @@ function Btn({
     variant === "primary"
       ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
       : variant === "danger"
-      ? "border-rose-500/50 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30"
-      : variant === "amber"
-      ? "border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
-      : "border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:text-white";
+        ? "border-rose-500/50 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30"
+        : variant === "amber"
+          ? "border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
+          : "border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:text-white";
   return (
     <button
       onClick={onClick}
@@ -203,17 +200,26 @@ export function AdminPanel() {
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   // Dialog Modals
-  const [impersonateModal, setImpersonateModal] = useState<{ open: boolean; user: any }>({ open: false, user: null });
+  const [impersonateModal, setImpersonateModal] = useState<{ open: boolean; user: any }>({
+    open: false,
+    user: null,
+  });
   const [impersonateReason, setImpersonateReason] = useState("");
 
-  const [purchaseModal, setPurchaseModal] = useState<{ open: boolean; user: any }>({ open: false, user: null });
+  const [purchaseModal, setPurchaseModal] = useState<{ open: boolean; user: any }>({
+    open: false,
+    user: null,
+  });
   const [grantItem, setGrantItem] = useState<PurchaseItem>("Publish Invitation");
   const [grantMethod, setGrantMethod] = useState<PaymentMethod>("UPI");
   const [grantRef, setGrantRef] = useState("");
   const [grantReason, setGrantReason] = useState("");
   const [grantAmount, setGrantAmount] = useState(499);
 
-  const [subModal, setSubModal] = useState<{ open: boolean; user: any }>({ open: false, user: null });
+  const [subModal, setSubModal] = useState<{ open: boolean; user: any }>({
+    open: false,
+    user: null,
+  });
   const [subAction, setSubAction] = useState<any>("upgrade");
   const [subTargetPlan, setSubTargetPlan] = useState<SubscriptionPlan>("STUDIO");
   const [subExtendDays, setSubExtendDays] = useState(30);
@@ -273,7 +279,7 @@ export function AdminPanel() {
         toast.success(`Impersonating ${res.impersonatedUser.email}`);
         window.localStorage.setItem("ryzion.impersonating_user", res.impersonatedUser.email);
         window.dispatchEvent(new Event("ryzion:impersonation_changed"));
-        
+
         const targetUserType = impersonateModal.user?.user_type;
         const targetRole = impersonateModal.user?.role;
         const isClient = targetUserType === "INVITATION" || targetRole === "client";
@@ -292,7 +298,8 @@ export function AdminPanel() {
       toast.error("Reason is mandatory for audit history");
       return;
     }
-    const finalRef = grantRef.trim() || `MANUAL-${grantMethod.toUpperCase()}-${Date.now().toString().slice(-6)}`;
+    const finalRef =
+      grantRef.trim() || `MANUAL-${grantMethod.toUpperCase()}-${Date.now().toString().slice(-6)}`;
     try {
       const res = await grantPurchaseFn({
         data: {
@@ -363,7 +370,7 @@ export function AdminPanel() {
       (c) =>
         c.full_name?.toLowerCase().includes(q) ||
         c.email?.toLowerCase().includes(q) ||
-        c.studio?.toLowerCase().includes(q)
+        c.studio?.toLowerCase().includes(q),
     );
   }, [customers, search]);
 
@@ -378,8 +385,12 @@ export function AdminPanel() {
                 <Shield className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-2xl font-black text-white tracking-tight">Platform Administration Console</h1>
-                <p className="text-xs text-white/50">Operating system for Ryzion SaaS production services</p>
+                <h1 className="text-2xl font-black text-white tracking-tight">
+                  Platform Administration Console
+                </h1>
+                <p className="text-xs text-white/50">
+                  Operating system for Ryzion SaaS production services
+                </p>
               </div>
             </div>
           </div>
@@ -438,7 +449,9 @@ export function AdminPanel() {
                   <span>Active Users</span>
                   <Users className="h-4 w-4 text-emerald-400" />
                 </div>
-                <div className="text-2xl font-black text-white mt-2">{stats?.activeUsers ?? "—"}</div>
+                <div className="text-2xl font-black text-white mt-2">
+                  {stats?.activeUsers ?? "—"}
+                </div>
                 <div className="text-[10px] text-emerald-400 mt-1 flex items-center gap-1">
                   <TrendingUp className="h-3 w-3" /> +14.2% this month
                 </div>
@@ -449,7 +462,9 @@ export function AdminPanel() {
                   <span>Studios Onboarded</span>
                   <Building2 className="h-4 w-4 text-sky-400" />
                 </div>
-                <div className="text-2xl font-black text-white mt-2">{stats?.studiosCount ?? "—"}</div>
+                <div className="text-2xl font-black text-white mt-2">
+                  {stats?.studiosCount ?? "—"}
+                </div>
                 <div className="text-[10px] text-white/40 mt-1">Multi-tenant instances</div>
               </Card>
 
@@ -458,8 +473,12 @@ export function AdminPanel() {
                   <span>MRR (Monthly Recurring)</span>
                   <DollarSign className="h-4 w-4 text-amber-400" />
                 </div>
-                <div className="text-2xl font-black text-white mt-2">{stats ? inr(stats.mrrTotal) : "—"}</div>
-                <div className="text-[10px] text-amber-400 mt-1">Total ARR: {stats ? inr(stats.mrrTotal * 12) : "—"}</div>
+                <div className="text-2xl font-black text-white mt-2">
+                  {stats ? inr(stats.mrrTotal) : "—"}
+                </div>
+                <div className="text-[10px] text-amber-400 mt-1">
+                  Total ARR: {stats ? inr(stats.mrrTotal * 12) : "—"}
+                </div>
               </Card>
 
               <Card>
@@ -467,7 +486,9 @@ export function AdminPanel() {
                   <span>Payments Today</span>
                   <CreditCard className="h-4 w-4 text-purple-400" />
                 </div>
-                <div className="text-2xl font-black text-white mt-2">{stats ? inr(stats.paymentsToday) : "—"}</div>
+                <div className="text-2xl font-black text-white mt-2">
+                  {stats ? inr(stats.paymentsToday) : "—"}
+                </div>
                 <div className="text-[10px] text-purple-400 mt-1">Live collection stream</div>
               </Card>
             </div>
@@ -479,7 +500,9 @@ export function AdminPanel() {
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Globe className="h-4 w-4 text-rose-400" /> Published Invitations
                   </h3>
-                  <span className="text-xs font-bold text-rose-400">{stats?.publishedInvitations ?? 0} Live</span>
+                  <span className="text-xs font-bold text-rose-400">
+                    {stats?.publishedInvitations ?? 0} Live
+                  </span>
                 </div>
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="flex justify-between">
@@ -502,7 +525,9 @@ export function AdminPanel() {
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <HardDrive className="h-4 w-4 text-sky-400" /> Storage Utilization
                   </h3>
-                  <span className="text-xs font-bold text-sky-400">{stats?.storageUsedGb ?? 0} GB Used</span>
+                  <span className="text-xs font-bold text-sky-400">
+                    {stats?.storageUsedGb ?? 0} GB Used
+                  </span>
                 </div>
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
@@ -529,7 +554,9 @@ export function AdminPanel() {
                   </div>
                   <div className="flex justify-between">
                     <span>Failed Jobs</span>
-                    <span className="font-mono text-rose-400">{stats?.failedJobsCount ?? 0} Jobs</span>
+                    <span className="font-mono text-rose-400">
+                      {stats?.failedJobsCount ?? 0} Jobs
+                    </span>
                   </div>
                 </div>
               </Card>
@@ -545,7 +572,10 @@ export function AdminPanel() {
                   <p className="text-white/40 italic">No recent system events logged yet.</p>
                 ) : (
                   (stats?.recentActivity || []).map((act: any) => (
-                    <div key={act.id} className="flex items-center justify-between py-2 border-b border-white/5 last:border-0">
+                    <div
+                      key={act.id}
+                      className="flex items-center justify-between py-2 border-b border-white/5 last:border-0"
+                    >
                       <div className="flex items-center gap-3">
                         <span className="h-2 w-2 rounded-full bg-emerald-400" />
                         <div>
@@ -581,7 +611,8 @@ export function AdminPanel() {
               </div>
 
               <div className="text-xs text-white/50">
-                Showing <strong className="text-white">{filteredCustomers.length}</strong> registered accounts
+                Showing <strong className="text-white">{filteredCustomers.length}</strong>{" "}
+                registered accounts
               </div>
             </div>
 
@@ -615,7 +646,9 @@ export function AdminPanel() {
                         </td>
                         <td className="px-6 py-4">
                           <div className="text-white/90 font-medium">{cust.studio}</div>
-                          <div className="text-[10px] text-white/40 uppercase">{cust.user_type}</div>
+                          <div className="text-[10px] text-white/40 uppercase">
+                            {cust.user_type}
+                          </div>
                         </td>
                         <td className="px-6 py-4">
                           <span
@@ -630,8 +663,13 @@ export function AdminPanel() {
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-1.5">
-                            <span title="Email Status" className={`h-2 w-2 rounded-full ${cust.email_verified ? "bg-emerald-400" : "bg-amber-400"}`} />
-                            <span className="text-[11px] text-white/60">{cust.email_verified ? "Email Verified" : "Pending Email"}</span>
+                            <span
+                              title="Email Status"
+                              className={`h-2 w-2 rounded-full ${cust.email_verified ? "bg-emerald-400" : "bg-amber-400"}`}
+                            />
+                            <span className="text-[11px] text-white/60">
+                              {cust.email_verified ? "Email Verified" : "Pending Email"}
+                            </span>
                           </div>
                         </td>
                         <td className="px-6 py-4 text-right">
@@ -665,12 +703,22 @@ export function AdminPanel() {
               <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                 {SUBSCRIPTION_PLANS.map((plan) => (
                   <Card key={plan} className="border-emerald-500/20">
-                    <div className="text-xs font-bold text-emerald-400 uppercase tracking-widest">{plan}</div>
+                    <div className="text-xs font-bold text-emerald-400 uppercase tracking-widest">
+                      {plan}
+                    </div>
                     <div className="text-xl font-black text-white mt-2">
-                      {plan === "FREE" ? "₹0" : plan === "CREATOR" ? "₹1,499" : plan === "STUDIO" ? "₹3,499" : "Custom"}
+                      {plan === "FREE"
+                        ? "₹0"
+                        : plan === "CREATOR"
+                          ? "₹1,499"
+                          : plan === "STUDIO"
+                            ? "₹3,499"
+                            : "Custom"}
                       <span className="text-xs font-normal text-white/40">/mo</span>
                     </div>
-                    <p className="text-[11px] text-white/50 mt-2">Default workspace tier with full feature capabilities.</p>
+                    <p className="text-[11px] text-white/50 mt-2">
+                      Default workspace tier with full feature capabilities.
+                    </p>
                   </Card>
                 ))}
               </div>
@@ -703,22 +751,45 @@ export function AdminPanel() {
             {/* Resolution Hierarchy Diagram */}
             <Card className="border-emerald-500/30 bg-emerald-500/[0.02]">
               <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                <Layers className="h-4 w-4 text-emerald-400" /> Permission Resolution Hierarchy (6 Levels)
+                <Layers className="h-4 w-4 text-emerald-400" /> Permission Resolution Hierarchy (6
+                Levels)
               </h3>
               <p className="text-xs text-white/50 mb-6">
-                Permissions resolve dynamically in this exact order. Each level overrides the previous level. Manual Overrides take highest priority and always win.
+                Permissions resolve dynamically in this exact order. Each level overrides the
+                previous level. Manual Overrides take highest priority and always win.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-6 gap-2 text-center text-xs font-semibold">
                 {[
-                  { level: "1. Platform Default", color: "border-white/10 bg-white/5 text-white/70" },
-                  { level: "2. Subscription Plan", color: "border-sky-500/30 bg-sky-500/10 text-sky-300" },
-                  { level: "3. Studio Override", color: "border-purple-500/30 bg-purple-500/10 text-purple-300" },
-                  { level: "4. Role Override", color: "border-blue-500/30 bg-blue-500/10 text-blue-300" },
-                  { level: "5. User Override", color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" },
-                  { level: "6. Manual Override (Highest)", color: "border-amber-500/50 bg-amber-500/20 text-amber-200 shadow-md font-bold" },
+                  {
+                    level: "1. Platform Default",
+                    color: "border-white/10 bg-white/5 text-white/70",
+                  },
+                  {
+                    level: "2. Subscription Plan",
+                    color: "border-sky-500/30 bg-sky-500/10 text-sky-300",
+                  },
+                  {
+                    level: "3. Studio Override",
+                    color: "border-purple-500/30 bg-purple-500/10 text-purple-300",
+                  },
+                  {
+                    level: "4. Role Override",
+                    color: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+                  },
+                  {
+                    level: "5. User Override",
+                    color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+                  },
+                  {
+                    level: "6. Manual Override (Highest)",
+                    color: "border-amber-500/50 bg-amber-500/20 text-amber-200 shadow-md font-bold",
+                  },
                 ].map((item, idx) => (
-                  <div key={idx} className={`p-3 rounded-2xl border ${item.color} flex flex-col justify-center items-center gap-1`}>
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-2xl border ${item.color} flex flex-col justify-center items-center gap-1`}
+                  >
                     <span className="text-[11px] leading-tight">{item.level}</span>
                   </div>
                 ))}
@@ -727,10 +798,15 @@ export function AdminPanel() {
 
             {/* Registered Modules & States */}
             <Card>
-              <h3 className="text-sm font-bold text-white mb-4">Module Registry & Supported States</h3>
+              <h3 className="text-sm font-bold text-white mb-4">
+                Module Registry & Supported States
+              </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                 {MODULE_OPTIONS.map((m) => (
-                  <div key={m.code} className="p-3.5 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-between">
+                  <div
+                    key={m.code}
+                    className="p-3.5 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-between"
+                  >
                     <div>
                       <div className="text-xs font-bold text-white">{m.label}</div>
                       <div className="text-[10px] text-white/40 font-mono">Code: {m.code}</div>
@@ -771,9 +847,18 @@ export function AdminPanel() {
                   <Server className="h-4 w-4 text-emerald-400" /> Queue Workers
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
-                  <div className="flex justify-between"><span>Active Workers</span><span className="font-mono text-emerald-400">12 Running</span></div>
-                  <div className="flex justify-between"><span>Pending Jobs</span><span className="font-mono text-white">0</span></div>
-                  <div className="flex justify-between"><span>Worker CPU</span><span className="font-mono text-white">4%</span></div>
+                  <div className="flex justify-between">
+                    <span>Active Workers</span>
+                    <span className="font-mono text-emerald-400">12 Running</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Pending Jobs</span>
+                    <span className="font-mono text-white">0</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Worker CPU</span>
+                    <span className="font-mono text-white">4%</span>
+                  </div>
                 </div>
               </Card>
 
@@ -782,9 +867,18 @@ export function AdminPanel() {
                   <Database className="h-4 w-4 text-sky-400" /> Database & Connections
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
-                  <div className="flex justify-between"><span>PostgreSQL Engine</span><span className="font-mono text-sky-400">v15.2 Active</span></div>
-                  <div className="flex justify-between"><span>Active Connections</span><span className="font-mono text-white">18 Pool</span></div>
-                  <div className="flex justify-between"><span>Avg Query Time</span><span className="font-mono text-emerald-400">2.4 ms</span></div>
+                  <div className="flex justify-between">
+                    <span>PostgreSQL Engine</span>
+                    <span className="font-mono text-sky-400">v15.2 Active</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Active Connections</span>
+                    <span className="font-mono text-white">18 Pool</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Avg Query Time</span>
+                    <span className="font-mono text-emerald-400">2.4 ms</span>
+                  </div>
                 </div>
               </Card>
 
@@ -793,8 +887,14 @@ export function AdminPanel() {
                   <HardDrive className="h-4 w-4 text-purple-400" /> Backup System
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
-                  <div className="flex justify-between"><span>Automated Snapshot</span><span className="font-mono text-purple-300">Daily at 00:00 UTC</span></div>
-                  <div className="flex justify-between"><span>Last Backup</span><span className="font-mono text-emerald-400">Success (3.2 GB)</span></div>
+                  <div className="flex justify-between">
+                    <span>Automated Snapshot</span>
+                    <span className="font-mono text-purple-300">Daily at 00:00 UTC</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Last Backup</span>
+                    <span className="font-mono text-emerald-400">Success (3.2 GB)</span>
+                  </div>
                 </div>
               </Card>
             </div>
@@ -808,15 +908,24 @@ export function AdminPanel() {
               <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
                 <Lock className="h-4 w-4 text-rose-400" /> Immutable Security Audit Logs
               </h3>
-              <p className="text-xs text-white/50 mb-4">Every administrative action, login, and privilege escalation is logged immutably.</p>
+              <p className="text-xs text-white/50 mb-4">
+                Every administrative action, login, and privilege escalation is logged immutably.
+              </p>
               <div className="space-y-2 text-xs">
                 {(stats?.recentActivity || []).map((log: any) => (
-                  <div key={log.id} className="p-3 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between">
+                  <div
+                    key={log.id}
+                    className="p-3 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between"
+                  >
                     <div>
                       <span className="font-bold text-white font-mono">{log.event_type}</span>
-                      <span className="text-white/40 text-[11px] ml-3">{JSON.stringify(log.details)}</span>
+                      <span className="text-white/40 text-[11px] ml-3">
+                        {JSON.stringify(log.details)}
+                      </span>
                     </div>
-                    <span className="text-[10px] text-white/40 font-mono">{new Date(log.created_at).toLocaleString()}</span>
+                    <span className="text-[10px] text-white/40 font-mono">
+                      {new Date(log.created_at).toLocaleString()}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -849,7 +958,9 @@ export function AdminPanel() {
         {tab === "settings" && (
           <div className="space-y-6">
             <Card>
-              <h3 className="text-sm font-bold text-white mb-4">Platform Configuration & Environment</h3>
+              <h3 className="text-sm font-bold text-white mb-4">
+                Platform Configuration & Environment
+              </h3>
               <div className="space-y-4 text-xs">
                 <div className="flex justify-between py-2 border-b border-white/5">
                   <span className="text-white/70">Application Name</span>
@@ -887,7 +998,9 @@ export function AdminPanel() {
                         {selectedUser.role}
                       </span>
                     </div>
-                    <p className="text-xs text-white/50">{selectedUser.email} • Studio: {selectedUser.studio}</p>
+                    <p className="text-xs text-white/50">
+                      {selectedUser.email} • Studio: {selectedUser.studio}
+                    </p>
                   </div>
                   <Btn onClick={() => setSelectedUser(null)}>
                     <X className="h-4 w-4" /> Close
@@ -925,7 +1038,9 @@ export function AdminPanel() {
 
                 {/* Sub-Tab Contents */}
                 {loadingDetails ? (
-                  <div className="py-12 text-center text-xs text-white/40">Loading customer details...</div>
+                  <div className="py-12 text-center text-xs text-white/40">
+                    Loading customer details...
+                  </div>
                 ) : (
                   <div>
                     {customerSubTab === "profile" && (
@@ -933,19 +1048,27 @@ export function AdminPanel() {
                         <div className="grid grid-cols-2 gap-4">
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
                             <span className="text-white/40">Full Name</span>
-                            <p className="font-bold text-white mt-1">{customerDetails?.profile?.full_name}</p>
+                            <p className="font-bold text-white mt-1">
+                              {customerDetails?.profile?.full_name}
+                            </p>
                           </div>
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
                             <span className="text-white/40">Email Address</span>
-                            <p className="font-bold text-white mt-1">{customerDetails?.profile?.email}</p>
+                            <p className="font-bold text-white mt-1">
+                              {customerDetails?.profile?.email}
+                            </p>
                           </div>
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
                             <span className="text-white/40">Account Status</span>
-                            <p className="font-bold text-emerald-400 mt-1 capitalize">{customerDetails?.profile?.status || "Active"}</p>
+                            <p className="font-bold text-emerald-400 mt-1 capitalize">
+                              {customerDetails?.profile?.status || "Active"}
+                            </p>
                           </div>
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
                             <span className="text-white/40">User Type</span>
-                            <p className="font-bold text-white mt-1 uppercase">{customerDetails?.profile?.user_type || "STUDIO"}</p>
+                            <p className="font-bold text-white mt-1 uppercase">
+                              {customerDetails?.profile?.user_type || "STUDIO"}
+                            </p>
                           </div>
                         </div>
                       </div>
@@ -980,27 +1103,63 @@ export function AdminPanel() {
                         >
                           Grant Purchase
                         </Btn>
-                        <Btn onClick={() => handleCustomerQuickAction(selectedUser.id, "verify_email")}>Verify Email</Btn>
-                        <Btn onClick={() => handleCustomerQuickAction(selectedUser.id, "verify_phone")}>Verify Phone</Btn>
-                        <Btn onClick={() => handleCustomerQuickAction(selectedUser.id, "force_logout")}>Force Logout</Btn>
-                        <Btn variant="danger" onClick={() => handleCustomerQuickAction(selectedUser.id, "suspend")}>Suspend Account</Btn>
-                        <Btn onClick={() => handleCustomerQuickAction(selectedUser.id, "unlock_account")}>Reactivate / Unlock</Btn>
+                        <Btn
+                          onClick={() => handleCustomerQuickAction(selectedUser.id, "verify_email")}
+                        >
+                          Verify Email
+                        </Btn>
+                        <Btn
+                          onClick={() => handleCustomerQuickAction(selectedUser.id, "verify_phone")}
+                        >
+                          Verify Phone
+                        </Btn>
+                        <Btn
+                          onClick={() => handleCustomerQuickAction(selectedUser.id, "force_logout")}
+                        >
+                          Force Logout
+                        </Btn>
+                        <Btn
+                          variant="danger"
+                          onClick={() => handleCustomerQuickAction(selectedUser.id, "suspend")}
+                        >
+                          Suspend Account
+                        </Btn>
+                        <Btn
+                          onClick={() =>
+                            handleCustomerQuickAction(selectedUser.id, "unlock_account")
+                          }
+                        >
+                          Reactivate / Unlock
+                        </Btn>
                       </div>
                     )}
 
                     {customerSubTab === "subscriptions" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Active Subscriptions & Tier History</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Active Subscriptions & Tier History
+                        </h4>
                         {(customerDetails?.subscriptions || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No active subscriptions found for this user.</div>
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
+                            No active subscriptions found for this user.
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             {(customerDetails?.subscriptions || []).map((s: any) => (
-                              <div key={s.id || s.created_at} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                              <div
+                                key={s.id || s.created_at}
+                                className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between"
+                              >
                                 <div>
-                                  <div className="font-bold text-emerald-400 text-sm">{s.plan} Plan</div>
+                                  <div className="font-bold text-emerald-400 text-sm">
+                                    {s.plan} Plan
+                                  </div>
                                   <div className="text-white/40 text-[11px] mt-0.5">
-                                    Renews: {s.renews_at ? new Date(s.renews_at).toLocaleDateString() : "Lifetime"} • Status: {s.status || "Active"}
+                                    Renews:{" "}
+                                    {s.renews_at
+                                      ? new Date(s.renews_at).toLocaleDateString()
+                                      : "Lifetime"}{" "}
+                                    • Status: {s.status || "Active"}
                                   </div>
                                 </div>
                                 <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
@@ -1015,22 +1174,34 @@ export function AdminPanel() {
 
                     {customerSubTab === "purchases" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Item Purchases & One-Off Grants</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Item Purchases & One-Off Grants
+                        </h4>
                         {(customerDetails?.purchases || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No purchases found for this user.</div>
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
+                            No purchases found for this user.
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             {(customerDetails?.purchases || []).map((p: any) => (
-                              <div key={p.id || p.created_at} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                              <div
+                                key={p.id || p.created_at}
+                                className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between"
+                              >
                                 <div>
-                                  <div className="font-bold text-purple-300 text-sm">{p.item_type}</div>
+                                  <div className="font-bold text-purple-300 text-sm">
+                                    {p.item_type}
+                                  </div>
                                   <div className="text-white/40 text-[11px] mt-0.5">
-                                    Invoice: {p.invoice_id || "N/A"} • Method: {p.payment_method} • Ref: {p.reference_number || "Direct"}
+                                    Invoice: {p.invoice_id || "N/A"} • Method: {p.payment_method} •
+                                    Ref: {p.reference_number || "Direct"}
                                   </div>
                                 </div>
                                 <div className="text-right">
                                   <div className="font-bold text-white text-sm">₹{p.amount}</div>
-                                  <div className="text-[10px] text-emerald-400 font-mono capitalize">{p.status || "completed"}</div>
+                                  <div className="text-[10px] text-emerald-400 font-mono capitalize">
+                                    {p.status || "completed"}
+                                  </div>
                                 </div>
                               </div>
                             ))}
@@ -1041,21 +1212,33 @@ export function AdminPanel() {
 
                     {customerSubTab === "invitations" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Digital Invitation Portals</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Digital Invitation Portals
+                        </h4>
                         {(customerDetails?.invitations || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No invitation accounts associated with this user.</div>
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
+                            No invitation accounts associated with this user.
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             {(customerDetails?.invitations || []).map((inv: any) => (
-                              <div key={inv.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                              <div
+                                key={inv.id}
+                                className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between"
+                              >
                                 <div>
-                                  <div className="font-bold text-white text-sm">{inv.bride_name || "Bride"} & {inv.groom_name || "Groom"}</div>
+                                  <div className="font-bold text-white text-sm">
+                                    {inv.bride_name || "Bride"} & {inv.groom_name || "Groom"}
+                                  </div>
                                   <div className="text-white/40 text-[11px] mt-0.5">
-                                    URL: ryzion.app/{inv.slug || "invite"} • Event Date: {inv.event_date || "Not set"}
+                                    URL: ryzion.app/{inv.slug || "invite"} • Event Date:{" "}
+                                    {inv.event_date || "Not set"}
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${inv.status === "published" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-amber-500/20 text-amber-300 border border-amber-500/30"}`}>
+                                  <span
+                                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${inv.status === "published" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-amber-500/20 text-amber-300 border border-amber-500/30"}`}
+                                  >
                                     {inv.status || "Draft"}
                                   </span>
                                   <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 text-white/80 border border-white/20">
@@ -1071,18 +1254,31 @@ export function AdminPanel() {
 
                     {customerSubTab === "billing" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Billing Ledgers & Transaction Invoices</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Billing Ledgers & Transaction Invoices
+                        </h4>
                         {(customerDetails?.billing || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No billing ledger entries recorded for this user.</div>
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
+                            No billing ledger entries recorded for this user.
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             {(customerDetails?.billing || []).map((b: any) => (
-                              <div key={b.id || b.created_at} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                              <div
+                                key={b.id || b.created_at}
+                                className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between"
+                              >
                                 <div>
-                                  <div className="font-bold text-white">{b.description || "Transaction"}</div>
-                                  <div className="text-white/40 text-[10px] font-mono mt-0.5">{new Date(b.created_at).toLocaleString()}</div>
+                                  <div className="font-bold text-white">
+                                    {b.description || "Transaction"}
+                                  </div>
+                                  <div className="text-white/40 text-[10px] font-mono mt-0.5">
+                                    {new Date(b.created_at).toLocaleString()}
+                                  </div>
                                 </div>
-                                <div className="font-bold text-emerald-400 text-sm">₹{b.amount}</div>
+                                <div className="font-bold text-emerald-400 text-sm">
+                                  ₹{b.amount}
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -1092,11 +1288,16 @@ export function AdminPanel() {
 
                     {customerSubTab === "storage" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Storage Quota & Asset Usage</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Storage Quota & Asset Usage
+                        </h4>
                         <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-3">
                           <div className="flex justify-between items-center text-sm font-bold">
                             <span className="text-white">Allocated Storage</span>
-                            <span className="text-emerald-400">{customerDetails?.storage?.usedGb || 0} GB / {customerDetails?.storage?.allocatedGb || 10} GB</span>
+                            <span className="text-emerald-400">
+                              {customerDetails?.storage?.usedGb || 0} GB /{" "}
+                              {customerDetails?.storage?.allocatedGb || 10} GB
+                            </span>
                           </div>
                           <div className="w-full bg-white/10 rounded-full h-3 overflow-hidden">
                             <div
@@ -1104,32 +1305,50 @@ export function AdminPanel() {
                               style={{
                                 width: `${Math.min(
                                   100,
-                                  (((customerDetails?.storage?.usedGb || 0) / (customerDetails?.storage?.allocatedGb || 10)) * 100)
+                                  ((customerDetails?.storage?.usedGb || 0) /
+                                    (customerDetails?.storage?.allocatedGb || 10)) *
+                                    100,
                                 )}%`,
                               }}
                             />
                           </div>
-                          <p className="text-[11px] text-white/40">Includes uploaded photos, wedding videos, gallery assets, and custom media files.</p>
+                          <p className="text-[11px] text-white/40">
+                            Includes uploaded photos, wedding videos, gallery assets, and custom
+                            media files.
+                          </p>
                         </div>
                       </div>
                     )}
 
                     {customerSubTab === "sessions" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Active Sessions & Device Audit</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Active Sessions & Device Audit
+                        </h4>
                         {(customerDetails?.sessions || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No active login sessions recorded.</div>
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
+                            No active login sessions recorded.
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             {(customerDetails?.sessions || []).map((sess: any) => (
-                              <div key={sess.session_id || sess.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
+                              <div
+                                key={sess.session_id || sess.id}
+                                className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between"
+                              >
                                 <div>
-                                  <div className="font-bold text-white">{sess.device_name || "Browser Session"} ({sess.browser || "Web"})</div>
+                                  <div className="font-bold text-white">
+                                    {sess.device_name || "Browser Session"} ({sess.browser || "Web"}
+                                    )
+                                  </div>
                                   <div className="text-white/40 text-[10px] font-mono mt-0.5">
-                                    IP: {sess.ip_address || "Internal"} • OS: {sess.os || "Unknown"} • Last active: {new Date(sess.last_activity).toLocaleString()}
+                                    IP: {sess.ip_address || "Internal"} • OS: {sess.os || "Unknown"}{" "}
+                                    • Last active: {new Date(sess.last_activity).toLocaleString()}
                                   </div>
                                 </div>
-                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${sess.revoked ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}>
+                                <span
+                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${sess.revoked ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}
+                                >
                                   {sess.revoked ? "Revoked" : "Active"}
                                 </span>
                               </div>
@@ -1141,26 +1360,35 @@ export function AdminPanel() {
 
                     {customerSubTab === "permissions" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Role & Access Control Matrix</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Role & Access Control Matrix
+                        </h4>
                         <div className="grid grid-cols-2 gap-4">
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
-                            <span className="text-white/40 font-semibold block mb-2">Assigned Roles</span>
+                            <span className="text-white/40 font-semibold block mb-2">
+                              Assigned Roles
+                            </span>
                             <div className="flex flex-wrap gap-2">
                               {(customerDetails?.roles || []).map((r: any) => (
-                                <span key={r.role || r} className="px-2.5 py-1 rounded-full font-mono text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                <span
+                                  key={r.role || r}
+                                  className="px-2.5 py-1 rounded-full font-mono text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                                >
                                   {r.role || r}
                                 </span>
                               ))}
                             </div>
                           </div>
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
-                            <span className="text-white/40 font-semibold block mb-2">Effective Privileges</span>
+                            <span className="text-white/40 font-semibold block mb-2">
+                              Effective Privileges
+                            </span>
                             <p className="text-white/80 font-mono text-[11px]">
                               {selectedUser.role === "superadmin"
                                 ? "FULL PLATFORM ADMIN ACCESS (*)"
                                 : selectedUser.role === "client"
-                                ? "CLIENT PORTAL & WEDDING WEBSITE BUILDER"
-                                : "STUDIO WORKSPACE MEMBER ACCESS"}
+                                  ? "CLIENT PORTAL & WEDDING WEBSITE BUILDER"
+                                  : "STUDIO WORKSPACE MEMBER ACCESS"}
                             </p>
                           </div>
                         </div>
@@ -1169,18 +1397,31 @@ export function AdminPanel() {
 
                     {customerSubTab === "audit" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">Customer Audit Log Trajectory</h4>
+                        <h4 className="text-sm font-bold text-white mb-2">
+                          Customer Audit Log Trajectory
+                        </h4>
                         {(customerDetails?.audit || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">No audit events recorded for this user.</div>
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
+                            No audit events recorded for this user.
+                          </div>
                         ) : (
                           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                             {(customerDetails?.audit || []).map((a: any) => (
-                              <div key={a.id || a.created_at} className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-[11px]">
+                              <div
+                                key={a.id || a.created_at}
+                                className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-[11px]"
+                              >
                                 <div>
-                                  <span className="font-bold text-emerald-400 font-mono">{a.event_type}</span>
-                                  <span className="text-white/50 ml-3">{JSON.stringify(a.details)}</span>
+                                  <span className="font-bold text-emerald-400 font-mono">
+                                    {a.event_type}
+                                  </span>
+                                  <span className="text-white/50 ml-3">
+                                    {JSON.stringify(a.details)}
+                                  </span>
                                 </div>
-                                <span className="text-[10px] text-white/40 font-mono">{new Date(a.created_at).toLocaleString()}</span>
+                                <span className="text-[10px] text-white/40 font-mono">
+                                  {new Date(a.created_at).toLocaleString()}
+                                </span>
                               </div>
                             ))}
                           </div>
@@ -1215,7 +1456,9 @@ export function AdminPanel() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs text-white/60 font-semibold">Reason Required (Mandatory for Audit Logs)</label>
+                  <label className="text-xs text-white/60 font-semibold">
+                    Reason Required (Mandatory for Audit Logs)
+                  </label>
                   <textarea
                     rows={3}
                     placeholder="Enter reason for impersonating this user..."
@@ -1293,7 +1536,9 @@ export function AdminPanel() {
                   </div>
 
                   <div>
-                    <label className="text-white/60 font-semibold block mb-1">Reference Number / Txn ID</label>
+                    <label className="text-white/60 font-semibold block mb-1">
+                      Reference Number / Txn ID
+                    </label>
                     <input
                       type="text"
                       placeholder="e.g. UPI/8492049102 or CHEQUE-0012"
@@ -1304,7 +1549,9 @@ export function AdminPanel() {
                   </div>
 
                   <div>
-                    <label className="text-white/60 font-semibold block mb-1">Reason (Mandatory)</label>
+                    <label className="text-white/60 font-semibold block mb-1">
+                      Reason (Mandatory)
+                    </label>
                     <textarea
                       rows={2}
                       placeholder="Reason for granting purchase..."
@@ -1354,12 +1601,24 @@ export function AdminPanel() {
                       onChange={(e) => setSubAction(e.target.value)}
                       className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                     >
-                      <option value="upgrade" className="bg-black">Upgrade Plan</option>
-                      <option value="downgrade" className="bg-black">Downgrade Plan</option>
-                      <option value="pause" className="bg-black">Pause Subscription</option>
-                      <option value="resume" className="bg-black">Resume Subscription</option>
-                      <option value="extend" className="bg-black">Extend Plan Validity</option>
-                      <option value="grant_trial" className="bg-black">Grant Free Trial</option>
+                      <option value="upgrade" className="bg-black">
+                        Upgrade Plan
+                      </option>
+                      <option value="downgrade" className="bg-black">
+                        Downgrade Plan
+                      </option>
+                      <option value="pause" className="bg-black">
+                        Pause Subscription
+                      </option>
+                      <option value="resume" className="bg-black">
+                        Resume Subscription
+                      </option>
+                      <option value="extend" className="bg-black">
+                        Extend Plan Validity
+                      </option>
+                      <option value="grant_trial" className="bg-black">
+                        Grant Free Trial
+                      </option>
                     </select>
                   </div>
 
@@ -1382,22 +1641,34 @@ export function AdminPanel() {
 
                   {subAction === "extend" && (
                     <div>
-                      <label className="text-white/60 font-semibold block mb-1">Extend By (Days)</label>
+                      <label className="text-white/60 font-semibold block mb-1">
+                        Extend By (Days)
+                      </label>
                       <select
                         value={subExtendDays}
                         onChange={(e) => setSubExtendDays(Number(e.target.value))}
                         className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                       >
-                        <option value={7} className="bg-black">7 Days</option>
-                        <option value={15} className="bg-black">15 Days</option>
-                        <option value={30} className="bg-black">30 Days</option>
-                        <option value={90} className="bg-black">90 Days</option>
+                        <option value={7} className="bg-black">
+                          7 Days
+                        </option>
+                        <option value={15} className="bg-black">
+                          15 Days
+                        </option>
+                        <option value={30} className="bg-black">
+                          30 Days
+                        </option>
+                        <option value={90} className="bg-black">
+                          90 Days
+                        </option>
                       </select>
                     </div>
                   )}
 
                   <div>
-                    <label className="text-white/60 font-semibold block mb-1">Reason (Mandatory)</label>
+                    <label className="text-white/60 font-semibold block mb-1">
+                      Reason (Mandatory)
+                    </label>
                     <textarea
                       rows={2}
                       placeholder="Enter audit reason..."

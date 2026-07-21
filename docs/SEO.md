@@ -19,6 +19,7 @@ Each published wedding website at `ryzion.app/{slug}` includes:
 ### Canonical URLs
 
 Public pages are served at root-level paths:
+
 ```
 https://ryzion.app/asha-rohan
 ```
@@ -28,6 +29,7 @@ No `/i/` prefix is exposed to search engines.
 ### Draft Pages
 
 Unpaid/unpublished pages display a "Coming Soon" screen and are not indexed:
+
 - No content is leaked
 - No search engine indexing of draft content
 

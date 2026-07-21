@@ -45,7 +45,7 @@ function CanvasSection({ section, device }: { section: BuilderSection; device: D
           selected
             ? "ring-2 ring-inset ring-[hsl(var(--primary))]"
             : "hover:ring-2 hover:ring-inset hover:ring-[hsl(var(--primary))]/35",
-          !section.isVisible && "opacity-40"
+          !section.isVisible && "opacity-40",
         )}
       >
         <div className="pointer-events-none">
@@ -56,7 +56,7 @@ function CanvasSection({ section, device }: { section: BuilderSection; device: D
         <span
           className={cn(
             "absolute left-2 top-2 z-10 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur transition-opacity",
-            selected ? "opacity-100" : "opacity-0 group-hover/section:opacity-100"
+            selected ? "opacity-100" : "opacity-0 group-hover/section:opacity-100",
           )}
         >
           {section.title || SECTION_META[section.type].label}
@@ -67,7 +67,7 @@ function CanvasSection({ section, device }: { section: BuilderSection; device: D
         <div
           className={cn(
             "absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-full bg-black/60 p-1 backdrop-blur transition-opacity",
-            selected ? "opacity-100" : "opacity-0 group-hover/section:opacity-100"
+            selected ? "opacity-100" : "opacity-0 group-hover/section:opacity-100",
           )}
           onClick={(e) => e.stopPropagation()}
         >
@@ -101,11 +101,21 @@ function CanvasSection({ section, device }: { section: BuilderSection; device: D
             <Copy className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() => dispatch({ type: "patch-section", id: section.id, patch: { isVisible: !section.isVisible } })}
+            onClick={() =>
+              dispatch({
+                type: "patch-section",
+                id: section.id,
+                patch: { isVisible: !section.isVisible },
+              })
+            }
             className="rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
             aria-label={section.isVisible ? "Hide section" : "Show section"}
           >
-            {section.isVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {section.isVisible ? (
+              <Eye className="h-3.5 w-3.5" />
+            ) : (
+              <EyeOff className="h-3.5 w-3.5" />
+            )}
           </button>
           <button
             onClick={() => dispatch({ type: "remove-section", id: section.id })}
@@ -125,7 +135,11 @@ export function Canvas() {
   const { doc, device, previewing } = state;
 
   return (
-    <div className="relative flex-1 overflow-y-auto bg-secondary/40 dark:bg-black/30" role="region" aria-label="Canvas">
+    <div
+      className="relative flex-1 overflow-y-auto bg-secondary/40 dark:bg-black/30"
+      role="region"
+      aria-label="Canvas"
+    >
       <div
         className="mx-auto my-6 overflow-hidden shadow-2xl transition-[max-width] duration-300"
         style={{ maxWidth: DEVICE_WIDTH[device], borderRadius: device === "desktop" ? 12 : 28 }}

@@ -37,7 +37,9 @@ export function Nav() {
               <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,#5B7FFF_0deg,#a855f7_180deg,#5B7FFF_360deg)] opacity-70 blur-sm" />
               <span className="relative text-white text-[13px] font-black tracking-tighter">R</span>
             </div>
-            <span className="text-[15px] font-semibold tracking-tight text-black dark:text-white">RYZION</span>
+            <span className="text-[15px] font-semibold tracking-tight text-black dark:text-white">
+              RYZION
+            </span>
           </a>
 
           <nav className="hidden md:flex items-center gap-1">

@@ -15,7 +15,15 @@ async function uploadAsset(file: File): Promise<string> {
 }
 
 /** Compact labeled row used throughout the properties panel. */
-export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+export function Field({
+  label,
+  children,
+  hint,
+}: {
+  label: string;
+  children: React.ReactNode;
+  hint?: string;
+}) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -52,7 +60,14 @@ export function TextControl({
       />
     );
   }
-  return <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} />;
+  return (
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className={inputCls}
+    />
+  );
 }
 
 export function NumberControl({
@@ -89,11 +104,20 @@ export function NumberControl({
   );
 }
 
-export function ColorControl({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function ColorControl({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
   const isHex = /^#([0-9a-f]{3}){1,2}$/i.test(value);
   return (
     <div className="flex items-center gap-2">
-      <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-input shadow-sm" style={{ background: value || "transparent" }}>
+      <span
+        className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-input shadow-sm"
+        style={{ background: value || "transparent" }}
+      >
         <input
           type="color"
           value={isHex ? value : "#888888"}
@@ -102,9 +126,18 @@ export function ColorControl({ value, onChange }: { value: string; onChange: (v:
           aria-label="Pick color"
         />
       </span>
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="#d4a53f" className={inputCls} />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="#d4a53f"
+        className={inputCls}
+      />
       {value && (
-        <button onClick={() => onChange("")} className="text-muted-foreground hover:text-foreground" aria-label="Clear color">
+        <button
+          onClick={() => onChange("")}
+          className="text-muted-foreground hover:text-foreground"
+          aria-label="Clear color"
+        >
           <X className="h-3.5 w-3.5" />
         </button>
       )}
@@ -122,7 +155,11 @@ export function SelectControl<T extends string>({
   options: ReadonlyArray<{ value: T; label: string } | T>;
 }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as T)} className={cn(inputCls, "cursor-pointer")}>
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value as T)}
+      className={cn(inputCls, "cursor-pointer")}
+    >
       {options.map((o) => {
         const opt = typeof o === "string" ? { value: o, label: o } : o;
         return (
@@ -135,7 +172,15 @@ export function SelectControl<T extends string>({
   );
 }
 
-export function ToggleControl({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+export function ToggleControl({
+  value,
+  onChange,
+  label,
+}: {
+  value: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
   return (
     <button
       type="button"
@@ -148,13 +193,13 @@ export function ToggleControl({ value, onChange, label }: { value: boolean; onCh
       <span
         className={cn(
           "relative h-5 w-9 rounded-full transition-colors",
-          value ? "bg-primary" : "bg-muted"
+          value ? "bg-primary" : "bg-muted",
         )}
       >
         <span
           className={cn(
             "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform",
-            value ? "translate-x-4" : "translate-x-0.5"
+            value ? "translate-x-4" : "translate-x-0.5",
           )}
         />
       </span>
@@ -193,7 +238,12 @@ export function MediaControl({
   return (
     <div>
       <div className="flex items-center gap-2">
-        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} />
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={inputCls}
+        />
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -225,7 +275,15 @@ export function MediaControl({
 }
 
 /** Collapsible group in the properties panel. */
-export function PanelGroup({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+export function PanelGroup({
+  title,
+  children,
+  defaultOpen = false,
+}: {
+  title: string;
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+}) {
   return (
     <details open={defaultOpen} className="group border-b border-border/60 pb-4 pt-3 last:border-0">
       <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold uppercase tracking-wider text-foreground/80 marker:hidden">

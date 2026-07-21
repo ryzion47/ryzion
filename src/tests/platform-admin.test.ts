@@ -62,13 +62,21 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         gte: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "test-user-id", email: "client@test.com" }, error: null }),
-        single: vi.fn().mockResolvedValue({ data: { id: "test-user-id", email: "client@test.com", full_name: "Test Client" }, error: null }),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: { id: "test-user-id", email: "client@test.com" },
+          error: null,
+        }),
+        single: vi.fn().mockResolvedValue({
+          data: { id: "test-user-id", email: "client@test.com", full_name: "Test Client" },
+          error: null,
+        }),
         insert: vi.fn().mockImplementation(() => ({
           select: vi.fn().mockImplementation(() => ({
             single: vi.fn().mockResolvedValue({ data: { id: "purchase-123" }, error: null }),
           })),
-          then: vi.fn().mockImplementation((resolve) => resolve({ data: [{ id: "aud-1" }], error: null })),
+          then: vi
+            .fn()
+            .mockImplementation((resolve) => resolve({ data: [{ id: "aud-1" }], error: null })),
         })),
         update: vi.fn().mockReturnThis(),
         upsert: vi.fn().mockResolvedValue({ error: null }),
@@ -80,7 +88,15 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     auth: {
       admin: {
         listUsers: vi.fn().mockResolvedValue({
-          data: { users: [{ id: "test-user-id", email: "client@test.com", email_confirmed_at: "2026-07-20T00:00:00Z" }] },
+          data: {
+            users: [
+              {
+                id: "test-user-id",
+                email: "client@test.com",
+                email_confirmed_at: "2026-07-20T00:00:00Z",
+              },
+            ],
+          },
           error: null,
         }),
         getUserById: vi.fn().mockResolvedValue({
@@ -126,22 +142,36 @@ describe("Platform Administration Unit Tests", () => {
   });
 
   test("adminCustomerAction executes suspend and unlock actions", async () => {
-    const suspendRes = await adminCustomerAction({ data: { userId: "test-user-id", action: "suspend" } });
+    const suspendRes = await adminCustomerAction({
+      data: { userId: "test-user-id", action: "suspend" },
+    });
     expect(suspendRes.ok).toBe(true);
 
-    const unlockRes = await adminCustomerAction({ data: { userId: "test-user-id", action: "unlock_account" } });
+    const unlockRes = await adminCustomerAction({
+      data: { userId: "test-user-id", action: "unlock_account" },
+    });
     expect(unlockRes.ok).toBe(true);
   });
 
   test("adminSubscriptionAction processes subscription upgrades and plan extensions with reason", async () => {
     const upgradeRes = await adminSubscriptionAction({
-      data: { userId: "test-user-id", action: "upgrade", targetPlan: "STUDIO", reason: "Customer requested upgrade" },
+      data: {
+        userId: "test-user-id",
+        action: "upgrade",
+        targetPlan: "STUDIO",
+        reason: "Customer requested upgrade",
+      },
     });
     expect(upgradeRes.ok).toBe(true);
     expect(upgradeRes.plan).toBe("STUDIO");
 
     const extendRes = await adminSubscriptionAction({
-      data: { userId: "test-user-id", action: "extend", extendDays: 30, reason: "Compensatory extension" },
+      data: {
+        userId: "test-user-id",
+        action: "extend",
+        extendDays: 30,
+        reason: "Compensatory extension",
+      },
     });
     expect(extendRes.ok).toBe(true);
   });
@@ -172,7 +202,7 @@ describe("Platform Administration Unit Tests", () => {
           referenceNumber: "",
           reason: "",
         },
-      })
+      }),
     ).rejects.toThrow();
   });
 

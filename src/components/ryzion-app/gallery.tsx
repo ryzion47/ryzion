@@ -74,7 +74,8 @@ export function GalleryPage() {
     // sign urls in parallel
     const entries = await Promise.all(
       list.slice(0, 60).map(async (a) => {
-        const s = await _sign({ data: { id: a.id, ttl: 3600 } });
+        const variant = a.thumb_status === "ready" ? "thumb" : "original";
+        const s = await _sign({ data: { id: a.id, ttl: 900, variant } });
         return [a.id, s.url ?? ""] as const;
       }),
     );

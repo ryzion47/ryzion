@@ -8,7 +8,9 @@ import { Petals, Confetti, Fireworks } from "./effects";
 /** Google Fonts loader for the curated builder font list. */
 export function useSiteFonts(theme: WebsiteTheme, extra: string[] = []) {
   React.useEffect(() => {
-    const families = Array.from(new Set([theme.fonts.display, theme.fonts.body, ...extra].filter(Boolean)));
+    const families = Array.from(
+      new Set([theme.fonts.display, theme.fonts.body, ...extra].filter(Boolean)),
+    );
     const id = "ei-site-fonts";
     const href = `https://fonts.googleapis.com/css2?${families
       .map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`)
@@ -89,11 +91,7 @@ export function SiteShell({
               color: "var(--site-primary)",
             }}
           >
-            {musicOn ? (
-              <span className="text-xs">🔊</span>
-            ) : (
-              <span className="text-xs">🔇</span>
-            )}
+            {musicOn ? <span className="text-xs">🔊</span> : <span className="text-xs">🔇</span>}
           </button>
         </>
       )}

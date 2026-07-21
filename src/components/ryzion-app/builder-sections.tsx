@@ -205,9 +205,7 @@ export const SECTION_CATALOG: {
     sub: "Hotel blocks & booking codes",
     defaults: {
       title: "Where to stay",
-      hotels: [
-        { name: "Hotel Name", tier: "Luxury", note: "Room block available" },
-      ],
+      hotels: [{ name: "Hotel Name", tier: "Luxury", note: "Room block available" }],
     },
   },
   {

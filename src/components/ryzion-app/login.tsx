@@ -475,14 +475,16 @@ export function LoginPage() {
             <div className="flex items-center justify-between">
               {mode === "password" && (
                 <>
-                  <div />
                   <button
                     type="button"
-                    onClick={() => setMode("forgot")}
-                    className="text-white/50 hover:text-white"
+                    onClick={() => setMode("phone")}
+                    className="text-[#5B7FFF] hover:underline"
                   >
-                    Forgot password?
+                    Login with Phone OTP
                   </button>
+                  <Link to="/forgot-password" className="text-white/50 hover:text-white">
+                    Forgot password?
+                  </Link>
                 </>
               )}
 

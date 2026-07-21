@@ -140,20 +140,31 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
 export const signAssetUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({ id: z.string().uuid(), ttl: z.number().min(60).max(86400).default(3600) }).parse(d),
+    z
+      .object({
+        id: z.string().uuid(),
+        ttl: z.number().min(60).max(900).default(900),
+        variant: z.enum(["original", "thumb", "webp", "avif"]).default("original"),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { data: asset } = await supabase
       .from("storage_assets")
-      .select("id,path,bucket_id")
+      .select("id,path,bucket_id,derivatives")
       .eq("id", data.id)
       .maybeSingle();
-    if (!asset || asset.bucket_id !== "ryzion-media") return { url: null as string | null };
-    const signed = await supabase.storage
-      .from("ryzion-media")
-      .createSignedUrl(asset.path, data.ttl);
-    return { url: signed.data?.signedUrl ?? null };
+    if (!asset) return { url: null as string | null };
+
+    const derivatives = (asset.derivatives ?? {}) as Record<string, string | undefined>;
+    const objectPath =
+      data.variant === "original" ? asset.path : (derivatives[data.variant] ?? asset.path);
+
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    const signed = await provider.signGet(objectPath, data.ttl);
+    return { url: signed.url };
   });
 
 export const deleteAsset = createServerFn({ method: "POST" })

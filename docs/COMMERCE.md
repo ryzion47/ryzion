@@ -13,6 +13,7 @@ The Commerce engine cleanly separates recurring Subscriptions from one-off Purch
 - **ENTERPRISE**: ₹14,999/mo
 
 Platform Administration can:
+
 - Upgrade / Downgrade Plan
 - Pause / Resume Subscription
 - Cancel / Renew Subscription
@@ -31,6 +32,7 @@ Platform Administration can:
 - Extra Edit Packs (₹399)
 
 Every manual purchase grant executes through `adminGrantPurchase`:
+
 1. Generates unique Invoice ID (`INV-XXXXXX-XXX`).
 2. Creates `purchases` record with mandatory Payment Method, Reference Number, and Reason.
 3. Appends transaction to `billing_ledgers`.

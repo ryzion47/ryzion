@@ -24,7 +24,8 @@ export type PurchaseItem =
   | "SMS Credits"
   | "Extra Edit Packs";
 
-export type SubscriptionPlan = "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "ENTERPRISE";
+export type SubscriptionPlan =
+  "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "ENTERPRISE";
 
 async function assertSuperAdmin(context: { supabase: any; userId: string }) {
   const { data, error } = await context.supabase.rpc("has_role", {
@@ -58,14 +59,26 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
       admin.from("studios").select("*", { count: "exact", head: true }),
       admin.from("studios").select("mrr, storage_gb"),
       admin.from("invitation_accounts").select("*", { count: "exact", head: true }),
-      admin.from("audit_events").select("*", { count: "exact", head: true }).eq("event_type", "job_failed"),
-      admin.from("purchases").select("amount").gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+      admin
+        .from("audit_events")
+        .select("*", { count: "exact", head: true })
+        .eq("event_type", "job_failed"),
+      admin
+        .from("purchases")
+        .select("amount")
+        .gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
 
     const mrrTotal = (studios || []).reduce((acc: number, s: any) => acc + (Number(s.mrr) || 0), 0);
-    const storageUsedGb = (studios || []).reduce((acc: number, s: any) => acc + (Number(s.storage_gb) || 0), 0);
-    const paymentsToday = (todayPurchases || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
+    const storageUsedGb = (studios || []).reduce(
+      (acc: number, s: any) => acc + (Number(s.storage_gb) || 0),
+      0,
+    );
+    const paymentsToday = (todayPurchases || []).reduce(
+      (acc: number, p: any) => acc + (Number(p.amount) || 0),
+      0,
+    );
 
     return {
       activeUsers: usersCount || 0,
@@ -91,12 +104,13 @@ export const adminListCustomers = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const [{ data: profiles }, { data: roles }, { data: studios }, { data: authList }] = await Promise.all([
-      admin.from("profiles").select("*").order("created_at", { ascending: false }),
-      admin.from("user_roles").select("user_id, role"),
-      admin.from("studios").select("*"),
-      admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
-    ]);
+    const [{ data: profiles }, { data: roles }, { data: studios }, { data: authList }] =
+      await Promise.all([
+        admin.from("profiles").select("*").order("created_at", { ascending: false }),
+        admin.from("user_roles").select("user_id, role"),
+        admin.from("studios").select("*"),
+        admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
+      ]);
 
     const roleMap = new Map<string, string>();
     (roles || []).forEach((r: any) => roleMap.set(r.user_id, r.role));
@@ -152,13 +166,39 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     ] = await Promise.all([
       admin.from("profiles").select("*").eq("id", data.userId).maybeSingle(),
       admin.from("user_roles").select("*").eq("user_id", data.userId),
-      admin.from("subscriptions").select("*").eq("user_id", data.userId).order("created_at", { ascending: false }),
-      admin.from("purchases").select("*").eq("user_id", data.userId).order("created_at", { ascending: false }),
+      admin
+        .from("subscriptions")
+        .select("*")
+        .eq("user_id", data.userId)
+        .order("created_at", { ascending: false }),
+      admin
+        .from("purchases")
+        .select("*")
+        .eq("user_id", data.userId)
+        .order("created_at", { ascending: false }),
       admin.from("invitation_accounts").select("*").eq("user_id", data.userId),
-      admin.from("billing_ledgers").select("*").eq("user_id", data.userId).order("created_at", { ascending: false }),
-      admin.from("user_sessions").select("*").eq("user_id", data.userId).order("last_activity", { ascending: false }),
-      admin.from("audit_events").select("*").eq("user_id", data.userId).order("created_at", { ascending: false }).limit(50),
-      admin.from("notifications").select("*").eq("user_id", data.userId).order("created_at", { ascending: false }).limit(20),
+      admin
+        .from("billing_ledgers")
+        .select("*")
+        .eq("user_id", data.userId)
+        .order("created_at", { ascending: false }),
+      admin
+        .from("user_sessions")
+        .select("*")
+        .eq("user_id", data.userId)
+        .order("last_activity", { ascending: false }),
+      admin
+        .from("audit_events")
+        .select("*")
+        .eq("user_id", data.userId)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      admin
+        .from("notifications")
+        .select("*")
+        .eq("user_id", data.userId)
+        .order("created_at", { ascending: false })
+        .limit(20),
     ]);
 
     const { data: authUser } = await admin.auth.admin.getUserById(data.userId);
@@ -195,21 +235,23 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
 export const adminCustomerAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    userId: string;
-    action:
-      | "suspend"
-      | "reactivate"
-      | "reset_password"
-      | "verify_email"
-      | "verify_phone"
-      | "unlock_account"
-      | "force_logout";
-    reason?: string;
-  }) => {
-    if (!data?.userId || !data?.action) throw new Error("User ID and action required");
-    return data;
-  })
+  .inputValidator(
+    (data: {
+      userId: string;
+      action:
+        | "suspend"
+        | "reactivate"
+        | "reset_password"
+        | "verify_email"
+        | "verify_phone"
+        | "unlock_account"
+        | "force_logout";
+      reason?: string;
+    }) => {
+      if (!data?.userId || !data?.action) throw new Error("User ID and action required");
+      return data;
+    },
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -233,7 +275,10 @@ export const adminCustomerAction = createServerFn({ method: "POST" })
     await admin.from("audit_events").insert({
       user_id: data.userId,
       event_type: `customer_${data.action}`,
-      details: { performed_by: context.userId, reason: data.reason || "Platform Administration action" },
+      details: {
+        performed_by: context.userId,
+        reason: data.reason || "Platform Administration action",
+      },
     });
 
     return { ok: true, action: data.action };
@@ -243,18 +288,29 @@ export const adminCustomerAction = createServerFn({ method: "POST" })
 
 export const adminSubscriptionAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    userId: string;
-    action: "upgrade" | "downgrade" | "pause" | "resume" | "cancel" | "renew" | "expire" | "extend" | "grant_trial";
-    targetPlan?: SubscriptionPlan;
-    extendDays?: number;
-    reason: string;
-  }) => {
-    if (!data?.userId || !data?.action || !data?.reason) {
-      throw new Error("User ID, action, and mandatory reason required");
-    }
-    return data;
-  })
+  .inputValidator(
+    (data: {
+      userId: string;
+      action:
+        | "upgrade"
+        | "downgrade"
+        | "pause"
+        | "resume"
+        | "cancel"
+        | "renew"
+        | "expire"
+        | "extend"
+        | "grant_trial";
+      targetPlan?: SubscriptionPlan;
+      extendDays?: number;
+      reason: string;
+    }) => {
+      if (!data?.userId || !data?.action || !data?.reason) {
+        throw new Error("User ID, action, and mandatory reason required");
+      }
+      return data;
+    },
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -267,7 +323,8 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       {
         user_id: data.userId,
         plan: newPlan,
-        status: data.action === "pause" ? "Paused" : data.action === "cancel" ? "Cancelled" : "Active",
+        status:
+          data.action === "pause" ? "Paused" : data.action === "cancel" ? "Cancelled" : "Active",
         renews_at: data.extendDays
           ? new Date(Date.now() + data.extendDays * 86400000).toISOString()
           : new Date(Date.now() + 30 * 86400000).toISOString(),
@@ -278,10 +335,13 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
     // 1b. Sync selected_plan in invitation_accounts
     try {
-      await admin.from("invitation_accounts").update({
-        selected_plan: newPlan,
-        updated_at: new Date().toISOString(),
-      }).eq("user_id", data.userId);
+      await admin
+        .from("invitation_accounts")
+        .update({
+          selected_plan: newPlan,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", data.userId);
     } catch {
       /* ignore if row doesn't exist yet */
     }
@@ -299,7 +359,12 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     await admin.from("audit_events").insert({
       user_id: data.userId,
       event_type: `subscription_${data.action}`,
-      details: { new_plan: newPlan, extend_days: data.extendDays, reason: data.reason, performed_by: context.userId },
+      details: {
+        new_plan: newPlan,
+        extend_days: data.extendDays,
+        reason: data.reason,
+        performed_by: context.userId,
+      },
     });
 
     // 4. User Notification
@@ -317,19 +382,21 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
 export const adminGrantPurchase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    userId: string;
-    itemType: PurchaseItem;
-    amount: number;
-    paymentMethod: PaymentMethod;
-    referenceNumber?: string;
-    reason: string;
-  }) => {
-    if (!data?.userId || !data?.itemType || !data?.paymentMethod || !data?.reason) {
-      throw new Error("User ID, Item Type, Payment Method, and Reason are mandatory");
-    }
-    return data;
-  })
+  .inputValidator(
+    (data: {
+      userId: string;
+      itemType: PurchaseItem;
+      amount: number;
+      paymentMethod: PaymentMethod;
+      referenceNumber?: string;
+      reason: string;
+    }) => {
+      if (!data?.userId || !data?.itemType || !data?.paymentMethod || !data?.reason) {
+        throw new Error("User ID, Item Type, Payment Method, and Reason are mandatory");
+      }
+      return data;
+    },
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -345,8 +412,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
       data.itemType === "invitation_website";
 
     const isStorageGrant =
-      data.itemType === "Extra Storage" ||
-      data.itemType.startsWith("storage_");
+      data.itemType === "Extra Storage" || data.itemType.startsWith("storage_");
 
     const targetPlan = data.itemType === "Premium Invitation" ? "PREMIUM" : "STANDARD";
 
@@ -392,7 +458,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
             renews_at: new Date(Date.now() + 365 * 86400000).toISOString(),
             updated_at: new Date().toISOString(),
           },
-          { onConflict: "user_id" }
+          { onConflict: "user_id" },
         );
       } else if (isStorageGrant) {
         const { data: inv } = await admin
@@ -518,7 +584,11 @@ export const adminStartImpersonation = createServerFn({ method: "POST" })
     await admin.from("audit_events").insert({
       user_id: context.userId,
       event_type: "impersonation_started",
-      details: { target_user_id: data.targetUserId, target_email: targetProfile.email, reason: data.reason },
+      details: {
+        target_user_id: data.targetUserId,
+        target_email: targetProfile.email,
+        reason: data.reason,
+      },
     });
 
     return {
@@ -562,7 +632,10 @@ export const adminUpdateUserModules = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    await admin.from("profiles").update({ disabled_modules: data.disabledModules }).eq("id", data.userId);
+    await admin
+      .from("profiles")
+      .update({ disabled_modules: data.disabledModules })
+      .eq("id", data.userId);
 
     await admin.from("audit_events").insert({
       user_id: data.userId,

@@ -86,8 +86,14 @@ const VARIANTS: Record<string, Variants> = {
   "slide-left": { hidden: { opacity: 0, x: 56 }, visible: { opacity: 1, x: 0 } },
   "slide-right": { hidden: { opacity: 0, x: -56 }, visible: { opacity: 1, x: 0 } },
   zoom: { hidden: { opacity: 0, scale: 0.9 }, visible: { opacity: 1, scale: 1 } },
-  rotate: { hidden: { opacity: 0, rotate: -4, scale: 0.96 }, visible: { opacity: 1, rotate: 0, scale: 1 } },
-  reveal: { hidden: { opacity: 0, clipPath: "inset(0 0 100% 0)" }, visible: { opacity: 1, clipPath: "inset(0 0 0% 0)" } },
+  rotate: {
+    hidden: { opacity: 0, rotate: -4, scale: 0.96 },
+    visible: { opacity: 1, rotate: 0, scale: 1 },
+  },
+  reveal: {
+    hidden: { opacity: 0, clipPath: "inset(0 0 100% 0)" },
+    visible: { opacity: 1, clipPath: "inset(0 0 0% 0)" },
+  },
 };
 
 function Animated({
@@ -101,7 +107,8 @@ function Animated({
 }) {
   const reduced = useReducedMotion();
   const kind = style.animation ?? "none";
-  if (reduced || kind === "none" || kind === "typing") return <div className={className}>{children}</div>;
+  if (reduced || kind === "none" || kind === "typing")
+    return <div className={className}>{children}</div>;
   const v = VARIANTS[kind] ?? VARIANTS.fade!;
   return (
     <motion.div
@@ -118,7 +125,15 @@ function Animated({
 }
 
 /** Character-by-character typing effect (used when animation === "typing"). */
-function TypingText({ text, className, style }: { text: string; className?: string; style?: React.CSSProperties }) {
+function TypingText({
+  text,
+  className,
+  style,
+}: {
+  text: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   const [shown, setShown] = React.useState(0);
   const reduced = useReducedMotion();
   React.useEffect(() => {
@@ -223,7 +238,9 @@ function ThemedCountdown({ target }: { target?: string }) {
 
   return (
     <div className="flex flex-wrap justify-center gap-3" role="timer">
-      {(parts ?? ["Days", "Hours", "Minutes", "Seconds"].map((label) => ({ label, value: NaN }))).map((u) => (
+      {(
+        parts ?? ["Days", "Hours", "Minutes", "Seconds"].map((label) => ({ label, value: NaN }))
+      ).map((u) => (
         <div
           key={u.label}
           className="flex min-w-[4.5rem] flex-col items-center border px-4 py-3"
@@ -233,10 +250,16 @@ function ThemedCountdown({ target }: { target?: string }) {
             borderRadius: 16,
           }}
         >
-          <span className="text-3xl font-bold tabular-nums" style={{ fontFamily: "var(--site-display)" }}>
+          <span
+            className="text-3xl font-bold tabular-nums"
+            style={{ fontFamily: "var(--site-display)" }}
+          >
             {Number.isNaN(u.value) ? "--" : String(u.value).padStart(2, "0")}
           </span>
-          <span className="mt-1 text-[10px] uppercase tracking-[0.2em]" style={{ color: "var(--site-muted)" }}>
+          <span
+            className="mt-1 text-[10px] uppercase tracking-[0.2em]"
+            style={{ color: "var(--site-muted)" }}
+          >
             {u.label}
           </span>
         </div>
@@ -291,7 +314,10 @@ function HeroSection({ data, style }: Ctx) {
       <Eyebrow style={style}>{data.eyebrow}</Eyebrow>
       <h1
         className="mt-6 font-bold leading-tight"
-        style={{ ...headingStyle(style), fontSize: `${((style.headingScale ?? 100) / 100) * 4.5}rem` }}
+        style={{
+          ...headingStyle(style),
+          fontSize: `${((style.headingScale ?? 100) / 100) * 4.5}rem`,
+        }}
       >
         {data.nameA}
         <span className="mx-4" style={{ color: accent(style) }}>
@@ -300,7 +326,10 @@ function HeroSection({ data, style }: Ctx) {
         {data.nameB}
       </h1>
       {data.tagline && (
-        <p className="mt-5 max-w-md text-lg italic" style={{ color: "var(--site-muted)", fontFamily: "var(--site-display)" }}>
+        <p
+          className="mt-5 max-w-md text-lg italic"
+          style={{ color: "var(--site-muted)", fontFamily: "var(--site-display)" }}
+        >
           {typing ? <TypingText text={String(data.tagline)} /> : data.tagline}
         </p>
       )}
@@ -324,7 +353,14 @@ function HeroSection({ data, style }: Ctx) {
 function CountdownSection({ data }: Ctx) {
   return (
     <div className="mx-auto max-w-3xl">
-      {data.heading && <p className="mb-8 text-sm uppercase tracking-[0.3em]" style={{ color: "var(--site-muted)" }}>{data.heading}</p>}
+      {data.heading && (
+        <p
+          className="mb-8 text-sm uppercase tracking-[0.3em]"
+          style={{ color: "var(--site-muted)" }}
+        >
+          {data.heading}
+        </p>
+      )}
       <ThemedCountdown target={data.target || undefined} />
     </div>
   );
@@ -339,18 +375,38 @@ function CoupleSection({ data, style }: Ctx) {
           <Surface key={i} className="text-center">
             {p.image ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.image} alt={p.name} className="mx-auto h-36 w-36 rounded-full object-cover" loading="lazy" />
+              <img
+                src={p.image}
+                alt={p.name}
+                className="mx-auto h-36 w-36 rounded-full object-cover"
+                loading="lazy"
+              />
             ) : (
               <div
                 className="mx-auto flex h-36 w-36 items-center justify-center rounded-full text-3xl font-bold"
-                style={{ background: "color-mix(in srgb, var(--site-primary) 18%, transparent)", color: accent(style), fontFamily: "var(--site-display)" }}
+                style={{
+                  background: "color-mix(in srgb, var(--site-primary) 18%, transparent)",
+                  color: accent(style),
+                  fontFamily: "var(--site-display)",
+                }}
               >
                 {String(p.name ?? "?").charAt(0)}
               </div>
             )}
-            <h3 className="mt-5 text-xl font-bold" style={{ fontFamily: "var(--site-display)" }}>{p.name}</h3>
-            <p className="mt-1 text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>{p.role}</p>
-            {p.bio && <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>{p.bio}</p>}
+            <h3 className="mt-5 text-xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
+              {p.name}
+            </h3>
+            <p
+              className="mt-1 text-xs uppercase tracking-[0.25em]"
+              style={{ color: accent(style) }}
+            >
+              {p.role}
+            </p>
+            {p.bio && (
+              <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>
+                {p.bio}
+              </p>
+            )}
           </Surface>
         ))}
       </div>
@@ -365,10 +421,23 @@ function StorySection({ data, style }: Ctx) {
       <div className="relative mt-12 space-y-8 text-left before:absolute before:inset-y-0 before:left-[7px] before:w-px before:bg-[color-mix(in_srgb,var(--site-primary)_45%,transparent)]">
         {(data.chapters ?? []).map((c: D, i: number) => (
           <div key={i} className="relative pl-10">
-            <span className="absolute left-0 top-1.5 h-[15px] w-[15px] rounded-full" style={{ background: accent(style) }} aria-hidden />
-            <p className="text-xs font-semibold uppercase tracking-[0.25em]" style={{ color: accent(style) }}>{c.year}</p>
-            <h3 className="mt-1 text-xl font-bold" style={{ fontFamily: "var(--site-display)" }}>{c.title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>{c.text}</p>
+            <span
+              className="absolute left-0 top-1.5 h-[15px] w-[15px] rounded-full"
+              style={{ background: accent(style) }}
+              aria-hidden
+            />
+            <p
+              className="text-xs font-semibold uppercase tracking-[0.25em]"
+              style={{ color: accent(style) }}
+            >
+              {c.year}
+            </p>
+            <h3 className="mt-1 text-xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
+              {c.title}
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>
+              {c.text}
+            </p>
           </div>
         ))}
       </div>
@@ -383,8 +452,12 @@ function ParentsSection({ data, style }: Ctx) {
       <div className="mt-10 grid gap-6 sm:grid-cols-2">
         {(data.sides ?? []).map((s: D, i: number) => (
           <Surface key={i} className="text-center">
-            <p className="text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>{s.label}</p>
-            <p className="mt-3 text-lg" style={{ fontFamily: "var(--site-display)" }}>{s.names}</p>
+            <p className="text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>
+              {s.label}
+            </p>
+            <p className="mt-3 text-lg" style={{ fontFamily: "var(--site-display)" }}>
+              {s.names}
+            </p>
           </Surface>
         ))}
       </div>
@@ -399,7 +472,9 @@ function FamilySection({ data, style }: Ctx) {
       <div className="mt-10 grid gap-6 sm:grid-cols-2">
         {(data.groups ?? []).map((g: D, i: number) => (
           <Surface key={i}>
-            <p className="text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>{g.label}</p>
+            <p className="text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>
+              {g.label}
+            </p>
             <ul className="mt-4 space-y-2.5 text-left">
               {(g.members ?? []).map((m: D, j: number) => (
                 <li key={j} className="flex items-baseline justify-between gap-3 text-sm">
@@ -423,16 +498,24 @@ function EventsSection({ data, style }: Ctx) {
         {(data.items ?? []).map((ev: D, i: number) => (
           <Surface key={i} className="flex h-full flex-col text-left">
             <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-2xl font-bold" style={{ fontFamily: "var(--site-display)" }}>{ev.name}</h3>
+              <h3 className="text-2xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
+                {ev.name}
+              </h3>
               <span
                 className="px-3 py-1 text-xs font-semibold"
-                style={{ background: "color-mix(in srgb, var(--site-primary) 16%, transparent)", color: accent(style), borderRadius: 999 }}
+                style={{
+                  background: "color-mix(in srgb, var(--site-primary) 16%, transparent)",
+                  color: accent(style),
+                  borderRadius: 999,
+                }}
               >
                 {ev.date}
               </span>
             </div>
             <p className="mt-3 text-sm font-medium">{ev.time}</p>
-            <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>{ev.venue}</p>
+            <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
+              {ev.venue}
+            </p>
             {ev.dressCode && (
               <p className="mt-auto pt-4 text-xs" style={{ color: "var(--site-muted)" }}>
                 Dress code: {ev.dressCode}
@@ -452,11 +535,22 @@ function ScheduleSection({ data, style }: Ctx) {
       <div className="mt-10 space-y-8">
         {(data.days ?? []).map((day: D, i: number) => (
           <div key={i} className="text-left">
-            <p className="text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>{day.label}</p>
+            <p className="text-xs uppercase tracking-[0.25em]" style={{ color: accent(style) }}>
+              {day.label}
+            </p>
             <div className="mt-4 space-y-2.5">
               {(day.items ?? []).map((it: D, j: number) => (
-                <div key={j} className="flex items-baseline gap-4 border-b pb-2.5 text-sm" style={{ borderColor: "color-mix(in srgb, var(--site-text) 10%, transparent)" }}>
-                  <span className="w-20 shrink-0 tabular-nums font-semibold" style={{ color: accent(style) }}>{it.time}</span>
+                <div
+                  key={j}
+                  className="flex items-baseline gap-4 border-b pb-2.5 text-sm"
+                  style={{ borderColor: "color-mix(in srgb, var(--site-text) 10%, transparent)" }}
+                >
+                  <span
+                    className="w-20 shrink-0 tabular-nums font-semibold"
+                    style={{ color: accent(style) }}
+                  >
+                    {it.time}
+                  </span>
                   <span>{it.title}</span>
                 </div>
               ))}
@@ -475,10 +569,20 @@ function VenueSection({ data, style }: Ctx) {
         <div className="grid md:grid-cols-2">
           <div className="p-8 text-left sm:p-10">
             <Eyebrow style={style}>{data.heading}</Eyebrow>
-            <h3 className="mt-3 text-3xl font-bold" style={{ fontFamily: "var(--site-display)" }}>{data.name}</h3>
-            <p className="mt-1" style={{ color: "var(--site-muted)" }}>{data.city}</p>
-            <p className="mt-5 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>{data.address}</p>
-            {data.note && <p className="mt-3 text-xs" style={{ color: "var(--site-muted)" }}>{data.note}</p>}
+            <h3 className="mt-3 text-3xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
+              {data.name}
+            </h3>
+            <p className="mt-1" style={{ color: "var(--site-muted)" }}>
+              {data.city}
+            </p>
+            <p className="mt-5 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>
+              {data.address}
+            </p>
+            {data.note && (
+              <p className="mt-3 text-xs" style={{ color: "var(--site-muted)" }}>
+                {data.note}
+              </p>
+            )}
             {data.mapsUrl && (
               <div className="mt-7">
                 <SiteButton href={data.mapsUrl}>
@@ -489,7 +593,12 @@ function VenueSection({ data, style }: Ctx) {
           </div>
           {data.image ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={data.image} alt={data.name} className="h-full min-h-56 w-full object-cover" loading="lazy" />
+            <img
+              src={data.image}
+              alt={data.name}
+              className="h-full min-h-56 w-full object-cover"
+              loading="lazy"
+            />
           ) : (
             <MediaPlaceholder label="Venue photo" ratio="auto" />
           )}
@@ -529,10 +638,18 @@ function AccommodationSection({ data, style }: Ctx) {
         {(data.hotels ?? []).map((h: D, i: number) => (
           <Surface key={i} className="text-left">
             <div className="flex items-start gap-3">
-              <BedDouble className="mt-0.5 h-5 w-5 shrink-0" style={{ color: accent(style) }} aria-hidden />
+              <BedDouble
+                className="mt-0.5 h-5 w-5 shrink-0"
+                style={{ color: accent(style) }}
+                aria-hidden
+              />
               <div>
-                <h3 className="font-bold" style={{ fontFamily: "var(--site-display)" }}>{h.name}</h3>
-                <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>{h.note}</p>
+                <h3 className="font-bold" style={{ fontFamily: "var(--site-display)" }}>
+                  {h.name}
+                </h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
+                  {h.note}
+                </p>
                 <p className="mt-2 text-xs" style={{ color: "var(--site-muted)" }}>
                   {h.distance}
                   {h.phone ? ` · ${h.phone}` : ""}
@@ -555,7 +672,9 @@ function TravelSection({ data, style }: Ctx) {
           <Surface key={i} className="text-left">
             <Plane className="h-5 w-5" style={{ color: accent(style) }} aria-hidden />
             <h3 className="mt-3 font-bold">{t.title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>{t.text}</p>
+            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>
+              {t.text}
+            </p>
           </Surface>
         ))}
       </div>
@@ -569,14 +688,26 @@ function GallerySection({ data, style }: Ctx) {
   return (
     <div className="mx-auto max-w-5xl">
       <Heading text={data.heading} style={style} />
-      <div className={cn("mt-10 grid gap-3", data.layout === "masonry" ? "sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3")}>
+      <div
+        className={cn(
+          "mt-10 grid gap-3",
+          data.layout === "masonry" ? "sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3",
+        )}
+      >
         {cells.map((src, i) =>
           src ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={i} src={src} alt={`Gallery photo ${i + 1}`} loading="lazy" className="w-full object-cover" style={{ aspectRatio: "4/5", borderRadius: 14 }} />
+            <img
+              key={i}
+              src={src}
+              alt={`Gallery photo ${i + 1}`}
+              loading="lazy"
+              className="w-full object-cover"
+              style={{ aspectRatio: "4/5", borderRadius: 14 }}
+            />
           ) : (
             <MediaPlaceholder key={i} label={`Photo ${i + 1}`} />
-          )
+          ),
         )}
       </div>
     </div>
@@ -605,7 +736,11 @@ function VideosSection({ data, style, editing }: Ctx) {
               ) : (
                 <MediaPlaceholder label={v.title || "Video"} ratio="16/9" />
               )}
-              {v.title && <p className="mt-2 text-sm" style={{ color: "var(--site-muted)" }}>{v.title}</p>}
+              {v.title && (
+                <p className="mt-2 text-sm" style={{ color: "var(--site-muted)" }}>
+                  {v.title}
+                </p>
+              )}
             </div>
           );
         })}
@@ -630,7 +765,11 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
       if (token) {
         await api(`/public/rsvp/${token}`, {
           method: "POST",
-          body: { status, foodPreference: data.collectFood ? food : undefined, notes: name ? `From ${name}` : undefined },
+          body: {
+            status,
+            foodPreference: data.collectFood ? food : undefined,
+            notes: name ? `From ${name}` : undefined,
+          },
         });
       }
     } catch {
@@ -643,12 +782,20 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
   return (
     <div className="mx-auto max-w-xl" id="rsvp">
       <Heading text={data.heading} style={style} />
-      {data.note && <p className="mx-auto mt-3 max-w-md text-sm" style={{ color: "var(--site-muted)" }}>{data.note}</p>}
+      {data.note && (
+        <p className="mx-auto mt-3 max-w-md text-sm" style={{ color: "var(--site-muted)" }}>
+          {data.note}
+        </p>
+      )}
       {done ? (
         <Surface className="mt-8 text-center">
           <Check className="mx-auto h-8 w-8" style={{ color: accent(style) }} />
-          <p className="mt-3 font-bold" style={{ fontFamily: "var(--site-display)" }}>Thank you!</p>
-          <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>Your response has been recorded.</p>
+          <p className="mt-3 font-bold" style={{ fontFamily: "var(--site-display)" }}>
+            Thank you!
+          </p>
+          <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
+            Your response has been recorded.
+          </p>
         </Surface>
       ) : (
         <form onSubmit={submit} className="mt-8 space-y-4 text-left">
@@ -658,7 +805,12 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
             placeholder="Your name"
             aria-label="Your name"
             className="h-12 w-full border px-4 text-sm outline-none"
-            style={{ background: "var(--site-surface)", borderColor: "color-mix(in srgb, var(--site-text) 14%, transparent)", borderRadius: "var(--site-btn-radius)", color: "var(--site-text)" }}
+            style={{
+              background: "var(--site-surface)",
+              borderColor: "color-mix(in srgb, var(--site-text) 14%, transparent)",
+              borderRadius: "var(--site-btn-radius)",
+              color: "var(--site-text)",
+            }}
           />
           <div className="grid grid-cols-3 gap-2">
             {(["ACCEPTED", "MAYBE", "DECLINED"] as const).map((s) => (
@@ -689,7 +841,10 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
                   className="px-4 py-2 text-xs font-medium"
                   style={{
                     borderRadius: 999,
-                    background: food === f ? "color-mix(in srgb, var(--site-primary) 22%, transparent)" : "var(--site-surface)",
+                    background:
+                      food === f
+                        ? "color-mix(in srgb, var(--site-primary) 22%, transparent)"
+                        : "var(--site-surface)",
                     color: food === f ? accent(style) : "var(--site-muted)",
                   }}
                 >
@@ -718,7 +873,11 @@ function GiftsSection({ data, style }: Ctx) {
     <div className="mx-auto max-w-xl">
       <Gift className="mx-auto h-7 w-7" style={{ color: accent(style) }} aria-hidden />
       <Heading text={data.heading} style={style} />
-      {data.note && <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>{data.note}</p>}
+      {data.note && (
+        <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>
+          {data.note}
+        </p>
+      )}
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         {(data.links ?? []).map((l: D, i: number) =>
           l.url ? (
@@ -728,7 +887,11 @@ function GiftsSection({ data, style }: Ctx) {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 border px-5 py-2.5 text-sm font-medium transition-all hover:brightness-110"
-              style={{ borderColor: accent(style), color: accent(style), borderRadius: "var(--site-btn-radius)" }}
+              style={{
+                borderColor: accent(style),
+                color: accent(style),
+                borderRadius: "var(--site-btn-radius)",
+              }}
             >
               <ExternalLink className="h-3.5 w-3.5" /> {l.label}
             </a>
@@ -736,7 +899,7 @@ function GiftsSection({ data, style }: Ctx) {
             <span key={i} className="px-5 py-2.5 text-sm" style={{ color: "var(--site-muted)" }}>
               {l.label}
             </span>
-          )
+          ),
         )}
       </div>
     </div>
@@ -751,12 +914,31 @@ function UpiQrSection({ data, style }: Ctx) {
       <Surface className="mt-8 text-center">
         {data.qrImage ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={data.qrImage} alt={`UPI QR for ${data.upiId}`} className="mx-auto h-48 w-48 object-contain" loading="lazy" />
+          <img
+            src={data.qrImage}
+            alt={`UPI QR for ${data.upiId}`}
+            className="mx-auto h-48 w-48 object-contain"
+            loading="lazy"
+          />
         ) : (
-          <div className="mx-auto h-48 w-48" style={{ borderRadius: 12, background: "repeating-conic-gradient(color-mix(in srgb, var(--site-text) 80%, transparent) 0% 25%, var(--site-surface) 0% 50%) 50%/16px 16px" }} aria-label="UPI QR placeholder" />
+          <div
+            className="mx-auto h-48 w-48"
+            style={{
+              borderRadius: 12,
+              background:
+                "repeating-conic-gradient(color-mix(in srgb, var(--site-text) 80%, transparent) 0% 25%, var(--site-surface) 0% 50%) 50%/16px 16px",
+            }}
+            aria-label="UPI QR placeholder"
+          />
         )}
-        <p className="mt-4 font-mono text-sm font-semibold" style={{ color: accent(style) }}>{data.upiId}</p>
-        {data.note && <p className="mt-1 text-xs" style={{ color: "var(--site-muted)" }}>{data.note}</p>}
+        <p className="mt-4 font-mono text-sm font-semibold" style={{ color: accent(style) }}>
+          {data.upiId}
+        </p>
+        {data.note && (
+          <p className="mt-1 text-xs" style={{ color: "var(--site-muted)" }}>
+            {data.note}
+          </p>
+        )}
       </Surface>
     </div>
   );
@@ -765,9 +947,17 @@ function UpiQrSection({ data, style }: Ctx) {
 function BlessingsSection({ data, style }: Ctx) {
   return (
     <div className="mx-auto max-w-xl">
-      <MessageCircleHeart className="mx-auto h-7 w-7" style={{ color: accent(style) }} aria-hidden />
+      <MessageCircleHeart
+        className="mx-auto h-7 w-7"
+        style={{ color: accent(style) }}
+        aria-hidden
+      />
       <Heading text={data.heading} style={style} />
-      {data.note && <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>{data.note}</p>}
+      {data.note && (
+        <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>
+          {data.note}
+        </p>
+      )}
       <div className="mt-6">
         <SiteButton href="#blessings">Leave a blessing</SiteButton>
       </div>
@@ -783,9 +973,21 @@ function FaqSection({ data, style }: Ctx) {
       </div>
       <div className="mt-8 space-y-3">
         {(data.items ?? []).map((f: D, i: number) => (
-          <details key={i} className="group border px-5 py-4" style={{ background: "var(--site-surface)", borderColor: "color-mix(in srgb, var(--site-text) 10%, transparent)", borderRadius: 14 }}>
-            <summary className="cursor-pointer list-none text-sm font-semibold marker:hidden">{f.q}</summary>
-            <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>{f.a}</p>
+          <details
+            key={i}
+            className="group border px-5 py-4"
+            style={{
+              background: "var(--site-surface)",
+              borderColor: "color-mix(in srgb, var(--site-text) 10%, transparent)",
+              borderRadius: 14,
+            }}
+          >
+            <summary className="cursor-pointer list-none text-sm font-semibold marker:hidden">
+              {f.q}
+            </summary>
+            <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--site-muted)" }}>
+              {f.a}
+            </p>
           </details>
         ))}
       </div>
@@ -801,7 +1003,11 @@ function ContactSection({ data, style }: Ctx) {
         {(data.people ?? []).map((p: D, i: number) => (
           <Surface key={i} className="text-center">
             <p className="text-sm font-semibold">{p.name}</p>
-            <a href={`tel:${p.phone}`} className="mt-1.5 inline-flex items-center gap-1.5 text-sm" style={{ color: accent(style) }}>
+            <a
+              href={`tel:${p.phone}`}
+              className="mt-1.5 inline-flex items-center gap-1.5 text-sm"
+              style={{ color: accent(style) }}
+            >
               <Phone className="h-3.5 w-3.5" /> {p.phone}
             </a>
           </Surface>
@@ -815,13 +1021,23 @@ function FooterSection({ data, style, whiteLabelEnabled }: Ctx) {
   return (
     <div className="mx-auto max-w-xl">
       {data.hashtag && (
-        <p className="text-2xl font-bold" style={{ fontFamily: "var(--site-display)", color: accent(style) }}>
+        <p
+          className="text-2xl font-bold"
+          style={{ fontFamily: "var(--site-display)", color: accent(style) }}
+        >
           {data.hashtag}
         </p>
       )}
-      {data.note && <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>{data.note}</p>}
+      {data.note && (
+        <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>
+          {data.note}
+        </p>
+      )}
       {(data.credit !== false || !whiteLabelEnabled) && (
-        <p className="mt-8 text-[11px] uppercase tracking-[0.25em]" style={{ color: "var(--site-muted)" }}>
+        <p
+          className="mt-8 text-[11px] uppercase tracking-[0.25em]"
+          style={{ color: "var(--site-muted)" }}
+        >
           Crafted with Eternal Invite
         </p>
       )}
@@ -882,12 +1098,18 @@ export function SectionView({
     if (device === "mobile" && style.hideOnMobile) return null;
     if (device !== "mobile" && style.hideOnDesktop) return null;
   }
-  const responsiveCls = editing ? "" : cn(style.hideOnMobile && "max-md:hidden", style.hideOnDesktop && "md:hidden");
+  const responsiveCls = editing
+    ? ""
+    : cn(style.hideOnMobile && "max-md:hidden", style.hideOnDesktop && "md:hidden");
 
   const hasMediaBg = Boolean(style.backgroundImage || style.backgroundVideo);
 
   return (
-    <section style={outerStyle(style)} className={responsiveCls} aria-label={section.title || section.type}>
+    <section
+      style={outerStyle(style)}
+      className={responsiveCls}
+      aria-label={section.title || section.type}
+    >
       {style.backgroundVideo && (
         <video
           src={style.backgroundVideo}
@@ -907,7 +1129,14 @@ export function SectionView({
         />
       )}
       <Animated style={style} className="relative">
-        {render({ data: section.data as Record<string, any>, style, theme, editing, slug, whiteLabelEnabled })}
+        {render({
+          data: section.data as Record<string, any>,
+          style,
+          theme,
+          editing,
+          slug,
+          whiteLabelEnabled,
+        })}
       </Animated>
     </section>
   );

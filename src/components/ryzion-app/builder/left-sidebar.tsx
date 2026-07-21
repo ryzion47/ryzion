@@ -106,7 +106,9 @@ function SectionsTab() {
         return (
           <button
             key={type}
-            onClick={() => dispatch({ type: "add-section", sectionType: type, afterId: state.selectedId })}
+            onClick={() =>
+              dispatch({ type: "add-section", sectionType: type, afterId: state.selectedId })
+            }
             className="group flex flex-col items-start gap-2 rounded-xl border border-border/60 bg-card p-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
             title={meta.description}
           >
@@ -126,24 +128,37 @@ function OutlineTab() {
   return (
     <div className="space-y-1 p-3">
       <p className="px-1 pb-2 text-[11px] text-muted-foreground">
-        One-page site · {state.doc.sections.length} sections. Click to select, drag on canvas to reorder.
+        One-page site · {state.doc.sections.length} sections. Click to select, drag on canvas to
+        reorder.
       </p>
       {state.doc.sections.map((s, i) => (
         <div
           key={s.id}
           className={cn(
             "group flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors",
-            state.selectedId === s.id ? "bg-primary/10 text-primary" : "hover:bg-secondary/60"
+            state.selectedId === s.id ? "bg-primary/10 text-primary" : "hover:bg-secondary/60",
           )}
         >
-          <button onClick={() => dispatch({ type: "select", id: s.id })} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-            <span className="w-5 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">{i + 1}</span>
-            <span className={cn("truncate text-xs font-medium", !s.isVisible && "line-through opacity-50")}>
+          <button
+            onClick={() => dispatch({ type: "select", id: s.id })}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <span className="w-5 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">
+              {i + 1}
+            </span>
+            <span
+              className={cn(
+                "truncate text-xs font-medium",
+                !s.isVisible && "line-through opacity-50",
+              )}
+            >
               {s.title || SECTION_META[s.type].label}
             </span>
           </button>
           <button
-            onClick={() => dispatch({ type: "patch-section", id: s.id, patch: { isVisible: !s.isVisible } })}
+            onClick={() =>
+              dispatch({ type: "patch-section", id: s.id, patch: { isVisible: !s.isVisible } })
+            }
             className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
             aria-label={s.isVisible ? "Hide section" : "Show section"}
           >
@@ -168,20 +183,27 @@ function TemplatesTab() {
       {WEBSITE_TEMPLATES.map((tpl) => {
         const theme = THEME_PRESETS[tpl.themePreset]!;
         return (
-          <div key={tpl.id} className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
+          <div
+            key={tpl.id}
+            className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm"
+          >
             <div
               className="flex h-20 items-end p-3"
               style={{
                 background: `linear-gradient(135deg, ${theme.colors.background}, ${theme.colors.surface} 60%, ${theme.colors.primary}33)`,
               }}
             >
-              <span className="text-sm font-bold" style={{ color: theme.colors.text, fontFamily: "serif" }}>
+              <span
+                className="text-sm font-bold"
+                style={{ color: theme.colors.text, fontFamily: "serif" }}
+              >
                 {tpl.name}
               </span>
             </div>
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                {tpl.eventType.replace(/_/g, " ").toLowerCase()} · {tpl.sectionTypes.length} sections
+                {tpl.eventType.replace(/_/g, " ").toLowerCase()} · {tpl.sectionTypes.length}{" "}
+                sections
                 {tpl.isPremium ? " · premium" : ""}
               </span>
               {confirming === tpl.id ? (
@@ -221,20 +243,34 @@ function ThemesTab() {
         return (
           <button
             key={t.preset}
-            onClick={() => dispatch({ type: "patch-theme", patch: { ...t, customCss: state.doc.theme.customCss } })}
+            onClick={() =>
+              dispatch({
+                type: "patch-theme",
+                patch: { ...t, customCss: state.doc.theme.customCss },
+              })
+            }
             className={cn(
               "overflow-hidden rounded-xl border text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
-              active ? "border-primary ring-2 ring-primary/30" : "border-border/60"
+              active ? "border-primary ring-2 ring-primary/30" : "border-border/60",
             )}
             aria-pressed={active}
           >
-            <div className="flex h-14 items-center justify-center gap-1.5" style={{ background: t.colors.background }}>
+            <div
+              className="flex h-14 items-center justify-center gap-1.5"
+              style={{ background: t.colors.background }}
+            >
               {[t.colors.primary, t.colors.accent, t.colors.surface].map((c, i) => (
-                <span key={i} className="h-5 w-5 rounded-full border border-white/20" style={{ background: c }} />
+                <span
+                  key={i}
+                  className="h-5 w-5 rounded-full border border-white/20"
+                  style={{ background: c }}
+                />
               ))}
             </div>
             <div className="flex items-center justify-between bg-card px-2.5 py-2">
-              <span className="text-[11px] font-medium capitalize">{t.preset.replace(/-/g, " ")}</span>
+              <span className="text-[11px] font-medium capitalize">
+                {t.preset.replace(/-/g, " ")}
+              </span>
               {active && <Check className="h-3 w-3 text-primary" />}
             </div>
           </button>
@@ -322,15 +358,19 @@ function AssetsTab() {
               </span>
             )}
             <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
-              {copied === a.at ? <Check className="h-4 w-4 text-white" /> : <Copy className="h-4 w-4 text-white" />}
+              {copied === a.at ? (
+                <Check className="h-4 w-4 text-white" />
+              ) : (
+                <Copy className="h-4 w-4 text-white" />
+              )}
             </span>
           </button>
         ))}
       </div>
       {assets.length === 0 && (
         <p className="mt-3 px-1 text-[11px] text-muted-foreground">
-          Uploads land in Cloudinary when connected; small files are kept locally in demo mode. Click any asset to copy
-          its URL into a field.
+          Uploads land in Cloudinary when connected; small files are kept locally in demo mode.
+          Click any asset to copy its URL into a field.
         </p>
       )}
     </div>
@@ -346,7 +386,10 @@ export function LeftSidebar() {
   if (state.previewing) return null;
 
   return (
-    <aside className="flex w-72 shrink-0 border-r border-border/60 bg-card/60 backdrop-blur-xl" aria-label="Builder library">
+    <aside
+      className="flex w-72 shrink-0 border-r border-border/60 bg-card/60 backdrop-blur-xl"
+      aria-label="Builder library"
+    >
       <div className="flex w-14 flex-col items-center gap-1 border-r border-border/60 py-3">
         {TABS.map((t) => (
           <button
@@ -357,7 +400,9 @@ export function LeftSidebar() {
             title={t.label}
             className={cn(
               "flex h-10 w-10 items-center justify-center rounded-xl transition-colors",
-              tab === t.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+              tab === t.id
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
             )}
           >
             <t.icon className="h-4 w-4" />

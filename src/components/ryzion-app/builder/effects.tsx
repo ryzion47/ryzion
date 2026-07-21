@@ -14,7 +14,7 @@ export function Confetti({ count = 40 }: { count?: number }) {
         hue: (i * 47) % 360,
         spin: i % 2 ? 1 : -1,
       })),
-    [count]
+    [count],
   );
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
@@ -60,7 +60,12 @@ export function Fireworks() {
     window.addEventListener("resize", resize);
 
     interface Spark {
-      x: number; y: number; vx: number; vy: number; life: number; hue: number;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      life: number;
+      hue: number;
     }
     let sparks: Spark[] = [];
     let nextBurst = 0;
@@ -73,7 +78,14 @@ export function Fireworks() {
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
         const speed = (1.5 + Math.random() * 2.5) * dpr;
-        sparks.push({ x: cx, y: cy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 1, hue });
+        sparks.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          life: 1,
+          hue,
+        });
       }
     };
 
@@ -110,7 +122,13 @@ export function Fireworks() {
     };
   }, []);
 
-  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-10 h-full w-full" />;
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      className="pointer-events-none fixed inset-0 z-10 h-full w-full"
+    />
+  );
 }
 
 /** Floating flower petals for guest celebration pages. Pure CSS, GPU-friendly. */
@@ -124,7 +142,7 @@ export function Petals({ count = 14 }: { count?: number }) {
         size: 10 + ((i * 7) % 12),
         hue: i % 3,
       })),
-    [count]
+    [count],
   );
 
   const colors = ["bg-rose-300/70", "bg-amber-200/70", "bg-pink-200/70"];
@@ -148,4 +166,3 @@ export function Petals({ count = 14 }: { count?: number }) {
     </div>
   );
 }
-

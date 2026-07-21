@@ -69,18 +69,39 @@
   --animate-caret-blink: caret-blink 0.9s step-end infinite;
 
   @keyframes petal-fall {
-    0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
-    10% { opacity: 1; }
-    100% { transform: translateY(110vh) rotate(540deg); opacity: 0; }
+    0% {
+      transform: translateY(-10vh) rotate(0deg);
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(110vh) rotate(540deg);
+      opacity: 0;
+    }
   }
   @keyframes confetti-fall {
-    0% { transform: translateY(-6vh) rotate(0deg); opacity: 0; }
-    8% { opacity: 1; }
-    100% { transform: translateY(108vh) rotate(var(--spin, 540deg)); opacity: 0; }
+    0% {
+      transform: translateY(-6vh) rotate(0deg);
+      opacity: 0;
+    }
+    8% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(108vh) rotate(var(--spin, 540deg));
+      opacity: 0;
+    }
   }
   @keyframes caret-blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0; }
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
   }
 }
 
@@ -314,6 +335,7 @@
   --op-brand-2: oklch(0.65 0.2 300);
   --op-brand-ink: oklch(0.98 0 0);
   --op-brand-soft: oklch(0.7 0.16 265 / 0.14);
+  --op-accent: var(--op-brand);
 
   /* Semantic */
   --op-success: oklch(0.72 0.16 155);

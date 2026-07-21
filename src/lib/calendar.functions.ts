@@ -49,6 +49,60 @@ export const createEvent = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (!data.title?.trim()) throw new Error("Title required");
     if (!data.starts_at) throw new Error("Start time required");
+
+    // Enforce subscription plan active event limits
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id, plan")
+      .eq("id", context.userId)
+      .single();
+
+    let userPlan = profile?.plan || "FREE";
+    if (profile?.current_organization_id) {
+      const { data: org } = await supabaseAdmin
+        .from("organizations")
+        .select("plan")
+        .eq("id", profile.current_organization_id)
+        .single();
+      if (org) userPlan = org.plan;
+    }
+
+    const upperPlan = userPlan.toUpperCase();
+    let planCode = "FREE";
+    if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
+      planCode = "CREATOR";
+    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "BUSINESS" || upperPlan === "STUDIO") {
+      planCode = "STUDIO";
+    } else {
+      planCode = upperPlan;
+    }
+
+    const eventLimits: Record<string, number> = {
+      FREE: 5,
+      CREATOR: 20,
+      STUDIO: Infinity,
+      ENTERPRISE: Infinity,
+    };
+
+    const limit = eventLimits[planCode] ?? 5;
+
+    if (limit !== Infinity) {
+      const { count, error: countErr } = await supabaseAdmin
+        .from("calendar_events")
+        .select("*", { count: "exact", head: true })
+        .eq("owner_id", context.userId);
+
+      if (countErr) throw countErr;
+
+      if ((count || 0) >= limit) {
+        throw new Error(
+          `Event limit reached for plan "${planCode}". ` +
+            `Your plan allows up to ${limit} active events. Please upgrade your subscription.`,
+        );
+      }
+    }
+
     const { data: row, error } = await context.supabase
       .from("calendar_events")
       .insert({

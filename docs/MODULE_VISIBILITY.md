@@ -40,6 +40,7 @@ Every module resolves to one of 8 states:
 ## Server-Side Security Enforcement
 
 Security strictly avoids relying on hiding UI components.
+
 - Server functions and route guards invoke `assertModuleAccess(userId, moduleCode)`.
 - If a user attempts to access a module resolved as `Hidden`, `Disabled`, or restricted by manual overrides, the server function or route handler throws a `403 Forbidden` error.
 

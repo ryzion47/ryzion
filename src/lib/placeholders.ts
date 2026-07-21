@@ -35,9 +35,10 @@ export function getEventPlaceholders(eventType?: string) {
     ...PLACEHOLDERS,
     BRIDE_NAME: cfg.nameAPlaceholder,
     GROOM_NAME: cfg.nameBPlaceholder || "",
-    COUPLE_NAMES: cfg.showSecondPerson && cfg.nameBPlaceholder
-      ? `${cfg.nameAPlaceholder} & ${cfg.nameBPlaceholder}`
-      : cfg.nameAPlaceholder,
+    COUPLE_NAMES:
+      cfg.showSecondPerson && cfg.nameBPlaceholder
+        ? `${cfg.nameAPlaceholder} & ${cfg.nameBPlaceholder}`
+        : cfg.nameAPlaceholder,
     DATE_LABEL: `Select ${cfg.dateLabel}`,
     VENUE_LINE: `Enter ${cfg.venueLabel}`,
     TAGLINE: cfg.taglinePlaceholder,
@@ -46,10 +47,7 @@ export function getEventPlaceholders(eventType?: string) {
   };
 }
 
-export function resolvePlaceholder(
-  value: string | null | undefined,
-  fallback: string
-): string {
+export function resolvePlaceholder(value: string | null | undefined, fallback: string): string {
   if (value && value.trim().length > 0) return value.trim();
   return fallback;
 }

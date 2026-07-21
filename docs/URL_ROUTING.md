@@ -37,12 +37,12 @@ TanStack Router matches static routes before dynamic parameters. The `$public_sl
 
 ### Slug Constraints
 
-| Rule | Value |
-|------|-------|
-| Allowed characters | `a-z`, `0-9`, `-` |
-| Min length | 3 |
-| Max length | 50 |
-| Reserved words | `admin`, `api`, `app`, `auth`, `billing`, `builder`, `calendar`, `dashboard`, `gallery`, `guest`, `help`, `invitations`, `login`, `logout`, `onboarding`, `privacy`, `publish`, `reset-password`, `settings`, `signup`, `storage`, `support`, `templates`, `terms` |
+| Rule               | Value                                                                                                                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Allowed characters | `a-z`, `0-9`, `-`                                                                                                                                                                                                                                                  |
+| Min length         | 3                                                                                                                                                                                                                                                                  |
+| Max length         | 50                                                                                                                                                                                                                                                                 |
+| Reserved words     | `admin`, `api`, `app`, `auth`, `billing`, `builder`, `calendar`, `dashboard`, `gallery`, `guest`, `help`, `invitations`, `login`, `logout`, `onboarding`, `privacy`, `publish`, `reset-password`, `settings`, `signup`, `storage`, `support`, `templates`, `terms` |
 
 ### Database Column
 

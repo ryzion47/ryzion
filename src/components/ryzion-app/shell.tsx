@@ -13,6 +13,7 @@ import {
 
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
+import { toast } from "sonner";
 import {
   Users,
   Briefcase,
@@ -42,6 +43,7 @@ import {
   Mail,
   Rocket,
   UserCog,
+  Loader2,
 } from "lucide-react";
 
 export function useSessionUser() {
@@ -112,7 +114,8 @@ export function useSessionUser() {
             .select("role")
             .eq("user_id", impProfile.id);
 
-          const impRole = impRoles?.[0]?.role || (impProfile.user_type === "INVITATION" ? "client" : "member");
+          const impRole =
+            impRoles?.[0]?.role || (impProfile.user_type === "INVITATION" ? "client" : "member");
           const name = impProfile.full_name || impProfile.email;
           const initials =
             name
@@ -193,7 +196,10 @@ function TopBanner() {
 
   useEffect(() => {
     const check = () => {
-      const u = typeof window !== "undefined" ? window.localStorage.getItem("ryzion.impersonating_user") : null;
+      const u =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("ryzion.impersonating_user")
+          : null;
       setImpersonatedUser(u);
     };
     check();
@@ -224,7 +230,10 @@ function TopBanner() {
       <div className="w-full bg-amber-400 text-amber-950 px-4 py-2 flex items-center justify-between text-xs font-semibold shadow-md z-50 sticky top-0 border-b border-amber-500">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-700 animate-pulse" />
-          <span>Currently Impersonating: <strong className="underline font-bold">{impersonatedUser}</strong></span>
+          <span>
+            Currently Impersonating:{" "}
+            <strong className="underline font-bold">{impersonatedUser}</strong>
+          </span>
         </div>
         <button
           onClick={handleExitImpersonation}
@@ -327,8 +336,14 @@ export function Layout({
     };
 
     const targetModule = ROUTE_MODULE_MAP[path];
-    if (targetModule && Array.isArray(user.disabled_modules) && user.disabled_modules.includes(targetModule)) {
-      toast.error(`Access Denied: The '${targetModule}' module is restricted by permission hierarchy.`);
+    if (
+      targetModule &&
+      Array.isArray(user.disabled_modules) &&
+      user.disabled_modules.includes(targetModule)
+    ) {
+      toast.error(
+        `Access Denied: The '${targetModule}' module is restricted by permission hierarchy.`,
+      );
       navigate({ to: "/app" });
     }
   }, [user, path, navigate]);
@@ -453,6 +468,19 @@ function Sidebar({ activePath }: { activePath: string }) {
   const [orgOpen, setOrgOpen] = useState(false);
   const [modOpen, setModOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [leadsCount, setLeadsCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (activeOrg?.id) {
+      supabase
+        .from("crm_leads")
+        .select("*", { count: "exact", head: true })
+        .eq("organization_id", activeOrg.id)
+        .then(({ count }) => {
+          setLeadsCount(count);
+        });
+    }
+  }, [activeOrg?.id]);
 
   const filteredGrouped = useMemo(() => {
     if (!q.trim()) return grouped;
@@ -694,11 +722,17 @@ function Sidebar({ activePath }: { activePath: string }) {
                   >
                     <item.icon className="h-4 w-4" />
                     <span className="tracking-tight">{item.label}</span>
-                    {item.badge && (
+                    {item.id === "crm" ? (
+                      leadsCount !== null && leadsCount > 0 ? (
+                        <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
+                          {leadsCount}
+                        </span>
+                      ) : null
+                    ) : item.badge ? (
                       <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
                         {item.badge}
                       </span>
-                    )}
+                    ) : null}
                   </Link>
                 );
               })}
@@ -944,19 +978,255 @@ function UserChip() {
 }
 
 function DashboardContent() {
+  const { user } = useSessionUser();
+  const { active: activeOrg } = useOrganizations();
+
+  const [stats, setStats] = useState({
+    shootsCount: 0,
+    outstandingAmount: 0,
+    albumsCount: 0,
+    revenueAmount: 0,
+    activeProjectsCount: 0,
+    storageBytes: 0,
+    conversion: 0,
+    pipeline: [
+      { name: "New", count: 0, value: "₹0.0L", tone: "from-white/10", rawItems: [] as any[] },
+      { name: "Qualified", count: 0, value: "₹0.0L", tone: "from-[var(--op-brand)]/25", rawItems: [] as any[] },
+      { name: "Proposal", count: 0, value: "₹0.0L", tone: "from-[#a855f7]/25", rawItems: [] as any[] },
+      { name: "Won", count: 0, value: "₹0.0L", tone: "from-emerald-500/25", rawItems: [] as any[] },
+    ],
+    activities: [] as any[],
+    projects: [] as any[],
+  });
+  const [loadingStats, setLoadingStats] = useState(true);
+
+  useEffect(() => {
+    if (!activeOrg?.id) return;
+
+    let active = true;
+    setLoadingStats(true);
+
+    Promise.all([
+      // 1. Calendar events today
+      supabase
+        .from("calendar_events")
+        .select("id, event_type")
+        .eq("organization_id", activeOrg.id),
+
+      // 2. Invoices (outstanding + revenue)
+      supabase
+        .from("invoices")
+        .select("id, amount, status, client_name, number")
+        .eq("organization_id", activeOrg.id),
+
+      // 3. Gallery albums count
+      supabase
+        .from("gallery_albums")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", activeOrg.id),
+
+      // 4. Projects count & rows
+      supabase
+        .from("projects")
+        .select("id, name, event_date, team_size, status, budget_inr")
+        .eq("organization_id", activeOrg.id)
+        .order("event_date", { ascending: true }),
+
+      // 5. Storage used bytes
+      supabase
+        .from("storage_assets")
+        .select("bytes")
+        .eq("organization_id", activeOrg.id),
+
+      // 6. CRM leads & stages (for conversion, pipeline and activities)
+      supabase
+        .from("crm_leads")
+        .select("id, budget_amount, stage_id, couple_name, created_at, source, city")
+        .eq("organization_id", activeOrg.id),
+      supabase
+        .from("crm_stages")
+        .select("id, name, is_won, is_lost")
+        .eq("organization_id", activeOrg.id)
+        .order("position", { ascending: true }),
+    ]).then(([events, invoices, albums, projects, storage, leads, stages]) => {
+      if (!active) return;
+
+      const evts = events.data ?? [];
+      const invs = invoices.data ?? [];
+      const projs = projects.data ?? [];
+      const strg = storage.data ?? [];
+      const lds = leads.data ?? [];
+      const stgs = stages.data ?? [];
+
+      // Compute shoots count
+      const shootsCount = evts.filter((e) => e.event_type === "shoot").length;
+
+      // Compute outstanding + paid revenue
+      const outstandingAmount = invs
+        .filter((i) => i.status === "sent" || i.status === "overdue")
+        .reduce((sum, i) => sum + (i.amount ?? 0), 0);
+      const revenueAmount = invs
+        .filter((i) => i.status === "paid")
+        .reduce((sum, i) => sum + (i.amount ?? 0), 0);
+
+      // Compute active projects
+      const activeProjectsCount = projs.filter((p) => p.status === "active").length || projs.length;
+
+      // Compute storage bytes
+      const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+
+      // Compute conversion rate
+      const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
+      const lostStageIds = new Set(stgs.filter((s) => s.is_lost).map((s) => s.id));
+
+      const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
+      const totalLeads = lds.length;
+      const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
+
+      // Map leads to New, Qualified, Proposal, Won pipeline segments
+      const pipeline = [
+        { name: "New", count: 0, value: 0, tone: "from-white/10", rawItems: [] as any[] },
+        {
+          name: "Qualified",
+          count: 0,
+          value: 0,
+          tone: "from-[var(--op-brand)]/25",
+          rawItems: [] as any[],
+        },
+        { name: "Proposal", count: 0, value: 0, tone: "from-[#a855f7]/25", rawItems: [] as any[] },
+        { name: "Won", count: 0, value: 0, tone: "from-emerald-500/25", rawItems: [] as any[] },
+      ];
+
+      lds.forEach((l) => {
+        const stage = stgs.find((s) => s.id === l.stage_id);
+        const stageName = (stage?.name ?? "").toLowerCase();
+        let idx = 0; // default to New
+
+        if (stage?.is_won) {
+          idx = 3; // Won
+        } else if (
+          stageName.includes("proposal") ||
+          stageName.includes("quote") ||
+          stageName.includes("sent")
+        ) {
+          idx = 2; // Proposal
+        } else if (
+          stageName.includes("qualified") ||
+          stageName.includes("discuss") ||
+          stageName.includes("lead")
+        ) {
+          idx = 1; // Qualified
+        }
+
+        pipeline[idx].count++;
+        pipeline[idx].value += l.budget_amount ?? 0;
+        pipeline[idx].rawItems.push({
+          name: l.couple_name,
+          date: l.created_at
+            ? new Date(l.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+            : "—",
+        });
+      });
+
+      const formattedPipeline = pipeline.map((p) => ({
+        ...p,
+        value:
+          p.value >= 100000
+            ? `₹${(p.value / 100000).toFixed(1)}L`
+            : `₹${(p.value / 1000).toFixed(0)}K`,
+        rawItems: p.rawItems.slice(0, 3),
+      }));
+
+      // Dynamic Activity Feed
+      const activities: any[] = [];
+
+      // a. Payments activities
+      invs
+        .filter((i) => i.status === "paid")
+        .slice(0, 2)
+        .forEach((i) => {
+          activities.push({
+            icon: CheckCircle2,
+            color: "text-emerald-400",
+            text: `${i.client_name ?? "Client"} paid invoice #${i.number}`,
+            time: "1d",
+            sub: `₹${(i.amount ?? 0).toLocaleString()} · paid`,
+          });
+        });
+
+      // b. New leads activities
+      lds.slice(0, 2).forEach((l) => {
+        activities.push({
+          icon: Users,
+          color: "text-purple-400",
+          text: `New lead — ${l.couple_name}`,
+          time: "2d",
+          sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
+        });
+      });
+
+      if (activities.length === 0) {
+        activities.push({
+          icon: CheckCircle2,
+          color: "text-white/40",
+          text: "No recent activity logged.",
+          time: "—",
+          sub: "System is ready",
+        });
+      }
+
+      setStats({
+        shootsCount,
+        outstandingAmount,
+        albumsCount: albums.count ?? 0,
+        revenueAmount,
+        activeProjectsCount,
+        storageBytes,
+        conversion,
+        pipeline: formattedPipeline,
+        activities: activities.slice(0, 5),
+        projects: projs.slice(0, 5),
+      });
+      setLoadingStats(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [activeOrg?.id]);
+
+  const todayStr = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+
+  const fmtStorage = (bytes: number) => {
+    if (bytes === 0) return "0.0 GB";
+    const gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1024) return `${(gb / 1024).toFixed(1)} TB`;
+    return `${gb.toFixed(1)} GB`;
+  };
+
+  const fmtCurrency = (val: number) => {
+    if (val === 0) return "₹0.0L";
+    if (val >= 100000) return `₹${(val / 100000).toFixed(1)}L`;
+    return `₹${(val / 1000).toFixed(0)}K`;
+  };
+
   return (
     <div className="mx-auto max-w-7xl pt-8 space-y-6">
       {/* Greeting */}
       <div className="flex items-end justify-between gap-6 flex-wrap">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">Thursday, July 16</p>
+          <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">{todayStr}</p>
           <h1 className="mt-2 text-[38px] leading-[1.05] tracking-tight font-semibold">
-            Good morning, Riyaz.
+            Good morning, {user?.full_name?.split(" ")[0] ?? "User"}.
           </h1>
           <p className="mt-2 text-[14px] text-white/50">
-            You have <span className="text-white">3 shoots today</span>,{" "}
-            <span className="text-white">₹1.2L pending</span> in invoices, and{" "}
-            <span className="text-white">8 galleries</span> awaiting client review.
+            You have <span className="text-white">{stats.shootsCount} shoots scheduled</span>,{" "}
+            <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
+            invoices, and <span className="text-white">{stats.albumsCount} galleries</span> active.
           </p>
         </div>
         <div className="flex gap-2">
@@ -966,271 +1236,235 @@ function DashboardContent() {
         </div>
       </div>
 
-      {/* KPI bento */}
-      <div className="grid grid-cols-12 gap-4">
-        <Kpi
-          className="col-span-12 sm:col-span-6 lg:col-span-3"
-          label="Revenue · Jul"
-          value="₹18.4L"
-          delta="+38%"
-          trend="up"
-          spark={[3, 5, 4, 7, 6, 9, 12]}
-        />
-        <Kpi
-          className="col-span-12 sm:col-span-6 lg:col-span-3"
-          label="Active projects"
-          value="47"
-          delta="+9"
-          trend="up"
-          spark={[10, 12, 11, 14, 15, 16, 17]}
-        />
-        <Kpi
-          className="col-span-12 sm:col-span-6 lg:col-span-3"
-          label="Storage used"
-          value="4.8 TB"
-          delta="72%"
-          trend="flat"
-          spark={[4, 4, 5, 5, 6, 6, 7]}
-        />
-        <Kpi
-          className="col-span-12 sm:col-span-6 lg:col-span-3"
-          label="Conversion"
-          value="34.2%"
-          delta="+4.1"
-          trend="up"
-          spark={[2, 3, 3, 4, 4, 5, 6]}
-        />
+      {loadingStats ? (
+        <div className="py-12 flex justify-center items-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[var(--op-brand)] opacity-60" />
+        </div>
+      ) : (
+        <>
+          {/* KPI bento */}
+          <div className="grid grid-cols-12 gap-4">
+            <Kpi
+              className="col-span-12 sm:col-span-6 lg:col-span-3"
+              label="Revenue"
+              value={fmtCurrency(stats.revenueAmount)}
+              delta="Realtime"
+              trend="up"
+              spark={[3, 5, 4, 7, 6, 9, 12]}
+            />
+            <Kpi
+              className="col-span-12 sm:col-span-6 lg:col-span-3"
+              label="Active projects"
+              value={stats.activeProjectsCount.toString()}
+              delta="Total"
+              trend="up"
+              spark={[10, 12, 11, 14, 15, 16, 17]}
+            />
+            <Kpi
+              className="col-span-12 sm:col-span-6 lg:col-span-3"
+              label="Storage used"
+              value={fmtStorage(stats.storageBytes)}
+              delta="100% cloud"
+              trend="flat"
+              spark={[4, 4, 5, 5, 6, 6, 7]}
+            />
+            <Kpi
+              className="col-span-12 sm:col-span-6 lg:col-span-3"
+              label="Conversion"
+              value={`${stats.conversion.toFixed(1)}%`}
+              delta="Leads won"
+              trend="up"
+              spark={[2, 3, 3, 4, 4, 5, 6]}
+            />
 
-        {/* Pipeline preview */}
-        <Card className="col-span-12 lg:col-span-8">
-          <CardHeader
-            eyebrow="CRM"
-            title="Pipeline"
-            action={
-              <a
-                href="/studio/crm"
-                className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
-              >
-                Open board <ArrowUpRight className="h-3 w-3" />
-              </a>
-            }
-          />
-          <div className="grid grid-cols-4 gap-3">
-            {[
-              { name: "New", count: 8, value: "₹6.2L", tone: "from-white/10" },
-              { name: "Qualified", count: 5, value: "₹4.1L", tone: "from-[var(--op-brand)]/25" },
-              { name: "Proposal", count: 3, value: "₹9.4L", tone: "from-[#a855f7]/25" },
-              { name: "Won", count: 12, value: "₹18.4L", tone: "from-emerald-500/25" },
-            ].map((s) => (
-              <div
-                key={s.name}
-                className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] text-white/60">{s.name}</span>
-                  <span className="text-[11px] text-white/40">{s.count}</span>
-                </div>
-                <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
-                <div className="mt-3 space-y-1.5">
-                  {[0, 1, 2].map((i) => (
-                    <div
-                      key={i}
-                      className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
-                    >
-                      <div className="text-[11px] text-white/80 truncate">
-                        {
-                          ["Priya × Arjun", "Kavya Wedding", "Rohan Sangeet", "Neha Reception"][
-                            (i + s.count) % 4
-                          ]
-                        }
-                      </div>
-                      <div className="text-[10px] text-white/40">
-                        {["Nov 22", "Dec 3", "Feb 14", "Jan 8"][(i + s.count) % 4]}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {/* Activity feed */}
-        <Card className="col-span-12 lg:col-span-4">
-          <CardHeader eyebrow="Live" title="Activity" />
-          <ul className="space-y-3.5">
-            {[
-              {
-                icon: CheckCircle2,
-                color: "text-emerald-400",
-                text: "Anjali paid invoice #INV-1042",
-                time: "2m",
-                sub: "₹85,000 · Razorpay",
-              },
-              {
-                icon: ImageIcon,
-                color: "text-[#a3b8ff]",
-                text: "Gallery ‘Kavya Sangeet' delivered",
-                time: "14m",
-                sub: "1,284 photos · signed link",
-              },
-              {
-                icon: Users,
-                color: "text-purple-400",
-                text: "New lead — Rohan Bhatia",
-                time: "1h",
-                sub: "Referral · Bangalore",
-              },
-              {
-                icon: Zap,
-                color: "text-amber-400",
-                text: "AI cull finished · 2,410 → 812",
-                time: "3h",
-                sub: "Priya × Arjun Haldi",
-              },
-              {
-                icon: Clock,
-                color: "text-white/60",
-                text: "Reminder: Contract expires Fri",
-                time: "6h",
-                sub: "Neha Reception",
-              },
-            ].map((a, i) => (
-              <li key={i} className="flex gap-3">
-                <div className="mt-0.5 h-7 w-7 shrink-0 rounded-lg bg-white/[0.05] border border-[var(--op-line)] grid place-items-center">
-                  <a.icon className={`h-3.5 w-3.5 ${a.color}`} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] text-white/90 truncate">{a.text}</div>
-                  <div className="text-[11px] text-white/40">{a.sub}</div>
-                </div>
-                <span className="text-[10.5px] text-white/40 shrink-0">{a.time}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        {/* Projects table */}
-        <Card className="col-span-12 lg:col-span-8">
-          <CardHeader
-            eyebrow="Projects"
-            title="Upcoming shoots"
-            action={
-              <div className="flex items-center gap-1.5">
-                <FilterPill>All</FilterPill>
-                <FilterPill active>This week</FilterPill>
-                <FilterPill>This month</FilterPill>
-              </div>
-            }
-          />
-          <div className="overflow-hidden rounded-xl border border-[var(--op-line)]">
-            <table className="w-full text-[12.5px]">
-              <thead className="bg-white/[0.02]">
-                <tr className="text-left text-[11px] uppercase tracking-wider text-white/40">
-                  <th className="px-4 py-2.5 font-medium">Project</th>
-                  <th className="px-4 py-2.5 font-medium">Date</th>
-                  <th className="px-4 py-2.5 font-medium">Team</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Value</th>
-                  <th className="px-2 py-2.5" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.05]">
-                {[
-                  ["Priya × Arjun · Haldi", "Fri, Jul 17", "3", "Confirmed", "₹1.8L", "emerald"],
-                  ["Kavya × Rahul · Wedding", "Sat, Jul 18", "6", "Confirmed", "₹4.2L", "emerald"],
-                  ["Neha Reception", "Sun, Jul 19", "4", "Pending", "₹2.4L", "amber"],
-                  ["Rohan Sangeet", "Tue, Jul 22", "2", "Draft", "₹95K", "white"],
-                  [
-                    "Meera × Arun · Save the date",
-                    "Wed, Jul 23",
-                    "1",
-                    "Confirmed",
-                    "₹35K",
-                    "emerald",
-                  ],
-                ].map(([p, d, t, s, v, tone], i) => (
-                  <tr key={i} className="hover:bg-white/[0.03] transition group">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#a855f7]/40 ring-1 ring-white/10" />
-                        <span className="text-white/90">{p}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-white/60">{d}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex -space-x-1.5">
-                        {Array.from({ length: Number(t) })
-                          .slice(0, 3)
-                          .map((_, j) => (
-                            <div
-                              key={j}
-                              className="h-5 w-5 rounded-full bg-gradient-to-br from-white/40 to-white/10 ring-2 ring-[#0a0a0b]"
-                            />
-                          ))}
-                        {Number(t) > 3 && (
-                          <span className="h-5 w-5 rounded-full bg-white/10 ring-2 ring-[#0a0a0b] text-[9px] grid place-items-center text-white/70">
-                            +{Number(t) - 3}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusPill tone={tone as any}>{s}</StatusPill>
-                    </td>
-                    <td className="px-4 py-3 text-right text-white/90 tabular-nums">{v}</td>
-                    <td className="px-2 py-3 text-right">
-                      <button className="h-6 w-6 grid place-items-center rounded hover:bg-white/10 text-white/40 group-hover:text-white/70">
-                        <MoreHorizontal className="h-3.5 w-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-
-        {/* AI + storage */}
-        <Card className="col-span-12 lg:col-span-4 relative overflow-hidden">
-          <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]" />
-          <CardHeader eyebrow="AI Copilot" title="Today's brief" />
-          <p className="text-[13px] leading-relaxed text-white/70">
-            Revenue is up <span className="text-white">38% MoM</span>, driven by referrals from{" "}
-            <span className="text-white">Kavya's wedding</span>. Three invoices ({" "}
-            <span className="text-white">₹1.2L</span> ) are overdue — I've drafted gentle reminders.
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button className="flex-1 rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90">
-              Send reminders
-            </button>
-            <button className="rounded-lg border border-white/15 text-[12px] px-3 py-2 hover:bg-white/5">
-              Ask
-            </button>
-          </div>
-
-          <div className="mt-5 pt-5 border-t border-[var(--op-line)]">
-            <div className="flex items-center justify-between text-[11.5px]">
-              <span className="text-white/60">Storage</span>
-              <span className="text-white/40">4.8 / 6.6 TB</span>
-            </div>
-            <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: "72%" }}
-                transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#a855f7]"
+            {/* Pipeline preview */}
+            <Card className="col-span-12 lg:col-span-8">
+              <CardHeader
+                eyebrow="CRM"
+                title="Pipeline"
+                action={
+                  <a
+                    href="/app/crm"
+                    className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
+                  >
+                    Open board <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                }
               />
-            </div>
-            <div className="mt-2 flex justify-between text-[10.5px] text-white/40">
-              <span>Hot 2.1 TB · Warm 1.9 TB · Cold 0.8 TB</span>
-              <a href="/studio/settings" className="hover:text-white">
-                Manage
-              </a>
-            </div>
+              <div className="grid grid-cols-4 gap-3">
+                {stats.pipeline.map((s) => (
+                  <div
+                    key={s.name}
+                    className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] text-white/60">{s.name}</span>
+                      <span className="text-[11px] text-white/40">{s.count}</span>
+                    </div>
+                    <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
+                    <div className="mt-3 space-y-1.5">
+                      {s.rawItems.length === 0 ? (
+                        <div className="text-[10px] text-white/30 italic py-2">No leads yet</div>
+                      ) : (
+                        s.rawItems.map((item, i) => (
+                          <div
+                            key={i}
+                            className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
+                          >
+                            <div className="text-[11px] text-white/80 truncate">{item.name}</div>
+                            <div className="text-[10px] text-white/40">{item.date}</div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Activity feed */}
+            <Card className="col-span-12 lg:col-span-4">
+              <CardHeader eyebrow="Live" title="Activity" />
+              <ul className="space-y-3.5">
+                {stats.activities.map((a, i) => (
+                  <li key={i} className="flex gap-3">
+                    <div className="mt-0.5 h-7 w-7 shrink-0 rounded-lg bg-white/[0.05] border border-[var(--op-line)] grid place-items-center">
+                      <a.icon className={`h-3.5 w-3.5 ${a.color}`} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12.5px] text-white/90 truncate">{a.text}</div>
+                      <div className="text-[11px] text-white/40">{a.sub}</div>
+                    </div>
+                    <span className="text-[10.5px] text-white/40 shrink-0">{a.time}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+
+            {/* Projects table */}
+            <Card className="col-span-12 lg:col-span-8">
+              <CardHeader
+                eyebrow="Projects"
+                title="Upcoming shoots"
+                action={
+                  <div className="flex items-center gap-1.5">
+                    <FilterPill active>All</FilterPill>
+                  </div>
+                }
+              />
+              <div className="overflow-hidden rounded-xl border border-[var(--op-line)]">
+                <table className="w-full text-[12.5px]">
+                  <thead className="bg-white/[0.02]">
+                    <tr className="text-left text-[11px] uppercase tracking-wider text-white/40">
+                      <th className="px-4 py-2.5 font-medium">Project</th>
+                      <th className="px-4 py-2.5 font-medium">Date</th>
+                      <th className="px-4 py-2.5 font-medium">Team</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Value</th>
+                      <th className="px-2 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {stats.projects.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-white/40 italic">
+                          No upcoming projects scheduled yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      stats.projects.map((p, i) => {
+                        const statusTone =
+                          p.status === "active" || p.status === "Confirmed" ? "emerald" : "amber";
+                        return (
+                          <tr key={i} className="hover:bg-white/[0.03] transition group">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2.5">
+                                <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#a855f7]/40 ring-1 ring-white/10" />
+                                <span className="text-white/90">{p.name}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-white/60">
+                              {p.event_date
+                                ? new Date(p.event_date).toLocaleDateString("en-US", {
+                                    weekday: "short",
+                                    month: "short",
+                                    day: "numeric",
+                                  })
+                                : "—"}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex -space-x-1.5">
+                                {Array.from({ length: Number(p.team_size ?? 0) })
+                                  .slice(0, 3)
+                                  .map((_, j) => (
+                                    <div
+                                      key={j}
+                                      className="h-5 w-5 rounded-full bg-gradient-to-br from-white/40 to-white/10 ring-2 ring-[#0a0a0b]"
+                                    />
+                                  ))}
+                                {Number(p.team_size ?? 0) > 3 && (
+                                  <span className="h-5 w-5 rounded-full bg-white/10 ring-2 ring-[#0a0a0b] text-[9px] grid place-items-center text-white/70">
+                                    +{Number(p.team_size) - 3}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <StatusPill tone={statusTone}>{p.status}</StatusPill>
+                            </td>
+                            <td className="px-4 py-3 text-right text-white/90 tabular-nums">
+                              {fmtCurrency(p.budget_inr)}
+                            </td>
+                            <td className="px-2 py-3 text-right">
+                              <button className="h-6 w-6 grid place-items-center rounded hover:bg-white/10 text-white/40 group-hover:text-white/70">
+                                <MoreHorizontal className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            {/* AI + storage */}
+            <Card className="col-span-12 lg:col-span-4 relative overflow-hidden">
+              <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]" />
+              <CardHeader eyebrow="AI Copilot" title="Today's brief" />
+              <p className="text-[13px] leading-relaxed text-white/70">
+                {stats.shootsCount > 0
+                  ? `You have ${stats.shootsCount} shoots scheduled. System is running cleanly with no alerts.`
+                  : `You have no shoots scheduled for today. Focus on culling galleries or follow up with leads.`}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button className="flex-1 rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90">
+                  Send reminders
+                </button>
+                <button className="rounded-lg border border-white/15 text-[12px] px-3 py-2 hover:bg-white/5">
+                  Ask
+                </button>
+              </div>
+
+              <div className="mt-5 pt-5 border-t border-[var(--op-line)]">
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <span className="text-white/60">Storage</span>
+                  <span className="text-white/40">{fmtStorage(stats.storageBytes)} used</span>
+                </div>
+                <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: stats.storageBytes > 0 ? "40%" : "0%" }}
+                    transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#a855f7]"
+                  />
+                </div>
+              </div>
+            </Card>
           </div>
-        </Card>
-      </div>
+        </>
+      )}
 
       {/* Empty-state showcase */}
       <Card>

@@ -57,8 +57,12 @@ export function Topbar() {
     }
   }
 
-  const isPreviewMode = typeof window !== "undefined" && window.location.search.includes("previewTemplate");
-  const previewTplId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("previewTemplate") : null;
+  const isPreviewMode =
+    typeof window !== "undefined" && window.location.search.includes("previewTemplate");
+  const previewTplId =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("previewTemplate")
+      : null;
 
   return (
     <>
@@ -66,7 +70,10 @@ export function Topbar() {
         <div className="bg-amber-500 text-black px-4 py-2 text-xs font-bold flex items-center justify-between z-50 shrink-0">
           <div className="flex items-center gap-2">
             <Eye className="h-4 w-4" />
-            <span>PREVIEW MODE — Showing template preview. Your actual draft remains unchanged until confirmed.</span>
+            <span>
+              PREVIEW MODE — Showing template preview. Your actual draft remains unchanged until
+              confirmed.
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -102,111 +109,120 @@ export function Topbar() {
         <div className="mr-2 hidden sm:block">
           <p className="text-sm font-semibold leading-tight">Website Builder</p>
           <p className="text-[10px] text-white/40">
-            {state.doc.settings.seoTitle || "Our Invitation"} · {isPreviewMode ? "Preview Mode" : "Draft"}
+            {state.doc.settings.seoTitle || "Our Invitation"} ·{" "}
+            {isPreviewMode ? "Preview Mode" : "Draft"}
           </p>
         </div>
 
-      {/* Undo / redo */}
-      <div className="flex items-center gap-0.5 rounded-full bg-white/5 p-1">
-        <button
-          onClick={() => dispatch({ type: "undo" })}
-          disabled={!canUndo}
-          aria-label="Undo"
-          title="Undo (⌘Z)"
-          className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 transition-colors hover:text-white disabled:opacity-30"
-        >
-          <Undo2 className="h-3.5 w-3.5" />
-        </button>
-        <button
-          onClick={() => dispatch({ type: "redo" })}
-          disabled={!canRedo}
-          aria-label="Redo"
-          title="Redo (⇧⌘Z)"
-          className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 transition-colors hover:text-white disabled:opacity-30"
-        >
-          <Redo2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {/* Device switcher */}
-      <div className="mx-auto flex items-center gap-0.5 rounded-full bg-white/5 p-1" role="tablist" aria-label="Preview device">
-        {DEVICES.map((d) => (
+        {/* Undo / redo */}
+        <div className="flex items-center gap-0.5 rounded-full bg-white/5 p-1">
           <button
-            key={d.id}
-            role="tab"
-            aria-selected={state.device === d.id}
-            aria-label={d.label}
-            title={d.label}
-            onClick={() => dispatch({ type: "device", device: d.id })}
-            className={cn(
-              "relative flex h-7 w-9 items-center justify-center rounded-full transition-colors",
-              state.device === d.id ? "text-rose-400" : "text-white/60 hover:text-white"
-            )}
+            onClick={() => dispatch({ type: "undo" })}
+            disabled={!canUndo}
+            aria-label="Undo"
+            title="Undo (⌘Z)"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 transition-colors hover:text-white disabled:opacity-30"
           >
-            {state.device === d.id && (
-              <motion.span layoutId="device-pill" className="absolute inset-0 rounded-full bg-white/10 shadow-sm" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
-            )}
-            <d.icon className="relative h-3.5 w-3.5" />
+            <Undo2 className="h-3.5 w-3.5" />
           </button>
-        ))}
-      </div>
+          <button
+            onClick={() => dispatch({ type: "redo" })}
+            disabled={!canRedo}
+            aria-label="Redo"
+            title="Redo (⇧⌘Z)"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 transition-colors hover:text-white disabled:opacity-30"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
-      {/* Save state */}
-      <button
-        onClick={() => void saveNow()}
-        className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] text-white/50 transition-colors hover:bg-white/10 hover:text-white md:flex"
-        title="Save now (⌘S) — autosaves every 3s"
-      >
-        {state.saving ? (
-          <>
-            <Loader2 className="h-3 w-3 animate-spin text-rose-400" /> Saving…
-          </>
-        ) : state.dirty ? (
-          <>
-            <Cloud className="h-3 w-3" /> Unsaved changes
-          </>
-        ) : state.savedAt ? (
-          <>
-            <Cloud className="h-3 w-3 text-emerald-500" />
-            Saved {state.savedAt}
-          </>
-        ) : (
-          <>
-            <Cloud className="h-3 w-3" /> Autosave on
-          </>
-        )}
-      </button>
+        {/* Device switcher */}
+        <div
+          className="mx-auto flex items-center gap-0.5 rounded-full bg-white/5 p-1"
+          role="tablist"
+          aria-label="Preview device"
+        >
+          {DEVICES.map((d) => (
+            <button
+              key={d.id}
+              role="tab"
+              aria-selected={state.device === d.id}
+              aria-label={d.label}
+              title={d.label}
+              onClick={() => dispatch({ type: "device", device: d.id })}
+              className={cn(
+                "relative flex h-7 w-9 items-center justify-center rounded-full transition-colors",
+                state.device === d.id ? "text-rose-400" : "text-white/60 hover:text-white",
+              )}
+            >
+              {state.device === d.id && (
+                <motion.span
+                  layoutId="device-pill"
+                  className="absolute inset-0 rounded-full bg-white/10 shadow-sm"
+                  transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                />
+              )}
+              <d.icon className="relative h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
 
-      {/* Preview toggle */}
-      <button
-        onClick={() => dispatch({ type: "preview", on: !state.previewing })}
-        className={cn(
-          "flex h-9 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-colors",
-          state.previewing
-            ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
-            : "border-white/10 text-white/60 hover:text-white"
-        )}
-        aria-pressed={state.previewing}
-      >
-        {state.previewing ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-        {state.previewing ? "Edit" : "Preview"}
-      </button>
+        {/* Save state */}
+        <button
+          onClick={() => void saveNow()}
+          className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] text-white/50 transition-colors hover:bg-white/10 hover:text-white md:flex"
+          title="Save now (⌘S) — autosaves every 3s"
+        >
+          {state.saving ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin text-rose-400" /> Saving…
+            </>
+          ) : state.dirty ? (
+            <>
+              <Cloud className="h-3 w-3" /> Unsaved changes
+            </>
+          ) : state.savedAt ? (
+            <>
+              <Cloud className="h-3 w-3 text-emerald-500" />
+              Saved {state.savedAt}
+            </>
+          ) : (
+            <>
+              <Cloud className="h-3 w-3" /> Autosave on
+            </>
+          )}
+        </button>
 
-      {/* Publish */}
-      <button
-        onClick={handlePublish}
-        disabled={publishing}
-        className="flex h-9 items-center gap-1.5 rounded-full bg-rose-500 hover:bg-rose-600 px-5 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition-all disabled:opacity-60"
-      >
-        {publishing ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : justPublished ? (
-          <Check className="h-3.5 w-3.5" />
-        ) : (
-          <Rocket className="h-3.5 w-3.5" />
-        )}
-        {justPublished ? "Live!" : "Publish"}
-      </button>
+        {/* Preview toggle */}
+        <button
+          onClick={() => dispatch({ type: "preview", on: !state.previewing })}
+          className={cn(
+            "flex h-9 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-colors",
+            state.previewing
+              ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+              : "border-white/10 text-white/60 hover:text-white",
+          )}
+          aria-pressed={state.previewing}
+        >
+          {state.previewing ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {state.previewing ? "Edit" : "Preview"}
+        </button>
+
+        {/* Publish */}
+        <button
+          onClick={handlePublish}
+          disabled={publishing}
+          className="flex h-9 items-center gap-1.5 rounded-full bg-rose-500 hover:bg-rose-600 px-5 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition-all disabled:opacity-60"
+        >
+          {publishing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : justPublished ? (
+            <Check className="h-3.5 w-3.5" />
+          ) : (
+            <Rocket className="h-3.5 w-3.5" />
+          )}
+          {justPublished ? "Live!" : "Publish"}
+        </button>
       </header>
     </>
   );

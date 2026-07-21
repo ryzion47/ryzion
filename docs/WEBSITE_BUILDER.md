@@ -30,6 +30,7 @@ A persistent configuration section at the top of the Builder that allows users t
 ### Live Preview
 
 A mobile device frame showing a real-time preview of the wedding website with:
+
 - Bride & Groom names
 - Love story text
 - Venue address
@@ -37,10 +38,10 @@ A mobile device frame showing a real-time preview of the wedding website with:
 
 ## Watermark Behavior
 
-| Status | Watermark |
-|--------|-----------|
-| Unpaid (Draft) | "DRAFT PREVIEW — Purchase ₹499 to Publish" |
-| Paid (Published) | No watermark |
+| Status           | Watermark                                  |
+| ---------------- | ------------------------------------------ |
+| Unpaid (Draft)   | "DRAFT PREVIEW — Purchase ₹499 to Publish" |
+| Paid (Published) | No watermark                               |
 
 The watermark is a non-interactive overlay rendered inside the preview frame. It cannot be removed without purchasing a plan.
 

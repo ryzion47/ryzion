@@ -74,8 +74,8 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
       "Photo Sharing Gallery",
       "Basic Theme Preset",
       "30 Days Post-Event Editing",
-      "1 GB Media Storage"
-    ]
+      "1 GB Media Storage",
+    ],
   },
   {
     id: "premium",
@@ -96,9 +96,9 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
       "AI Invitation Assistant",
       "Advanced Traffic Analytics",
       "Priority Customer Support",
-      "5 GB Media Storage"
-    ]
-  }
+      "5 GB Media Storage",
+    ],
+  },
 ];
 
 export const BUSINESS_PLANS: BusinessPlanConfig[] = [
@@ -115,7 +115,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       clients: "50 Clients",
       events: "20 Active Events",
       teamLimit: 3,
-      eventsLimit: 20
+      eventsLimit: 20,
     },
     storageDesc: "Bring your own or buy Add-on",
     storageGb: 0,
@@ -128,8 +128,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       "Digital Invitations",
       "Invoice Generator",
       "AI Copy Assistant",
-      "Email Support"
-    ]
+      "Email Support",
+    ],
   },
   {
     id: "studio",
@@ -144,7 +144,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       clients: "Unlimited Clients",
       events: "Unlimited Events",
       teamLimit: 15,
-      eventsLimit: 99999
+      eventsLimit: 99999,
     },
     storageDesc: "100 GB Included",
     storageGb: 100,
@@ -158,8 +158,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       "Interactive Client Portal",
       "Advanced Finance & Reports",
       "Dedicated AI Assistant",
-      "100 GB High-Speed Storage Included"
-    ]
+      "100 GB High-Speed Storage Included",
+    ],
   },
   {
     id: "enterprise",
@@ -174,7 +174,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       clients: "Unlimited Clients",
       events: "Unlimited Events",
       teamLimit: 99999,
-      eventsLimit: 99999
+      eventsLimit: 99999,
     },
     storageDesc: "Unlimited (Custom)",
     storageGb: 99999,
@@ -188,22 +188,52 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       "Uptime SLA Guarantees",
       "Dedicated Server Infrastructure",
       "24/7 Priority Support",
-      "Custom Third-party Integrations"
-    ]
-  }
+      "Custom Third-party Integrations",
+    ],
+  },
 ];
 
 export const STORAGE_TIERS: StorageTierConfig[] = [
   { id: "100gb", size: "100 GB", sizeGb: 100, priceMonthly: 300 },
   { id: "500gb", size: "500 GB", sizeGb: 500, priceMonthly: 1200 },
-  { id: "1tb", size: "1 TB", sizeGb: 1000, priceMonthly: 2000 }
+  { id: "1tb", size: "1 TB", sizeGb: 1000, priceMonthly: 2000 },
 ];
 
 export const ADDONS: AddonConfig[] = [
-  { id: "team_member", name: "Extra Team Member", priceMonthly: 199, type: "monthly", displayPrice: "₹199/mo" },
-  { id: "domain", name: "Custom Domain Setup", priceYearly: 499, type: "yearly", displayPrice: "₹499/yr" },
-  { id: "whitelabel", name: "White Labeling", priceMonthly: 2999, type: "monthly", displayPrice: "₹2,999/mo" },
-  { id: "whatsapp", name: "WhatsApp API", isUsageBased: true, type: "usage", displayPrice: "Usage Based" },
-  { id: "sms", name: "SMS Campaigns", isUsageBased: true, type: "usage", displayPrice: "Usage Based" },
-  { id: "ai", name: "AI credits", isUsageBased: true, type: "usage", displayPrice: "Usage Based" }
+  {
+    id: "team_member",
+    name: "Extra Team Member",
+    priceMonthly: 199,
+    type: "monthly",
+    displayPrice: "₹199/mo",
+  },
+  {
+    id: "domain",
+    name: "Custom Domain Setup",
+    priceYearly: 499,
+    type: "yearly",
+    displayPrice: "₹499/yr",
+  },
+  {
+    id: "whitelabel",
+    name: "White Labeling",
+    priceMonthly: 2999,
+    type: "monthly",
+    displayPrice: "₹2,999/mo",
+  },
+  {
+    id: "whatsapp",
+    name: "WhatsApp API",
+    isUsageBased: true,
+    type: "usage",
+    displayPrice: "Usage Based",
+  },
+  {
+    id: "sms",
+    name: "SMS Campaigns",
+    isUsageBased: true,
+    type: "usage",
+    displayPrice: "Usage Based",
+  },
+  { id: "ai", name: "AI credits", isUsageBased: true, type: "usage", displayPrice: "Usage Based" },
 ];

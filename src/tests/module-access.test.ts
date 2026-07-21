@@ -60,7 +60,12 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
           maybeSingle: vi.fn().mockResolvedValue({
-            data: { id: "test-user-id", email: "user@test.com", plan: "CREATOR", disabled_modules: ["ai"] },
+            data: {
+              id: "test-user-id",
+              email: "user@test.com",
+              plan: "CREATOR",
+              disabled_modules: ["ai"],
+            },
             error: null,
           }),
           update: vi.fn().mockReturnThis(),
@@ -75,7 +80,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       if (table === "studios") {
         return {
           select: vi.fn().mockReturnThis(),
-          maybeSingle: vi.fn().mockResolvedValue({ data: { id: "studio-123", plan: "CREATOR" }, error: null }),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi
+            .fn()
+            .mockResolvedValue({ data: { id: "studio-123", plan: "CREATOR" }, error: null }),
         };
       }
       if (table === "plan_module_defaults") {
@@ -100,7 +108,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             error: null,
           }),
           eq: vi.fn().mockReturnThis(),
-          maybeSingle: vi.fn().mockResolvedValue({ data: { state: "Upgrade Required" }, error: null }),
+          maybeSingle: vi
+            .fn()
+            .mockResolvedValue({ data: { state: "Upgrade Required" }, error: null }),
           upsert: vi.fn().mockResolvedValue({ error: null }),
         };
       }
@@ -116,7 +126,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     }),
     auth: {
       admin: {
-        getUserById: vi.fn().mockResolvedValue({ data: { user: { id: "test-user-id" } }, error: null }),
+        getUserById: vi
+          .fn()
+          .mockResolvedValue({ data: { user: { id: "test-user-id" } }, error: null }),
       },
     },
   },

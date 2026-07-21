@@ -70,6 +70,17 @@ export const Route = createFileRoute("/api/public/seed-demo")({
 });
 
 async function handle() {
+  const env = (process.env.VITE_APP_ENV ?? process.env.APP_ENV ?? "development").toLowerCase();
+  if (env === "production" || env === "prod" || env === "live") {
+    return new Response(
+      JSON.stringify({ error: "Forbidden — demo seeding is disabled in production" }),
+      {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      },
+    );
+  }
+
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const results: Array<{ email: string; role: string; status: string }> = [];
 

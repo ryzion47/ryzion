@@ -105,6 +105,60 @@ export const createLead = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => leadInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    // Enforce subscription plan client (lead) limits
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id, plan")
+      .eq("id", userId)
+      .single();
+
+    let userPlan = profile?.plan || "FREE";
+    if (profile?.current_organization_id) {
+      const { data: org } = await supabaseAdmin
+        .from("organizations")
+        .select("plan")
+        .eq("id", profile.current_organization_id)
+        .single();
+      if (org) userPlan = org.plan;
+    }
+
+    const upperPlan = userPlan.toUpperCase();
+    let planCode = "FREE";
+    if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
+      planCode = "CREATOR";
+    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "BUSINESS" || upperPlan === "STUDIO") {
+      planCode = "STUDIO";
+    } else {
+      planCode = upperPlan;
+    }
+
+    const leadLimits: Record<string, number> = {
+      FREE: 5,
+      CREATOR: 50,
+      STUDIO: Infinity,
+      ENTERPRISE: Infinity,
+    };
+
+    const limit = leadLimits[planCode] ?? 5;
+
+    if (limit !== Infinity) {
+      const { count, error: countErr } = await supabaseAdmin
+        .from("crm_leads")
+        .select("*", { count: "exact", head: true })
+        .eq("owner_id", userId);
+
+      if (countErr) throw countErr;
+
+      if ((count || 0) >= limit) {
+        throw new Error(
+          `Client CRM limit reached for plan "${planCode}". ` +
+            `Your plan allows up to ${limit} contacts/leads. Please upgrade your subscription.`,
+        );
+      }
+    }
+
     const pipelineId = await ensurePipeline(supabase, userId);
 
     let stageId = data.stage_id;

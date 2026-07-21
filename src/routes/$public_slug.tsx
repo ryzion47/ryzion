@@ -54,7 +54,11 @@ function PublicWeddingPage() {
   const { public_slug } = Route.useParams();
   const fetchInvitation = useServerFn(getPublicInvitation);
 
-  const { data: rawAccount, isLoading, error } = useQuery({
+  const {
+    data: rawAccount,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["public-invitation", public_slug],
     queryFn: () => fetchInvitation({ data: { slug: public_slug } }),
   });
@@ -77,12 +81,9 @@ function PublicWeddingPage() {
       <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b] px-4">
         <div className="max-w-md text-center">
           <h1 className="text-6xl font-bold text-white/10">404</h1>
-          <h2 className="mt-4 text-xl font-semibold text-white">
-            Wedding Not Found
-          </h2>
+          <h2 className="mt-4 text-xl font-semibold text-white">Wedding Not Found</h2>
           <p className="mt-2 text-sm text-white/40">
-            This wedding invitation page doesn't exist or hasn't been published
-            yet.
+            This wedding invitation page doesn't exist or hasn't been published yet.
           </p>
           <div className="mt-6">
             <Link
@@ -106,12 +107,9 @@ function PublicWeddingPage() {
       <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b] px-4">
         <div className="max-w-md text-center">
           <Heart className="h-8 w-8 text-rose-400/40 mx-auto" />
-          <h2 className="mt-4 text-xl font-semibold text-white">
-            Coming Soon
-          </h2>
+          <h2 className="mt-4 text-xl font-semibold text-white">Coming Soon</h2>
           <p className="mt-2 text-sm text-white/40">
-            This wedding website is currently being designed and will be live
-            soon!
+            This wedding website is currently being designed and will be live soon!
           </p>
           <div className="mt-6">
             <Link

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   Heart,
@@ -12,9 +13,46 @@ import {
   Sparkles,
   Utensils,
   Gift,
+  Loader2,
 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 
 export function GuestPortalPage() {
+  const [invite, setInvite] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    supabase
+      .from("wedding_invites")
+      .select("*")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        if (data && data[0]) {
+          setInvite(data[0]);
+        }
+        setLoading(false);
+      });
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-amber-50 via-rose-50 to-orange-50 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-rose-500" />
+      </div>
+    );
+  }
+
+  const coupleA = invite?.couple_a ?? "Aarav";
+  const coupleB = invite?.couple_b ?? "Sneha";
+  const venueName = invite?.venue ?? "ITC Grand Chola";
+  const weddingDateStr = invite?.wedding_date 
+    ? new Date(invite.wedding_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+    : "Dec 14";
+  const weekdayStr = invite?.wedding_date
+    ? new Date(invite.wedding_date).toLocaleDateString("en-US", { weekday: "long" })
+    : "Sunday";
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 via-rose-50 to-orange-50 text-stone-900 antialiased">
       <div className="pointer-events-none fixed inset-0">
@@ -26,9 +64,9 @@ export function GuestPortalPage() {
         <div className="mb-6 flex items-center justify-between text-xs text-stone-500">
           <span className="inline-flex items-center gap-1.5">
             <Heart className="h-3 w-3 fill-rose-400 text-rose-400" />
-            Aarav & Sneha
+            {coupleA} & {coupleB}
           </span>
-          <span>Welcome, Aunty Meera 🌸</span>
+          <span>Welcome 🌸</span>
         </div>
 
         <motion.div
@@ -41,26 +79,26 @@ export function GuestPortalPage() {
             className="mt-3 text-6xl leading-[0.95] tracking-tight"
             style={{ fontFamily: "'Instrument Serif', serif" }}
           >
-            Aarav
+            {coupleA}
             <br />
             <span className="italic text-stone-500">&</span>
             <br />
-            Sneha
+            {coupleB}
           </h1>
           <p className="mx-auto mt-6 max-w-md text-sm leading-relaxed text-stone-600">
-            request the honor of your presence as they begin their forever, on Sunday, the
-            fourteenth of December, two thousand twenty-six.
+            request the honor of your presence as they begin their forever, on {weekdayStr}, the{" "}
+            {invite?.wedding_date ? new Date(invite.wedding_date).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) : "fourteenth of December, two thousand twenty-six"}.
           </p>
           <div className="mt-8 grid grid-cols-3 gap-3 text-xs">
             <div className="rounded-2xl border border-white/60 bg-white/60 p-3 backdrop-blur">
               <Calendar className="mx-auto mb-1 h-4 w-4 text-rose-500" />
-              <div className="font-medium">Dec 14</div>
-              <div className="text-[10px] text-stone-500">Sunday</div>
+              <div className="font-medium">{weddingDateStr}</div>
+              <div className="text-[10px] text-stone-500">{weekdayStr}</div>
             </div>
             <div className="rounded-2xl border border-white/60 bg-white/60 p-3 backdrop-blur">
               <MapPin className="mx-auto mb-1 h-4 w-4 text-rose-500" />
-              <div className="font-medium">Chennai</div>
-              <div className="text-[10px] text-stone-500">ITC Grand Chola</div>
+              <div className="font-medium truncate">{venueName.split(",")[0]}</div>
+              <div className="text-[10px] text-stone-500 truncate">{venueName}</div>
             </div>
             <div className="rounded-2xl border border-white/60 bg-white/60 p-3 backdrop-blur">
               <Users className="mx-auto mb-1 h-4 w-4 text-rose-500" />

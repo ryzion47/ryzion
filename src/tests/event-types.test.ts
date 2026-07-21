@@ -1,7 +1,11 @@
 import { describe, test, expect } from "vitest";
 import { EVENT_TYPES, EVENT_TYPE_CONFIGS, getEventTypeConfig } from "../lib/event-types";
 import { getEventPlaceholders } from "../lib/placeholders";
-import { applyTemplateToDocument, WEBSITE_TEMPLATES, createDocumentForAccount } from "../lib/builder-types";
+import {
+  applyTemplateToDocument,
+  WEBSITE_TEMPLATES,
+  createDocumentForAccount,
+} from "../lib/builder-types";
 
 describe("Event Type Architecture Unit Tests", () => {
   test("Supports all 12 first-class event types", () => {

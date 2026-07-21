@@ -101,7 +101,6 @@ export const MODULES: ModuleDef[] = [
     icon: Users,
     section: "Sales & Clients",
     roles: ["admin", "owner", "manager", "staff"],
-    badge: "12",
   },
   {
     id: "clients",

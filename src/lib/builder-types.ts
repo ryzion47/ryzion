@@ -45,11 +45,19 @@ export const SECTION_META: Record<
   STORY: { label: "Story Timeline", description: "How it all happened", icon: "book-heart" },
   PARENTS: { label: "Parents", description: "With the blessings of", icon: "users" },
   FAMILY: { label: "Family Members", description: "Bride side & groom side", icon: "users-round" },
-  EVENTS: { label: "Wedding Events", description: "Ceremony cards with dress codes", icon: "calendar-heart" },
+  EVENTS: {
+    label: "Wedding Events",
+    description: "Ceremony cards with dress codes",
+    icon: "calendar-heart",
+  },
   SCHEDULE: { label: "Schedule", description: "Day-by-day programme", icon: "list-ordered" },
   VENUE: { label: "Venue", description: "Where it happens", icon: "landmark" },
   MAP: { label: "Google Maps", description: "Embedded directions", icon: "map-pin" },
-  ACCOMMODATION: { label: "Accommodation", description: "Hotels & room blocks", icon: "bed-double" },
+  ACCOMMODATION: {
+    label: "Accommodation",
+    description: "Hotels & room blocks",
+    icon: "bed-double",
+  },
   TRAVEL: { label: "Travel Guide", description: "Getting there & around", icon: "plane" },
   GALLERY: { label: "Gallery", description: "Photo grid", icon: "image" },
   VIDEOS: { label: "Videos", description: "Films, teasers & reels", icon: "clapperboard" },
@@ -151,70 +159,140 @@ export type WebsiteTheme = z.infer<typeof websiteThemeSchema>;
 export const THEME_PRESETS: Record<string, WebsiteTheme> = {
   "royal-gold": {
     preset: "royal-gold",
-    colors: { background: "#16121f", surface: "#221b30", text: "#f5efe2", muted: "#a99d8a", primary: "#d4a53f", accent: "#a1445f" },
+    colors: {
+      background: "#16121f",
+      surface: "#221b30",
+      text: "#f5efe2",
+      muted: "#a99d8a",
+      primary: "#d4a53f",
+      accent: "#a1445f",
+    },
     fonts: { display: "Playfair Display", body: "Inter" },
     buttonStyle: "pill",
     effect: "petals",
   },
   "minimal-white": {
     preset: "minimal-white",
-    colors: { background: "#fdfdfb", surface: "#f4f2ec", text: "#1c1b18", muted: "#79766d", primary: "#8b6f47", accent: "#43403a" },
+    colors: {
+      background: "#fdfdfb",
+      surface: "#f4f2ec",
+      text: "#1c1b18",
+      muted: "#79766d",
+      primary: "#8b6f47",
+      accent: "#43403a",
+    },
     fonts: { display: "Cormorant Garamond", body: "Karla" },
     buttonStyle: "sharp",
     effect: "none",
   },
   floral: {
     preset: "floral",
-    colors: { background: "#fff7f4", surface: "#ffe9e4", text: "#43272b", muted: "#96706f", primary: "#c96f7b", accent: "#7d9d72" },
+    colors: {
+      background: "#fff7f4",
+      surface: "#ffe9e4",
+      text: "#43272b",
+      muted: "#96706f",
+      primary: "#c96f7b",
+      accent: "#7d9d72",
+    },
     fonts: { display: "Great Vibes", body: "Lora" },
     buttonStyle: "pill",
     effect: "petals",
   },
   "luxury-black": {
     preset: "luxury-black",
-    colors: { background: "#0a0a0c", surface: "#151519", text: "#ece9e2", muted: "#8b887f", primary: "#c9a962", accent: "#8f8f9c" },
+    colors: {
+      background: "#0a0a0c",
+      surface: "#151519",
+      text: "#ece9e2",
+      muted: "#8b887f",
+      primary: "#c9a962",
+      accent: "#8f8f9c",
+    },
     fonts: { display: "Cinzel", body: "Montserrat" },
     buttonStyle: "sharp",
     effect: "none",
   },
   "south-indian": {
     preset: "south-indian",
-    colors: { background: "#fff9ec", surface: "#fdeecb", text: "#4a2410", muted: "#8c6a4f", primary: "#b5451b", accent: "#0f6b4f" },
+    colors: {
+      background: "#fff9ec",
+      surface: "#fdeecb",
+      text: "#4a2410",
+      muted: "#8c6a4f",
+      primary: "#b5451b",
+      accent: "#0f6b4f",
+    },
     fonts: { display: "Marcellus", body: "Mukta" },
     buttonStyle: "rounded",
     effect: "petals",
   },
   "muslim-wedding": {
     preset: "muslim-wedding",
-    colors: { background: "#0d1f1a", surface: "#15302a", text: "#eef4ee", muted: "#93a89b", primary: "#c8a951", accent: "#3f8f6e" },
+    colors: {
+      background: "#0d1f1a",
+      surface: "#15302a",
+      text: "#eef4ee",
+      muted: "#93a89b",
+      primary: "#c8a951",
+      accent: "#3f8f6e",
+    },
     fonts: { display: "Amita", body: "Mukta" },
     buttonStyle: "rounded",
     effect: "none",
   },
   "christian-wedding": {
     preset: "christian-wedding",
-    colors: { background: "#fbfbfd", surface: "#eef0f6", text: "#232634", muted: "#6f7385", primary: "#7688b5", accent: "#b7a463" },
+    colors: {
+      background: "#fbfbfd",
+      surface: "#eef0f6",
+      text: "#232634",
+      muted: "#6f7385",
+      primary: "#7688b5",
+      accent: "#b7a463",
+    },
     fonts: { display: "DM Serif Display", body: "Inter" },
     buttonStyle: "rounded",
     effect: "confetti",
   },
   modern: {
     preset: "modern",
-    colors: { background: "#101014", surface: "#1a1a21", text: "#f2f2f4", muted: "#8e8e99", primary: "#e0635f", accent: "#5f8fe0" },
+    colors: {
+      background: "#101014",
+      surface: "#1a1a21",
+      text: "#f2f2f4",
+      muted: "#8e8e99",
+      primary: "#e0635f",
+      accent: "#5f8fe0",
+    },
     fonts: { display: "DM Serif Display", body: "Poppins" },
     buttonStyle: "pill",
     effect: "confetti",
   },
   classic: {
     preset: "classic",
-    colors: { background: "#f8f5ef", surface: "#efe9dd", text: "#2a2620", muted: "#7a7264", primary: "#7d1f2e", accent: "#9c7c3c" },
+    colors: {
+      background: "#f8f5ef",
+      surface: "#efe9dd",
+      text: "#2a2620",
+      muted: "#7a7264",
+      primary: "#7d1f2e",
+      accent: "#9c7c3c",
+    },
     fonts: { display: "Playfair Display", body: "Lora" },
     buttonStyle: "rounded",
     effect: "none",
   },
   pastel: {
     preset: "pastel",
-    colors: { background: "#fdf6fb", surface: "#f4e6f2", text: "#3d3244", muted: "#8f7f96", primary: "#b287c6", accent: "#7fb0a8" },
+    colors: {
+      background: "#fdf6fb",
+      surface: "#f4e6f2",
+      text: "#3d3244",
+      muted: "#8f7f96",
+      primary: "#b287c6",
+      accent: "#7fb0a8",
+    },
     fonts: { display: "Cormorant Garamond", body: "Poppins" },
     buttonStyle: "pill",
     effect: "petals",
@@ -273,7 +351,13 @@ export const DEFAULT_CONTENT: Record<SectionType, Record<string, any>> = {
   EVENTS: {
     heading: "Celebrations",
     items: [
-      { name: "Wedding Ceremony", date: "Select Date", time: "10:00 AM", venue: "Enter Venue", dressCode: "Traditional" },
+      {
+        name: "Wedding Ceremony",
+        date: "Select Date",
+        time: "10:00 AM",
+        venue: "Enter Venue",
+        dressCode: "Traditional",
+      },
     ],
   },
   SCHEDULE: {
@@ -301,7 +385,12 @@ export const DEFAULT_CONTENT: Record<SectionType, Record<string, any>> = {
   ACCOMMODATION: {
     heading: "Stay with us",
     hotels: [
-      { name: "Hotel Name", note: "Room block available", distance: "Near venue", phone: "Enter Phone" },
+      {
+        name: "Hotel Name",
+        note: "Room block available",
+        distance: "Near venue",
+        phone: "Enter Phone",
+      },
     ],
   },
   TRAVEL: {
@@ -325,19 +414,20 @@ export const DEFAULT_CONTENT: Record<SectionType, Record<string, any>> = {
     note: "If you wish to bless us, registry links are below.",
     links: [{ label: "Registry wishlist", url: "" }],
   },
-  UPI_QR: { heading: "A digital blessing", upiId: "yourname@upi", note: "Scan with any UPI app", qrImage: "" },
+  UPI_QR: {
+    heading: "A digital blessing",
+    upiId: "yourname@upi",
+    note: "Scan with any UPI app",
+    qrImage: "",
+  },
   BLESSINGS: { heading: "Blessing wall", note: "Leave a photo, a video or a few kind words." },
   FAQ: {
     heading: "Good to know",
-    items: [
-      { q: "Is there parking available?", a: "Complimentary parking at the venue." },
-    ],
+    items: [{ q: "Is there parking available?", a: "Complimentary parking at the venue." }],
   },
   CONTACT: {
     heading: "Reach us",
-    people: [
-      { name: "Contact Person", phone: "Enter Contact Details" },
-    ],
+    people: [{ name: "Contact Person", phone: "Enter Contact Details" }],
   },
   FOOTER: { hashtag: "#YourWedding", note: "We can't wait to celebrate with you.", credit: true },
 };
@@ -385,7 +475,26 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Royal Gold Wedding",
     eventType: "WEDDING",
     themePreset: "royal-gold",
-    sectionTypes: ["HERO", "COUNTDOWN", "COUPLE", "PARENTS", "STORY", "EVENTS", "SCHEDULE", "VENUE", "MAP", "ACCOMMODATION", "TRAVEL", "GALLERY", "RSVP", "UPI_QR", "BLESSINGS", "FAQ", "CONTACT", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "COUPLE",
+      "PARENTS",
+      "STORY",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "ACCOMMODATION",
+      "TRAVEL",
+      "GALLERY",
+      "RSVP",
+      "UPI_QR",
+      "BLESSINGS",
+      "FAQ",
+      "CONTACT",
+      "FOOTER",
+    ],
     isPremium: true,
   },
   {
@@ -400,42 +509,112 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Kalyanam Classic",
     eventType: "WEDDING",
     themePreset: "south-indian",
-    sectionTypes: ["HERO", "COUNTDOWN", "PARENTS", "FAMILY", "EVENTS", "SCHEDULE", "VENUE", "MAP", "ACCOMMODATION", "GALLERY", "RSVP", "BLESSINGS", "CONTACT", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "PARENTS",
+      "FAMILY",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "ACCOMMODATION",
+      "GALLERY",
+      "RSVP",
+      "BLESSINGS",
+      "CONTACT",
+      "FOOTER",
+    ],
   },
   {
     id: "tpl-nikah",
     name: "Nikah Emerald",
     eventType: "NIKAH",
     themePreset: "muslim-wedding",
-    sectionTypes: ["HERO", "COUNTDOWN", "PARENTS", "EVENTS", "SCHEDULE", "VENUE", "MAP", "ACCOMMODATION", "RSVP", "BLESSINGS", "CONTACT", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "PARENTS",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "ACCOMMODATION",
+      "RSVP",
+      "BLESSINGS",
+      "CONTACT",
+      "FOOTER",
+    ],
   },
   {
     id: "tpl-church",
     name: "Cathedral Ivory",
     eventType: "CHURCH_WEDDING",
     themePreset: "christian-wedding",
-    sectionTypes: ["HERO", "COUPLE", "STORY", "SCHEDULE", "VENUE", "MAP", "GALLERY", "RSVP", "GIFTS", "FAQ", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUPLE",
+      "STORY",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "GIFTS",
+      "FAQ",
+      "FOOTER",
+    ],
   },
   {
     id: "tpl-engagement",
     name: "Modern Engagement",
     eventType: "ENGAGEMENT",
     themePreset: "modern",
-    sectionTypes: ["HERO", "COUNTDOWN", "COUPLE", "STORY", "VENUE", "MAP", "GALLERY", "RSVP", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "COUPLE",
+      "STORY",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "FOOTER",
+    ],
   },
   {
     id: "tpl-birthday",
     name: "Pastel Birthday",
     eventType: "BIRTHDAY",
     themePreset: "pastel",
-    sectionTypes: ["HERO", "COUNTDOWN", "SCHEDULE", "VENUE", "MAP", "GALLERY", "RSVP", "GIFTS", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "GIFTS",
+      "FOOTER",
+    ],
   },
   {
     id: "tpl-corporate",
     name: "Summit Slate",
     eventType: "CORPORATE",
     themePreset: "luxury-black",
-    sectionTypes: ["HERO", "COUNTDOWN", "SCHEDULE", "VENUE", "MAP", "TRAVEL", "FAQ", "CONTACT", "FOOTER"],
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "TRAVEL",
+      "FAQ",
+      "CONTACT",
+      "FOOTER",
+    ],
   },
 ];
 
@@ -457,7 +636,8 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
 
   const evtCfg = getEventTypeConfig(acc.event_type);
   const bride = acc.bride_name?.trim() || evtCfg.nameAPlaceholder;
-  const groom = acc.groom_name?.trim() || (evtCfg.showSecondPerson ? evtCfg.nameBPlaceholder || "" : "");
+  const groom =
+    acc.groom_name?.trim() || (evtCfg.showSecondPerson ? evtCfg.nameBPlaceholder || "" : "");
   const dateStr = acc.event_date
     ? new Date(acc.event_date).toLocaleDateString(undefined, {
         weekday: "long",
@@ -491,11 +671,14 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
           people: evtCfg.showSecondPerson
             ? [
                 { name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" },
-                { name: groom, role: evtCfg.nameBLabel || "Partner", bio: "Tell your story...", image: "" },
+                {
+                  name: groom,
+                  role: evtCfg.nameBLabel || "Partner",
+                  bio: "Tell your story...",
+                  image: "",
+                },
               ]
-            : [
-                { name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" },
-              ],
+            : [{ name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" }],
         },
       };
     }
@@ -522,10 +705,10 @@ export function applyTemplateToDocument(
     groom_name?: string | null;
     event_date?: string | null;
     venue_address?: string | null;
-  }
+  },
 ): BuilderDocument {
   const newTheme = JSON.parse(
-    JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"])
+    JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"]),
   );
 
   const updatedSections = (currentDoc.sections || []).map((sec) => ({

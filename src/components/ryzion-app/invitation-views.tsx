@@ -118,7 +118,8 @@ export function WeddingRenderer({
   const isFloral = templateId === "floral";
 
   // Base styling classes
-  let containerClass = "min-h-screen relative flex flex-col justify-between p-8 text-center transition-all duration-500 overflow-y-auto ";
+  let containerClass =
+    "min-h-screen relative flex flex-col justify-between p-8 text-center transition-all duration-500 overflow-y-auto ";
   let textClass = "";
   let accentTextClass = "";
   let dividerClass = "";
@@ -171,13 +172,21 @@ export function WeddingRenderer({
 
       {/* Main invitation content */}
       <div className="my-auto py-12 flex flex-col items-center max-w-lg mx-auto relative z-10">
-        <span className={`text-[10px] uppercase tracking-[0.25em] font-semibold block ${accentTextClass}`}>
+        <span
+          className={`text-[10px] uppercase tracking-[0.25em] font-semibold block ${accentTextClass}`}
+        >
           Save the Date
         </span>
 
-        <h1 className={`text-4xl sm:text-5xl md:text-6xl font-serif mt-6 tracking-tight ${isRoyal ? "font-light italic" : ""}`}>
+        <h1
+          className={`text-4xl sm:text-5xl md:text-6xl font-serif mt-6 tracking-tight ${isRoyal ? "font-light italic" : ""}`}
+        >
           {brideName || "Bride"}
-          <span className={`mx-3 font-serif font-light text-2xl ${isRoyal ? "text-[#D4AF37]" : isFloral ? "text-[#E68A9E]" : "text-[#8C8275]"}`}>&</span>
+          <span
+            className={`mx-3 font-serif font-light text-2xl ${isRoyal ? "text-[#D4AF37]" : isFloral ? "text-[#E68A9E]" : "text-[#8C8275]"}`}
+          >
+            &
+          </span>
           {groomName || "Groom"}
         </h1>
 
@@ -189,26 +198,38 @@ export function WeddingRenderer({
 
         {eventDateFormatted && (
           <div className={`mt-10 p-6 rounded-2xl ${cardClass} max-w-sm w-full mx-auto`}>
-            <span className={`text-[10px] uppercase tracking-[0.25em] block ${accentTextClass} mb-2`}>
+            <span
+              className={`text-[10px] uppercase tracking-[0.25em] block ${accentTextClass} mb-2`}
+            >
               The Ceremony
             </span>
             <span className="text-xs sm:text-sm font-medium block">{eventDateFormatted}</span>
-            <span className={`text-[11px] sm:text-xs block mt-2 ${textClass}`}>{venueAddress || "Grand Banquet Hall, MG Road, Bangalore"}</span>
+            <span className={`text-[11px] sm:text-xs block mt-2 ${textClass}`}>
+              {venueAddress || "Grand Banquet Hall, MG Road, Bangalore"}
+            </span>
           </div>
         )}
 
         {cd && (cd.days > 0 || cd.hours > 0 || cd.mins > 0) && (
           <div className="mt-8 flex gap-4 text-center justify-center">
             <div>
-              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>{cd.days}</span>
+              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>
+                {cd.days}
+              </span>
               <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>Days</span>
             </div>
             <div>
-              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>{cd.hours}</span>
-              <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>Hours</span>
+              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>
+                {cd.hours}
+              </span>
+              <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>
+                Hours
+              </span>
             </div>
             <div>
-              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>{cd.mins}</span>
+              <span className={`text-2xl sm:text-3xl font-serif font-bold ${accentTextClass}`}>
+                {cd.mins}
+              </span>
               <span className={`text-[9px] uppercase tracking-wider block ${textClass}`}>Min</span>
             </div>
           </div>
@@ -340,7 +361,8 @@ export function InvitationDashboard() {
                 target="_blank"
                 className="mt-2 text-xs text-rose-400 flex items-center gap-1 hover:underline"
               >
-                <LinkIcon className="h-3 w-3" /> ryzion.app/{(account as any).public_slug || account.slug}
+                <LinkIcon className="h-3 w-3" /> ryzion.app/
+                {(account as any).public_slug || account.slug}
               </a>
             )}
           </div>
@@ -415,9 +437,12 @@ export function InvitationTemplates() {
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-white">Template Marketplace</h2>
+            <h2 className="text-2xl font-semibold tracking-tight text-white">
+              Template Marketplace
+            </h2>
             <p className="text-sm text-white/50 mt-1">
-              Choose a premium wedding design layout. Click to preview inside the builder or apply instantly.
+              Choose a premium wedding design layout. Click to preview inside the builder or apply
+              instantly.
             </p>
           </div>
           <Link
@@ -480,7 +505,8 @@ export function InvitationTemplates() {
                       {t.name}
                     </h4>
                     <p className="text-xs text-white/50 mt-2 leading-relaxed h-16 overflow-y-auto pr-1">
-                      Featuring beautiful display typography ({theme?.fonts.display || "Serif"}) combined with {t.sectionTypes.length} customized builder card sections.
+                      Featuring beautiful display typography ({theme?.fonts.display || "Serif"})
+                      combined with {t.sectionTypes.length} customized builder card sections.
                     </p>
                   </div>
                 </div>
@@ -693,7 +719,7 @@ export function InvitationPublish() {
       const order = await createOrder({ data: { plan: planSelected } });
 
       const options = {
-        key: "rzp_test_placeholder", // placeholder key, will simulate verification locally
+        key: (order as any).razorpayKeyId || "rzp_test_placeholder",
         amount: order.amount * 100,
         currency: "INR",
         name: "Ryzion Event OS",
@@ -705,6 +731,7 @@ export function InvitationPublish() {
               data: {
                 orderId: order.id,
                 razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
+                razorpaySignature: response.razorpay_signature || "signature_mock",
               },
             });
             setSuccess("Payment successful! You can now publish your wedding website.");
@@ -792,7 +819,8 @@ export function InvitationPublish() {
                   target="_blank"
                   className="block font-bold hover:underline flex items-center gap-1 mt-1 text-white"
                 >
-                  <LinkIcon className="h-4 w-4" /> ryzion.app/{(account as any)?.public_slug || account?.slug}
+                  <LinkIcon className="h-4 w-4" /> ryzion.app/
+                  {(account as any)?.public_slug || account?.slug}
                 </a>
               </div>
             )}
@@ -820,9 +848,7 @@ export function InvitationPublish() {
                   className="rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.01] p-4 text-left hover:bg-white/[0.03] transition flex flex-col justify-between"
                 >
                   <div>
-                    <span className="text-xs font-bold text-white/40 uppercase block">
-                      Starter
-                    </span>
+                    <span className="text-xs font-bold text-white/40 uppercase block">Starter</span>
                     <span className="text-xl font-bold text-white mt-1 block">₹499</span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
                       Single invitation link, templates & RSVPs.

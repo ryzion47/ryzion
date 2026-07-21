@@ -1,46 +1,46 @@
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { 
-  Check, 
-  Sparkles, 
-  HardDrive, 
-  Users, 
-  Globe, 
-  Building, 
-  HelpCircle, 
-  ChevronDown, 
-  Zap, 
-  Moon, 
-  Sun, 
+import {
+  Check,
+  Sparkles,
+  HardDrive,
+  Users,
+  Globe,
+  Building,
+  HelpCircle,
+  ChevronDown,
+  Zap,
+  Moon,
+  Sun,
   ArrowRight,
   Shield,
-  MessageSquare
+  MessageSquare,
 } from "lucide-react";
 import { Nav } from "./nav";
 import { Footer } from "./rest";
 
-import { 
-  PERSONAL_PLANS, 
-  BUSINESS_PLANS, 
-  STORAGE_TIERS, 
+import {
+  PERSONAL_PLANS,
+  BUSINESS_PLANS,
+  STORAGE_TIERS,
   ADDONS as CONFIG_ADDONS,
   type PersonalPlanConfig as PersonalPlan,
   type BusinessPlanConfig as BusinessPlan,
-  type StorageTierConfig as StorageTier
+  type StorageTierConfig as StorageTier,
 } from "@/lib/pricing.config";
 
-const ADDONS = CONFIG_ADDONS.map(a => {
+const ADDONS = CONFIG_ADDONS.map((a) => {
   const iconMap: Record<string, any> = {
     team_member: Users,
     domain: Globe,
     whitelabel: Building,
     whatsapp: MessageSquare,
     sms: Zap,
-    ai: Sparkles
+    ai: Sparkles,
   };
   return {
     ...a,
-    icon: iconMap[a.id] || Sparkles
+    icon: iconMap[a.id] || Sparkles,
   };
 });
 
@@ -48,24 +48,24 @@ const ADDONS = CONFIG_ADDONS.map(a => {
 const FAQS = [
   {
     q: "Can I upgrade anytime?",
-    a: "Absolutely. You can upgrade, downgrade, or switch between plans at any time. When upgrading, changes are applied instantly and prorated. When downgrading, changes take effect at the end of your billing cycle."
+    a: "Absolutely. You can upgrade, downgrade, or switch between plans at any time. When upgrading, changes are applied instantly and prorated. When downgrading, changes take effect at the end of your billing cycle.",
   },
   {
     q: "Can I buy extra storage?",
-    a: "Yes. You can add extra storage (100 GB, 500 GB, or 1 TB) directly inside the billing dashboard. The billing frequency of your extra storage will match your main subscription plan and is subject to the same discounts."
+    a: "Yes. You can add extra storage (100 GB, 500 GB, or 1 TB) directly inside the billing dashboard. The billing frequency of your extra storage will match your main subscription plan and is subject to the same discounts.",
   },
   {
     q: "Can I use my own domain?",
-    a: "Yes! Custom domains are supported on the Personal Premium plan, and all Business plans (Creator, Studio, Enterprise). You can purchase a domain through us or easily configure your existing domain via DNS records."
+    a: "Yes! Custom domains are supported on the Personal Premium plan, and all Business plans (Creator, Studio, Enterprise). You can purchase a domain through us or easily configure your existing domain via DNS records.",
   },
   {
     q: "Can I invite my team?",
-    a: "Yes. The Creator plan allows up to 3 team members, and the Studio plan includes 15 team seats. If you need more seats on either plan, you can purchase additional seats for ₹199/month per member, or upgrade to Enterprise for unlimited seats."
+    a: "Yes. The Creator plan allows up to 3 team members, and the Studio plan includes 15 team seats. If you need more seats on either plan, you can purchase additional seats for ₹199/month per member, or upgrade to Enterprise for unlimited seats.",
   },
   {
     q: "Can I cancel anytime?",
-    a: "Yes. Ryzion is a contract-free service for Starter, Premium, Creator, and Studio plans. You can cancel your subscription with a single click in your dashboard. You will continue to have access to your workspace until the end of your billing period."
-  }
+    a: "Yes. Ryzion is a contract-free service for Starter, Premium, Creator, and Studio plans. You can cancel your subscription with a single click in your dashboard. You will continue to have access to your workspace until the end of your billing period.",
+  },
 ];
 
 export function PricingPage() {
@@ -87,11 +87,11 @@ export function PricingPage() {
 
   // Find active plan details
   const activeBusinessPlan = useMemo(() => {
-    return BUSINESS_PLANS.find(p => p.id === selectedPlanId) || null;
+    return BUSINESS_PLANS.find((p) => p.id === selectedPlanId) || null;
   }, [selectedPlanId]);
 
   const activePersonalPlan = useMemo(() => {
-    return PERSONAL_PLANS.find(p => p.id === selectedPlanId) || null;
+    return PERSONAL_PLANS.find((p) => p.id === selectedPlanId) || null;
   }, [selectedPlanId]);
 
   // Calculate live price
@@ -108,7 +108,7 @@ export function PricingPage() {
       details.push({
         label: `${activePersonalPlan.name} Plan`,
         price: activePersonalPlan.price,
-        unit: "one-time"
+        unit: "one-time",
       });
     } else if (activeBusinessPlan) {
       if (activeBusinessPlan.priceMonthly > 0) {
@@ -117,30 +117,36 @@ export function PricingPage() {
         details.push({
           label: `${activeBusinessPlan.name} Plan`,
           price: planPrice,
-          unit: "/mo"
+          unit: "/mo",
         });
       } else {
         // Enterprise custom price
-        return { total: "Custom", details: [], isUsageBilled: false, isOneTime: false, monthlyTotalVal: 0 };
+        return {
+          total: "Custom",
+          details: [],
+          isUsageBilled: false,
+          isOneTime: false,
+          monthlyTotalVal: 0,
+        };
       }
     }
 
     // Extra Storage
     if (extraStorageId && !isOneTime) {
-      const storageOpt = STORAGE_TIERS.find(s => s.id === extraStorageId);
+      const storageOpt = STORAGE_TIERS.find((s) => s.id === extraStorageId);
       if (storageOpt) {
         const storagePrice = Math.round(storageOpt.priceMonthly * discountMultiplier);
         subtotal += storagePrice;
         details.push({
           label: `Extra Storage (${storageOpt.size})`,
           price: storagePrice,
-          unit: "/mo"
+          unit: "/mo",
         });
       }
     }
 
     // Addons
-    ADDONS.forEach(addon => {
+    ADDONS.forEach((addon) => {
       if (selectedAddons[addon.id]) {
         if (addon.isUsageBased) {
           isUsageBilled = true;
@@ -152,7 +158,7 @@ export function PricingPage() {
             details.push({
               label: `${teamCount} × Extra Team Seats`,
               price: totalSeatCost,
-              unit: "/mo"
+              unit: "/mo",
             });
             subtotal += totalSeatCost;
           }
@@ -162,7 +168,7 @@ export function PricingPage() {
           details.push({
             label: addon.name,
             price: addonPrice,
-            unit: "/mo"
+            unit: "/mo",
           });
         } else if (addon.priceYearly && addon.type === "yearly") {
           // Annual cost divided by 12 for monthly calculation, or shown as yearly
@@ -172,14 +178,14 @@ export function PricingPage() {
             details.push({
               label: `${addon.name} (Billed annually)`,
               price: Math.round(yearlyPrice / 12),
-              unit: "/mo equivalent"
+              unit: "/mo equivalent",
             });
           } else {
             // If monthly billing, custom domain is billed flat yearly
             details.push({
               label: `${addon.name} (Billed yearly)`,
               price: addon.priceYearly,
-              unit: "/yr"
+              unit: "/yr",
             });
           }
         }
@@ -191,32 +197,43 @@ export function PricingPage() {
       details,
       isUsageBilled,
       isOneTime,
-      monthlyTotalVal: subtotal
+      monthlyTotalVal: subtotal,
     };
-  }, [activePersonalPlan, activeBusinessPlan, extraStorageId, selectedAddons, teamCount, discountMultiplier, isYearly]);
+  }, [
+    activePersonalPlan,
+    activeBusinessPlan,
+    extraStorageId,
+    selectedAddons,
+    teamCount,
+    discountMultiplier,
+    isYearly,
+  ]);
 
   // Handle plan toggle in calculator
   const handleSelectPlan = (id: string) => {
     setSelectedPlanId(id);
     // Personal plans cannot have subscriptions/storage/team members, reset if personal
-    if (PERSONAL_PLANS.some(p => p.id === id)) {
+    if (PERSONAL_PLANS.some((p) => p.id === id)) {
       setExtraStorageId(null);
       setTeamCount(0);
-      setSelectedAddons(prev => ({
+      setSelectedAddons((prev) => ({
         ...prev,
         team_member: false,
-        whitelabel: false
+        whitelabel: false,
       }));
     }
   };
 
   const toggleAddon = (id: string) => {
     // Prevent adding team members or whitelabel to personal plans
-    if (PERSONAL_PLANS.some(p => p.id === selectedPlanId) && (id === "team_member" || id === "whitelabel")) {
+    if (
+      PERSONAL_PLANS.some((p) => p.id === selectedPlanId) &&
+      (id === "team_member" || id === "whitelabel")
+    ) {
       return;
     }
-    
-    setSelectedAddons(prev => {
+
+    setSelectedAddons((prev) => {
       const next = { ...prev, [id]: !prev[id] };
       if (id === "team_member" && next[id] && teamCount === 0) {
         setTeamCount(1);
@@ -232,24 +249,28 @@ export function PricingPage() {
     const nextCount = Math.max(0, teamCount + amount);
     setTeamCount(nextCount);
     if (nextCount > 0) {
-      setSelectedAddons(prev => ({ ...prev, team_member: true }));
+      setSelectedAddons((prev) => ({ ...prev, team_member: true }));
     } else {
-      setSelectedAddons(prev => ({ ...prev, team_member: false }));
+      setSelectedAddons((prev) => ({ ...prev, team_member: false }));
     }
   };
 
   return (
-    <div className={`min-h-screen antialiased selection:bg-[#5B7FFF]/20 transition-colors duration-500 ${
-      isDark ? "dark bg-[#050505] text-white" : "bg-[#fafafa] text-black"
-    }`}>
+    <div
+      className={`min-h-screen antialiased selection:bg-[#5B7FFF]/20 transition-colors duration-500 ${
+        isDark ? "dark bg-[#050505] text-white" : "bg-[#fafafa] text-black"
+      }`}
+    >
       {/* Header Nav */}
       <Nav />
 
       {/* Hero Section */}
       <section className="relative pt-36 pb-20 overflow-hidden">
         {/* Background glow and grids */}
-        <div className={`absolute inset-0 transition-opacity duration-500 ${isDark ? "grid-lines-dark opacity-40" : "grid-lines opacity-20"}`} />
-        
+        <div
+          className={`absolute inset-0 transition-opacity duration-500 ${isDark ? "grid-lines-dark opacity-40" : "grid-lines opacity-20"}`}
+        />
+
         {/* Animated Glow Globes */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <motion.div
@@ -280,8 +301,8 @@ export function PricingPage() {
             <button
               onClick={() => setIsDark(!isDark)}
               className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold backdrop-blur transition-all duration-300 ${
-                isDark 
-                  ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20" 
+                isDark
+                  ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20"
                   : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
               }`}
             >
@@ -299,22 +320,31 @@ export function PricingPage() {
             </button>
           </div>
 
-          <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium tracking-wide uppercase ${
-            isDark ? "border-white/10 bg-white/5 text-white/50" : "border-black/10 bg-black/5 text-black/55"
-          }`}>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium tracking-wide uppercase ${
+              isDark
+                ? "border-white/10 bg-white/5 text-white/50"
+                : "border-black/10 bg-black/5 text-black/55"
+            }`}
+          >
             Pricing Plans
           </span>
-          
-          <h1 className={`mt-8 font-display text-5xl sm:text-6xl lg:text-[76px] font-semibold tracking-[-0.035em] leading-[0.96] max-w-4xl mx-auto`}>
+
+          <h1
+            className={`mt-8 font-display text-5xl sm:text-6xl lg:text-[76px] font-semibold tracking-[-0.035em] leading-[0.96] max-w-4xl mx-auto`}
+          >
             Simple pricing that grows
             <br />
             <span className="italic font-serif font-normal bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#d4b8ff] bg-clip-text text-transparent">
               with your business.
             </span>
           </h1>
-          
-          <p className={`mt-6 text-lg max-w-2xl mx-auto leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
-            Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.
+
+          <p
+            className={`mt-6 text-lg max-w-2xl mx-auto leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}
+          >
+            Launch your first event website or manage thousands of events with one platform.
+            Dedicated pipelines for wedding planners, photography studios, and creative agencies.
           </p>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
@@ -328,8 +358,8 @@ export function PricingPage() {
             <a
               href="#calculator"
               className={`rounded-full px-7 py-3.5 text-sm font-semibold border transition-all ${
-                isDark 
-                  ? "border-white/10 bg-white/5 text-white hover:bg-white/10" 
+                isDark
+                  ? "border-white/10 bg-white/5 text-white hover:bg-white/10"
                   : "border-black/10 bg-black/5 text-black hover:bg-black/10"
               }`}
             >
@@ -341,15 +371,17 @@ export function PricingPage() {
 
       {/* Pricing Toggle Section */}
       <section className="pb-16 flex flex-col items-center justify-center relative z-10">
-        <div className={`p-1.5 rounded-full border flex items-center gap-1 backdrop-blur-md relative ${
-          isDark ? "border-white/10 bg-white/5" : "border-black/10 bg-black/5"
-        }`}>
+        <div
+          className={`p-1.5 rounded-full border flex items-center gap-1 backdrop-blur-md relative ${
+            isDark ? "border-white/10 bg-white/5" : "border-black/10 bg-black/5"
+          }`}
+        >
           {/* Highlight pill */}
           <motion.div
             layoutId="billing-pill"
             className="absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] shadow-sm pointer-events-none"
             animate={{
-              x: billingPeriod === "monthly" ? "0%" : "100%"
+              x: billingPeriod === "monthly" ? "0%" : "100%",
             }}
             transition={{ type: "spring", stiffness: 350, damping: 30 }}
           />
@@ -357,22 +389,30 @@ export function PricingPage() {
           <button
             onClick={() => setBillingPeriod("monthly")}
             className={`relative px-6 py-2 rounded-full text-xs font-semibold transition-colors duration-300 z-10 ${
-              billingPeriod === "monthly" ? "text-white" : isDark ? "text-white/60 hover:text-white" : "text-black/60 hover:text-black"
+              billingPeriod === "monthly"
+                ? "text-white"
+                : isDark
+                  ? "text-white/60 hover:text-white"
+                  : "text-black/60 hover:text-black"
             }`}
           >
             Monthly Billing
           </button>
-          
+
           <button
             onClick={() => setBillingPeriod("yearly")}
             className={`relative px-6 py-2 rounded-full text-xs font-semibold transition-colors duration-300 z-10 ${
-              billingPeriod === "yearly" ? "text-white" : isDark ? "text-white/60 hover:text-white" : "text-black/60 hover:text-black"
+              billingPeriod === "yearly"
+                ? "text-white"
+                : isDark
+                  ? "text-white/60 hover:text-white"
+                  : "text-black/60 hover:text-black"
             }`}
           >
             Yearly Billing
           </button>
         </div>
-        
+
         <span className="mt-3 text-xs font-semibold text-purple-500 flex items-center gap-1">
           <Sparkles className="h-3 w-3" /> Save 20% yearly on subscriptions & storage
         </span>
@@ -381,14 +421,17 @@ export function PricingPage() {
       {/* Personal Plans Section */}
       <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">
         <div className="text-center md:text-left mb-12">
-          <span className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}>
+          <span
+            className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}
+          >
             One-time Event Licenses
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
             For Individuals & Couples
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
-            Perfect for hosting single milestones, portfolios, or wedding websites. No recurring fees.
+            Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
+            fees.
           </p>
         </div>
 
@@ -401,9 +444,11 @@ export function PricingPage() {
                 selectedPlanId === plan.id
                   ? plan.highlighted
                     ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
-                    : isDark ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]" : "border-[#5B7FFF] bg-blue-50/30"
-                  : isDark 
-                    ? "border-white/10 bg-white/[0.02] hover:border-white/20" 
+                    : isDark
+                      ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
+                      : "border-[#5B7FFF] bg-blue-50/30"
+                  : isDark
+                    ? "border-white/10 bg-white/[0.02] hover:border-white/20"
                     : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
               }`}
             >
@@ -415,7 +460,9 @@ export function PricingPage() {
 
               <div>
                 <div className="flex items-center justify-between">
-                  <span className={`text-xs uppercase tracking-wider font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}>
+                  <span
+                    className={`text-xs uppercase tracking-wider font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
+                  >
                     {plan.bestFor}
                   </span>
                   {selectedPlanId === plan.id && (
@@ -423,13 +470,17 @@ export function PricingPage() {
                   )}
                 </div>
                 <h3 className="mt-3 text-2xl font-bold">{plan.name}</h3>
-                <p className={`mt-2 text-xs leading-relaxed ${isDark ? "text-white/50" : "text-black/50"}`}>
+                <p
+                  className={`mt-2 text-xs leading-relaxed ${isDark ? "text-white/50" : "text-black/50"}`}
+                >
                   {plan.description}
                 </p>
 
                 <div className="mt-6 flex items-baseline gap-1">
                   <span className="text-4xl font-bold tracking-tight">₹{plan.price}</span>
-                  <span className={`text-xs font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}>
+                  <span
+                    className={`text-xs font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
+                  >
                     one-time per event
                   </span>
                 </div>
@@ -471,22 +522,26 @@ export function PricingPage() {
       {/* Business Plans Section */}
       <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">
         <div className="text-center md:text-left mb-12">
-          <span className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}>
+          <span
+            className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}
+          >
             Operating Subscriptions
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
             For Agencies & Businesses
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
-            Built for wedding planners, photography studios, decorators, and multi-tenant creative agencies.
+            Built for wedding planners, photography studios, decorators, and multi-tenant creative
+            agencies.
           </p>
         </div>
 
         <div className="grid lg:grid-cols-3 gap-8 items-stretch">
           {BUSINESS_PLANS.map((plan) => {
             const isStudio = plan.id === "studio";
-            const price = plan.priceMonthly > 0 ? Math.round(plan.priceMonthly * discountMultiplier) : null;
-            
+            const price =
+              plan.priceMonthly > 0 ? Math.round(plan.priceMonthly * discountMultiplier) : null;
+
             return (
               <div
                 key={plan.id}
@@ -495,8 +550,8 @@ export function PricingPage() {
                   selectedPlanId === plan.id
                     ? isStudio
                       ? "border-[#a855f7] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(168,85,247,0.45)] ring-2 ring-[#a855f7]/30"
-                      : isDark 
-                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]" 
+                      : isDark
+                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
                         : "border-[#5B7FFF] bg-blue-50/30 text-black"
                     : isStudio
                       ? "border-[#a855f7]/30 bg-black text-white hover:border-[#a855f7]/60 hover:shadow-lg shadow-sm"
@@ -518,10 +573,16 @@ export function PricingPage() {
 
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className={`text-[10px] uppercase font-bold tracking-widest ${
-                      isStudio ? "text-purple-300" : isDark ? "text-white/40" : "text-black/40"
-                    }`}>
-                      {isStudio ? "Most Popular" : plan.name === "Creator" ? "Freelance Suite" : "Enterprise Grade"}
+                    <span
+                      className={`text-[10px] uppercase font-bold tracking-widest ${
+                        isStudio ? "text-purple-300" : isDark ? "text-white/40" : "text-black/40"
+                      }`}
+                    >
+                      {isStudio
+                        ? "Most Popular"
+                        : plan.name === "Creator"
+                          ? "Freelance Suite"
+                          : "Enterprise Grade"}
                     </span>
                     {selectedPlanId === plan.id && (
                       <span className="h-2 w-2 rounded-full bg-[#a855f7] animate-pulse" />
@@ -529,9 +590,11 @@ export function PricingPage() {
                   </div>
 
                   <h3 className="mt-3 text-2xl font-bold font-display">{plan.name}</h3>
-                  <p className={`mt-2 text-xs leading-relaxed ${
-                    isStudio ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
-                  }`}>
+                  <p
+                    className={`mt-2 text-xs leading-relaxed ${
+                      isStudio ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
+                    }`}
+                  >
                     {plan.description}
                   </p>
 
@@ -539,9 +602,11 @@ export function PricingPage() {
                     {price ? (
                       <>
                         <span className="text-4xl font-bold tracking-tight">₹{price}</span>
-                        <span className={`text-xs font-semibold ${
-                          isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
-                        }`}>
+                        <span
+                          className={`text-xs font-semibold ${
+                            isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
+                          }`}
+                        >
                           / month
                         </span>
                       </>
@@ -551,13 +616,15 @@ export function PricingPage() {
                   </div>
 
                   {/* Limits block */}
-                  <div className={`mt-6 p-4 rounded-2xl text-xs space-y-2.5 border ${
-                    isStudio 
-                      ? "bg-white/5 border-white/10 text-white/90" 
-                      : isDark 
-                        ? "bg-white/[0.02] border-white/5 text-white/80" 
-                        : "bg-black/[0.02] border-black/5 text-black/80"
-                  }`}>
+                  <div
+                    className={`mt-6 p-4 rounded-2xl text-xs space-y-2.5 border ${
+                      isStudio
+                        ? "bg-white/5 border-white/10 text-white/90"
+                        : isDark
+                          ? "bg-white/[0.02] border-white/5 text-white/80"
+                          : "bg-black/[0.02] border-black/5 text-black/80"
+                    }`}
+                  >
                     <div className="flex justify-between">
                       <span className="opacity-60">Organizations:</span>
                       <span className="font-semibold">{plan.limits.orgs}</span>
@@ -579,12 +646,20 @@ export function PricingPage() {
                   <ul className="mt-6 space-y-3.5 text-xs">
                     {plan.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2.5">
-                        <div className={`mt-0.5 rounded-full p-0.5 ${
-                          isStudio ? "bg-purple-400/20" : "bg-[#5B7FFF]/10"
-                        }`}>
-                          <Check className={`h-3 w-3 ${isStudio ? "text-purple-400" : "text-[#5B7FFF]"}`} />
+                        <div
+                          className={`mt-0.5 rounded-full p-0.5 ${
+                            isStudio ? "bg-purple-400/20" : "bg-[#5B7FFF]/10"
+                          }`}
+                        >
+                          <Check
+                            className={`h-3 w-3 ${isStudio ? "text-purple-400" : "text-[#5B7FFF]"}`}
+                          />
                         </div>
-                        <span className={isStudio ? "text-white/80" : isDark ? "text-white/80" : "text-black/80"}>
+                        <span
+                          className={
+                            isStudio ? "text-white/80" : isDark ? "text-white/80" : "text-black/80"
+                          }
+                        >
                           {feat}
                         </span>
                       </li>
@@ -594,9 +669,11 @@ export function PricingPage() {
 
                 <div className="mt-8">
                   {/* Storage detail */}
-                  <div className={`mb-3 text-[11px] text-center font-medium opacity-60 ${
-                    isStudio ? "text-purple-300" : ""
-                  }`}>
+                  <div
+                    className={`mb-3 text-[11px] text-center font-medium opacity-60 ${
+                      isStudio ? "text-purple-300" : ""
+                    }`}
+                  >
                     Storage: <span className="font-bold">{plan.storageDesc}</span>
                   </div>
 
@@ -627,13 +704,14 @@ export function PricingPage() {
       </section>
 
       {/* Storage and Addons Interactive Section */}
-      <section id="calculator" className="py-20 border-y border-white/5 relative z-10 bg-black/[0.02] dark:bg-white/[0.01]">
+      <section
+        id="calculator"
+        className="py-20 border-y border-white/5 relative z-10 bg-black/[0.02] dark:bg-white/[0.01]"
+      >
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid lg:grid-cols-12 gap-12 items-start">
-            
             {/* Configurator Controls - Left */}
             <div className="lg:col-span-8 space-y-12">
-              
               {/* Storage Section */}
               <div className="space-y-6">
                 <div>
@@ -642,19 +720,25 @@ export function PricingPage() {
                   </span>
                   <h3 className="text-2xl font-bold font-display mt-1">Choose Extra Storage</h3>
                   <p className={`text-xs mt-1 ${isDark ? "text-white/50" : "text-black/50"}`}>
-                    Need high-speed delivery storage? Select extra allocation. Personal plans have preset limits.
+                    Need high-speed delivery storage? Select extra allocation. Personal plans have
+                    preset limits.
                   </p>
                 </div>
 
                 <div className="grid sm:grid-cols-3 gap-4">
                   {STORAGE_TIERS.map((tier) => {
                     const price = Math.round(tier.priceMonthly * discountMultiplier);
-                    const disabled = PERSONAL_PLANS.some(p => p.id === selectedPlanId) || selectedPlanId === "enterprise";
-                    
+                    const disabled =
+                      PERSONAL_PLANS.some((p) => p.id === selectedPlanId) ||
+                      selectedPlanId === "enterprise";
+
                     return (
                       <div
                         key={tier.id}
-                        onClick={() => !disabled && setExtraStorageId(extraStorageId === tier.id ? null : tier.id)}
+                        onClick={() =>
+                          !disabled &&
+                          setExtraStorageId(extraStorageId === tier.id ? null : tier.id)
+                        }
                         className={`relative rounded-2xl p-6 border-2 flex flex-col justify-between transition-all duration-300 ${
                           disabled
                             ? "opacity-40 cursor-not-allowed border-dashed bg-transparent"
@@ -666,7 +750,9 @@ export function PricingPage() {
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <HardDrive className={`h-5 w-5 ${extraStorageId === tier.id ? "text-[#a855f7]" : "opacity-60"}`} />
+                          <HardDrive
+                            className={`h-5 w-5 ${extraStorageId === tier.id ? "text-[#a855f7]" : "opacity-60"}`}
+                          />
                           {extraStorageId === tier.id && (
                             <div className="h-2 w-2 rounded-full bg-[#a855f7]" />
                           )}
@@ -682,14 +768,15 @@ export function PricingPage() {
                     );
                   })}
                 </div>
-                {PERSONAL_PLANS.some(p => p.id === selectedPlanId) && (
+                {PERSONAL_PLANS.some((p) => p.id === selectedPlanId) && (
                   <p className="text-[10px] text-amber-500 font-medium">
                     * Extra storage add-ons require a Business Plan (Creator or Studio).
                   </p>
                 )}
                 {selectedPlanId === "enterprise" && (
                   <p className="text-[10px] text-purple-400 font-medium">
-                    * Enterprise plan includes customizable unlimited storage. Contact sales for details.
+                    * Enterprise plan includes customizable unlimited storage. Contact sales for
+                    details.
                   </p>
                 )}
               </div>
@@ -710,10 +797,11 @@ export function PricingPage() {
                   {ADDONS.map((addon) => {
                     const isSelected = !!selectedAddons[addon.id];
                     const AddonIcon = addon.icon;
-                    
+
                     // Disable specific monthly addons for personal plans
-                    const isPersonal = PERSONAL_PLANS.some(p => p.id === selectedPlanId);
-                    const disabled = isPersonal && (addon.id === "team_member" || addon.id === "whitelabel");
+                    const isPersonal = PERSONAL_PLANS.some((p) => p.id === selectedPlanId);
+                    const disabled =
+                      isPersonal && (addon.id === "team_member" || addon.id === "whitelabel");
 
                     let displayPrice = addon.displayPrice;
                     if (addon.priceMonthly && addon.id !== "team_member") {
@@ -735,13 +823,19 @@ export function PricingPage() {
                                 : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
                         }`}
                       >
-                        <AddonIcon className={`h-4 w-4 ${isSelected ? "text-[#a855f7]" : "opacity-60"}`} />
+                        <AddonIcon
+                          className={`h-4 w-4 ${isSelected ? "text-[#a855f7]" : "opacity-60"}`}
+                        />
                         <span>{addon.name}</span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold ${
-                          isSelected 
-                            ? "bg-[#a855f7]/20 text-[#a855f7]" 
-                            : isDark ? "bg-white/10 text-white/60" : "bg-black/10 text-black/60"
-                        }`}>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold ${
+                            isSelected
+                              ? "bg-[#a855f7]/20 text-[#a855f7]"
+                              : isDark
+                                ? "bg-white/10 text-white/60"
+                                : "bg-black/10 text-black/60"
+                          }`}
+                        >
                           {displayPrice}
                         </span>
                       </button>
@@ -768,7 +862,9 @@ export function PricingPage() {
                       <button
                         onClick={() => handleAdjustTeamCount(-1)}
                         className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
-                          isDark ? "border-white/10 hover:bg-white/10" : "border-black/10 hover:bg-black/10"
+                          isDark
+                            ? "border-white/10 hover:bg-white/10"
+                            : "border-black/10 hover:bg-black/10"
                         }`}
                       >
                         -
@@ -777,7 +873,9 @@ export function PricingPage() {
                       <button
                         onClick={() => handleAdjustTeamCount(1)}
                         className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
-                          isDark ? "border-white/10 hover:bg-white/10" : "border-black/10 hover:bg-black/10"
+                          isDark
+                            ? "border-white/10 hover:bg-white/10"
+                            : "border-black/10 hover:bg-black/10"
                         }`}
                       >
                         +
@@ -790,15 +888,17 @@ export function PricingPage() {
 
             {/* Dynamic Sticky Cost Estimator - Right */}
             <div className="lg:col-span-4 lg:sticky lg:top-28">
-              <div className={`rounded-3xl border p-8 space-y-6 ${
-                isDark 
-                  ? "bg-black border-[#a855f7]/30 shadow-[0_20px_50px_rgba(168,85,247,0.15)]" 
-                  : "bg-white border-black/10 shadow-lg"
-              }`}>
+              <div
+                className={`rounded-3xl border p-8 space-y-6 ${
+                  isDark
+                    ? "bg-black border-[#a855f7]/30 shadow-[0_20px_50px_rgba(168,85,247,0.15)]"
+                    : "bg-white border-black/10 shadow-lg"
+                }`}
+              >
                 <h4 className="text-xs font-bold uppercase tracking-wider text-purple-500">
                   Plan Configuration
                 </h4>
-                
+
                 {/* Active Plan Detail */}
                 <div className="pb-4 border-b border-white/5 dark:border-white/5">
                   <div className="text-lg font-bold font-display">
@@ -816,7 +916,9 @@ export function PricingPage() {
                       <span className="opacity-70">{item.label}</span>
                       <span className="font-semibold">
                         ₹{item.price}
-                        <span className="text-[10px] font-normal opacity-50 ml-0.5">{item.unit}</span>
+                        <span className="text-[10px] font-normal opacity-50 ml-0.5">
+                          {item.unit}
+                        </span>
                       </span>
                     </div>
                   ))}
@@ -849,11 +951,13 @@ export function PricingPage() {
                           <div className="text-4xl font-extrabold tracking-tight">
                             ₹{priceBreakdown.total}
                           </div>
-                          <div className={`text-[10px] font-semibold mt-1 ${isDark ? "text-white/40" : "text-black/40"}`}>
-                            {priceBreakdown.isOneTime 
-                              ? "One-time fee" 
-                              : isYearly 
-                                ? `Billed annually (₹${priceBreakdown.total * 12}/yr)` 
+                          <div
+                            className={`text-[10px] font-semibold mt-1 ${isDark ? "text-white/40" : "text-black/40"}`}
+                          >
+                            {priceBreakdown.isOneTime
+                              ? "One-time fee"
+                              : isYearly
+                                ? `Billed annually (₹${priceBreakdown.total * 12}/yr)`
                                 : "Billed monthly"}
                           </div>
                         </>
@@ -865,20 +969,26 @@ export function PricingPage() {
                 {/* CTA */}
                 <div className="pt-2">
                   <a
-                    href={selectedPlanId === "enterprise" ? "/book-demo" : `/signup?plan=${selectedPlanId}`}
+                    href={
+                      selectedPlanId === "enterprise"
+                        ? "/book-demo"
+                        : `/signup?plan=${selectedPlanId}`
+                    }
                     className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(91,127,255,0.4)] transition-all"
                   >
-                    <span>{selectedPlanId === "enterprise" ? "Book Demo Call" : "Get Started Now"}</span>
+                    <span>
+                      {selectedPlanId === "enterprise" ? "Book Demo Call" : "Get Started Now"}
+                    </span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </a>
-                  <div className={`text-center mt-3 text-[10px] ${isDark ? "text-white/30" : "text-black/30"}`}>
+                  <div
+                    className={`text-center mt-3 text-[10px] ${isDark ? "text-white/30" : "text-black/30"}`}
+                  >
                     SSL Encrypted. 30-day money-back guarantee.
                   </div>
                 </div>
-
               </div>
             </div>
-
           </div>
         </div>
       </section>
@@ -886,13 +996,17 @@ export function PricingPage() {
       {/* Feature Comparison Table Section */}
       <section className="py-20 max-w-7xl mx-auto px-6 relative z-10">
         <div className="text-center mb-16">
-          <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}>
+          <span
+            className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}
+          >
             Feature Matrix
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
             Compare all plans and capabilities
           </h2>
-          <p className={`mt-2 text-sm max-w-md mx-auto ${isDark ? "text-white/50" : "text-black/50"}`}>
+          <p
+            className={`mt-2 text-sm max-w-md mx-auto ${isDark ? "text-white/50" : "text-black/50"}`}
+          >
             Review standard capabilities to select the perfect plan for your operations.
           </p>
         </div>
@@ -901,7 +1015,9 @@ export function PricingPage() {
         <div className="overflow-x-auto rounded-3xl border border-white/5 dark:border-white/5 shadow-md">
           <table className="w-full border-collapse text-left text-xs min-w-[700px]">
             <thead>
-              <tr className={`border-b ${isDark ? "border-white/5 bg-white/[0.01]" : "border-black/5 bg-black/[0.01]"}`}>
+              <tr
+                className={`border-b ${isDark ? "border-white/5 bg-white/[0.01]" : "border-black/5 bg-black/[0.01]"}`}
+              >
                 <th className="p-5 font-bold w-1/4">Features</th>
                 <th className="p-5 font-bold text-center">Starter</th>
                 <th className="p-5 font-bold text-center">Premium</th>
@@ -913,7 +1029,10 @@ export function PricingPage() {
             <tbody className={`divide-y ${isDark ? "divide-white/5" : "divide-black/5"}`}>
               {/* Category: Limits */}
               <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
-                <td colSpan={6} className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]">
+                <td
+                  colSpan={6}
+                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]"
+                >
                   Operational Limits
                 </td>
               </tr>
@@ -952,7 +1071,10 @@ export function PricingPage() {
 
               {/* Category: Software Capability */}
               <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
-                <td colSpan={6} className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]">
+                <td
+                  colSpan={6}
+                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]"
+                >
                   Module access
                 </td>
               </tr>
@@ -960,94 +1082,173 @@ export function PricingPage() {
                 <td className="p-5 font-medium">CRM Integration</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Website Builder</td>
-                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Digital Invitations</td>
-                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">RSVP & Guest Management</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Client Delivery Gallery</td>
-                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Interactive Client Portal</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Staff & Attendance Portal</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Payroll Automation</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Invoices & Finance</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Analytical Reports</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" />
+                </td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">AI Assistant</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
 
               {/* Category: Infrastructure & Hosting */}
               <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
-                <td colSpan={6} className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]">
+                <td
+                  colSpan={6}
+                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]"
+                >
                   Hosting & Customization
                 </td>
               </tr>
@@ -1062,10 +1263,18 @@ export function PricingPage() {
               <tr>
                 <td className="p-5 font-medium">Custom Domain Setup</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-purple-400" /></td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
+                </td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Developer API Access</td>
@@ -1073,7 +1282,9 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">White Labeling</td>
@@ -1081,14 +1292,18 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center"><Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" /></td>
+                <td className="p-5 text-center">
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Support Tier</td>
                 <td className="p-5 text-center opacity-70">Community</td>
                 <td className="p-5 text-center opacity-70">Priority</td>
                 <td className="p-5 text-center opacity-70">Standard Email</td>
-                <td className="p-5 text-center opacity-70 text-purple-400 font-semibold">Priority Support</td>
+                <td className="p-5 text-center opacity-70 text-purple-400 font-semibold">
+                  Priority Support
+                </td>
                 <td className="p-5 text-center opacity-70">Dedicated 24/7 SLA</td>
               </tr>
             </tbody>
@@ -1111,17 +1326,17 @@ export function PricingPage() {
         <div className="space-y-4">
           {FAQS.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
-            
+
             return (
               <div
                 key={idx}
                 className={`rounded-2xl border transition-all duration-300 ${
                   isOpen
-                    ? isDark 
-                      ? "border-[#a855f7] bg-white/[0.02]" 
+                    ? isDark
+                      ? "border-[#a855f7] bg-white/[0.02]"
                       : "border-[#a855f7] bg-black/[0.01]"
-                    : isDark 
-                      ? "border-white/5 bg-white/[0.01]" 
+                    : isDark
+                      ? "border-white/5 bg-white/[0.01]"
                       : "border-black/5 bg-white hover:border-black/15"
                 }`}
               >
@@ -1129,14 +1344,14 @@ export function PricingPage() {
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                   className="w-full flex items-center justify-between p-6 text-left"
                 >
-                  <span className="text-sm font-semibold tracking-tight">
-                    {faq.q}
-                  </span>
+                  <span className="text-sm font-semibold tracking-tight">{faq.q}</span>
                   <motion.div
                     animate={{ rotate: isOpen ? 180 : 0 }}
                     transition={{ duration: 0.25 }}
                   >
-                    <ChevronDown className={`h-4.5 w-4.5 ${isOpen ? "text-[#a855f7]" : "opacity-50"}`} />
+                    <ChevronDown
+                      className={`h-4.5 w-4.5 ${isOpen ? "text-[#a855f7]" : "opacity-50"}`}
+                    />
                   </motion.div>
                 </button>
 
@@ -1149,7 +1364,9 @@ export function PricingPage() {
                       transition={{ duration: 0.25, ease: "easeInOut" }}
                       className="overflow-hidden"
                     >
-                      <div className={`px-6 pb-6 pt-1 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
+                      <div
+                        className={`px-6 pb-6 pt-1 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}
+                      >
                         {faq.a}
                       </div>
                     </motion.div>
@@ -1176,8 +1393,11 @@ export function PricingPage() {
               without operational friction.
             </span>
           </h2>
-          <p className={`mt-6 text-sm max-w-lg mx-auto ${isDark ? "text-white/50" : "text-black/50"}`}>
-            Ready to configure your workflows, build responsive client sites, and coordinate your studio on one operating system? Start today.
+          <p
+            className={`mt-6 text-sm max-w-lg mx-auto ${isDark ? "text-white/50" : "text-black/50"}`}
+          >
+            Ready to configure your workflows, build responsive client sites, and coordinate your
+            studio on one operating system? Start today.
           </p>
 
           <div className="mt-8 flex flex-wrap justify-center items-center gap-4">

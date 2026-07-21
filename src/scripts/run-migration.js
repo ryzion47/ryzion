@@ -27,7 +27,11 @@ envContent.split("\n").forEach((line) => {
   const parts = line.split("=");
   if (parts.length >= 2) {
     const key = parts[0].trim();
-    const val = parts.slice(1).join("=").trim().replace(/^"(.*)"$/, "$1");
+    const val = parts
+      .slice(1)
+      .join("=")
+      .trim()
+      .replace(/^"(.*)"$/, "$1");
     env[key] = val;
   }
 });
@@ -49,7 +53,10 @@ if (!accessToken) {
   console.log("╚════════════════════════════════════════════════════════════════╝");
   console.log("");
 
-  const sqlPath = path.resolve(__dirname, "../../supabase/migrations/20260719183000_human_friendly_urls.sql");
+  const sqlPath = path.resolve(
+    __dirname,
+    "../../supabase/migrations/20260719183000_human_friendly_urls.sql",
+  );
   const sql = fs.readFileSync(sqlPath, "utf8");
   console.log("--- SQL Migration Content ---\n");
   console.log(sql);
@@ -58,7 +65,10 @@ if (!accessToken) {
 }
 
 async function runMigration() {
-  const sqlPath = path.resolve(__dirname, "../../supabase/migrations/20260719183000_human_friendly_urls.sql");
+  const sqlPath = path.resolve(
+    __dirname,
+    "../../supabase/migrations/20260719183000_human_friendly_urls.sql",
+  );
   const sql = fs.readFileSync(sqlPath, "utf8");
 
   console.log(`Running migration against project: ${projectRef}...`);

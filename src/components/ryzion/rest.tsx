@@ -144,10 +144,13 @@ export function Pricing() {
         <SectionHeadline>
           Flexible options.
           <br />
-          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] bg-clip-text text-transparent">Transparent growth.</span>
+          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] bg-clip-text text-transparent">
+            Transparent growth.
+          </span>
         </SectionHeadline>
         <p className="mt-6 text-center text-black/55 max-w-xl mx-auto">
-          Start for free, configure your event website, or scale your corporate agency. Pay for what you actually use.
+          Start for free, configure your event website, or scale your corporate agency. Pay for what
+          you actually use.
         </p>
 
         {/* 2-Column Grid representing Personal vs Business */}
@@ -160,7 +163,8 @@ export function Pricing() {
               </span>
               <h3 className="mt-4 text-2xl font-semibold">Personal & Event Plans</h3>
               <p className="mt-3 text-black/60 text-sm leading-relaxed">
-                Best for single events, photography portfolios, or wedding websites. Simple pay-per-event pricing with no monthly subscription.
+                Best for single events, photography portfolios, or wedding websites. Simple
+                pay-per-event pricing with no monthly subscription.
               </p>
               <div className="mt-6 flex items-baseline gap-2">
                 <span className="text-sm text-black/50 font-medium">Starting at</span>
@@ -202,7 +206,8 @@ export function Pricing() {
               </div>
               <h3 className="mt-4 text-2xl font-semibold">Creative & Agency Suite</h3>
               <p className="mt-3 text-white/70 text-sm leading-relaxed">
-                Complete Event Operating System. Built for wedding planners, photography studios, decorators, and agencies.
+                Complete Event Operating System. Built for wedding planners, photography studios,
+                decorators, and agencies.
               </p>
               <div className="mt-6 flex items-baseline gap-2">
                 <span className="text-sm text-white/50 font-medium">Starting at</span>

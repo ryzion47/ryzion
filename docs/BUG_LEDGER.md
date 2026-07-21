@@ -340,7 +340,7 @@ Verified that every Platform Administration action (Subscription Changes, Manual
 
 ### Files Modified
 
-- `src/lib/placeholders.ts` *(NEW Centralized Placeholder System)*
+- `src/lib/placeholders.ts` _(NEW Centralized Placeholder System)_
 - `src/lib/platform-admin.functions.ts`
 - `src/components/ryzion-app/admin.tsx`
 - `src/components/ryzion-app/shell.tsx`
@@ -371,20 +371,14 @@ Fixed Template Marketplace active state visual indicators and preview routing di
 
 ### Files Modified
 
-- `src/lib/event-types.ts` *(NEW Event Type Architecture Engine)*
-- `src/lib/placeholders.ts` *(Event-aware placeholder provider)*
-- `src/lib/builder-types.ts` *(Re-exported event-types & event-aware createDocumentForAccount)*
-- `src/lib/invitation.functions.ts` *(event_type DB field support & fallback)*
-- `src/components/ryzion-app/invitation-views.tsx` *(Current Template badge & Marketplace controls)*
-- `src/components/ryzion-app/builder/use-builder.tsx` *(Non-mutating preview template loader & autosave guard)*
-- `src/components/ryzion-app/builder/topbar.tsx` *(Preview mode top banner & confirmation buttons)*
-- `src/components/ryzion-app/builder/right-sidebar.tsx` *(Event-aware inspector field labelizer)*
-- `src/components/ryzion-app/builder/left-sidebar.tsx` *(Event-aware section catalog filtering)*
-- `src/tests/event-types.test.ts` *(New unit test suite)*
+- `src/lib/event-types.ts` _(NEW Event Type Architecture Engine)_
+- `src/lib/placeholders.ts` _(Event-aware placeholder provider)_
+- `src/lib/builder-types.ts` _(Re-exported event-types & event-aware createDocumentForAccount)_
+- `src/lib/invitation.functions.ts` _(event_type DB field support & fallback)_
+- `src/components/ryzion-app/invitation-views.tsx` _(Current Template badge & Marketplace controls)_
+- `src/components/ryzion-app/builder/use-builder.tsx` _(Non-mutating preview template loader & autosave guard)_
+- `src/components/ryzion-app/builder/topbar.tsx` _(Preview mode top banner & confirmation buttons)_
+- `src/components/ryzion-app/builder/right-sidebar.tsx` _(Event-aware inspector field labelizer)_
+- `src/components/ryzion-app/builder/left-sidebar.tsx` _(Event-aware section catalog filtering)_
+- `src/tests/event-types.test.ts` _(New unit test suite)_
 - `docs/BUG_LEDGER.md`
-
-
-
-
-
-

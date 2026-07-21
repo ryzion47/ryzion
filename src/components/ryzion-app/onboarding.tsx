@@ -246,6 +246,13 @@ export function OnboardingWizard() {
     let active = true;
     (async () => {
       try {
+        const { supabase } = await import("@/integrations/supabase/client");
+        const { data: s } = await supabase.auth.getSession();
+        if (!active) return;
+        if (!s.session) {
+          navigate({ to: "/login" });
+          return;
+        }
         const status = await getStatus();
         if (!active) return;
         if (status.completed) {
@@ -342,7 +349,7 @@ export function OnboardingWizard() {
   if (loading) {
     return (
       <OperatorThemeScope>
-        <div className="min-h-dvh grid place-items-center bg-[var(--op-bg)] text-[var(--op-fg)]">
+        <div className="dark min-h-dvh grid place-items-center bg-[var(--op-bg)] text-[var(--op-fg)]">
           <Loader2 className="w-6 h-6 animate-spin opacity-60" />
         </div>
       </OperatorThemeScope>
@@ -351,7 +358,7 @@ export function OnboardingWizard() {
 
   return (
     <OperatorThemeScope>
-      <div className="min-h-dvh bg-[var(--op-bg)] text-[var(--op-fg)]">
+      <div className="dark min-h-dvh bg-[var(--op-bg)] text-[var(--op-fg)]">
         <div className="mx-auto max-w-3xl px-6 py-10 md:py-16">
           {/* Header */}
           <div className="mb-8 flex items-center justify-between">

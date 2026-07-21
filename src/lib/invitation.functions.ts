@@ -8,7 +8,8 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
     if (typeof d === "string") return d;
     if (d && typeof d === "object") {
       if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
-      if ("targetUserId" in (d as any) && typeof (d as any).targetUserId === "string") return (d as any).targetUserId;
+      if ("targetUserId" in (d as any) && typeof (d as any).targetUserId === "string")
+        return (d as any).targetUserId;
     }
     return undefined;
   })
@@ -129,7 +130,37 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
     }
 
     const amount = data.plan === "STANDARD" ? 499 : 899;
-    const razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+    if (keyId && keySecret) {
+      try {
+        const auth = btoa(`${keyId}:${keySecret}`);
+        const response = await fetch("https://api.razorpay.com/v1/orders", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Basic ${auth}`,
+          },
+          body: JSON.stringify({
+            amount: amount * 100,
+            currency: "INR",
+            receipt: `rcpt_${acc.id.slice(0, 8)}`,
+          }),
+        });
+        if (response.ok) {
+          const rzpOrder = await response.json();
+          if (rzpOrder?.id) {
+            razorpayOrderId = rzpOrder.id;
+          }
+        } else {
+          console.warn("[razorpay] Failed to create Razorpay server order:", await response.text());
+        }
+      } catch (err: any) {
+        console.warn("[razorpay] Error calling Razorpay API:", err.message);
+      }
+    }
 
     const { data: order, error: orderErr } = await supabaseAdmin
       .from("invitation_orders")
@@ -147,12 +178,16 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
       throw new Error(orderErr?.message ?? "Failed to create order");
     }
 
-    return order;
+    return {
+      ...order,
+      razorpayKeyId: keyId ?? "rzp_test_placeholder",
+    };
   });
 
 const VerifyPaymentInput = z.object({
   orderId: z.string(),
   razorpayPaymentId: z.string(),
+  razorpaySignature: z.string().optional(),
 });
 
 export const verifyInvitationPayment = createServerFn({ method: "POST" })
@@ -177,6 +212,29 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
     const inviteOwner = (order as any).invitation_accounts?.user_id;
     if (inviteOwner !== userId) {
       throw new Error("Access denied: Order ownership mismatch");
+    }
+
+    // Verify payment signature in production or if keys/signature are present
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+    if (keyId && keySecret) {
+      const isLive = keyId.startsWith("rzp_live_");
+      const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
+
+      if (isLive || isProd || data.razorpaySignature) {
+        if (!data.razorpaySignature) {
+          throw new Error("Missing payment signature for verification");
+        }
+        const crypto = await import("crypto");
+        const expectedSignature = crypto
+          .createHmac("sha256", keySecret)
+          .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
+          .digest("hex");
+        if (expectedSignature !== data.razorpaySignature) {
+          throw new Error("Payment signature verification failed");
+        }
+      }
     }
 
     // Update order
@@ -558,7 +616,8 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
     if (typeof d === "string") return d;
     if (d && typeof d === "object") {
       if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
-      if ("targetUserId" in (d as any) && typeof (d as any).targetUserId === "string") return (d as any).targetUserId;
+      if ("targetUserId" in (d as any) && typeof (d as any).targetUserId === "string")
+        return (d as any).targetUserId;
     }
     return undefined;
   })
@@ -577,11 +636,7 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
           .select("id, bride_name, groom_name, event_date, venue_address, builder_document")
           .eq("user_id", uid)
           .maybeSingle(),
-        supabaseAdmin
-          .from("profiles")
-          .select("full_name, email")
-          .eq("id", uid)
-          .maybeSingle(),
+        supabaseAdmin.from("profiles").select("full_name, email").eq("id", uid).maybeSingle(),
       ]);
       acc = accRes;
       prof = profRes;
@@ -593,7 +648,11 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       return acc.builder_document as any;
     }
 
-    const brideName = acc?.bride_name || prof?.full_name?.split("&")[0]?.trim() || prof?.full_name?.split(" ")[0] || "Bride";
+    const brideName =
+      acc?.bride_name ||
+      prof?.full_name?.split("&")[0]?.trim() ||
+      prof?.full_name?.split(" ")[0] ||
+      "Bride";
     const groomName = acc?.groom_name || prof?.full_name?.split("&")[1]?.trim() || "Groom";
 
     return createDocumentForAccount({
@@ -623,7 +682,8 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
 
     if (heroSec?.data?.nameA) updatePayload.bride_name = String(heroSec.data.nameA).trim();
     if (heroSec?.data?.nameB) updatePayload.groom_name = String(heroSec.data.nameB).trim();
-    if (heroSec?.data?.venueLine) updatePayload.venue_address = String(heroSec.data.venueLine).trim();
+    if (heroSec?.data?.venueLine)
+      updatePayload.venue_address = String(heroSec.data.venueLine).trim();
 
     try {
       const { error } = await supabaseAdmin
@@ -638,6 +698,3 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
 
     return { ok: true };
   });
-
-
-

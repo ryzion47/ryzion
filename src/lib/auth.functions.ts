@@ -368,6 +368,53 @@ export const inviteEmployee = createServerFn({ method: "POST" })
       throw new Error("Only organization owners and admins can invite team members");
     }
 
+    // Enforce subscription plan team member limits
+    const { data: org } = await supabaseAdmin
+      .from("organizations")
+      .select("plan")
+      .eq("id", profile.current_organization_id)
+      .single();
+
+    const planCode = (org?.plan || "free").toLowerCase();
+
+    const memberLimits: Record<string, number> = {
+      free: 1,
+      creator: 3,
+      studio: 15,
+      enterprise: Infinity,
+      starter: 3,
+      professional: 15,
+      business: 15,
+    };
+
+    const limit = memberLimits[planCode] ?? 1;
+
+    if (limit !== Infinity) {
+      const { count: memberCount, error: countMemErr } = await supabaseAdmin
+        .from("organization_members")
+        .select("*", { count: "exact", head: true })
+        .eq("organization_id", profile.current_organization_id);
+
+      if (countMemErr) throw countMemErr;
+
+      const { count: inviteCount, error: countInvErr } = await supabaseAdmin
+        .from("org_invitations")
+        .select("*", { count: "exact", head: true })
+        .eq("organization_id", profile.current_organization_id)
+        .is("accepted_at", null);
+
+      if (countInvErr) throw countInvErr;
+
+      const totalMembers = (memberCount || 0) + (inviteCount || 0);
+
+      if (totalMembers >= limit) {
+        throw new Error(
+          `Team member limit reached for plan "${planCode.toUpperCase()}". ` +
+            `Your plan allows up to ${limit} members. Please upgrade your subscription.`,
+        );
+      }
+    }
+
     // Generate secure registration token
     const token = crypto.randomUUID();
 

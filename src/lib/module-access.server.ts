@@ -67,18 +67,41 @@ async function assertSuperAdmin(context: { supabase: any; userId: string }) {
 
 /* ───────────────────────────────────────────────────────────── 1. Core Resolver Engine */
 
-export async function resolveUserModuleAccess(userId: string): Promise<Record<string, ResolvedModulePermission>> {
+export async function resolveUserModuleAccess(
+  userId: string,
+): Promise<Record<string, ResolvedModulePermission>> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as any;
 
-  // 1. Fetch User Profile, Roles, Studio
-  const [{ data: profile }, { data: userRoles }, { data: studio }] = await Promise.all([
+  // 1. Fetch User Profile and Roles
+  const [{ data: profile }, { data: userRoles }] = await Promise.all([
     admin.from("profiles").select("*").eq("id", userId).maybeSingle(),
     admin.from("user_roles").select("role").eq("user_id", userId),
-    admin.from("studios").select("*").maybeSingle(),
   ]);
 
-  let userPlan = profile?.plan || studio?.plan || "FREE";
+  const orgId = profile?.current_organization_id;
+  const queries: Promise<any>[] = [];
+
+  if (orgId) {
+    queries.push(admin.from("organizations").select("*").eq("id", orgId).maybeSingle());
+  } else {
+    queries.push(Promise.resolve({ data: null }));
+  }
+
+  // Fall back to studios historical lookup scoped by owner email
+  queries.push(
+    admin
+      .from("studios")
+      .select("*")
+      .eq("owner_email", profile?.email || "")
+      .maybeSingle(),
+  );
+
+  const [orgRes, studioRes] = await Promise.all(queries);
+  const org = orgRes?.data;
+  const studio = studioRes?.data;
+
+  let userPlan = org?.plan || studio?.plan || "FREE";
   // Normalize legacy plans for backward compatibility
   const upperPlan = userPlan.toUpperCase();
   if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
@@ -89,7 +112,7 @@ export async function resolveUserModuleAccess(userId: string): Promise<Record<st
     userPlan = upperPlan;
   }
   const userRole = userRoles?.[0]?.role || "member";
-  const studioId = profile?.studio_id || studio?.id || null;
+  const studioId = orgId || studio?.id || null;
 
   // 2. Fetch Overrides Across All 6 Levels
   const [
@@ -108,7 +131,9 @@ export async function resolveUserModuleAccess(userId: string): Promise<Record<st
     admin
       .from("manual_module_overrides")
       .select("*")
-      .or(`target_id.eq.${userId},target_id.eq.${studioId || "00000000-0000-0000-0000-000000000000"}`),
+      .or(
+        `target_id.eq.${userId},target_id.eq.${studioId || "00000000-0000-0000-0000-000000000000"}`,
+      ),
   ]);
 
   // Index maps for lookup
@@ -125,7 +150,9 @@ export async function resolveUserModuleAccess(userId: string): Promise<Record<st
   (userOverrides || []).forEach((d: any) => userMap.set(d.module_code, d.state));
 
   const manualMap = new Map<string, { state: string; reason: string }>();
-  (manualOverrides || []).forEach((d: any) => manualMap.set(d.module_code, { state: d.state, reason: d.reason }));
+  (manualOverrides || []).forEach((d: any) =>
+    manualMap.set(d.module_code, { state: d.state, reason: d.reason }),
+  );
 
   // Legacy profile disabled_modules check fallback
   const disabledSet = new Set(profile?.disabled_modules || []);
@@ -194,11 +221,16 @@ export async function resolveUserModuleAccess(userId: string): Promise<Record<st
 
 /* ───────────────────────────────────────────────────────────── 2. Server Security Middleware Guard */
 
-export async function assertModuleAccess(userId: string, moduleCode: string): Promise<ResolvedModulePermission> {
+export async function assertModuleAccess(
+  userId: string,
+  moduleCode: string,
+): Promise<ResolvedModulePermission> {
   const resolved = await resolveUserModuleAccess(userId);
   const perm = resolved[moduleCode];
   if (!perm || !perm.isAllowed) {
-    throw new Error(`Forbidden — Access to module '${moduleCode}' is restricted (${perm?.state || "Hidden"})`);
+    throw new Error(
+      `Forbidden — Access to module '${moduleCode}' is restricted (${perm?.state || "Hidden"})`,
+    );
   }
   return perm;
 }
@@ -215,18 +247,20 @@ export const getResolvedUserModules = createServerFn({ method: "POST" })
 
 export const setManualModuleOverride = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    targetId: string;
-    targetType: "user" | "studio";
-    moduleCode: string;
-    state: ModuleState;
-    reason: string;
-  }) => {
-    if (!data?.targetId || !data?.moduleCode || !data?.state || !data?.reason) {
-      throw new Error("Target ID, Module Code, State, and mandatory Reason required");
-    }
-    return data;
-  })
+  .inputValidator(
+    (data: {
+      targetId: string;
+      targetType: "user" | "studio";
+      moduleCode: string;
+      state: ModuleState;
+      reason: string;
+    }) => {
+      if (!data?.targetId || !data?.moduleCode || !data?.state || !data?.reason) {
+        throw new Error("Target ID, Module Code, State, and mandatory Reason required");
+      }
+      return data;
+    },
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -254,12 +288,16 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
         updated_by: context.userId,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "target_id,target_type,module_code" }
+      { onConflict: "target_id,target_type,module_code" },
     );
 
     // Also update legacy profile disabled_modules if user
     if (data.targetType === "user") {
-      const { data: profile } = await admin.from("profiles").select("disabled_modules").eq("id", data.targetId).maybeSingle();
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("disabled_modules")
+        .eq("id", data.targetId)
+        .maybeSingle();
       const currentDisabled: string[] = profile?.disabled_modules || [];
       let updatedDisabled: string[];
       if (data.state === "Hidden" || data.state === "Disabled") {
@@ -267,7 +305,10 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
       } else {
         updatedDisabled = currentDisabled.filter((c) => c !== data.moduleCode);
       }
-      await admin.from("profiles").update({ disabled_modules: updatedDisabled }).eq("id", data.targetId);
+      await admin
+        .from("profiles")
+        .update({ disabled_modules: updatedDisabled })
+        .eq("id", data.targetId);
     }
 
     // 2. Module Audit Event
@@ -282,7 +323,8 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
 
     // 3. User Notification
     if (data.targetType === "user") {
-      const actionText = data.state === "Visible" || data.state === "Beta" ? "GRANTED" : "REVOKED / RESTRICTED";
+      const actionText =
+        data.state === "Visible" || data.state === "Beta" ? "GRANTED" : "REVOKED / RESTRICTED";
       await admin.from("notifications").insert({
         user_id: data.targetId,
         title: `Module Access ${actionText}: ${data.moduleCode.toUpperCase()}`,
@@ -313,7 +355,7 @@ export const setPlanModuleDefault = createServerFn({ method: "POST" })
         module_code: data.moduleCode,
         state: data.state,
       },
-      { onConflict: "plan,module_code" }
+      { onConflict: "plan,module_code" },
     );
 
     return { ok: true };

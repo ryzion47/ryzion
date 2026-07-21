@@ -24,15 +24,15 @@ Publish Website (watermark removed, public URL activated)
 
 ## Free vs Paid Features
 
-| Feature | Free (Draft) | Paid (Published) |
-|---------|-------------|------------------|
-| Edit website content | ✅ | ✅ |
-| Switch templates | ✅ | ✅ |
-| Configure URL slug | ✅ | ✅ |
-| Preview website | ✅ (watermarked) | ✅ (clean) |
-| Public URL access | ❌ | ✅ |
-| RSVP collection | ❌ | ✅ |
-| Remove watermark | ❌ | ✅ |
+| Feature              | Free (Draft)     | Paid (Published) |
+| -------------------- | ---------------- | ---------------- |
+| Edit website content | ✅               | ✅               |
+| Switch templates     | ✅               | ✅               |
+| Configure URL slug   | ✅               | ✅               |
+| Preview website      | ✅ (watermarked) | ✅ (clean)       |
+| Public URL access    | ❌               | ✅               |
+| RSVP collection      | ❌               | ✅               |
+| Remove watermark     | ❌               | ✅               |
 
 ## Slug Status Lifecycle
 
@@ -44,12 +44,12 @@ published  →  Website is live at the public URL
 
 ## Database Columns
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `public_slug` | TEXT (unique) | Human-friendly URL slug |
-| `website_name` | TEXT | Display name for the website |
-| `slug_reserved_at` | TIMESTAMPTZ | When the slug was reserved/saved |
-| `slug_status` | TEXT | `'draft'`, `'reserved'`, or `'published'` |
+| Column             | Type          | Description                               |
+| ------------------ | ------------- | ----------------------------------------- |
+| `public_slug`      | TEXT (unique) | Human-friendly URL slug                   |
+| `website_name`     | TEXT          | Display name for the website              |
+| `slug_reserved_at` | TIMESTAMPTZ   | When the slug was reserved/saved          |
+| `slug_status`      | TEXT          | `'draft'`, `'reserved'`, or `'published'` |
 
 ## Payment Integration
 

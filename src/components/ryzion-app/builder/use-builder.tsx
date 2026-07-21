@@ -33,7 +33,11 @@ export interface BuilderState {
 type Action =
   | { type: "loaded"; payload: { websiteId: string; doc: BuilderDocument } }
   | { type: "replace-doc"; doc: BuilderDocument; keepHistory?: boolean }
-  | { type: "patch-section"; id: string; patch: Partial<Pick<BuilderSection, "title" | "isVisible">> }
+  | {
+      type: "patch-section";
+      id: string;
+      patch: Partial<Pick<BuilderSection, "title" | "isVisible">>;
+    }
   | { type: "patch-data"; id: string; data: Record<string, unknown> }
   | { type: "patch-style"; id: string; style: BuilderSection["style"] }
   | { type: "add-section"; sectionType: SectionType; afterId?: string | null }
@@ -64,7 +68,10 @@ function withHistory(state: BuilderState, doc: BuilderDocument): BuilderState {
   };
 }
 
-function mutateSections(state: BuilderState, fn: (s: BuilderSection[]) => BuilderSection[]): BuilderState {
+function mutateSections(
+  state: BuilderState,
+  fn: (s: BuilderSection[]) => BuilderSection[],
+): BuilderState {
   return withHistory(state, { ...state.doc, sections: fn(state.doc.sections) });
 }
 
@@ -84,21 +91,34 @@ function reducer(state: BuilderState, action: Action): BuilderState {
     case "replace-doc":
       return action.keepHistory
         ? withHistory(state, action.doc)
-        : { ...state, doc: action.doc, past: [], future: [], dirty: true, selectedId: action.doc.sections[0]?.id ?? null };
+        : {
+            ...state,
+            doc: action.doc,
+            past: [],
+            future: [],
+            dirty: true,
+            selectedId: action.doc.sections[0]?.id ?? null,
+          };
     case "patch-section":
-      return mutateSections(state, (list) => list.map((s) => (s.id === action.id ? { ...s, ...action.patch } : s)));
+      return mutateSections(state, (list) =>
+        list.map((s) => (s.id === action.id ? { ...s, ...action.patch } : s)),
+      );
     case "patch-data":
       return mutateSections(state, (list) =>
-        list.map((s) => (s.id === action.id ? { ...s, data: { ...s.data, ...action.data } } : s))
+        list.map((s) => (s.id === action.id ? { ...s, data: { ...s.data, ...action.data } } : s)),
       );
     case "patch-style":
       return mutateSections(state, (list) =>
-        list.map((s) => (s.id === action.id ? { ...s, style: { ...s.style, ...action.style } } : s))
+        list.map((s) =>
+          s.id === action.id ? { ...s, style: { ...s.style, ...action.style } } : s,
+        ),
       );
     case "add-section": {
       const section = createSection(action.sectionType);
       const next = mutateSections(state, (list) => {
-        const at = action.afterId ? list.findIndex((s) => s.id === action.afterId) + 1 : list.length;
+        const at = action.afterId
+          ? list.findIndex((s) => s.id === action.afterId) + 1
+          : list.length;
         return [...list.slice(0, at), section, ...list.slice(at)];
       });
       return { ...next, selectedId: section.id };
@@ -139,7 +159,10 @@ function reducer(state: BuilderState, action: Action): BuilderState {
     case "patch-theme":
       return withHistory(state, { ...state.doc, theme: { ...state.doc.theme, ...action.patch } });
     case "patch-settings":
-      return withHistory(state, { ...state.doc, settings: { ...state.doc.settings, ...action.patch } });
+      return withHistory(state, {
+        ...state.doc,
+        settings: { ...state.doc.settings, ...action.patch },
+      });
     case "select":
       return { ...state, selectedId: action.id };
     case "device":
@@ -149,12 +172,24 @@ function reducer(state: BuilderState, action: Action): BuilderState {
     case "undo": {
       const prev = state.past[state.past.length - 1];
       if (!prev) return state;
-      return { ...state, doc: prev, past: state.past.slice(0, -1), future: [state.doc, ...state.future], dirty: true };
+      return {
+        ...state,
+        doc: prev,
+        past: state.past.slice(0, -1),
+        future: [state.doc, ...state.future],
+        dirty: true,
+      };
     }
     case "redo": {
       const next = state.future[0];
       if (!next) return state;
-      return { ...state, doc: next, past: [...state.past, state.doc], future: state.future.slice(1), dirty: true };
+      return {
+        ...state,
+        doc: next,
+        past: [...state.past, state.doc],
+        future: state.future.slice(1),
+        dirty: true,
+      };
     }
     case "save-start":
       return { ...state, saving: true };
@@ -188,7 +223,13 @@ export function useBuilder(): BuilderApi {
 
 const AUTOSAVE_MS = 3000; // Autosave faster for smoother UX
 
-export function BuilderProvider({ invitationId, children }: { invitationId: string; children: React.ReactNode }) {
+export function BuilderProvider({
+  invitationId,
+  children,
+}: {
+  invitationId: string;
+  children: React.ReactNode;
+}) {
   const [state, dispatch] = React.useReducer(reducer, {
     status: "loading",
     websiteId: invitationId,
@@ -310,7 +351,7 @@ export function BuilderProvider({ invitationId, children }: { invitationId: stri
 
   const value = React.useMemo<BuilderApi>(
     () => ({ state, dispatch, selected, saveNow, useTemplate }),
-    [state, selected, saveNow, useTemplate]
+    [state, selected, saveNow, useTemplate],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;
