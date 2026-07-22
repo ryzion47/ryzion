@@ -2217,6 +2217,210 @@ export type Database = {
           },
         ];
       };
+      pricing_rules: {
+        Row: {
+          id: string;
+          plan_code: string;
+          billing_period: string;
+          price: number;
+          currency: string;
+          country: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          plan_code: string;
+          billing_period: string;
+          price: number;
+          currency?: string;
+          country?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          plan_code?: string;
+          billing_period?: string;
+          price?: number;
+          currency?: string;
+          country?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      feature_flags: {
+        Row: {
+          id: string;
+          flag_name: string;
+          is_enabled: boolean;
+          description: string | null;
+          applies_to_plans: string[];
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          flag_name: string;
+          is_enabled?: boolean;
+          description?: string | null;
+          applies_to_plans?: string[];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          flag_name?: string;
+          is_enabled?: boolean;
+          description?: string | null;
+          applies_to_plans?: string[];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      subscription_limits: {
+        Row: {
+          id: string;
+          plan_code: string;
+          max_organizations: number;
+          max_team_members: number;
+          max_clients: number;
+          max_events: number;
+          max_storage_mb: number;
+          max_invitations: number;
+          max_automation_runs: number;
+          max_api_requests: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          plan_code: string;
+          max_organizations?: number;
+          max_team_members?: number;
+          max_clients?: number;
+          max_events?: number;
+          max_storage_mb?: number;
+          max_invitations?: number;
+          max_automation_runs?: number;
+          max_api_requests?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          plan_code?: string;
+          max_organizations?: number;
+          max_team_members?: number;
+          max_clients?: number;
+          max_events?: number;
+          max_storage_mb?: number;
+          max_invitations?: number;
+          max_automation_runs?: number;
+          max_api_requests?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      storage_plans: {
+        Row: {
+          id: string;
+          tier_id: string;
+          size_gb: number;
+          price_monthly: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tier_id: string;
+          size_gb: number;
+          price_monthly: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tier_id?: string;
+          size_gb?: number;
+          price_monthly?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      coupon_codes: {
+        Row: {
+          id: string;
+          code: string;
+          discount_type: string;
+          discount_value: number;
+          max_redemptions: number | null;
+          redemptions_count: number;
+          expires_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          code: string;
+          discount_type: string;
+          discount_value: number;
+          max_redemptions?: number | null;
+          redemptions_count?: number;
+          expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          code?: string;
+          discount_type?: string;
+          discount_value?: number;
+          max_redemptions?: number | null;
+          redemptions_count?: number;
+          expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      usage_tracking: {
+        Row: {
+          id: string;
+          organization_id: string;
+          month: string;
+          automation_runs: number;
+          api_requests: number;
+          invitations_created: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          month: string;
+          automation_runs?: number;
+          api_requests?: number;
+          invitations_created?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          month?: string;
+          automation_runs?: number;
+          api_requests?: number;
+          invitations_created?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       claim_jobs: {

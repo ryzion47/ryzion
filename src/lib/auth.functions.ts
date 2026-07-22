@@ -369,26 +369,9 @@ export const inviteEmployee = createServerFn({ method: "POST" })
     }
 
     // Enforce subscription plan team member limits
-    const { data: org } = await supabaseAdmin
-      .from("organizations")
-      .select("plan")
-      .eq("id", profile.current_organization_id)
-      .single();
-
-    const planCode = (org?.plan || "free").toLowerCase();
-
-    const memberLimits: Record<string, number> = {
-      free: 1,
-      creator: 3,
-      studio: 10,
-      growth: 30,
-      enterprise: Infinity,
-      starter: 3,
-      professional: 10,
-      business: 30,
-    };
-
-    const limit = memberLimits[planCode] ?? 1;
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
+    const limit = permissions.maxTeamMembers;
 
     if (limit !== Infinity) {
       const { count: memberCount, error: countMemErr } = await supabaseAdmin

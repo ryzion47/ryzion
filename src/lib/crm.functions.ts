@@ -114,37 +114,12 @@ export const createLead = createServerFn({ method: "POST" })
       .eq("id", userId)
       .single();
 
-    let userPlan = profile?.plan || "FREE";
-    if (profile?.current_organization_id) {
-      const { data: org } = await supabaseAdmin
-        .from("organizations")
-        .select("plan")
-        .eq("id", profile.current_organization_id)
-        .single();
-      if (org) userPlan = org.plan;
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
+    if (!permissions.canUseCRM) {
+      throw new Error("Forbidden — Client CRM is not available on your plan. Please upgrade.");
     }
-
-    const upperPlan = userPlan.toUpperCase();
-    let planCode = "FREE";
-    if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
-      planCode = "CREATOR";
-    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "STUDIO") {
-      planCode = "STUDIO";
-    } else if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") {
-      planCode = "GROWTH";
-    } else {
-      planCode = upperPlan;
-    }
-
-    const leadLimits: Record<string, number> = {
-      FREE: 5,
-      CREATOR: 100,
-      STUDIO: Infinity,
-      GROWTH: Infinity,
-      ENTERPRISE: Infinity,
-    };
-
-    const limit = leadLimits[planCode] ?? 5;
+    const limit = permissions.maxClients;
 
     if (limit !== Infinity) {
       const { count, error: countErr } = await supabaseAdmin
@@ -156,7 +131,7 @@ export const createLead = createServerFn({ method: "POST" })
 
       if ((count || 0) >= limit) {
         throw new Error(
-          `Client CRM limit reached for plan "${planCode}". ` +
+          `Client CRM limit reached. ` +
             `Your plan allows up to ${limit} contacts/leads. Please upgrade your subscription.`,
         );
       }

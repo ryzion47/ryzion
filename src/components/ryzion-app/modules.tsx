@@ -8,6 +8,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { getPermissionsForPlan } from "@/lib/permissions";
 import {
   LayoutDashboard,
   Users,
@@ -401,13 +402,36 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
 
   const visibleModules = useMemo(() => {
     if (!role) return [];
+    const permissions = getPermissionsForPlan(user?.plan || "FREE") as any;
+    const MODULE_CAPABILITIES: Record<string, string> = {
+      crm: "canUseCRM",
+      builder: "canUseWebsiteBuilder",
+      "website-builder": "canUseWebsiteBuilder",
+      invites: "canUseInvitations",
+      rsvp: "canUseInvitations",
+      guests: "canUseInvitations",
+      gallery: "canUseGallery",
+      "client-portal": "canUseClientPortal",
+      "staff-portal": "canUseStaffPortal",
+      finance: "canUseFinance",
+      payroll: "canUsePayroll",
+      hr: "canUsePayroll",
+      attendance: "canUseAttendance",
+      automation: "canUseAutomation",
+      ai: "canUseCRM",
+    };
+
     return MODULES.filter((m) => {
       if (!m.roles.includes(role)) return false;
       if (m.businessTypes && !m.businessTypes.includes(businessType)) return false;
       if (!m.core && disabled.has(m.id)) return false;
+
+      const cap = MODULE_CAPABILITIES[m.id];
+      if (cap && !permissions[cap]) return false;
+
       return true;
     });
-  }, [role, businessType, disabled]);
+  }, [role, businessType, disabled, user?.plan]);
 
   const grouped = useMemo(() => {
     const bySection = new Map<ModuleSection, ModuleDef[]>();

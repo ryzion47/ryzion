@@ -58,37 +58,9 @@ export const createEvent = createServerFn({ method: "POST" })
       .eq("id", context.userId)
       .single();
 
-    let userPlan = profile?.plan || "FREE";
-    if (profile?.current_organization_id) {
-      const { data: org } = await supabaseAdmin
-        .from("organizations")
-        .select("plan")
-        .eq("id", profile.current_organization_id)
-        .single();
-      if (org) userPlan = org.plan;
-    }
-
-    const upperPlan = userPlan.toUpperCase();
-    let planCode = "FREE";
-    if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
-      planCode = "CREATOR";
-    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "STUDIO") {
-      planCode = "STUDIO";
-    } else if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") {
-      planCode = "GROWTH";
-    } else {
-      planCode = upperPlan;
-    }
-
-    const eventLimits: Record<string, number> = {
-      FREE: 5,
-      CREATOR: 25,
-      STUDIO: Infinity,
-      GROWTH: Infinity,
-      ENTERPRISE: Infinity,
-    };
-
-    const limit = eventLimits[planCode] ?? 5;
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
+    const limit = permissions.maxEvents;
 
     if (limit !== Infinity) {
       const { count, error: countErr } = await supabaseAdmin
@@ -100,7 +72,7 @@ export const createEvent = createServerFn({ method: "POST" })
 
       if ((count || 0) >= limit) {
         throw new Error(
-          `Event limit reached for plan "${planCode}". ` +
+          `Event limit reached. ` +
             `Your plan allows up to ${limit} active events. Please upgrade your subscription.`,
         );
       }

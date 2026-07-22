@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Layout } from "./shell";
 import { useServerFn } from "@tanstack/react-start";
+import { resolvePromotion } from "@/lib/promotion";
 import {
   adminGetDashboardStats,
   adminListCustomers,
@@ -134,7 +135,7 @@ const PURCHASE_ITEMS: { name: PurchaseItem; price: number }[] = [
   { name: "Extra Edit Packs", price: 399 },
 ];
 
-const SUBSCRIPTION_PLANS: SubscriptionPlan[] = ["FREE", "CREATOR", "STUDIO", "GROWTH", "ENTERPRISE"];
+const SUBSCRIPTION_PLANS: SubscriptionPlan[] = ["CREATOR", "STUDIO", "GROWTH", "ENTERPRISE"];
 
 const inr = (n: number) =>
   "₹" + (n >= 100000 ? (n / 100000).toFixed(2) + "L" : n.toLocaleString("en-IN"));
@@ -224,6 +225,7 @@ export function AdminPanel() {
   const [subTargetPlan, setSubTargetPlan] = useState<SubscriptionPlan>("STUDIO");
   const [subExtendDays, setSubExtendDays] = useState(30);
   const [subReason, setSubReason] = useState("");
+  const [selectedDefPlan, setSelectedDefPlan] = useState<string>("CREATOR");
 
   // Server Fn Hooks
   const fetchStatsFn = useServerFn(adminGetDashboardStats);
@@ -707,15 +709,14 @@ export function AdminPanel() {
                       {plan}
                     </div>
                     <div className="text-xl font-black text-white mt-2">
-                      {plan === "FREE"
-                        ? "₹0"
-                        : plan === "CREATOR"
-                          ? "₹599"
-                          : plan === "STUDIO"
-                            ? "₹1,299"
-                            : plan === "GROWTH"
-                              ? "₹2,499"
-                              : "Custom"}
+                      {(() => {
+                        try {
+                          const resolved = resolvePromotion(plan.toLowerCase(), "monthly");
+                          return `₹${resolved.finalPrice}`;
+                        } catch {
+                          return "Custom";
+                        }
+                      })()}
                       <span className="text-xs font-normal text-white/40">/mo</span>
                     </div>
                     <p className="text-[11px] text-white/50 mt-2">
@@ -800,9 +801,25 @@ export function AdminPanel() {
 
             {/* Registered Modules & States */}
             <Card>
-              <h3 className="text-sm font-bold text-white mb-4">
-                Module Registry & Supported States
-              </h3>
+              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                <h3 className="text-sm font-bold text-white">
+                  Module Registry & Supported Defaults
+                </h3>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-white/50">Plan:</span>
+                  <select
+                    value={selectedDefPlan}
+                    onChange={(e) => setSelectedDefPlan(e.target.value)}
+                    className="rounded-lg border border-white/10 bg-black text-white text-[11px] p-1.5 focus:outline-none focus:border-emerald-500/50"
+                  >
+                    {SUBSCRIPTION_PLANS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                 {MODULE_OPTIONS.map((m) => (
                   <div
@@ -818,9 +835,9 @@ export function AdminPanel() {
                       onChange={async (e) => {
                         const { setPlanModuleDefault } = await import("@/lib/module-access.server");
                         await setPlanModuleDefault({
-                          data: { plan: "FREE", moduleCode: m.code, state: e.target.value as any },
+                          data: { plan: selectedDefPlan, moduleCode: m.code, state: e.target.value as any },
                         });
-                        toast.success(`Default state for ${m.label} set to ${e.target.value}`);
+                        toast.success(`Default state for ${m.label} (${selectedDefPlan}) set to ${e.target.value}`);
                       }}
                       className="rounded-lg border border-white/10 bg-black text-white text-[11px] p-1 focus:outline-none"
                     >

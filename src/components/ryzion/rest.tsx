@@ -60,80 +60,6 @@ export function Analytics() {
 }
 
 /* ---------- Pricing ---------- */
-const plans = [
-  {
-    name: "Free",
-    tag: "Perfect for Couples",
-    price: "₹499",
-    unit: "per website",
-    features: [
-      "One Wedding Website",
-      "RSVP & Guest Management",
-      "Basic Invitation",
-      "14 Days Editing",
-    ],
-    disabled: ["CRM", "Staff", "Gallery"],
-    cta: "Get started",
-    highlight: false,
-    dark: false,
-  },
-  {
-    name: "Creator",
-    tag: "Perfect for Freelancers",
-    price: "₹1,999",
-    unit: "per month",
-    features: [
-      "Gallery Delivery",
-      "Website Builder",
-      "Portfolio",
-      "Unlimited Clients",
-      "Basic Storage",
-    ],
-    disabled: ["Staff Portal"],
-    cta: "Start Creator",
-    highlight: false,
-    dark: false,
-  },
-  {
-    name: "Pro",
-    tag: "Photography Studios",
-    price: "₹4,999",
-    unit: "per month",
-    features: [
-      "Complete CRM",
-      "Staff & Attendance",
-      "Payroll",
-      "Gallery Delivery",
-      "Ryzion AI",
-      "Projects",
-      "Client Portal",
-      "Website Builder",
-    ],
-    disabled: [],
-    cta: "Start Pro trial",
-    highlight: true,
-    dark: true,
-  },
-  {
-    name: "Enterprise",
-    tag: "Agencies & Groups",
-    price: "Custom",
-    unit: "let's talk",
-    features: [
-      "Unlimited Everything",
-      "White Label",
-      "Custom Domain",
-      "API Access",
-      "Multiple Branches",
-      "Dedicated Support",
-    ],
-    disabled: [],
-    cta: "Book a call",
-    highlight: false,
-    dark: false,
-  },
-];
-
 export function Pricing() {
   return (
     <section id="pricing" className="py-32 bg-white relative overflow-hidden">
@@ -168,7 +94,7 @@ export function Pricing() {
               </p>
               <div className="mt-6 flex items-baseline gap-2">
                 <span className="text-sm text-black/50 font-medium">Starting at</span>
-                <span className="text-3xl font-bold tracking-tight">₹499</span>
+                <span className="text-3xl font-bold tracking-tight">₹399</span>
                 <span className="text-xs text-black/55 uppercase tracking-wider">one-time</span>
               </div>
               <ul className="mt-8 space-y-3 text-sm text-black/70">
@@ -210,7 +136,7 @@ export function Pricing() {
               </p>
               <div className="mt-6 flex items-baseline gap-2">
                 <span className="text-sm text-white/50 font-medium">Starting at</span>
-                <span className="text-3xl font-bold tracking-tight">₹599</span>
+                <span className="text-3xl font-bold tracking-tight">₹499</span>
                 <span className="text-xs text-white/60 uppercase tracking-wider">/ month</span>
               </div>
               <ul className="mt-8 space-y-3 text-sm text-white/80">
@@ -350,15 +276,15 @@ export function Testimonials() {
 const faqs = [
   {
     q: "What exactly is Ryzion?",
-    a: "Ryzion is the operating system for the wedding industry — one AI-powered platform that connects every business (studios, planners, venues, decorators, caterers, freelancers) and every couple in a single workspace.",
+    a: "Ryzion is the event business operating system — one AI-powered platform that connects event planners, photography studios, videographers, decorators, creative agencies, freelancers, and clients in a single workspace.",
   },
   {
     q: "How is Ryzion different from a generic CRM?",
-    a: "Generic CRMs weren't built for weddings. Ryzion understands shoots, timelines, guest lists, RSVPs, deliverables, seasons, and vendor networks. Every module is purpose-built for wedding businesses.",
+    a: "Generic CRMs weren't built for creative and event businesses. Ryzion understands shoots, timelines, guest lists, RSVPs, deliverables, seasons, and vendor networks. Every module is purpose-built for the event industry.",
   },
   {
-    q: "Can I try it before paying?",
-    a: "Yes. Free forever for couples. Every paid plan has a full 14-day trial with zero credit card required.",
+    q: "Is there a free tier or trial?",
+    a: "Yes. Free forever for couples and event guests. Paid business plans include a risk-free 30-day money-back guarantee, allowing you to cancel anytime.",
   },
   {
     q: "Do I need to migrate my existing data?",
@@ -484,7 +410,7 @@ export function FinalCTA() {
         </motion.div>
 
         <p className="mt-8 text-[12px] text-white/40">
-          14-day free trial · No credit card · Cancel anytime
+          Risk-free 30-day money-back guarantee · No credit card required to explore · Cancel anytime
         </p>
       </div>
     </section>

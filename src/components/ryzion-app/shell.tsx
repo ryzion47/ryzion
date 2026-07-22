@@ -57,6 +57,7 @@ export function useSessionUser() {
     company_type: string | null;
     disabled_modules: string[] | null;
     studio: string | null;
+    plan: string | null;
   } | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -83,7 +84,7 @@ export function useSessionUser() {
         await Promise.all([
           supabase
             .from("profiles")
-            .select("id,full_name,email,user_type,company_type,disabled_modules,studio")
+            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,plan,current_organization_id")
             .eq("id", authUser.id)
             .maybeSingle(),
           supabase.from("user_roles").select("role").eq("user_id", authUser.id),
@@ -104,7 +105,7 @@ export function useSessionUser() {
       if (impersonatedEmail) {
         const { data: impProfile } = await supabase
           .from("profiles")
-          .select("id,full_name,email,user_type,company_type,disabled_modules,studio")
+          .select("id,full_name,email,user_type,company_type,disabled_modules,studio,plan,current_organization_id")
           .eq("email", impersonatedEmail)
           .maybeSingle();
 
@@ -125,6 +126,16 @@ export function useSessionUser() {
               .join("")
               .toUpperCase() || "I";
 
+          let impPlan = impProfile.plan || "FREE";
+          if (impProfile.current_organization_id) {
+            const { data: org } = await supabase
+              .from("organizations")
+              .select("plan")
+              .eq("id", impProfile.current_organization_id)
+              .maybeSingle();
+            if (org?.plan) impPlan = org.plan;
+          }
+
           if (active) {
             setUser({
               id: impProfile.id,
@@ -138,6 +149,7 @@ export function useSessionUser() {
                 ? (impProfile.disabled_modules as string[])
                 : null,
               studio: impProfile.studio || null,
+              plan: impPlan,
             });
             setLoading(false);
           }
@@ -154,6 +166,16 @@ export function useSessionUser() {
           .join("")
           .toUpperCase() || "R";
 
+      let userPlan = profile?.plan || "FREE";
+      if (profile?.current_organization_id) {
+        const { data: org } = await supabase
+          .from("organizations")
+          .select("plan")
+          .eq("id", profile.current_organization_id)
+          .maybeSingle();
+        if (org?.plan) userPlan = org.plan;
+      }
+
       if (active) {
         setUser({
           id: authUser.id,
@@ -167,6 +189,7 @@ export function useSessionUser() {
             ? (profile.disabled_modules as string[])
             : null,
           studio: profile?.studio || null,
+          plan: userPlan,
         });
         setLoading(false);
       }
