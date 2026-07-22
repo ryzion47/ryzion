@@ -13,7 +13,7 @@ const COMPANY_TYPES = [
 ] as const;
 
 const ROLES = ["admin", "staff", "photographer", "vendor"] as const;
-const PLANS = ["creator", "studio", "enterprise"] as const;
+const PLANS = ["creator", "studio", "growth", "enterprise"] as const;
 
 const completeInput = z.object({
   studio: z.string().min(2).max(120),

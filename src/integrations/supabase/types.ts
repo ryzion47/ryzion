@@ -1807,6 +1807,13 @@ export type Database = {
           status: string;
           studio_id: string | null;
           updated_at: string;
+          promotion_id: string | null;
+          original_price: number | null;
+          discount: number | null;
+          final_price: number | null;
+          founder_status: boolean | null;
+          subscription_date: string | null;
+          price_lock_expiry: string | null;
         };
         Insert: {
           amount?: number;
@@ -1817,6 +1824,13 @@ export type Database = {
           status?: string;
           studio_id?: string | null;
           updated_at?: string;
+          promotion_id?: string | null;
+          original_price?: number | null;
+          discount?: number | null;
+          final_price?: number | null;
+          founder_status?: boolean | null;
+          subscription_date?: string | null;
+          price_lock_expiry?: string | null;
         };
         Update: {
           amount?: number;
@@ -1827,6 +1841,13 @@ export type Database = {
           status?: string;
           studio_id?: string | null;
           updated_at?: string;
+          promotion_id?: string | null;
+          original_price?: number | null;
+          discount?: number | null;
+          final_price?: number | null;
+          founder_status?: boolean | null;
+          subscription_date?: string | null;
+          price_lock_expiry?: string | null;
         };
         Relationships: [
           {

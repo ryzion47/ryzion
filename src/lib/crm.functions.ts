@@ -128,16 +128,19 @@ export const createLead = createServerFn({ method: "POST" })
     let planCode = "FREE";
     if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
       planCode = "CREATOR";
-    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "BUSINESS" || upperPlan === "STUDIO") {
+    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "STUDIO") {
       planCode = "STUDIO";
+    } else if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") {
+      planCode = "GROWTH";
     } else {
       planCode = upperPlan;
     }
 
     const leadLimits: Record<string, number> = {
       FREE: 5,
-      CREATOR: 50,
+      CREATOR: 100,
       STUDIO: Infinity,
+      GROWTH: Infinity,
       ENTERPRISE: Infinity,
     };
 

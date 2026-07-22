@@ -25,7 +25,7 @@ export type PurchaseItem =
   | "Extra Edit Packs";
 
 export type SubscriptionPlan =
-  "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "ENTERPRISE";
+  "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "GROWTH" | "ENTERPRISE";
 
 async function assertSuperAdmin(context: { supabase: any; userId: string }) {
   const { data, error } = await context.supabase.rpc("has_role", {
@@ -317,6 +317,26 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     const admin = supabaseAdmin as any;
 
     const newPlan = data.targetPlan || "STUDIO";
+    const planId = newPlan.toLowerCase();
+    let originalPrice = 0;
+    let finalPrice = 0;
+    let discount = 0;
+    let promoId: string | null = null;
+    let isFounder = false;
+    let expiry: string | null = null;
+
+    try {
+      const { resolvePromotion } = await import("./promotion");
+      const pricing = resolvePromotion(planId, "monthly");
+      originalPrice = pricing.originalPrice;
+      finalPrice = pricing.finalPrice;
+      discount = pricing.discountAmount;
+      promoId = pricing.promotionApplied ? pricing.promotionApplied.id : null;
+      isFounder = pricing.founderStatus;
+      expiry = pricing.priceLockExpiry;
+    } catch (e) {
+      console.warn("Could not resolve promotion in adminSubscriptionAction:", e);
+    }
 
     // 1. Update/Insert Subscription Record
     await admin.from("subscriptions").upsert(
@@ -329,6 +349,14 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
           ? new Date(Date.now() + data.extendDays * 86400000).toISOString()
           : new Date(Date.now() + 30 * 86400000).toISOString(),
         updated_at: new Date().toISOString(),
+        amount: finalPrice,
+        promotion_id: promoId,
+        original_price: originalPrice,
+        discount: discount,
+        final_price: finalPrice,
+        founder_status: isFounder,
+        subscription_date: new Date().toISOString(),
+        price_lock_expiry: expiry,
       },
       { onConflict: "user_id" },
     );
@@ -449,6 +477,27 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
           });
         }
 
+        const planId = targetPlan === "PREMIUM" ? "premium" : "starter";
+        let originalPrice = 0;
+        let finalPrice = 0;
+        let discount = 0;
+        let promoId: string | null = null;
+        let isFounder = false;
+        let expiry: string | null = null;
+
+        try {
+          const { resolvePromotion } = await import("./promotion");
+          const pricing = resolvePromotion(planId, "one-time");
+          originalPrice = pricing.originalPrice;
+          finalPrice = pricing.finalPrice;
+          discount = pricing.discountAmount;
+          promoId = pricing.promotionApplied ? pricing.promotionApplied.id : null;
+          isFounder = pricing.founderStatus;
+          expiry = pricing.priceLockExpiry;
+        } catch (e) {
+          console.warn("Could not resolve promotion in adminGrantPurchase:", e);
+        }
+
         // Upsert active subscription record
         await admin.from("subscriptions").upsert(
           {
@@ -457,6 +506,14 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
             status: "Active",
             renews_at: new Date(Date.now() + 365 * 86400000).toISOString(),
             updated_at: new Date().toISOString(),
+            amount: finalPrice,
+            promotion_id: promoId,
+            original_price: originalPrice,
+            discount: discount,
+            final_price: finalPrice,
+            founder_status: isFounder,
+            subscription_date: new Date().toISOString(),
+            price_lock_expiry: expiry,
           },
           { onConflict: "user_id" },
         );

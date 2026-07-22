@@ -851,7 +851,7 @@ export function InvitationPublish() {
                     <span className="text-xs font-bold text-white/40 uppercase block">Starter</span>
                     <span className="text-xl font-bold text-white mt-1 block">₹499</span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
-                      Single invitation link, templates & RSVPs.
+                      Single event website (Bride OR Groom site), basic theme, and RSVP collection.
                     </span>
                   </div>
                   <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
@@ -867,7 +867,7 @@ export function InvitationPublish() {
                     <span className="text-xs font-bold text-white/40 uppercase block">Premium</span>
                     <span className="text-xl font-bold text-white mt-1 block">₹899</span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
-                      Full countdown, story, gallery, maps, and templates.
+                      Separate Bride & Groom sites, premium themes, separate URLs, and unlimited editing.
                     </span>
                   </div>
                   <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>

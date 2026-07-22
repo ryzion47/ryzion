@@ -134,7 +134,7 @@ const PURCHASE_ITEMS: { name: PurchaseItem; price: number }[] = [
   { name: "Extra Edit Packs", price: 399 },
 ];
 
-const SUBSCRIPTION_PLANS: SubscriptionPlan[] = ["FREE", "CREATOR", "STUDIO", "ENTERPRISE"];
+const SUBSCRIPTION_PLANS: SubscriptionPlan[] = ["FREE", "CREATOR", "STUDIO", "GROWTH", "ENTERPRISE"];
 
 const inr = (n: number) =>
   "₹" + (n >= 100000 ? (n / 100000).toFixed(2) + "L" : n.toLocaleString("en-IN"));
@@ -710,14 +710,16 @@ export function AdminPanel() {
                       {plan === "FREE"
                         ? "₹0"
                         : plan === "CREATOR"
-                          ? "₹1,499"
+                          ? "₹599"
                           : plan === "STUDIO"
-                            ? "₹3,499"
-                            : "Custom"}
+                            ? "₹1,299"
+                            : plan === "GROWTH"
+                              ? "₹2,499"
+                              : "Custom"}
                       <span className="text-xs font-normal text-white/40">/mo</span>
                     </div>
                     <p className="text-[11px] text-white/50 mt-2">
-                      Default workspace tier with full feature capabilities.
+                      Default workspace tier with standard limit enforcements.
                     </p>
                   </Card>
                 ))}

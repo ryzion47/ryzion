@@ -27,13 +27,17 @@ Ryzion is feature-complete on the happy path across 21 modules but has meaningfu
 | Vendor Portal   | Complete           | 80% | `vendor-portal.tsx`                                                  | —                | Quote acceptance flow pending                           |
 | Marketplace     | Complete           | 75% | `marketplace.tsx`, `marketplace.functions.ts`                        | —                | Search / filters shallow                                |
 | Finance         | Partially complete | 70% | `finance.tsx`, `finance.functions.ts`                                | Razorpay         | Recurring invoices + refunds pending                    |
-| Analytics       | Complete           | 80% | `analytics.tsx`, `analytics.functions.ts`                            | —                | Exports pending                                         |
+| Pricing & Promo | Complete           | 100%| `src/lib/promotion.ts`, `PricingPage.tsx`, migration                 | Supabase RLS     | Dynamic campaign engine, price lock, Founder badge       |
+| Analytics       | Complete           | 80% | `analytics.tsx`, `analytics.functions.ts`                            | —                | Exports pending |
 | AI Copilot      | Partially complete | 60% | `ai.tsx`, `ai.functions.ts`, `ai-gateway.server.ts`                  | AI Gateway       | Chat memory not persisted per org                       |
-| Platform Admin  | Complete           | 85% | `admin.tsx`, `admin-users.functions.ts`                              | Supabase Admin   | Billing overrides pending                               |
+| Platform Admin  | Complete           | 90% | `admin.tsx`, `platform-admin.functions.ts`                           | Supabase Admin   | Billing overrides and promo integration complete         |
 | Marketing Site  | Complete           | 90% | `src/routes/index.tsx`, `components/ryzion/*`                        | —                | Blog / careers pending                                  |
 
 ## Completed
 
+- Centralized reusable Promotion Engine resolving eligibility, campaigns, and annual billing discounts.
+- Database promotions schema migration and billing lock rule fields on subscriptions.
+- Founding Member Launch campaign active on marketing pricing page and onboarding wizard with badge display.
 - Multi-tenant schema + RLS on all business tables.
 - 21 module surfaces functional end-to-end for the primary user.
 - Onboarding wizard with module gating.

@@ -34,7 +34,7 @@ import { getOnboardingStatus, completeOnboarding } from "@/lib/onboarding.functi
 type CompanyType =
   "photography" | "planner" | "venue" | "decor" | "invitation" | "catering" | "makeup";
 type RoleId = "admin" | "staff" | "photographer" | "vendor";
-type PlanId = "creator" | "studio" | "enterprise";
+type PlanId = "creator" | "studio" | "growth" | "enterprise";
 
 const COMPANY_TYPES: { id: CompanyType; label: string; blurb: string; Icon: any }[] = [
   {
@@ -192,30 +192,41 @@ const OPTIONAL_MODULES: OptModule[] = [
   },
 ];
 
-const PLAN_DETAILS: Record<PlanId, { label: string; price: string; blurb: string; Icon: any }> = {
+const PLAN_DETAILS: Record<PlanId, { label: string; price: string; originalPrice: string; blurb: string; Icon: any }> = {
   creator: {
     label: "Creator",
-    price: "₹1,499/mo",
+    price: "₹499",
+    originalPrice: "₹599",
     blurb: "Freelancers & solo operators, up to 3 team seats",
     Icon: Zap,
   },
   studio: {
     label: "Studio",
-    price: "₹3,499/mo",
-    blurb: "Growing studios & teams, up to 15 team seats",
+    price: "₹999",
+    originalPrice: "₹1,299",
+    blurb: "Growing studios & teams, up to 10 team seats",
     Icon: Rocket,
+  },
+  growth: {
+    label: "Growth",
+    price: "₹1,999",
+    originalPrice: "₹2,499",
+    blurb: "Scaling agencies & groups, up to 30 team seats",
+    Icon: Briefcase,
   },
   enterprise: {
     label: "Enterprise",
     price: "Custom",
+    originalPrice: "",
     blurb: "Large agencies, white-labeling & custom systems",
     Icon: Crown,
   },
 };
 
 function recommendPlan(teamSize: number, weddings: number): PlanId {
-  if (teamSize <= 3 && weddings <= 20) return "creator";
-  if (teamSize <= 15) return "studio";
+  if (teamSize <= 3 && weddings <= 25) return "creator";
+  if (teamSize <= 10) return "studio";
+  if (teamSize <= 30) return "growth";
   return "enterprise";
 }
 
@@ -714,14 +725,24 @@ export function OnboardingWizard() {
                           <div className="flex items-center gap-2">
                             <Icon className="w-4 h-4" />
                             <div className="font-medium">{info.label}</div>
+                            {p !== "enterprise" && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-purple-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-purple-300 uppercase tracking-wide">
+                                <Sparkles className="h-2 w-2" /> Founder
+                              </span>
+                            )}
                             {active && (
                               <span className="ml-auto text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--op-accent)] text-black font-medium">
                                 Recommended
                               </span>
                             )}
                           </div>
-                          <div className="mt-2 text-xl font-semibold">
-                            {info.price}
+                          <div className="mt-2 text-xl font-semibold flex items-baseline gap-1.5 flex-wrap">
+                            <span>{info.price}</span>
+                            {info.originalPrice && (
+                              <span className="text-xs line-through opacity-45">
+                                {info.originalPrice}
+                              </span>
+                            )}
                             <span className="text-xs opacity-60 font-normal">/mo</span>
                           </div>
                           <div className="text-xs opacity-60 mt-1">{info.blurb}</div>

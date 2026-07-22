@@ -206,12 +206,11 @@ export function Pricing() {
               </div>
               <h3 className="mt-4 text-2xl font-semibold">Creative & Agency Suite</h3>
               <p className="mt-3 text-white/70 text-sm leading-relaxed">
-                Complete Event Operating System. Built for wedding planners, photography studios,
-                decorators, and agencies.
+                Complete Event Operating System. Built for wedding planners, event planners, photography studios, videographers, decorators, agencies, freelancers and event companies.
               </p>
               <div className="mt-6 flex items-baseline gap-2">
                 <span className="text-sm text-white/50 font-medium">Starting at</span>
-                <span className="text-3xl font-bold tracking-tight">₹1,499</span>
+                <span className="text-3xl font-bold tracking-tight">₹599</span>
                 <span className="text-xs text-white/60 uppercase tracking-wider">/ month</span>
               </div>
               <ul className="mt-8 space-y-3 text-sm text-white/80">

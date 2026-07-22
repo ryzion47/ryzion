@@ -106,8 +106,10 @@ export async function resolveUserModuleAccess(
   const upperPlan = userPlan.toUpperCase();
   if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
     userPlan = "CREATOR";
-  } else if (upperPlan === "PROFESSIONAL" || upperPlan === "BUSINESS" || upperPlan === "STUDIO") {
+  } else if (upperPlan === "PROFESSIONAL" || upperPlan === "STUDIO") {
     userPlan = "STUDIO";
+  } else if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") {
+    userPlan = "GROWTH";
   } else {
     userPlan = upperPlan;
   }

@@ -110,6 +110,7 @@ export const updateInvitationAccount = createServerFn({ method: "POST" })
 
 const CreateOrderInput = z.object({
   plan: z.enum(["STANDARD", "PREMIUM"]),
+  promoCode: z.string().optional(),
 });
 
 export const createInvitationOrder = createServerFn({ method: "POST" })
@@ -129,7 +130,10 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
       throw new Error("No invitation account found. Please onboard first.");
     }
 
-    const amount = data.plan === "STANDARD" ? 499 : 899;
+    const planId = data.plan === "STANDARD" ? "starter" : "premium";
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, "one-time", { couponCode: data.promoCode });
+    const amount = pricing.finalPrice;
     let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;

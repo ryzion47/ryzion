@@ -380,11 +380,12 @@ export const inviteEmployee = createServerFn({ method: "POST" })
     const memberLimits: Record<string, number> = {
       free: 1,
       creator: 3,
-      studio: 15,
+      studio: 10,
+      growth: 30,
       enterprise: Infinity,
       starter: 3,
-      professional: 15,
-      business: 15,
+      professional: 10,
+      business: 30,
     };
 
     const limit = memberLimits[planCode] ?? 1;

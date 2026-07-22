@@ -72,16 +72,19 @@ export const createEvent = createServerFn({ method: "POST" })
     let planCode = "FREE";
     if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
       planCode = "CREATOR";
-    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "BUSINESS" || upperPlan === "STUDIO") {
+    } else if (upperPlan === "PROFESSIONAL" || upperPlan === "STUDIO") {
       planCode = "STUDIO";
+    } else if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") {
+      planCode = "GROWTH";
     } else {
       planCode = upperPlan;
     }
 
     const eventLimits: Record<string, number> = {
       FREE: 5,
-      CREATOR: 20,
+      CREATOR: 25,
       STUDIO: Infinity,
+      GROWTH: Infinity,
       ENTERPRISE: Infinity,
     };
 
