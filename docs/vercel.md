@@ -71,3 +71,18 @@ Production**. Instant, no rebuild.
 Every non-`main` branch gets a preview URL. Configure Backblaze CORS to
 allow the exact preview domain or move preview uploads to a separate
 `ryzion-preview` bucket to keep production data clean.
+
+## 8. Multi-Environment Setup (Hobby Plan)
+
+For full environment isolation (distinct databases, keys, and domains) on a Hobby account, create **three separate projects** in Vercel pointing to this single repository:
+
+* **Production (`ryzion`)**: Tracks the `main` branch.
+* **Testing (`ryzion-test`)**: Tracks the `testing` branch.
+* **Development (`ryzion-dev`)**: Tracks the `develop` branch.
+
+### Step-by-Step Branch Setup in Vercel
+1. Add a new project in Vercel and import this repository.
+2. Go to the project's **Settings -> Environments -> Production** (or **Settings -> Git** on older layouts).
+3. Under **Branch Tracking**, change the branch from `main` to your target branch (`develop` or `testing`) and click **Save**.
+4. Go to **Deployments** and select **Redeploy** to trigger a build of the correct branch.
+
