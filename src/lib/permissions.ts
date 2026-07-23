@@ -88,11 +88,11 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
 
   const { data: profile } = await admin
     .from("profiles")
-    .select("plan, current_organization_id")
+    .select("current_organization_id")
     .eq("id", userId)
     .maybeSingle();
 
-  let userPlan = profile?.plan || "FREE";
+  let userPlan = "FREE";
 
   if (profile?.current_organization_id) {
     const { data: org } = await admin

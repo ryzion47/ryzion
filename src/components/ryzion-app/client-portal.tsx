@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
-import { useQuery } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "motion/react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,10 +19,20 @@ import {
   LogOut,
   Loader2,
   Sparkles,
+  Trash2,
+  Plus,
+  Copy,
+  Search,
+  Check,
+  Key,
+  ShieldAlert,
 } from "lucide-react";
 import { getUpcomingWeddings, getCrmBoard } from "@/lib/crm.functions";
 import { getFinanceOverview } from "@/lib/finance.functions";
 import { listInvites } from "@/lib/invites.functions";
+import { Layout } from "@/components/ryzion-app/shell";
+import { toast } from "sonner";
+import { listClients, createClientUser, deleteClient } from "@/lib/auth.functions";
 
 function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -77,6 +87,28 @@ export function ClientPortalPage() {
     });
   }, [navigate]);
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-[#0a0a0b] text-white/40 text-sm">
+        <Loader2 className="h-6 w-6 animate-spin opacity-50" />
+      </div>
+    );
+  }
+
+  if (sessionUser?.role !== "client") {
+    return (
+      <Layout activePath="/app/client-portal" breadcrumb={["Clients", "Client Portal"]}>
+        <ClientPortalAdminView />
+      </Layout>
+    );
+  }
+
+  return <ClientPortalView sessionUser={sessionUser} />;
+}
+
+function ClientPortalView({ sessionUser }: { sessionUser: any }) {
+  const navigate = useNavigate();
+  const authChecked = true;
   const upcomingFn = useServerFn(getUpcomingWeddings);
   const boardFn = useServerFn(getCrmBoard);
   const financeFn = useServerFn(getFinanceOverview);
@@ -475,6 +507,275 @@ export function ClientPortalPage() {
           </div>
         </div>
       </main>
+    </div>
+  );
+}
+
+function ClientPortalAdminView() {
+  const listFn = useServerFn(listClients);
+  const createFn = useServerFn(createClientUser);
+  const deleteFn = useServerFn(deleteClient);
+
+  const { data: clients, refetch, isLoading } = useQuery({
+    queryKey: ["admin-clients"],
+    queryFn: () => listFn(),
+  });
+
+  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [password, setPassword] = useState("");
+  const [createdUser, setCreatedUser] = useState<any>(null);
+  const [search, setSearch] = useState("");
+
+  const createMutation = useMutation({
+    mutationFn: (v: { email: string; fullName: string; password?: string }) => createFn(v),
+    onSuccess: (res) => {
+      refetch();
+      setEmail("");
+      setFullName("");
+      setPassword("");
+      setCreatedUser(res);
+      toast.success("Client portal login created!");
+    },
+    onError: (err: any) => {
+      toast.error("Could not create login", { description: err?.message ?? String(err) });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteFn({ id }),
+    onSuccess: () => {
+      refetch();
+      toast.success("Client account removed successfully.");
+    },
+    onError: (err: any) => {
+      toast.error("Could not delete account", { description: err?.message ?? String(err) });
+    },
+  });
+
+  const filtered = useMemo(() => {
+    if (!clients) return [];
+    const q = search.toLowerCase();
+    return clients.filter(
+      (c) =>
+        c.fullName.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q)
+    );
+  }, [clients, search]);
+
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  function handleCopy(text: string, id: string) {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    toast.success("Credentials copied!");
+    setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Overview Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl">
+          <div className="text-[11px] uppercase tracking-widest text-white/40">Total Portals</div>
+          <div className="mt-2 text-4xl font-semibold text-white/90">
+            {clients?.length ?? 0}
+          </div>
+          <p className="mt-1 text-xs text-white/40">Active bride & groom logins</p>
+        </div>
+        <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl md:col-span-2 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] uppercase tracking-widest text-white/40">Client Portal Status</div>
+            <div className="mt-2 text-lg font-medium text-emerald-400">
+              Interactive Web App Ready
+            </div>
+            <p className="mt-1 text-xs text-white/40">
+              Clients log in using their email at /login and see their custom checklist, countdown, & bills.
+            </p>
+          </div>
+          <Heart className="h-10 w-10 text-rose-500/30" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main list */}
+        <div className="lg:col-span-2 rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-4 flex-wrap mb-6">
+            <h2 className="text-lg font-semibold text-white/90">Active Clients</h2>
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/40" />
+              <input
+                type="text"
+                placeholder="Search clients..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 pl-9 pr-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+              />
+            </div>
+          </div>
+
+          {isLoading ? (
+            <div className="py-12 flex justify-center text-white/40 text-sm">
+              <Loader2 className="h-6 w-6 animate-spin opacity-50" />
+            </div>
+          ) : filtered.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-white/80">
+                <thead>
+                  <tr className="border-b border-white/10 text-white/40 font-medium uppercase tracking-wider text-[10px]">
+                    <th className="pb-3 font-medium">Client Info</th>
+                    <th className="pb-3 font-medium">Email</th>
+                    <th className="pb-3 font-medium">Created At</th>
+                    <th className="pb-3 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {filtered.map((c) => (
+                    <tr key={c.id} className="group">
+                      <td className="py-4 pr-3 font-medium text-white/95">{c.fullName}</td>
+                      <td className="py-4 pr-3 text-white/60">{c.email}</td>
+                      <td className="py-4 pr-3 text-white/40">
+                        {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
+                      </td>
+                      <td className="py-4 text-right">
+                        <button
+                          onClick={() => {
+                            if (confirm(`Are you sure you want to delete ${c.fullName}'s login?`)) {
+                              deleteMutation.mutate(c.id);
+                            }
+                          }}
+                          className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-white/10 text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="py-12 text-center text-white/40">
+              <Users className="h-8 w-8 mx-auto mb-2 opacity-30" />
+              No client accounts found.
+            </div>
+          )}
+        </div>
+
+        {/* Create Form */}
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl">
+            <h2 className="text-base font-semibold text-white/95 mb-1 flex items-center gap-1.5">
+              <Key className="h-4 w-4 text-[var(--op-brand)]" />
+              Create Client Login
+            </h2>
+            <p className="text-xs text-white/40 mb-6">
+              Generate credentials so brides or grooms can log in to view their checklist and invoice tracker.
+            </p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-medium text-white/40 uppercase mb-1">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Priyan & Sneha"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full h-10 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-white/40 uppercase mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  placeholder="client@gmail.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full h-10 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-white/40 uppercase mb-1">
+                  Password <span className="text-[10px] text-white/30">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Leave empty to auto-generate"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full h-10 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+                />
+              </div>
+
+              <button
+                disabled={!email || !fullName || createMutation.isPending}
+                onClick={() =>
+                  createMutation.mutate({
+                    email,
+                    fullName,
+                    password: password || undefined,
+                  })
+                }
+                className="w-full mt-2 h-10 rounded-xl bg-white text-black font-semibold text-xs hover:bg-white/90 transition disabled:opacity-40"
+              >
+                {createMutation.isPending ? "Creating Login..." : "Create Client Account"}
+              </button>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {createdUser && (
+              <motion.div
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 15 }}
+                className="rounded-3xl border border-emerald-500/20 bg-emerald-500/5 p-6 backdrop-blur-xl relative"
+              >
+                <button
+                  onClick={() => setCreatedUser(null)}
+                  className="absolute top-4 right-4 text-white/40 hover:text-white/70 text-xs"
+                >
+                  Clear
+                </button>
+                <h3 className="text-sm font-semibold text-emerald-400 mb-3 flex items-center gap-1.5">
+                  <Check className="h-4 w-4" />
+                  Account Credentials Created!
+                </h3>
+                <p className="text-[11px] text-white/50 mb-4 leading-relaxed">
+                  Provide these credentials to your client so they can log in to their portal:
+                </p>
+                <div className="space-y-2 rounded-xl bg-black/40 border border-white/5 p-3 text-[11.5px] font-mono select-all">
+                  <div>
+                    <span className="text-white/40">Email:</span> {createdUser.email}
+                  </div>
+                  {createdUser.tempPassword && (
+                    <div>
+                      <span className="text-white/40">Password:</span> {createdUser.tempPassword}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => {
+                    const text = `Hey ${createdUser.fullName},\n\nHere is the login to your Wedding Client Portal:\nURL: ${window.location.origin}/login\nEmail: ${createdUser.email}${createdUser.tempPassword ? `\nPassword: ${createdUser.tempPassword}` : ""}\n\nYou can track milestones, count down to the big day, and manage invoices securely.`;
+                    handleCopy(text, createdUser.id);
+                  }}
+                  className="mt-4 w-full h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-[11px] flex items-center justify-center gap-1.5 transition"
+                >
+                  <Copy className="h-3 w-3" />
+                  Copy Invitation Text
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
     </div>
   );
 }

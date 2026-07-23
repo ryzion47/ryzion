@@ -110,7 +110,7 @@ export const createLead = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: profile } = await supabaseAdmin
       .from("profiles")
-      .select("current_organization_id, plan")
+      .select("current_organization_id")
       .eq("id", userId)
       .single();
 

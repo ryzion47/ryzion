@@ -599,3 +599,161 @@ export const adminGetDashboardData = createServerFn({ method: "GET" })
       totalUsersCount: totalUsers?.length ?? 0,
     };
   });
+
+export const listClients = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      return [];
+    }
+
+    const { data: members, error } = await supabaseAdmin
+      .from("organization_members")
+      .select(`
+        user_id,
+        role,
+        profiles (
+          id,
+          email,
+          full_name,
+          created_at
+        )
+      `)
+      .eq("organization_id", profile.current_organization_id)
+      .eq("role", "client");
+
+    if (error) throw new Error(error.message);
+
+    return (members ?? []).map((m: any) => ({
+      id: m.user_id,
+      email: m.profiles?.email,
+      fullName: m.profiles?.full_name,
+      createdAt: m.profiles?.created_at,
+    }));
+  });
+
+export const deleteClient = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => d)
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      throw new Error("Unauthorized");
+    }
+
+    await supabaseAdmin
+      .from("organization_members")
+      .delete()
+      .eq("organization_id", profile.current_organization_id)
+      .eq("user_id", data.id);
+
+    await supabaseAdmin
+      .from("user_roles")
+      .delete()
+      .eq("user_id", data.id);
+
+    await supabaseAdmin
+      .from("profiles")
+      .delete()
+      .eq("id", data.id);
+
+    await supabaseAdmin.auth.admin.deleteUser(data.id);
+
+    return { ok: true };
+  });
+
+export const createClientUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d: { email: string; password?: string; fullName: string }) => d,
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
+    if (!permissions.canUseClientPortal) {
+      throw new Error("Forbidden — Client Portal is not available on your plan. Please upgrade.");
+    }
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      throw new Error("No active organization found");
+    }
+
+    const email = data.email.trim().toLowerCase();
+    const { data: existing } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+
+    if (existing) {
+      throw new Error("User email is already registered");
+    }
+
+    const pwd = data.password || "Client@" + Math.random().toString(36).substring(2, 10);
+
+    const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: pwd,
+      email_confirm: true,
+      user_metadata: { full_name: data.fullName },
+    });
+
+    if (authErr || !authUser.user) {
+      throw new Error(authErr?.message ?? "Failed to create client user");
+    }
+
+    const newUid = authUser.user.id;
+
+    const { error: profErr } = await supabaseAdmin.from("profiles").insert({
+      id: newUid,
+      email,
+      full_name: data.fullName,
+      current_organization_id: profile.current_organization_id,
+      user_type: "INVITATION",
+    });
+
+    if (profErr) {
+      await supabaseAdmin.auth.admin.deleteUser(newUid);
+      throw new Error(profErr.message);
+    }
+
+    await supabaseAdmin.from("user_roles").insert({
+      user_id: newUid,
+      role: "client" as any,
+    });
+
+    await supabaseAdmin.from("organization_members").insert({
+      organization_id: profile.current_organization_id,
+      user_id: newUid,
+      role: "client",
+      accepted_at: new Date().toISOString(),
+    });
+
+    return { id: newUid, email, fullName: data.fullName, tempPassword: data.password ? undefined : pwd };
+  });
