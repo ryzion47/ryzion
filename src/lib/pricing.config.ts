@@ -21,6 +21,7 @@ export interface BusinessPlanConfig {
   dbKey: "CREATOR" | "STUDIO" | "GROWTH" | "ENTERPRISE";
   name: string;
   priceMonthly: number; // -1 for custom/enterprise
+  regularPriceMonthly?: number;
   type: "subscription";
   description: string;
   limits: {

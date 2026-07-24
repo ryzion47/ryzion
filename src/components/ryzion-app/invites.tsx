@@ -3,7 +3,9 @@ import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
 import { Layout } from "./shell";
 import { listInvites, createInvite, updateInvite, deleteInvite } from "@/lib/invites.functions";
-import { Sparkles, Send, Eye, Copy, Plus, Trash2, Loader2, Save, ExternalLink } from "lucide-react";
+import { Sparkles, Send, Eye, Copy, Plus, Trash2, Loader2, Save, ExternalLink, Lock } from "lucide-react";
+import { getClientLead } from "@/lib/crm.functions";
+import { toast } from "sonner";
 
 type Invite = {
   id: string;
@@ -79,6 +81,21 @@ export function InvitesPage() {
     venue: "",
   });
 
+  const getLeadFn = useServerFn(getClientLead);
+  const [clientLead, setClientLead] = useState<any>(null);
+  const [loadingLead, setLoadingLead] = useState(true);
+
+  useEffect(() => {
+    getLeadFn()
+      .then((res) => {
+        setClientLead(res);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingLead(false));
+  }, []);
+
+  const isLocked = clientLead && !clientLead.is_features_unlocked;
+
   async function refresh(selectId?: string) {
     const rows = (await list()) as unknown as Invite[];
     setInvites(rows);
@@ -97,6 +114,10 @@ export function InvitesPage() {
   const template = TEMPLATES.find((t) => t.key === active?.template) ?? TEMPLATES[0];
 
   async function patch(fields: Partial<Invite>) {
+    if (isLocked) {
+      toast.error("Premium features locked");
+      return;
+    }
     if (!active) return;
     setInvites((rows) => rows?.map((r) => (r.id === active.id ? { ...r, ...fields } : r)) ?? null);
     setSaving(true);
@@ -108,6 +129,10 @@ export function InvitesPage() {
   }
 
   async function handleCreate() {
+    if (isLocked) {
+      toast.error("Premium features locked");
+      return;
+    }
     if (!newForm.couple_a.trim() || !newForm.couple_b.trim()) return;
     const row = (await create({
       data: {
@@ -123,6 +148,10 @@ export function InvitesPage() {
   }
 
   async function handleDelete() {
+    if (isLocked) {
+      toast.error("Premium features locked");
+      return;
+    }
     if (!active) return;
     if (!confirm(`Delete invitation for ${active.couple_a} × ${active.couple_b}?`)) return;
     await del({ data: { id: active.id } });
@@ -134,6 +163,26 @@ export function InvitesPage() {
 
   return (
     <Layout activePath="/app/invites" breadcrumb={["Studio", "Invitation Builder"]}>
+      {isLocked && (
+        <div className="mb-6 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 backdrop-blur flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-sm font-semibold text-white/95">Premium Invitation Features Locked</h4>
+              <p className="text-xs text-white/50 mt-0.5">
+                Unlock self-service invitations, RSVP management, and website builder publishing for ₹999 on your Client Portal.
+              </p>
+            </div>
+          </div>
+          <a
+            href="/app/client-portal"
+            className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition shrink-0"
+          >
+            Unlock Now
+          </a>
+        </div>
+      )}
+
       <div className="mb-6 flex items-end justify-between">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Invitation Builder</h1>
@@ -145,8 +194,9 @@ export function InvitesPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
+            disabled={isLocked}
             onClick={() => setShowNew(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" />
             New
@@ -163,15 +213,17 @@ export function InvitesPage() {
                 Preview
               </a>
               <button
+                disabled={isLocked}
                 onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200 disabled:opacity-40"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete
               </button>
               <button
+                disabled={isLocked}
                 onClick={() => patch({ status: "sent" })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" />
                 Send to {active.recipient_count}
@@ -227,7 +279,7 @@ export function InvitesPage() {
           </div>
 
           {active && (
-            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl">
+            <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
               <div className="mb-3 text-[11px] uppercase tracking-widest text-white/40">
                 Template
               </div>
@@ -235,8 +287,9 @@ export function InvitesPage() {
                 {TEMPLATES.map((t) => (
                   <button
                     key={t.key}
+                    disabled={isLocked}
                     onClick={() => patch({ template: t.key })}
-                    className={`rounded-lg border p-2 text-left ${t.key === active.template ? "border-[var(--op-brand)]/50" : "border-white/5 hover:border-white/20"}`}
+                    className={`rounded-lg border p-2 text-left ${t.key === active.template ? "border-[var(--op-brand)]/50" : "border-white/5 hover:border-white/20"} disabled:opacity-50`}
                   >
                     <div className={`h-8 w-full rounded bg-gradient-to-br ${t.tint}`} />
                     <div className="mt-1 text-[10px]">{t.name}</div>
@@ -296,7 +349,7 @@ export function InvitesPage() {
         <div className="space-y-4">
           {active ? (
             <>
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl">
+              <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
                 <div className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
                   <Save className="h-3 w-3" />
                   Details
@@ -306,11 +359,13 @@ export function InvitesPage() {
                     <Field
                       label="Partner A"
                       value={active.couple_a}
+                      disabled={isLocked}
                       onCommit={(v) => patch({ couple_a: v })}
                     />
                     <Field
                       label="Partner B"
                       value={active.couple_b}
+                      disabled={isLocked}
                       onCommit={(v) => patch({ couple_b: v })}
                     />
                   </div>
@@ -321,14 +376,16 @@ export function InvitesPage() {
                     <input
                       type="date"
                       value={active.wedding_date ?? ""}
+                      disabled={isLocked}
                       onChange={(e) => patch({ wedding_date: e.target.value || null })}
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none focus:border-[var(--op-brand)]/50"
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none focus:border-[var(--op-brand)]/50 disabled:opacity-50"
                     />
                   </div>
-                  <Field label="Venue" value={active.venue} onCommit={(v) => patch({ venue: v })} />
+                  <Field label="Venue" value={active.venue} disabled={isLocked} onCommit={(v) => patch({ venue: v })} />
                   <Field
                     label="RSVP slug"
                     value={active.rsvp_slug}
+                    disabled={isLocked}
                     onCommit={(v) => patch({ rsvp_slug: v })}
                     prefix="ryzion.site/i/"
                   />
@@ -340,14 +397,15 @@ export function InvitesPage() {
                       type="number"
                       min={0}
                       value={active.recipient_count}
+                      disabled={isLocked}
                       onChange={(e) => patch({ recipient_count: Number(e.target.value) || 0 })}
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none focus:border-[var(--op-brand)]/50"
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none focus:border-[var(--op-brand)]/50 disabled:opacity-50"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl">
+              <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
                 <div className="mb-3 flex items-center justify-between text-[11px] uppercase tracking-widest text-white/40">
                   <span>Delivery</span>
                   <span>
@@ -367,8 +425,9 @@ export function InvitesPage() {
                     return (
                       <button
                         key={k}
+                        disabled={isLocked}
                         onClick={() => patch({ channels: { ...active.channels, [k]: !on } })}
-                        className="flex w-full items-center justify-between rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2 text-left hover:border-white/20"
+                        className="flex w-full items-center justify-between rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2 text-left hover:border-white/20 disabled:opacity-50"
                       >
                         <div>
                           <div>{label}</div>
@@ -486,11 +545,13 @@ function Field({
   value,
   onCommit,
   prefix,
+  disabled,
 }: {
   label: string;
   value: string;
   onCommit: (v: string) => void;
   prefix?: string;
+  disabled?: boolean;
 }) {
   const [local, setLocal] = useState(value);
   useEffect(() => setLocal(value), [value]);
@@ -501,9 +562,10 @@ function Field({
         {prefix && <span className="pl-2 text-[10px] text-white/40">{prefix}</span>}
         <input
           value={local}
+          disabled={disabled}
           onChange={(e) => setLocal(e.target.value)}
           onBlur={() => local !== value && onCommit(local)}
-          className="w-full bg-transparent px-2 py-1.5 text-xs outline-none"
+          className="w-full bg-transparent px-2 py-1.5 text-xs outline-none disabled:opacity-50"
         />
       </div>
     </div>

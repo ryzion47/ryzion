@@ -53,6 +53,8 @@ import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
 import { Route as ApiPublicReadyRouteImport } from './routes/api/public/ready'
 import { Route as ApiPublicSeedDemoRouteImport } from './routes/api/public/seed-demo'
 import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/seed-dev-admin'
+import { Route as ApiPublicWebhooksRazorpayRouteImport } from './routes/api/public/webhooks.razorpay'
+import { Route as AppFinanceInvoicesInvoiceIdRouteImport } from './routes/app.finance.invoices.$invoiceId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -274,6 +276,18 @@ const ApiPublicSeedDevAdminRoute = ApiPublicSeedDevAdminRouteImport.update({
   path: '/api/public/seed-dev-admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicWebhooksRazorpayRoute =
+  ApiPublicWebhooksRazorpayRouteImport.update({
+    id: '/api/public/webhooks/razorpay',
+    path: '/api/public/webhooks/razorpay',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AppFinanceInvoicesInvoiceIdRoute =
+  AppFinanceInvoicesInvoiceIdRouteImport.update({
+    id: '/invoices/$invoiceId',
+    path: '/invoices/$invoiceId',
+    getParentRoute: () => AppFinanceRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -292,7 +306,7 @@ export interface FileRoutesByFullPath {
   '/app/calendar': typeof AppCalendarRoute
   '/app/client-portal': typeof AppClientPortalRoute
   '/app/crm': typeof AppCrmRoute
-  '/app/finance': typeof AppFinanceRoute
+  '/app/finance': typeof AppFinanceRouteWithChildren
   '/app/gallery': typeof AppGalleryRoute
   '/app/guest': typeof AppGuestRoute
   '/app/invites': typeof AppInvitesRoute
@@ -320,6 +334,8 @@ export interface FileRoutesByFullPath {
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
+  '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
+  '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -337,7 +353,7 @@ export interface FileRoutesByTo {
   '/app/calendar': typeof AppCalendarRoute
   '/app/client-portal': typeof AppClientPortalRoute
   '/app/crm': typeof AppCrmRoute
-  '/app/finance': typeof AppFinanceRoute
+  '/app/finance': typeof AppFinanceRouteWithChildren
   '/app/gallery': typeof AppGalleryRoute
   '/app/guest': typeof AppGuestRoute
   '/app/invites': typeof AppInvitesRoute
@@ -365,6 +381,8 @@ export interface FileRoutesByTo {
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
+  '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
+  '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -384,7 +402,7 @@ export interface FileRoutesById {
   '/app/calendar': typeof AppCalendarRoute
   '/app/client-portal': typeof AppClientPortalRoute
   '/app/crm': typeof AppCrmRoute
-  '/app/finance': typeof AppFinanceRoute
+  '/app/finance': typeof AppFinanceRouteWithChildren
   '/app/gallery': typeof AppGalleryRoute
   '/app/guest': typeof AppGuestRoute
   '/app/invites': typeof AppInvitesRoute
@@ -412,6 +430,8 @@ export interface FileRoutesById {
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
+  '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
+  '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -460,6 +480,8 @@ export interface FileRouteTypes {
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
+    | '/api/public/webhooks/razorpay'
+    | '/app/finance/invoices/$invoiceId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -505,6 +527,8 @@ export interface FileRouteTypes {
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
+    | '/api/public/webhooks/razorpay'
+    | '/app/finance/invoices/$invoiceId'
   id:
     | '__root__'
     | '/'
@@ -551,6 +575,8 @@ export interface FileRouteTypes {
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
+    | '/api/public/webhooks/razorpay'
+    | '/app/finance/invoices/$invoiceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -570,7 +596,7 @@ export interface RootRouteChildren {
   AppCalendarRoute: typeof AppCalendarRoute
   AppClientPortalRoute: typeof AppClientPortalRoute
   AppCrmRoute: typeof AppCrmRoute
-  AppFinanceRoute: typeof AppFinanceRoute
+  AppFinanceRoute: typeof AppFinanceRouteWithChildren
   AppGalleryRoute: typeof AppGalleryRoute
   AppGuestRoute: typeof AppGuestRoute
   AppInvitesRoute: typeof AppInvitesRoute
@@ -589,6 +615,7 @@ export interface RootRouteChildren {
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
+  ApiPublicWebhooksRazorpayRoute: typeof ApiPublicWebhooksRazorpayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -901,6 +928,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicSeedDevAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/webhooks/razorpay': {
+      id: '/api/public/webhooks/razorpay'
+      path: '/api/public/webhooks/razorpay'
+      fullPath: '/api/public/webhooks/razorpay'
+      preLoaderRoute: typeof ApiPublicWebhooksRazorpayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/finance/invoices/$invoiceId': {
+      id: '/app/finance/invoices/$invoiceId'
+      path: '/invoices/$invoiceId'
+      fullPath: '/app/finance/invoices/$invoiceId'
+      preLoaderRoute: typeof AppFinanceInvoicesInvoiceIdRouteImport
+      parentRoute: typeof AppFinanceRoute
+    }
   }
 }
 
@@ -932,6 +973,18 @@ const InvitationsRouteWithChildren = InvitationsRoute._addFileChildren(
   InvitationsRouteChildren,
 )
 
+interface AppFinanceRouteChildren {
+  AppFinanceInvoicesInvoiceIdRoute: typeof AppFinanceInvoicesInvoiceIdRoute
+}
+
+const AppFinanceRouteChildren: AppFinanceRouteChildren = {
+  AppFinanceInvoicesInvoiceIdRoute: AppFinanceInvoicesInvoiceIdRoute,
+}
+
+const AppFinanceRouteWithChildren = AppFinanceRoute._addFileChildren(
+  AppFinanceRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Public_slugRoute: Public_slugRoute,
@@ -949,7 +1002,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppCalendarRoute: AppCalendarRoute,
   AppClientPortalRoute: AppClientPortalRoute,
   AppCrmRoute: AppCrmRoute,
-  AppFinanceRoute: AppFinanceRoute,
+  AppFinanceRoute: AppFinanceRouteWithChildren,
   AppGalleryRoute: AppGalleryRoute,
   AppGuestRoute: AppGuestRoute,
   AppInvitesRoute: AppInvitesRoute,
@@ -968,6 +1021,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,
+  ApiPublicWebhooksRazorpayRoute: ApiPublicWebhooksRazorpayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

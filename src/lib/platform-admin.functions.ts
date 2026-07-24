@@ -435,9 +435,9 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
 
     // 1. Core Production Account Activation & Upgrade
     const isPublishGrant =
-      data.itemType === "Publish Invitation" ||
-      data.itemType === "Premium Invitation" ||
-      data.itemType === "invitation_website";
+      (data.itemType as string) === "Publish Invitation" ||
+      (data.itemType as string) === "Premium Invitation" ||
+      (data.itemType as string) === "invitation_website";
 
     const isStorageGrant =
       data.itemType === "Extra Storage" || data.itemType.startsWith("storage_");
@@ -702,3 +702,174 @@ export const adminUpdateUserModules = createServerFn({ method: "POST" })
 
     return { ok: true, disabledModules: data.disabledModules };
   });
+
+/* ───────────────────────────────────────────────────────────── 10. Dynamic Pricing & Offers Admin Management */
+
+export const adminUpdatePlanPricing = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    planCode: string;
+    name?: string;
+    priceMonthly?: number;
+    priceYearly?: number;
+    offerPriceMonthly?: number;
+    offerPriceYearly?: number;
+    offerBadge?: string;
+    headline?: string;
+    maxTeamMembers?: number;
+    maxClients?: number;
+    maxEvents?: number;
+    storageIncludedGb?: number;
+    features?: string[];
+  }) => data)
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const payload: Record<string, any> = {};
+    if (data.name !== undefined) payload.name = data.name;
+    if (data.priceMonthly !== undefined) payload.price_monthly = data.priceMonthly;
+    if (data.priceYearly !== undefined) payload.price_yearly = data.priceYearly;
+    if (data.offerPriceMonthly !== undefined) payload.offer_price_monthly = data.offerPriceMonthly;
+    if (data.offerPriceYearly !== undefined) payload.offer_price_yearly = data.offerPriceYearly;
+    if (data.offerBadge !== undefined) payload.offer_badge = data.offerBadge;
+    if (data.headline !== undefined) payload.headline = data.headline;
+    if (data.maxTeamMembers !== undefined) payload.max_team_members = data.maxTeamMembers;
+    if (data.maxClients !== undefined) payload.max_clients = data.maxClients;
+    if (data.maxEvents !== undefined) payload.max_events = data.maxEvents;
+    if (data.storageIncludedGb !== undefined) payload.storage_included_gb = data.storageIncludedGb;
+    if (data.features !== undefined) payload.features = data.features;
+
+    const { error } = await admin
+      .from("plans")
+      .update(payload)
+      .eq("code", data.planCode);
+
+    if (error) throw error;
+
+    await admin.from("audit_events").insert({
+      user_id: context.userId,
+      event_type: "plan_pricing_updated",
+      details: { plan_code: data.planCode, payload },
+    });
+
+    return { ok: true, planCode: data.planCode };
+  });
+
+export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    code: string;
+    bannerText?: string;
+    discountPercent?: number;
+    badgeLabel?: string;
+    countdownEndAt?: string;
+    active?: boolean;
+  }) => data)
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const payload: Record<string, any> = {};
+    if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
+    if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
+    if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
+    if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
+    if (data.active !== undefined) payload.active = data.active;
+
+    const { error } = await admin
+      .from("pricing_offers")
+      .update(payload)
+      .eq("code", data.code);
+
+    if (error) throw error;
+
+    return { ok: true, code: data.code };
+  });
+
+export const adminUpdateStoragePack = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    code: string;
+    name?: string;
+    sizeGb?: number;
+    priceMonthly?: number;
+    priceYearly?: number;
+    active?: boolean;
+  }) => data)
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const payload: Record<string, any> = {};
+    if (data.name !== undefined) payload.name = data.name;
+    if (data.sizeGb !== undefined) payload.size_gb = data.sizeGb;
+    if (data.priceMonthly !== undefined) payload.price_monthly = data.priceMonthly;
+    if (data.priceYearly !== undefined) payload.price_yearly = data.priceYearly;
+    if (data.active !== undefined) payload.active = data.active;
+
+    const { error } = await admin
+      .from("storage_pricing_packs")
+      .update(payload)
+      .eq("code", data.code);
+
+    if (error) throw error;
+
+    return { ok: true, code: data.code };
+  });
+
+export const adminUpdatePricingCMS = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { key: string; payload: any }) => data)
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { error } = await admin
+      .from("pricing_cms")
+      .upsert({ key: data.key, data: data.payload, updated_at: new Date().toISOString() }, { onConflict: "key" });
+
+    if (error) throw error;
+
+    return { ok: true, key: data.key };
+  });
+
+export const getPricingCMS = createServerFn({ method: "GET" }).handler(async () => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const admin = supabaseAdmin as any;
+
+  const { data } = await admin.from("pricing_cms").select("*");
+  const map: Record<string, any> = {};
+  (data || []).forEach((row: any) => {
+    map[row.key] = row.data;
+  });
+  return map;
+});
+
+export const getPublicPricingData = createServerFn({ method: "GET" }).handler(async () => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const admin = supabaseAdmin as any;
+
+  const [pRes, sRes, oRes, cmsRes] = await Promise.all([
+    admin.from("plans").select("*").eq("active", true).order("price_monthly", { ascending: true }),
+    admin.from("storage_pricing_packs").select("*").eq("active", true).order("size_gb", { ascending: true }),
+    admin.from("pricing_offers").select("*").eq("active", true).single(),
+    admin.from("pricing_cms").select("*"),
+  ]);
+
+  const cmsMap: Record<string, any> = {};
+  (cmsRes.data || []).forEach((row: any) => {
+    cmsMap[row.key] = row.data;
+  });
+
+  return {
+    plans: pRes.data || [],
+    storagePacks: sRes.data || [],
+    offer: oRes.data || null,
+    cms: cmsMap,
+  };
+});

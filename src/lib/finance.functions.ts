@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
 
 export type Invoice = {
   id: string;
@@ -125,6 +126,7 @@ export const createInvoice = createServerFn({ method: "POST" })
       tax_amount?: number;
       due_date?: string;
       notes?: string;
+      lead_id?: string;
     }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -146,6 +148,7 @@ export const createInvoice = createServerFn({ method: "POST" })
         due_date: data.due_date ?? null,
         notes: data.notes ?? null,
         status: "sent",
+        lead_id: data.lead_id ?? null,
       })
       .select("*")
       .single();
@@ -197,11 +200,117 @@ export const recordPayment = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     if (data.invoice_id) {
-      await supabase
+      const { data: invoice } = await supabase
         .from("invoices")
-        .update({ status: "paid", paid_at: new Date().toISOString() })
+        .select("amount, tax_amount")
         .eq("id", data.invoice_id)
-        .eq("owner_id", userId);
+        .single();
+      
+      if (invoice) {
+        const totalInvoiceAmount = Number(invoice.amount) + Number(invoice.tax_amount);
+
+        const { data: pays } = await supabase
+          .from("payments")
+          .select("amount")
+          .eq("invoice_id", data.invoice_id);
+
+        const totalPaid = (pays ?? []).reduce((sum, p) => sum + Number(p.amount), 0);
+
+        const isFullyPaid = totalPaid >= totalInvoiceAmount - 0.05; // 5 paise threshold for floating points
+        const status = isFullyPaid ? "paid" : "sent";
+        const paidAt = isFullyPaid ? new Date().toISOString() : null;
+
+        await supabase
+          .from("invoices")
+          .update({ status, paid_at: paidAt })
+          .eq("id", data.invoice_id)
+          .eq("owner_id", userId);
+      }
     }
     return inserted as Payment;
+  });
+
+export const getClientFinanceDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ leadId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    // 1. Fetch all invoices for this client's leadId
+    const { data: invoices, error: invErr } = await supabase
+      .from("invoices")
+      .select("*")
+      .eq("lead_id", data.leadId)
+      .eq("owner_id", userId)
+      .order("issued_at", { ascending: false });
+
+    if (invErr) throw new Error(invErr.message);
+
+    // 2. Fetch all payments recorded for these invoices
+    const invoiceIds = (invoices ?? []).map((i) => i.id);
+    const { data: payments, error: payErr } = invoiceIds.length > 0
+      ? await supabase
+          .from("payments")
+          .select("*")
+          .in("invoice_id", invoiceIds)
+          .eq("owner_id", userId)
+          .order("received_at", { ascending: false })
+      : { data: [], error: null };
+
+    if (payErr) throw new Error(payErr.message);
+
+    return {
+      invoices: (invoices ?? []) as Invoice[],
+      payments: (payments ?? []) as Payment[],
+    };
+  });
+
+export const getInvoiceWithPayments = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ invoiceId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    // 1. Fetch invoice
+    const { data: invoice, error: invErr } = await supabaseAdmin
+      .from("invoices")
+      .select("*")
+      .eq("id", data.invoiceId)
+      .maybeSingle();
+
+    if (invErr) throw new Error(invErr.message);
+    if (!invoice) throw new Error("Invoice not found.");
+
+    // 2. Fetch payments for this invoice
+    const { data: payments, error: payErr } = await supabaseAdmin
+      .from("payments")
+      .select("*")
+      .eq("invoice_id", data.invoiceId)
+      .order("received_at", { ascending: true });
+
+    if (payErr) throw new Error(payErr.message);
+
+    // 3. Fetch studio organization details
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", invoice.owner_id)
+      .maybeSingle();
+
+    let studioName = "EventOS Studio";
+    if (profile?.current_organization_id) {
+      const { data: org } = await supabaseAdmin
+        .from("organizations")
+        .select("name")
+        .eq("id", profile.current_organization_id)
+        .maybeSingle();
+      if (org?.name) studioName = org.name;
+    }
+
+    return {
+      invoice: invoice as Invoice & { notes?: string | null },
+      payments: (payments ?? []) as Payment[],
+      studioName,
+    };
   });

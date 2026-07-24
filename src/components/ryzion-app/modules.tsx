@@ -32,6 +32,7 @@ import {
   Building2,
   Camera,
   Palette,
+  Rocket,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -58,7 +59,35 @@ export type Role =
   | "vendor";
 
 export type BusinessType =
-  "photography" | "planner" | "venue" | "decor" | "invitation" | "catering" | "makeup";
+  | "photography"
+  | "planner"
+  | "event_company"
+  | "videography"
+  | "decor"
+  | "makeup"
+  | "rental"
+  | "venue"
+  | "corporate"
+  | "custom"
+  | "invitation"
+  | "catering";
+
+export const BUSINESS_TYPES: {
+  id: BusinessType;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+}[] = [
+  { id: "photography", label: "Photography Studio", icon: Camera },
+  { id: "planner", label: "Wedding Planner", icon: Heart },
+  { id: "event_company", label: "Event Management Company", icon: Briefcase },
+  { id: "videography", label: "Videography Studio", icon: ImageIcon },
+  { id: "decor", label: "Decorator & Designer", icon: Palette },
+  { id: "makeup", label: "Makeup Studio", icon: Sparkles },
+  { id: "rental", label: "Equipment Rental", icon: Store },
+  { id: "venue", label: "Venue & Resort", icon: Building2 },
+  { id: "corporate", label: "Corporate Events", icon: Globe },
+  { id: "custom", label: "Custom Business", icon: Rocket },
+];
 
 export type ModuleSection =
   | "Overview"
@@ -105,7 +134,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     id: "clients",
-    label: "Client Portal",
+    label: "Clients",
     href: "/app/client-portal",
     icon: Heart,
     section: "Sales & Clients",
@@ -113,11 +142,12 @@ export const MODULES: ModuleDef[] = [
   },
   {
     id: "marketplace",
-    label: "Marketplace",
+    label: "Vendor Marketplace",
     href: "/app/marketplace",
     icon: Store,
     section: "Sales & Clients",
-    roles: ["admin", "owner", "manager", "vendor"],
+    roles: ["admin", "owner", "manager"],
+    businessTypes: ["planner", "event_company", "corporate", "venue", "decor"],
   },
   {
     id: "vendors",
@@ -125,7 +155,8 @@ export const MODULES: ModuleDef[] = [
     href: "/app/vendor",
     icon: Building2,
     section: "Sales & Clients",
-    roles: ["vendor", "admin", "owner"],
+    roles: ["vendor"],
+    businessTypes: ["rental", "decor", "makeup", "venue"],
   },
 
   // Operations
@@ -171,7 +202,7 @@ export const MODULES: ModuleDef[] = [
     icon: ImageIcon,
     section: "Creative",
     roles: ["admin", "owner", "manager", "photographer", "editor", "client"],
-    businessTypes: ["photography", "planner"],
+    businessTypes: ["photography", "videography", "planner"],
   },
   {
     id: "builder",
@@ -203,17 +234,9 @@ export const MODULES: ModuleDef[] = [
   // Finance
   {
     id: "finance",
-    label: "Finance",
+    label: "Finance & Invoices",
     href: "/app/finance",
     icon: Wallet,
-    section: "Finance",
-    roles: ["admin", "owner", "manager"],
-  },
-  {
-    id: "invoices",
-    label: "Invoices",
-    href: "/app/finance",
-    icon: Receipt,
     section: "Finance",
     roles: ["admin", "owner", "manager"],
   },
@@ -286,20 +309,6 @@ export const SECTION_ORDER: ModuleSection[] = [
   "Team",
   "Growth",
   "Platform",
-];
-
-export const BUSINESS_TYPES: {
-  id: BusinessType;
-  label: string;
-  icon: ComponentType<{ className?: string }>;
-}[] = [
-  { id: "photography", label: "Photography", icon: Camera },
-  { id: "planner", label: "Wedding Planner", icon: Heart },
-  { id: "venue", label: "Venue", icon: Building2 },
-  { id: "decor", label: "Decor", icon: Palette },
-  { id: "invitation", label: "Invitations", icon: Mail },
-  { id: "catering", label: "Catering", icon: FileText },
-  { id: "makeup", label: "Makeup Artist", icon: Sparkles },
 ];
 
 /* ---------- Context ---------- */

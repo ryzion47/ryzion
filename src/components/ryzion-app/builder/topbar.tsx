@@ -35,7 +35,7 @@ const DEVICES: Array<{ id: Device; icon: any; label: string }> = [
 ];
 
 export function Topbar() {
-  const { state, dispatch, saveNow } = useBuilder();
+  const { state, dispatch, saveNow, useTemplate } = useBuilder();
   const [publishing, setPublishing] = React.useState(false);
   const [justPublished, setJustPublished] = React.useState(false);
   const navigate = useNavigate();

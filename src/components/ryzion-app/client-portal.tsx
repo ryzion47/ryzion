@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,13 +26,20 @@ import {
   Check,
   Key,
   ShieldAlert,
+  Lock,
+  Columns,
+  Grid,
+  IndianRupee,
+  Send,
+  X,
 } from "lucide-react";
-import { getUpcomingWeddings, getCrmBoard } from "@/lib/crm.functions";
-import { getFinanceOverview } from "@/lib/finance.functions";
+import { getUpcomingWeddings, getCrmBoard, getClientLead, unlockClientFeatures } from "@/lib/crm.functions";
+import { getFinanceOverview, getClientFinanceDetails, createInvoice, recordPayment, type Invoice, type Payment } from "@/lib/finance.functions";
 import { listInvites } from "@/lib/invites.functions";
 import { Layout } from "@/components/ryzion-app/shell";
 import { toast } from "sonner";
-import { listClients, createClientUser, deleteClient } from "@/lib/auth.functions";
+import { listClients, createClientUser, deleteClient, setClientPaymentStatus } from "@/lib/auth.functions";
+import { getAlbumPhotos, togglePhotoSelection, submitAlbumSelection } from "@/lib/storage.functions";
 
 function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -82,6 +89,7 @@ export function ClientPortalPage() {
         ...session.user,
         fullName: profile?.full_name || session.user.email,
         role: roles?.[0]?.role || "client",
+        current_organization_id: profile?.current_organization_id ?? null,
       });
       setAuthChecked(true);
     });
@@ -97,7 +105,7 @@ export function ClientPortalPage() {
 
   if (sessionUser?.role !== "client") {
     return (
-      <Layout activePath="/app/client-portal" breadcrumb={["Clients", "Client Portal"]}>
+      <Layout activePath="/app/client-portal" breadcrumb={["Clients"]}>
         <ClientPortalAdminView />
       </Layout>
     );
@@ -113,7 +121,14 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const boardFn = useServerFn(getCrmBoard);
   const financeFn = useServerFn(getFinanceOverview);
   const invitesFn = useServerFn(listInvites);
+  const clientLeadFn = useServerFn(getClientLead);
+  const unlockFn = useServerFn(unlockClientFeatures);
 
+  const photosFn = useServerFn(getAlbumPhotos);
+  const togglePhotoSelectionFn = useServerFn(togglePhotoSelection);
+  const submitAlbumSelectionFn = useServerFn(submitAlbumSelection);
+
+  // Queries
   const { data: upcoming } = useQuery({
     queryKey: ["client-upcoming"],
     queryFn: () => upcomingFn(),
@@ -135,7 +150,59 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
     enabled: authChecked,
   });
 
+  const { data: leadInfo, refetch: refetchLeadInfo } = useQuery({
+    queryKey: ["client-lead-info"],
+    queryFn: () => clientLeadFn(),
+  });
+
+  const { data: albumData, refetch: refetchPhotos } = useQuery({
+    queryKey: ["album-photos"],
+    queryFn: () => photosFn(),
+    enabled: !!sessionUser.current_organization_id,
+  });
+
+  // State
+  const [activeTab, setActiveTab] = useState<"dashboard" | "photos">("dashboard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isCompareMode, setIsCompareMode] = useState(false);
+  const [comparePaths, setComparePaths] = useState<string[]>([]);
+  const [previewPhoto, setPreviewPhoto] = useState<any>(null);
+
+  // Mutations
+  const unlockMutation = useMutation({
+    mutationFn: () => unlockFn({ data: {} }),
+    onSuccess: () => {
+      refetchLeadInfo();
+      toast.success("Payment successful! Premium features unlocked.");
+    },
+    onError: (err: any) => {
+      toast.error("Unlock failed", { description: err?.message ?? String(err) });
+    },
+  });
+
+  const toggleSelectionMutation = useMutation({
+    mutationFn: (v: { photoPath: string; fileName: string; isSelected: boolean }) =>
+      togglePhotoSelectionFn({ data: v }),
+    onSuccess: () => {
+      refetchPhotos();
+    },
+    onError: (err: any) => {
+      toast.error("Failed to update selection", { description: err?.message ?? String(err) });
+    },
+  });
+
+  const submitSelectionMutation = useMutation({
+    mutationFn: () => submitAlbumSelectionFn(),
+    onSuccess: () => {
+      refetchPhotos();
+      refetchLeadInfo();
+      toast.success("Album selections submitted to the studio!");
+    },
+    onError: (err: any) => {
+      toast.error("Failed to submit selections", { description: err?.message ?? String(err) });
+    },
+  });
+
   const featured = useMemo(() => {
     const list = upcoming ?? [];
     if (!list.length) return null;
@@ -144,7 +211,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
 
   const lead = useMemo(() => {
     if (!featured || !board) return null;
-    return board.leads.find((l) => l.id === featured.id) ?? null;
+    return (board.leads as any[]).find((l: any) => l.id === featured.id) ?? null;
   }, [featured, board]);
 
   const cd = useCountdown(featured?.wedding_date ?? null);
@@ -152,7 +219,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const milestones = useMemo(() => {
     if (!board || !lead) return [];
     const stages = [...board.stages].sort((a, b) => a.position - b.position);
-    const currentIdx = stages.findIndex((s) => s.id === lead.stage_id);
+    const currentIdx = stages.findIndex((s) => s.id === (lead as any).stage_id);
     return stages.map((s, i) => ({
       title: s.name,
       done: currentIdx > -1 && i < currentIdx,
@@ -196,16 +263,35 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
     navigate({ to: "/login" });
   }
 
-  if (!authChecked) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-[#0a0a0b] text-white/40 text-sm">
-        <Loader2 className="h-6 w-6 animate-spin opacity-50" />
-      </div>
-    );
-  }
+  // Photo Selection statistics
+  const photosList = albumData?.photos ?? [];
+  const selectedPhotos = photosList.filter((p) => p.isSelected);
+  const totalPhotosCount = photosList.length;
+  const selectedPhotosCount = selectedPhotos.length;
+  const isSubmitted = albumData?.isSubmitted ?? false;
+
+  const comparePhotos = useMemo(() => {
+    return comparePaths.map((path) => photosList.find((p) => p.path === path)).filter(Boolean);
+  }, [comparePaths, photosList]);
+
+  const handlePhotoClick = (photo: any) => {
+    if (isCompareMode) {
+      setComparePaths((prev) => {
+        if (prev.includes(photo.path)) {
+          return prev.filter((p) => p !== photo.path);
+        }
+        if (prev.length >= 2) {
+          return [prev[1], photo.path];
+        }
+        return [...prev, photo.path];
+      });
+    } else {
+      setPreviewPhoto(photo);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 pb-20">
       {/* Background decoration */}
       <div className="pointer-events-none fixed inset-0 opacity-40">
         <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.22),transparent)]" />
@@ -214,311 +300,581 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
 
       {/* Header Navigation */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0a0b]/70 backdrop-blur-xl px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
             R
           </span>
           <span className="font-semibold tracking-tight">Ryzion Client Workspace</span>
         </div>
+        
+        {/* Tab switch for linked clients */}
+        {sessionUser.current_organization_id && (
+          <div className="flex items-center gap-1.5 border border-white/10 bg-white/[0.03] p-1 rounded-xl">
+            <button
+              onClick={() => setActiveTab("dashboard")}
+              className={`px-4 py-1.5 text-xs rounded-lg font-medium transition ${activeTab === "dashboard" ? "bg-white text-black" : "text-white/60 hover:text-white"}`}
+            >
+              Dashboard
+            </button>
+            <button
+              onClick={() => setActiveTab("photos")}
+              className={`px-4 py-1.5 text-xs rounded-lg font-medium transition ${activeTab === "photos" ? "bg-white text-black" : "text-white/60 hover:text-white"}`}
+            >
+              Photo Selection
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center gap-4 text-sm">
-          <span className="text-white/40">
+          <span className="text-white/40 hidden sm:inline">
             Logged in as <strong className="text-white/80">{sessionUser.fullName}</strong>
           </span>
           <button
             onClick={handleSignOut}
-            className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 transition"
+            className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 hover:bg-white/5 transition text-xs"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        {/* Wedding selector */}
-        {(upcoming?.length ?? 0) > 0 && (
-          <div className="mb-6 flex items-center gap-2">
-            <label className="text-xs uppercase tracking-widest text-white/40">Viewing Event</label>
-            <div className="relative">
-              <select
-                value={featured?.id ?? ""}
-                onChange={(e) => setSelectedId(e.target.value)}
-                className="appearance-none rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 pr-8 text-xs text-white outline-none focus:border-[#5B7FFF]/50"
-              >
-                {upcoming?.map((u) => (
-                  <option key={u.id} value={u.id} className="bg-[#141416]">
-                    {u.couple_name} ·{" "}
-                    {new Date(u.wedding_date!).toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
-            </div>
-          </div>
-        )}
-
-        <div className="mb-8 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#5B7FFF]/15 via-purple-500/10 to-rose-400/10 p-8 backdrop-blur-xl">
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] backdrop-blur">
-                <Heart className="h-3 w-3 fill-rose-400 text-rose-400" /> Secure Client Portal
-              </div>
-              <h1 className="text-5xl font-semibold tracking-tight md:text-6xl">
-                {first || "—"}{" "}
-                {second && (
-                  <>
-                    <span className="text-white/50">&</span> {second}
-                  </>
-                )}
-              </h1>
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-white/60">
-                {featured?.wedding_date && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Calendar className="h-4 w-4" />
-                    {new Date(featured.wedding_date).toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4" />
-                  {cityLabel}
-                </span>
-                {featured?.budget_amount != null && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <CreditCard className="h-4 w-4" />
-                    {inr(featured.budget_amount)} budget
-                  </span>
-                )}
+      {/* One-Time Payment Unlock Banner */}
+      {leadInfo && !leadInfo.is_features_unlocked && (
+        <div className="max-w-7xl mx-auto px-6 pt-6">
+          <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 to-transparent p-5 backdrop-blur flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="text-sm font-semibold text-white/95">Unlock Premium Client Features</h4>
+                <p className="text-xs text-white/50 mt-0.5">
+                  Unlock Self-Service Invitation Builder & Website publishing for a one-time fee of ₹999.
+                </p>
               </div>
             </div>
-            <div className="text-right">
-              <div className="text-[11px] uppercase tracking-widest text-white/40">Countdown</div>
-              {cd ? (
-                <div className="mt-2 flex items-start gap-3 tabular-nums">
-                  {[
-                    { v: cd.days, l: "days" },
-                    { v: cd.hours, l: "hrs" },
-                    { v: cd.mins, l: "min" },
-                    { v: cd.secs, l: "sec" },
-                  ].map((u) => (
-                    <div key={u.l}>
-                      <div className="text-4xl md:text-5xl font-semibold leading-none">
-                        {String(u.v).padStart(2, "0")}
-                      </div>
-                      <div className="mt-1 text-[10px] uppercase tracking-widest text-white/40">
-                        {u.l}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-1 text-sm text-white/50">No wedding date set</div>
-              )}
-            </div>
+            <button
+              disabled={unlockMutation.isPending}
+              onClick={() => unlockMutation.mutate()}
+              className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition flex items-center gap-1.5"
+            >
+              {unlockMutation.isPending ? "Processing..." : "Pay & Unlock (₹999)"}
+            </button>
           </div>
         </div>
+      )}
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          <div className="space-y-6">
-            {/* Journey — from pipeline stages */}
-            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
-              <div className="mb-5 flex items-center justify-between">
-                <h2 className="text-sm font-medium text-white/80">Journey Milestone Checklist</h2>
-                <span className="text-xs text-white/40">
-                  {done} of {total} · {Math.round((done / total) * 100)}%
-                </span>
+      {activeTab === "dashboard" ? (
+        <main className="max-w-7xl mx-auto px-6 py-8">
+          {/* Wedding selector */}
+          {(upcoming?.length ?? 0) > 0 && (
+            <div className="mb-6 flex items-center gap-2">
+              <label className="text-xs uppercase tracking-widest text-white/40">Viewing Event</label>
+              <div className="relative">
+                <select
+                  value={featured?.id ?? ""}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                  className="appearance-none rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 pr-8 text-xs text-white outline-none focus:border-[#5B7FFF]/50"
+                >
+                  {upcoming?.map((u) => (
+                    <option key={u.id} value={u.id} className="bg-[#141416]">
+                      {u.couple_name} ·{" "}
+                      {new Date(u.wedding_date!).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
               </div>
-              {milestones.length ? (
-                <div className="space-y-3">
-                  {milestones.map((m, i) => (
-                    <motion.div
-                      key={m.title}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.04 }}
-                      className={`flex items-center gap-3 rounded-2xl border p-3 ${m.active ? "border-[#5B7FFF]/40 bg-[#5B7FFF]/10" : "border-white/5 bg-white/[0.02]"}`}
-                    >
-                      <span
-                        className={`inline-flex h-6 w-6 items-center justify-center rounded-full ${m.done ? "bg-emerald-400 text-black" : m.active ? "text-white" : "border border-white/15 bg-black text-white/40"}`}
-                        style={m.active ? { background: m.color } : undefined}
-                      >
-                        {m.done ? (
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        ) : (
-                          <Clock className="h-3 w-3" />
-                        )}
-                      </span>
-                      <div className={`flex-1 text-sm ${m.done ? "text-white/50" : ""}`}>
-                        {m.title}
+            </div>
+          )}
+
+          <div className="mb-8 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#5B7FFF]/15 via-purple-500/10 to-rose-400/10 p-8 backdrop-blur-xl">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <div>
+                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] backdrop-blur">
+                  <Heart className="h-3 w-3 fill-rose-400 text-rose-400" /> Secure Client Portal
+                </div>
+                <h1 className="text-5xl font-semibold tracking-tight md:text-6xl">
+                  {first || "—"}{" "}
+                  {second && (
+                    <>
+                      <span className="text-white/50">&</span> {second}
+                    </>
+                  )}
+                </h1>
+                <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-white/60">
+                  {featured?.wedding_date && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-4 w-4" />
+                      {new Date(featured.wedding_date).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4" />
+                    {cityLabel}
+                  </span>
+                  {featured?.budget_amount != null && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CreditCard className="h-4 w-4" />
+                      {inr(featured.budget_amount)} budget
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] uppercase tracking-widest text-white/40">Countdown</div>
+                {cd ? (
+                  <div className="mt-2 flex items-start gap-3 tabular-nums">
+                    {[
+                      { v: cd.days, l: "days" },
+                      { v: cd.hours, l: "hrs" },
+                      { v: cd.mins, l: "min" },
+                      { v: cd.secs, l: "sec" },
+                    ].map((u) => (
+                      <div key={u.l}>
+                        <div className="text-4xl md:text-5xl font-semibold leading-none">
+                          {String(u.v).padStart(2, "0")}
+                        </div>
+                        <div className="mt-1 text-[10px] uppercase tracking-widest text-white/40">
+                          {u.l}
+                        </div>
                       </div>
-                      {m.active && (
-                        <span className="text-[10px] uppercase tracking-widest text-white/50">
-                          Current
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-1 text-sm text-white/50">No wedding date set</div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+            <div className="space-y-6">
+              {/* Journey — from pipeline stages */}
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
+                <div className="mb-5 flex items-center justify-between">
+                  <h2 className="text-sm font-medium text-white/80">Journey Milestone Checklist</h2>
+                  <span className="text-xs text-white/40">
+                    {done} of {total} · {Math.round((done / total) * 100)}%
+                  </span>
+                </div>
+                {milestones.length ? (
+                  <div className="space-y-3">
+                    {milestones.map((m, i) => (
+                      <motion.div
+                        key={m.title}
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: i * 0.04 }}
+                        className={`flex items-center gap-3 rounded-2xl border p-3 ${m.active ? "border-[#5B7FFF]/40 bg-[#5B7FFF]/10" : "border-white/5 bg-white/[0.02]"}`}
+                      >
+                        <span
+                          className={`inline-flex h-6 w-6 items-center justify-center rounded-full ${m.done ? "bg-emerald-400 text-black" : m.active ? "text-white" : "border border-white/15 bg-black text-white/40"}`}
+                          style={m.active ? { background: m.color } : undefined}
+                        >
+                          {m.done ? (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <Clock className="h-3 w-3" />
+                          )}
                         </span>
-                      )}
-                    </motion.div>
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-white/40">
-                  {featured
-                    ? "Assign this lead to a pipeline stage to see the journey."
-                    : "Add an upcoming wedding in CRM to activate the portal."}
-                </div>
-              )}
-            </div>
-
-            {/* Quick tiles */}
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
-                <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-rose-400 to-orange-300 opacity-20 blur-2xl" />
-                <ImageIcon className="h-4 w-4 text-white/70" />
-                <div className="mt-3 text-sm font-medium">Invitations</div>
-                <div className="mt-1 text-xs text-white/50">
-                  {clientInvites.length} linked ·{" "}
-                  {clientInvites.filter((i: any) => i.status === "published").length} published
-                </div>
-              </div>
-              <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
-                <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-violet-400 to-indigo-300 opacity-20 blur-2xl" />
-                <FileText className="h-4 w-4 text-white/70" />
-                <div className="mt-3 text-sm font-medium">Documents</div>
-                <div className="mt-1 text-xs text-white/50">
-                  {clientInvoices.length} invoice{clientInvoices.length === 1 ? "" : "s"}
-                </div>
-              </div>
-              <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
-                <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-emerald-400 to-teal-300 opacity-20 blur-2xl" />
-                <CreditCard className="h-4 w-4 text-white/70" />
-                <div className="mt-3 text-sm font-medium">Payments</div>
-                <div className="mt-1 text-xs text-white/50">
-                  {inr(paid)} paid · {inr(due)} due
-                </div>
-              </div>
-            </div>
-
-            {/* Invoices list */}
-            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-sm font-medium text-white/80">Invoices & Bills</h2>
-                <span className="text-xs text-white/40">{clientInvoices.length} total</span>
-              </div>
-              {clientInvoices.length ? (
-                <div className="divide-y divide-white/5">
-                  {clientInvoices.map((i) => (
-                    <div key={i.id} className="flex items-center justify-between py-2.5 text-xs">
-                      <div>
-                        <div className="font-medium text-white/90">{i.number}</div>
-                        <div className="text-white/40">
-                          {new Date(i.issued_at).toLocaleDateString()} · {i.status}
+                        <div className={`flex-1 text-sm ${m.done ? "text-white/50" : ""}`}>
+                          {m.title}
                         </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="tabular-nums">
-                          {inr(Number(i.amount) + Number(i.tax_amount))}
-                        </div>
-                        {i.due_date && (
-                          <div className="text-white/40">
-                            Due {new Date(i.due_date).toLocaleDateString()}
-                          </div>
+                        {m.active && (
+                          <span className="text-[10px] uppercase tracking-widest text-white/50">
+                            Current
+                          </span>
                         )}
+                      </motion.div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-white/40">
+                    {featured
+                      ? "Assign this lead to a pipeline stage to see the journey."
+                      : "Add an upcoming wedding in CRM to activate the portal."}
+                  </div>
+                )}
+              </div>
+
+              {/* Quick tiles */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+                  <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-rose-400 to-orange-300 opacity-20 blur-2xl" />
+                  <ImageIcon className="h-4 w-4 text-white/70" />
+                  <div className="mt-3 text-sm font-medium">Invitations</div>
+                  <div className="mt-1 text-xs text-white/50">
+                    {clientInvites.length} linked ·{" "}
+                    {clientInvites.filter((i: any) => i.status === "published").length} published
+                  </div>
+                </div>
+                <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+                  <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-violet-400 to-indigo-300 opacity-20 blur-2xl" />
+                  <FileText className="h-4 w-4 text-white/70" />
+                  <div className="mt-3 text-sm font-medium">Documents</div>
+                  <div className="mt-1 text-xs text-white/50">
+                    {clientInvoices.length} invoice{clientInvoices.length === 1 ? "" : "s"}
+                  </div>
+                </div>
+                <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+                  <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-emerald-400 to-teal-300 opacity-20 blur-2xl" />
+                  <CreditCard className="h-4 w-4 text-white/70" />
+                  <div className="mt-3 text-sm font-medium">Payments</div>
+                  <div className="mt-1 text-xs text-white/50">
+                    {inr(paid)} paid · {inr(due)} due
+                  </div>
+                </div>
+              </div>
+
+              {/* Invoices list */}
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-xl">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-sm font-medium text-white/80">Invoices & Bills</h2>
+                  <span className="text-xs text-white/40">{clientInvoices.length} total</span>
+                </div>
+                {clientInvoices.length ? (
+                  <div className="divide-y divide-white/5">
+                    {clientInvoices.map((i) => (
+                      <div key={i.id} className="flex items-center justify-between py-2.5 text-xs">
+                        <div>
+                          <div className="font-medium text-white/90">{i.number}</div>
+                          <div className="text-white/40">
+                            {new Date(i.issued_at).toLocaleDateString()} · {i.status}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="tabular-nums">
+                            {inr(Number(i.amount) + Number(i.tax_amount))}
+                          </div>
+                          {i.due_date && (
+                            <div className="text-white/40">
+                              Due {new Date(i.due_date).toLocaleDateString()}
+                            </div>
+                          )}
+                        </div>
                       </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-white/40">
+                    No invoices matched to this client yet.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              {/* Next payment */}
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+                <h2 className="text-sm font-medium">Next payment</h2>
+                {nextDue ? (
+                  <>
+                    <div className="mt-3 text-3xl font-semibold">
+                      {inr(Number(nextDue.amount) + Number(nextDue.tax_amount))}
                     </div>
-                  ))}
+                    <div className="mt-1 text-xs text-white/50">
+                      {nextDue.due_date
+                        ? `Due ${new Date(nextDue.due_date).toLocaleDateString()}`
+                        : "No due date"}{" "}
+                      · {nextDue.number}
+                    </div>
+                    <button className="mt-4 w-full rounded-xl bg-white py-2 text-xs font-medium text-black">
+                      Pay Now
+                    </button>
+                    <button className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 py-2 text-xs text-white/70">
+                      <Download className="h-3.5 w-3.5" />
+                      Invoice PDF
+                    </button>
+                  </>
+                ) : (
+                  <div className="mt-4 rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-white/40">
+                    All caught up — nothing due.
+                  </div>
+                )}
+              </div>
+
+              {/* Linked invites */}
+              <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="inline-flex items-center gap-2 text-sm font-medium">
+                    <Users className="h-4 w-4" />
+                    Wedding Invitations
+                  </h2>
+                  <span className="text-[10px] text-white/40">{clientInvites.length}</span>
+                </div>
+                {clientInvites.length ? (
+                  <div className="space-y-2">
+                    {clientInvites.slice(0, 6).map((i: any) => (
+                      <div
+                        key={i.id}
+                        className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-xs"
+                      >
+                        <div className="truncate">
+                          <div className="truncate font-medium text-white/90">
+                            {i.couple_name || "Untitled invite"}
+                          </div>
+                          <div className="text-white/40">/{i.slug}</div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] ${i.status === "published" ? "bg-emerald-400/20 text-emerald-300" : "bg-white/10 text-white/60"}`}
+                        >
+                          {i.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-white/40">No invites linked yet.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        </main>
+      ) : (
+        /* Photo Selection Workspace */
+        <main className="max-w-7xl mx-auto px-6 py-8">
+          {/* Sticky Stats Header */}
+          <div className="sticky top-[73px] z-20 mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#0a0a0b]/80 backdrop-blur-xl p-4 shadow-lg">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-[#5B7FFF]/10 border border-[#5B7FFF]/25 text-[11.5px] font-semibold text-[#5b7fff] tabular-nums">
+                {selectedPhotosCount} / {totalPhotosCount} Selected
+              </span>
+              <span className="text-xs text-white/40 hidden sm:inline">
+                Click photos to preview. Check overlay boxes to save selections.
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setIsCompareMode(!isCompareMode);
+                  setComparePaths([]);
+                }}
+                className={`h-9 px-4 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${isCompareMode ? "bg-white text-black border-white" : "border-white/10 bg-white/[0.03] text-white hover:bg-white/5"}`}
+              >
+                {isCompareMode ? <Grid className="h-3.5 w-3.5" /> : <Columns className="h-3.5 w-3.5" />}
+                {isCompareMode ? "Exit Compare" : "Compare Mode"}
+              </button>
+
+              {isSubmitted ? (
+                <div className="h-9 px-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Selections Submitted
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-white/40">
-                  No invoices matched to this client yet.
-                </div>
+                <button
+                  disabled={submitSelectionMutation.isPending || selectedPhotosCount === 0}
+                  onClick={() => submitSelectionMutation.mutate()}
+                  className="h-9 px-4 rounded-xl bg-white text-black font-semibold text-xs hover:bg-white/90 disabled:opacity-40 transition flex items-center gap-1"
+                >
+                  {submitSelectionMutation.isPending && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                  Submit Selections
+                </button>
               )}
             </div>
           </div>
 
-          <div className="space-y-6">
-            {/* Next payment */}
-            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
-              <h2 className="text-sm font-medium">Next payment</h2>
-              {nextDue ? (
-                <>
-                  <div className="mt-3 text-3xl font-semibold">
-                    {inr(Number(nextDue.amount) + Number(nextDue.tax_amount))}
-                  </div>
-                  <div className="mt-1 text-xs text-white/50">
-                    {nextDue.due_date
-                      ? `Due ${new Date(nextDue.due_date).toLocaleDateString()}`
-                      : "No due date"}{" "}
-                    · {nextDue.number}
-                  </div>
-                  <button className="mt-4 w-full rounded-xl bg-white py-2 text-xs font-medium text-black">
-                    Pay Now
-                  </button>
-                  <button className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 py-2 text-xs text-white/70">
-                    <Download className="h-3.5 w-3.5" />
-                    Invoice PDF
-                  </button>
-                </>
+          {/* Compare View Layout */}
+          {isCompareMode && (
+            <div className="mb-8 rounded-3xl border border-white/10 bg-white/[0.01] p-6 backdrop-blur-md">
+              <h3 className="text-sm font-semibold mb-4 text-white/80">Compare Mode side-by-side</h3>
+              {comparePhotos.length === 0 ? (
+                <div className="py-20 text-center text-xs text-white/40 border border-dashed border-white/10 rounded-2xl">
+                  Select two photos from the grid below to compare.
+                </div>
               ) : (
-                <div className="mt-4 rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-white/40">
-                  All caught up — nothing due.
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {comparePhotos.map((p: any) => (
+                    <div key={p.id} className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 group aspect-[4/3]">
+                      <img
+                        src={p.photoUrl}
+                        alt={p.fileName}
+                        className="w-full h-full object-contain"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent flex flex-end p-4 items-end justify-between">
+                        <span className="text-[11px] font-mono text-white/60 truncate max-w-[70%]">
+                          {p.fileName}
+                        </span>
+                        <button
+                          disabled={isSubmitted}
+                          onClick={() =>
+                            toggleSelectionMutation.mutate({
+                              photoPath: p.path,
+                              fileName: p.fileName,
+                              isSelected: !p.isSelected,
+                            })
+                          }
+                          className={`h-7 px-3 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition ${p.isSelected ? "bg-emerald-500 text-black" : "bg-black/60 text-white hover:bg-black/80"}`}
+                        >
+                          <Check className="h-3 w-3" />
+                          {p.isSelected ? "Selected" : "Select Photo"}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {comparePhotos.length === 1 && (
+                    <div className="flex items-center justify-center text-xs text-white/30 border border-dashed border-white/10 rounded-2xl aspect-[4/3]">
+                      Select a second photo to compare side-by-side.
+                    </div>
+                  )}
                 </div>
               )}
             </div>
+          )}
 
-            {/* Linked invites */}
-            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="inline-flex items-center gap-2 text-sm font-medium">
-                  <Users className="h-4 w-4" />
-                  Wedding Invitations
-                </h2>
-                <span className="text-[10px] text-white/40">{clientInvites.length}</span>
-              </div>
-              {clientInvites.length ? (
-                <div className="space-y-2">
-                  {clientInvites.slice(0, 6).map((i: any) => (
-                    <div
-                      key={i.id}
-                      className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-xs"
-                    >
-                      <div className="truncate">
-                        <div className="truncate font-medium text-white/90">
-                          {i.couple_name || "Untitled invite"}
-                        </div>
-                        <div className="text-white/40">/{i.slug}</div>
+          {/* Masonry Grid of event photos */}
+          {photosList.length === 0 ? (
+            <div className="py-20 border border-dashed border-white/10 rounded-3xl text-center text-white/40 text-sm">
+              <ImageIcon className="h-10 w-10 mx-auto opacity-20 mb-3" />
+              No photos have been uploaded by the studio for your event yet.
+            </div>
+          ) : (
+            <div className="columns-1 sm:columns-2 md:columns-3 lg:columns-4 gap-6 space-y-6">
+              {photosList.map((p) => {
+                const isCompared = comparePaths.includes(p.path);
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => handlePhotoClick(p)}
+                    className={`break-inside-avoid relative overflow-hidden rounded-2xl border transition-all cursor-pointer group bg-white/[0.02] ${isCompared ? "border-amber-400 ring-2 ring-amber-400/20" : p.isSelected ? "border-emerald-500/40" : "border-white/10 hover:border-white/20"}`}
+                  >
+                    <img
+                      src={p.photoUrl}
+                      alt={p.fileName}
+                      className="w-full h-auto object-cover max-h-[480px] group-hover:scale-[1.01] transition-transform duration-300"
+                    />
+
+                    {/* Checkbox overlay */}
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3.5 pointer-events-none">
+                      <div className="flex items-center justify-between pointer-events-auto">
+                        <button
+                          disabled={isSubmitted}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelectionMutation.mutate({
+                              photoPath: p.path,
+                              fileName: p.fileName,
+                              isSelected: !p.isSelected,
+                            });
+                          }}
+                          className={`h-7 w-7 rounded-full flex items-center justify-center backdrop-blur shadow-md transition ${p.isSelected ? "bg-emerald-500 text-black" : "bg-black/60 text-white hover:bg-black/80"}`}
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                        </button>
+
+                        {isCompareMode && (
+                          <span className={`text-[10px] px-2 py-0.5 rounded backdrop-blur ${isCompared ? "bg-amber-400 text-black font-semibold" : "bg-black/60 text-white/80"}`}>
+                            {isCompared ? `Compare #${comparePaths.indexOf(p.path) + 1}` : "Compare"}
+                          </span>
+                        )}
                       </div>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] ${i.status === "published" ? "bg-emerald-400/20 text-emerald-300" : "bg-white/10 text-white/60"}`}
-                      >
-                        {i.status}
-                      </span>
+                      <div className="text-[11px] font-mono text-white/70 truncate">
+                        {p.fileName}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-xs text-white/40">No invites linked yet.</div>
-              )}
+
+                    {/* Persistent check/number indicators */}
+                    {p.isSelected && !isCompared && (
+                      <div className="absolute top-3 right-3 h-6 w-6 rounded-full bg-emerald-500 text-black flex items-center justify-center shadow-md">
+                        <Check className="h-3.5 w-3.5" />
+                      </div>
+                    )}
+                    {isCompared && (
+                      <div className="absolute top-3 right-3 h-6 px-2 rounded bg-amber-400 text-black text-[10px] font-bold flex items-center justify-center shadow-md">
+                        Compare #{comparePaths.indexOf(p.path) + 1}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* Lightbox / Preview Modal */}
+      {previewPhoto && (
+        <div
+          onClick={() => setPreviewPhoto(null)}
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-6"
+        >
+          <button
+            onClick={() => setPreviewPhoto(null)}
+            className="absolute top-6 right-6 h-10 w-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-5xl max-h-[80vh] flex flex-col items-center"
+          >
+            <img
+              src={previewPhoto.photoUrl}
+              alt={previewPhoto.fileName}
+              className="max-w-full max-h-[75vh] object-contain rounded-lg"
+            />
+            <div className="mt-4 flex items-center justify-between w-full text-xs text-white/60">
+              <span className="font-mono">{previewPhoto.fileName}</span>
+              <button
+                disabled={isSubmitted}
+                onClick={() => {
+                  toggleSelectionMutation.mutate({
+                    photoPath: previewPhoto.path,
+                    fileName: previewPhoto.fileName,
+                    isSelected: !previewPhoto.isSelected,
+                  });
+                  setPreviewPhoto((prev: any) => ({ ...prev, isSelected: !prev.isSelected }));
+                }}
+                className={`h-8 px-4 rounded-xl font-semibold flex items-center gap-1.5 transition ${previewPhoto.isSelected ? "bg-emerald-500 text-black" : "bg-white/10 text-white hover:bg-white/20"}`}
+              >
+                <Check className="h-4 w-4" />
+                {previewPhoto.isSelected ? "Selected" : "Select Photo"}
+              </button>
             </div>
           </div>
         </div>
-      </main>
+      )}
     </div>
   );
+}
+
+function daysUntil(date: string | null | undefined): number | null {
+  if (!date) return null;
+  const target = new Date(date);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  target.setHours(0, 0, 0, 0);
+  const diffTime = target.getTime() - today.getTime();
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
 
 function ClientPortalAdminView() {
   const listFn = useServerFn(listClients);
   const createFn = useServerFn(createClientUser);
   const deleteFn = useServerFn(deleteClient);
+  const togglePaymentFn = useServerFn(setClientPaymentStatus);
 
   const { data: clients, refetch, isLoading } = useQuery({
     queryKey: ["admin-clients"],
     queryFn: () => listFn(),
+  });
+
+  const togglePaymentMutation = useMutation({
+    mutationFn: (v: { clientId: string; isPaid: boolean }) => togglePaymentFn({ data: v }),
+    onSuccess: () => {
+      refetch();
+      toast.success("Payment status updated successfully!");
+    },
+    onError: (err: any) => {
+      toast.error("Could not update payment status", { description: err?.message ?? String(err) });
+    },
   });
 
   const [email, setEmail] = useState("");
@@ -526,9 +882,10 @@ function ClientPortalAdminView() {
   const [password, setPassword] = useState("");
   const [createdUser, setCreatedUser] = useState<any>(null);
   const [search, setSearch] = useState("");
+  const [selectedClient, setSelectedClient] = useState<any | null>(null);
 
   const createMutation = useMutation({
-    mutationFn: (v: { email: string; fullName: string; password?: string }) => createFn(v),
+    mutationFn: (v: { email: string; fullName: string; password?: string }) => createFn({ data: v }),
     onSuccess: (res) => {
       refetch();
       setEmail("");
@@ -543,7 +900,7 @@ function ClientPortalAdminView() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteFn({ id }),
+    mutationFn: (id: string) => deleteFn({ data: { id } }),
     onSuccess: () => {
       refetch();
       toast.success("Client account removed successfully.");
@@ -624,33 +981,89 @@ function ClientPortalAdminView() {
                 <thead>
                   <tr className="border-b border-white/10 text-white/40 font-medium uppercase tracking-wider text-[10px]">
                     <th className="pb-3 font-medium">Client Info</th>
-                    <th className="pb-3 font-medium">Email</th>
+                    <th className="pb-3 font-medium">Wedding Countdown</th>
+                    <th className="pb-3 font-medium">Payment Status</th>
+                    <th className="pb-3 font-medium">Album Selections</th>
                     <th className="pb-3 font-medium">Created At</th>
                     <th className="pb-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {filtered.map((c) => (
-                    <tr key={c.id} className="group">
-                      <td className="py-4 pr-3 font-medium text-white/95">{c.fullName}</td>
-                      <td className="py-4 pr-3 text-white/60">{c.email}</td>
-                      <td className="py-4 pr-3 text-white/40">
-                        {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
-                      </td>
-                      <td className="py-4 text-right">
-                        <button
-                          onClick={() => {
-                            if (confirm(`Are you sure you want to delete ${c.fullName}'s login?`)) {
-                              deleteMutation.mutate(c.id);
-                            }
-                          }}
-                          className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-white/10 text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filtered.map((c) => {
+                    const days = c.weddingDate ? daysUntil(c.weddingDate) : null;
+                    return (
+                      <tr
+                        key={c.id}
+                        onClick={() => setSelectedClient(c)}
+                        className="group cursor-pointer hover:bg-white/[0.02] transition"
+                      >
+                        <td className="py-4 pr-3">
+                          <div className="font-medium text-white/95">{c.fullName}</div>
+                          <div className="text-[10.5px] text-white/45">{c.email}</div>
+                        </td>
+                        <td className="py-4 pr-3 text-white/60">
+                          {days !== null ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="h-3.5 w-3.5 text-white/40" />
+                              {days} days left
+                            </span>
+                          ) : (
+                            <span className="text-white/30">—</span>
+                          )}
+                        </td>
+                        <td className="py-4 pr-3">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const targetStatus = !c.isFeaturesUnlocked;
+                              if (confirm(`Mark ${c.fullName} as ${targetStatus ? "PAID" : "UNPAID"}?`)) {
+                                togglePaymentMutation.mutate({ clientId: c.id, isPaid: targetStatus });
+                              }
+                            }}
+                            className="transition hover:scale-105 active:scale-95"
+                            title={c.isFeaturesUnlocked ? "Click to mark as Unpaid" : "Click to mark as Paid"}
+                          >
+                            {c.isFeaturesUnlocked ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10.5px] font-semibold hover:bg-emerald-500/20">
+                                Paid (₹999)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10.5px] font-semibold hover:bg-amber-500/20">
+                                Unpaid (Record)
+                              </span>
+                            )}
+                          </button>
+                        </td>
+                        <td className="py-4 pr-3">
+                          {c.isAlbumSubmitted ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[10.5px] font-semibold">
+                              Submitted
+                            </span>
+                          ) : (
+                            <span className="text-white/60 tabular-nums">
+                              {c.albumSelectedCount} / {c.albumTotalCount} selected
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-4 pr-3 text-white/40">
+                          {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
+                        </td>
+                        <td className="py-4 text-right">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (confirm(`Are you sure you want to delete ${c.fullName}'s login?`)) {
+                                deleteMutation.mutate(c.id);
+                              }
+                            }}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-white/10 text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -776,6 +1189,389 @@ function ClientPortalAdminView() {
           </AnimatePresence>
         </div>
       </div>
+      <AnimatePresence>
+        {selectedClient && (
+          <ClientDetailsDrawer
+            client={selectedClient}
+            onClose={() => setSelectedClient(null)}
+            refetchClients={refetch}
+          />
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+interface ClientDetailsDrawerProps {
+  client: any | null;
+  onClose: () => void;
+  refetchClients: () => void;
+}
+
+function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsDrawerProps) {
+  const getDetails = useServerFn(getClientFinanceDetails);
+  const createInv = useServerFn(createInvoice);
+  const recordPay = useServerFn(recordPayment);
+
+  const [tab, setTab] = useState<"invoices" | "payment" | "invoice">("invoices");
+  
+  // Payment Form State
+  const [payInvoiceId, setPayInvoiceId] = useState("");
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("cash");
+  const [payReference, setPayReference] = useState("");
+
+  // Invoice Form State
+  const [invAmount, setInvAmount] = useState("");
+  const [invDueDate, setInvDueDate] = useState("");
+  const [invNotes, setInvNotes] = useState("");
+
+  const { data, refetch, isLoading } = useQuery({
+    queryKey: ["client-finance", client?.leadId],
+    queryFn: () => getDetails({ data: { leadId: client!.leadId } }),
+    enabled: !!client && !!client.leadId,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (v: { client_name: string; amount: number; due_date?: string; notes?: string; lead_id?: string; }) => createInv({ data: v }),
+    onSuccess: () => {
+      refetch();
+      refetchClients();
+      toast.success("Invoice created successfully!");
+      setTab("invoices");
+      setInvAmount("");
+      setInvDueDate("");
+      setInvNotes("");
+    },
+    onError: (e: any) => {
+      toast.error("Failed to create invoice", { description: e.message });
+    }
+  });
+
+  const recordMutation = useMutation({
+    mutationFn: (v: { invoice_id?: string; amount: number; method: string; reference?: string; client_name?: string; }) => recordPay({ data: v }),
+    onSuccess: () => {
+      refetch();
+      refetchClients();
+      toast.success("Payment recorded successfully!");
+      setTab("invoices");
+      setPayAmount("");
+      setPayReference("");
+    },
+    onError: (e: any) => {
+      toast.error("Failed to record payment", { description: e.message });
+    }
+  });
+
+  useEffect(() => {
+    if (data?.invoices?.length && !payInvoiceId) {
+      const open = data.invoices.find((i: Invoice) => i.status !== "paid");
+      setPayInvoiceId(open?.id || data.invoices[0].id);
+    }
+  }, [data, payInvoiceId]);
+
+  if (!client) return null;
+
+  const invoices = data?.invoices ?? [];
+  const payments = data?.payments ?? [];
+
+  const totalInvoiced = invoices.reduce((sum: number, i: Invoice) => sum + Number(i.amount) + Number(i.tax_amount), 0);
+  const totalPaid = payments.reduce((sum: number, p: Payment) => sum + Number(p.amount), 0);
+  const balanceDue = totalInvoiced - totalPaid;
+
+  const handleRecordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payInvoiceId || !payAmount) return;
+    recordMutation.mutate({
+      invoice_id: payInvoiceId,
+      amount: Number(payAmount),
+      method: payMethod,
+      reference: payReference || undefined,
+      client_name: client.fullName,
+    });
+  };
+
+  const handleInvoiceSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invAmount) return;
+    createMutation.mutate({
+      client_name: client.fullName,
+      amount: Number(invAmount),
+      due_date: invDueDate || undefined,
+      notes: invNotes || undefined,
+      lead_id: client.leadId,
+    });
+  };
+
+  return (
+    <>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+      />
+      <motion.aside
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "100%" }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+        className="fixed top-0 right-0 z-50 h-screen w-full sm:w-[540px] bg-[#0d0d0f] border-l border-white/10 overflow-y-auto p-6 text-white"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-6">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-[#a8bcff] font-semibold">Client Details</div>
+            <h2 className="text-xl font-bold mt-1 text-white/95">{client.fullName}</h2>
+            <p className="text-xs text-white/40 mt-0.5">{client.email}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="h-8 w-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 transition"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Finance Stats Grid */}
+        <div className="grid grid-cols-3 gap-3 mb-6">
+          <div className="rounded-xl border border-white/5 bg-white/[0.01] p-3 text-center">
+            <div className="text-[9px] uppercase tracking-wider text-white/40">Total Invoiced</div>
+            <div className="text-[15px] font-semibold mt-1">₹{totalInvoiced.toLocaleString("en-IN")}</div>
+          </div>
+          <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/[0.01] p-3 text-center">
+            <div className="text-[9px] uppercase tracking-wider text-emerald-400/50">Total Paid</div>
+            <div className="text-[15px] font-semibold text-emerald-400 mt-1">₹{totalPaid.toLocaleString("en-IN")}</div>
+          </div>
+          <div className="rounded-xl border border-amber-500/10 bg-amber-500/[0.01] p-3 text-center">
+            <div className="text-[9px] uppercase tracking-wider text-amber-400/50">Balance Due</div>
+            <div className="text-[15px] font-semibold text-amber-400 mt-1">₹{Math.max(0, balanceDue).toLocaleString("en-IN")}</div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex border-b border-white/5 mb-5 text-xs">
+          <button
+            onClick={() => setTab("invoices")}
+            className={`pb-2.5 px-4 font-medium transition ${tab === "invoices" ? "text-white border-b-2 border-white" : "text-white/40 hover:text-white/60"}`}
+          >
+            Invoices & Payments
+          </button>
+          <button
+            onClick={() => setTab("payment")}
+            className={`pb-2.5 px-4 font-medium transition ${tab === "payment" ? "text-white border-b-2 border-white" : "text-white/40 hover:text-white/60"}`}
+          >
+            Record Payment
+          </button>
+          <button
+            onClick={() => setTab("invoice")}
+            className={`pb-2.5 px-4 font-medium transition ${tab === "invoice" ? "text-white border-b-2 border-white" : "text-white/40 hover:text-white/60"}`}
+          >
+            Create Invoice
+          </button>
+        </div>
+
+        {isLoading ? (
+          <div className="py-12 flex justify-center text-white/40">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+        ) : tab === "invoices" ? (
+          <div className="space-y-6">
+            {/* Invoices List */}
+            <div>
+              <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest mb-3">Invoices</h3>
+              {invoices.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-white/40">
+                  No invoices created for this client.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {invoices.map((inv: Invoice) => (
+                    <div
+                      key={inv.id}
+                      className="rounded-xl border border-white/5 bg-white/[0.02] p-3 flex items-center justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10.5px] font-medium">{inv.number}</span>
+                          <span className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${
+                            inv.status === "paid" ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-400" : "border-amber-500/20 bg-amber-500/5 text-amber-400"
+                          }`}>
+                            {inv.status}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-white/40 mt-1">
+                          Due: {inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-IN") : "—"}
+                        </div>
+                      </div>
+                      <div className="text-right flex items-center gap-3">
+                        <div>
+                          <div className="font-semibold text-xs text-white/90">
+                            ₹{(Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN")}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => window.open(`/app/finance/invoices/${inv.id}`, "_blank")}
+                          className="h-7 px-2 rounded-lg border border-white/10 hover:bg-white/5 text-[10.5px] font-medium flex items-center gap-1 transition"
+                          title="Open Invoice Print/PDF"
+                        >
+                          <Download className="h-3 w-3" /> PDF
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Payments List */}
+            <div>
+              <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest mb-3">Recorded Payments</h3>
+              {payments.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-white/40">
+                  No payments recorded yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {payments.map((pay: Payment) => (
+                    <div
+                      key={pay.id}
+                      className="rounded-xl border border-white/5 bg-white/[0.01] p-3 flex items-center justify-between"
+                    >
+                      <div>
+                        <div className="text-xs font-medium capitalize text-white/90">
+                          {pay.method.replace("razorpay_", "").replace("_", " ")}
+                        </div>
+                        {pay.reference && (
+                          <div className="text-[10px] text-white/40 mt-0.5 font-mono">
+                            Ref: {pay.reference}
+                          </div>
+                        )}
+                        <div className="text-[9px] text-white/35 mt-1">
+                          Received: {new Date(pay.received_at).toLocaleDateString("en-IN")}
+                        </div>
+                      </div>
+                      <div className="text-right font-semibold text-xs text-emerald-400">
+                        + ₹{Number(pay.amount).toLocaleString("en-IN")}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : tab === "payment" ? (
+          <form onSubmit={handleRecordSubmit} className="space-y-4">
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Select Invoice</label>
+              <select
+                value={payInvoiceId}
+                onChange={(e) => setPayInvoiceId(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white focus:outline-none"
+              >
+                {invoices.map((inv: Invoice) => (
+                  <option key={inv.id} value={inv.id} className="bg-[#0d0d0f] text-white">
+                    {inv.number} (₹{ (Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN") } - {inv.status})
+                  </option>
+                ))}
+                {invoices.length === 0 && <option value="">No invoices found</option>}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Amount (₹)</label>
+              <input
+                required
+                type="number"
+                min="1"
+                placeholder="Enter paid amount"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Payment Method</label>
+              <select
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white focus:outline-none"
+              >
+                <option value="cash" className="bg-[#0d0d0f]">Cash</option>
+                <option value="upi" className="bg-[#0d0d0f]">UPI (GPay / PhonePe / Paytm)</option>
+                <option value="card" className="bg-[#0d0d0f]">Card (Credit / Debit)</option>
+                <option value="bank_transfer" className="bg-[#0d0d0f]">Bank Transfer (NEFT/IMPS)</option>
+                <option value="other" className="bg-[#0d0d0f]">Other</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Reference (Optional)</label>
+              <input
+                type="text"
+                placeholder="TXN ID, Cash details, Check no."
+                value={payReference}
+                onChange={(e) => setPayReference(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={recordMutation.isPending || invoices.length === 0}
+              className="w-full h-9 mt-2 rounded-xl bg-white text-black font-semibold text-xs hover:bg-white/90 transition disabled:opacity-40"
+            >
+              {recordMutation.isPending ? "Recording..." : "Record Payment"}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleInvoiceSubmit} className="space-y-4">
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Amount (₹, ex-GST)</label>
+              <input
+                required
+                type="number"
+                min="1"
+                placeholder="e.g. 150000"
+                value={invAmount}
+                onChange={(e) => setInvAmount(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Due Date</label>
+              <input
+                type="date"
+                value={invDueDate}
+                onChange={(e) => setInvDueDate(e.target.value)}
+                className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Notes (Optional)</label>
+              <textarea
+                placeholder="Invoice notes, milestone definitions..."
+                value={invNotes}
+                onChange={(e) => setInvNotes(e.target.value)}
+                rows={3}
+                className="w-full rounded-xl bg-white/[0.03] border border-white/10 p-3 text-xs text-white placeholder-white/30 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="w-full h-9 mt-2 rounded-xl bg-white text-black font-semibold text-xs hover:bg-white/90 transition disabled:opacity-40"
+            >
+              {createMutation.isPending ? "Creating Invoice..." : "Create Invoice"}
+            </button>
+          </form>
+        )}
+      </motion.aside>
+    </>
   );
 }

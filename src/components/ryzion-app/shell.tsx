@@ -13,6 +13,7 @@ import {
 
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
+import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
 import {
   Users,
@@ -138,13 +139,15 @@ export function useSessionUser() {
                 .toUpperCase() || "I";
 
             let impPlan = "FREE";
+            let impOrgName = null;
             if (impProfile.current_organization_id) {
               const { data: org } = await supabase
                 .from("organizations")
-                .select("plan")
+                .select("name, plan")
                 .eq("id", impProfile.current_organization_id)
                 .maybeSingle();
               if (org?.plan) impPlan = org.plan;
+              if (org?.name) impOrgName = org.name;
             }
 
             cachedUser = {
@@ -160,6 +163,7 @@ export function useSessionUser() {
                 : null,
               studio: impProfile.studio || null,
               plan: impPlan,
+              organization_name: impOrgName,
             };
             cachedLoading = false;
             cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -177,13 +181,15 @@ export function useSessionUser() {
             .toUpperCase() || "R";
 
         let userPlan = "FREE";
+        let userOrgName = null;
         if (profile?.current_organization_id) {
           const { data: org } = await supabase
             .from("organizations")
-            .select("plan")
+            .select("name, plan")
             .eq("id", profile.current_organization_id)
             .maybeSingle();
           if (org?.plan) userPlan = org.plan;
+          if (org?.name) userOrgName = org.name;
         }
 
         cachedUser = {
@@ -199,6 +205,7 @@ export function useSessionUser() {
             : null,
           studio: profile?.studio || null,
           plan: userPlan,
+          organization_name: userOrgName,
         };
         cachedLoading = false;
         cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -405,7 +412,7 @@ export function Layout({
     // Module Security Guard (Enforce backend & route security)
     const ROUTE_MODULE_MAP: Record<string, string> = {
       "/app/crm": "crm",
-      "/app/client-portal": "client-portal",
+      "/app/client-portal": "clients",
       "/app/marketplace": "marketplace",
       "/app/vendor": "vendors",
       "/app/projects": "projects",
@@ -616,7 +623,9 @@ function Sidebar({ activePath }: { activePath: string }) {
             <Heart className="h-5 w-5 fill-rose-400/20" />
           </div>
           <div>
-            <div className="text-[13px] font-bold text-white leading-none">Bride & Groom</div>
+            <div className="text-[13px] font-bold text-white leading-none">
+              {user.organization_name || "Bride & Groom"}
+            </div>
             <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">
               Wedding Portal
             </div>
@@ -1247,9 +1256,9 @@ function DashboardContent() {
         .eq("organization_id", activeOrg.id),
 
       // 6. CRM leads & stages (for conversion, pipeline and activities)
-      supabase
+      (supabase as any)
         .from("crm_leads")
-        .select("id, budget_amount, stage_id, couple_name, created_at, source, city")
+        .select("id, budget_amount, stage_id, couple_name, created_at, source, city, is_album_submitted")
         .eq("organization_id", activeOrg.id),
       supabase
         .from("crm_stages")
@@ -1263,7 +1272,7 @@ function DashboardContent() {
       const invs = invoices.data ?? [];
       const projs = projects.data ?? [];
       const strg = storage.data ?? [];
-      const lds = leads.data ?? [];
+      const lds: any[] = leads.data ?? [];
       const stgs = stages.data ?? [];
 
       // Compute shoots count
@@ -1373,6 +1382,20 @@ function DashboardContent() {
         });
       });
 
+      // c. Album submission activities
+      lds
+        .filter((l) => l.is_album_submitted)
+        .slice(0, 2)
+        .forEach((l) => {
+          activities.push({
+            icon: ImageIcon,
+            color: "text-amber-400",
+            text: `${l.couple_name} submitted album`,
+            time: "1d",
+            sub: "Wedding Album selection complete",
+          });
+        });
+
       if (activities.length === 0) {
         activities.push({
           icon: CheckCircle2,
@@ -1427,6 +1450,8 @@ function DashboardContent() {
     return `₹${(val / 1000).toFixed(0)}K`;
   };
 
+  const labels = getBusinessLabels((activeOrg as any)?.business_type);
+
   return (
     <div className="mx-auto max-w-7xl pt-8 space-y-6">
       {/* Greeting */}
@@ -1437,9 +1462,9 @@ function DashboardContent() {
             Good morning, {user?.full_name?.split(" ")[0] ?? "User"}.
           </h1>
           <p className="mt-2 text-[14px] text-white/50">
-            You have <span className="text-white">{stats.shootsCount} shoots scheduled</span>,{" "}
+            You have <span className="text-white">{stats.shootsCount} {labels.event.toLowerCase()}s scheduled</span>,{" "}
             <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
-            invoices, and <span className="text-white">{stats.albumsCount} galleries</span> active.
+            invoices, and <span className="text-white">{stats.albumsCount} {labels.deliverable.toLowerCase()}</span> active.
           </p>
         </div>
         <div className="flex gap-2">

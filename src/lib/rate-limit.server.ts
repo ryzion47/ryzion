@@ -157,6 +157,10 @@ export const RL_POLICIES = {
     limit: num(process.env.RL_WEBHOOK_LIMIT, 600),
     windowSeconds: num(process.env.RL_WEBHOOK_WINDOW, 60),
   },
+  lead_create: {
+    limit: num(process.env.RL_LEAD_CREATE_LIMIT, 30),
+    windowSeconds: num(process.env.RL_LEAD_CREATE_WINDOW, 3600),
+  },
 } as const;
 
 export type BucketName = keyof typeof RL_POLICIES;

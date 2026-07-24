@@ -32,7 +32,7 @@ export const listStorageOverview = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase } = context;
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
-      supabase.from("storage_buckets").select("*").order("tier"),
+      supabase.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
       supabase
         .from("storage_assets")
         .select(
@@ -40,13 +40,13 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         )
         .order("bytes", { ascending: false })
         .limit(50),
-      supabase.from("storage_tier_rules").select("*").eq("enabled", true),
+      (supabase as any).from("storage_tier_rules").select("*").eq("enabled", true),
       supabase
         .from("storage_pipeline_jobs")
         .select("id,asset_id,kind,status,updated_at")
         .order("updated_at", { ascending: false })
         .limit(20),
-      supabase.from("storage_usage_by_org").select("*").maybeSingle(),
+      supabase.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
     ]);
     return {
       buckets: buckets.data ?? [],
@@ -90,6 +90,27 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     const organizationId = profile?.current_organization_id ?? null;
     if (!organizationId) {
       throw new Response("Organization not resolved", { status: 400 });
+    }
+
+    // 2.5. Enforce organizational storage quota (Task H-3)
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
+    const maxBytes = permissions.maxStorageMb * 1024 * 1024;
+
+    const { data: usageRow } = await supabase
+      .from("storage_usage_by_org")
+      .select("bytes_total")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+
+    const currentBytes = Number((usageRow as any)?.bytes_total ?? 0);
+    const requestedBytes = data.size ?? 0;
+
+    if (currentBytes + requestedBytes > maxBytes) {
+      throw new Response(
+        `Storage quota exceeded. Your workspace uses ${Math.round(currentBytes / (1024 * 1024))} MB of ${permissions.maxStorageMb} MB. Please upgrade your plan or purchase a storage pack.`,
+        { status: 402 },
+      );
     }
 
     // 3. Build tenant-scoped object key.
@@ -181,6 +202,25 @@ export const finalizeUpload = createServerFn({ method: "POST" })
         "Upload not confirmed at storage backend. The signed URL may have expired.",
         { status: 409 },
       );
+    }
+
+    // Validate server-side MIME type and extension to reject executable files (Task H-4)
+    const detectedMime = (head.contentType ?? "").toLowerCase();
+    const FORBIDDEN_MIMES = [
+      "application/x-executable",
+      "application/x-msdownload",
+      "application/x-sh",
+      "application/x-php",
+      "text/x-php",
+    ];
+    if (
+      FORBIDDEN_MIMES.includes(detectedMime) ||
+      asset.path.endsWith(".exe") ||
+      asset.path.endsWith(".php") ||
+      asset.path.endsWith(".sh") ||
+      asset.path.endsWith(".bat")
+    ) {
+      throw new Response("Invalid file type: Executable files are strictly forbidden.", { status: 400 });
     }
 
     const { data: updated, error: upErr } = await supabase
@@ -383,3 +423,180 @@ export const retierAsset = createServerFn({ method: "POST" })
 
     return updated;
   });
+
+export const getAlbumPhotos = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { z } = await import("zod");
+
+    // 1. Get client profile
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      throw new Error("Client is not linked to a studio.");
+    }
+
+    // 2. Get client lead
+    const { data: lead } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .select("id, is_album_submitted")
+      .eq("client_user_id", userId)
+      .maybeSingle();
+
+    if (!lead) {
+      throw new Error("No linked CRM lead found for this client.");
+    }
+
+    // 3. Get image assets for this organization
+    const { data: assets } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id, original_name, path, bytes")
+      .eq("organization_id", profile.current_organization_id)
+      .like("mime", "image/%");
+
+    // 4. Get current client selections
+    const { data: selections } = await (supabaseAdmin as any)
+      .from("client_album_selections")
+      .select("photo_url, is_selected")
+      .eq("client_user_id", userId);
+
+    const selectionMap = new Map<string, boolean>();
+    (selections ?? []).forEach((s: any) => {
+      selectionMap.set(s.photo_url, s.is_selected);
+    });
+
+    // 5. Sign URLs for rendering
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+
+    const photos = await Promise.all(
+      (assets ?? []).map(async (asset: any) => {
+        let signedUrl = "";
+        try {
+          const signed = await provider.signGet(asset.path, 3600); // 1 hour TTL
+          signedUrl = signed.url;
+        } catch (e) {
+          // Fallback or ignore
+        }
+        return {
+          id: asset.id,
+          path: asset.path,
+          fileName: asset.original_name,
+          photoUrl: signedUrl,
+          bytes: asset.bytes,
+          isSelected: selectionMap.get(asset.path) ?? false,
+        };
+      })
+    );
+
+    return {
+      photos,
+      leadId: lead.id,
+      organizationId: profile.current_organization_id,
+      isSubmitted: lead.is_album_submitted ?? false,
+    };
+  });
+
+export const togglePhotoSelection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        photoPath: z.string(),
+        fileName: z.string(),
+        isSelected: z.boolean(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Get client profile
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      throw new Error("Client is not linked to a studio.");
+    }
+
+    // 2. Get client lead
+    const { data: lead } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .select("id")
+      .eq("client_user_id", userId)
+      .maybeSingle();
+
+    if (!lead) {
+      throw new Error("No linked CRM lead found for this client.");
+    }
+
+    // 3. Upsert selection
+    const { error } = await (supabaseAdmin as any).from("client_album_selections").upsert(
+      {
+        organization_id: profile.current_organization_id,
+        client_user_id: userId,
+        lead_id: lead.id,
+        photo_url: data.photoPath,
+        file_name: data.fileName,
+        is_selected: data.isSelected,
+        selected_at: new Date().toISOString(),
+      },
+      {
+        onConflict: "client_user_id,photo_url",
+      }
+    );
+
+    if (error) throw new Error(`Failed to toggle selection: ${error.message}`);
+    return { ok: true };
+  });
+
+export const submitAlbumSelection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Get client profile & lead
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+
+    if (!profile?.current_organization_id) {
+      throw new Error("Client is not linked to a studio.");
+    }
+
+    const { data: lead } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .select("id")
+      .eq("client_user_id", userId)
+      .maybeSingle();
+
+    if (!lead) {
+      throw new Error("No linked CRM lead found.");
+    }
+
+    // 2. Update lead selection status and update last activity
+    const { error } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .update({
+        is_album_submitted: true,
+        last_activity_at: new Date().toISOString(),
+      })
+      .eq("id", lead.id);
+
+    if (error) throw new Error(`Failed to submit selection: ${error.message}`);
+    return { ok: true };
+  });
+

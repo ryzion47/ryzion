@@ -19,6 +19,9 @@ import {
 import { Nav } from "./nav";
 import { Footer } from "./rest";
 
+import { useServerFn } from "@tanstack/react-start";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
+
 import {
   PERSONAL_PLANS,
   BUSINESS_PLANS,
@@ -112,10 +115,44 @@ export function PricingPage() {
     return 1 - (resolved.annualDiscountApplied || 20) / 100;
   }, [isYearly]);
 
+  // Fetch public pricing data dynamically from Supabase database
+  const fetchPricingFn = useServerFn(getPublicPricingData);
+  const [dbPricing, setDbPricing] = useState<{ plans: any[]; storagePacks: any[]; offer: any } | null>(null);
+
+  useEffect(() => {
+    fetchPricingFn()
+      .then((data) => setDbPricing(data))
+      .catch((err) => console.error("Failed to load DB pricing:", err));
+  }, []);
+
+  // Merge DB plans into business plans
+  const dynamicBusinessPlans = useMemo(() => {
+    if (!dbPricing?.plans || dbPricing.plans.length === 0) return BUSINESS_PLANS;
+
+    return BUSINESS_PLANS.map((plan) => {
+      const dbMatch = dbPricing.plans.find((p: any) => p.code.toLowerCase() === plan.id.toLowerCase());
+      if (!dbMatch) return plan;
+
+      return {
+        ...plan,
+        name: dbMatch.name || plan.name,
+        description: dbMatch.headline || plan.description,
+        priceMonthly: dbMatch.offer_price_monthly !== undefined && dbMatch.offer_price_monthly !== null ? dbMatch.offer_price_monthly : dbMatch.price_monthly,
+        storageGb: dbMatch.storage_included_gb || plan.storageGb,
+        storageDesc: dbMatch.storage_included_gb ? `${dbMatch.storage_included_gb} GB Included` : plan.storageDesc,
+        limits: {
+          ...plan.limits,
+          team: dbMatch.max_team_members >= 999 ? "Unlimited Team Seats" : `${dbMatch.max_team_members} Team Members`,
+        },
+        features: Array.isArray(dbMatch.features) && dbMatch.features.length > 0 ? dbMatch.features : plan.features,
+      };
+    });
+  }, [dbPricing]);
+
   // Find active plan details
   const activeBusinessPlan = useMemo(() => {
-    return BUSINESS_PLANS.find((p) => p.id === selectedPlanId) || null;
-  }, [selectedPlanId]);
+    return dynamicBusinessPlans.find((p) => p.id === selectedPlanId) || null;
+  }, [selectedPlanId, dynamicBusinessPlans]);
 
   const activePersonalPlan = useMemo(() => {
     return PERSONAL_PLANS.find((p) => p.id === selectedPlanId) || null;
@@ -581,7 +618,7 @@ export function PricingPage() {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleSelectPlan(plan.id);
+                    window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
                   }}
                   className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
                     selectedPlanId === plan.id
@@ -617,13 +654,13 @@ export function PricingPage() {
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 items-stretch">
-          {BUSINESS_PLANS.map((plan) => {
+          {dynamicBusinessPlans.map((plan) => {
             const isStudio = plan.id === "studio";
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
-            const originalPriceVal = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
+            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(plan.priceMonthly * (1 - (pricing.annualDiscountApplied || 20) / 100)) : plan.priceMonthly) : null;
+            const originalPriceVal = plan.priceMonthly > 0 ? (plan.regularPriceMonthly || Math.round(plan.priceMonthly * 1.5)) : null;
 
             return (
               <div
@@ -739,7 +776,7 @@ export function PricingPage() {
                   </div>
 
                   <ul className="mt-6 space-y-3.5 text-xs">
-                    {plan.features.map((feat) => (
+                    {plan.features.map((feat: string) => (
                       <li key={feat} className="flex items-start gap-2.5">
                         <div
                           className={`mt-0.5 rounded-full p-0.5 ${
@@ -775,7 +812,7 @@ export function PricingPage() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleSelectPlan(plan.id);
+                      window.location.href = `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
                       selectedPlanId === plan.id

@@ -87,7 +87,7 @@ export const getCrmBoard = createServerFn({ method: "GET" })
       supabase
         .from("crm_leads")
         .select(
-          "id,couple_name,contact_email,contact_phone,city,event_type,wedding_date,budget_amount,currency,source,notes,score,stage_id,position,status,updated_at",
+          "id,couple_name,contact_email,contact_phone,city,event_type,wedding_date,budget_amount,currency,source,notes,score,stage_id,position,status,updated_at,is_converted,client_user_id,is_features_unlocked,is_album_submitted",
         )
         .eq("pipeline_id", pipelineId)
         .order("position"),
@@ -106,9 +106,15 @@ export const createLead = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
+    // Enforce rate limit (Task H-5)
+    const { enforce } = await import("./rate-limit.server");
+    const hit = await enforce("lead_create", `user:${userId}`);
+    if (!hit.allowed) {
+      throw new Error(`Rate limit exceeded. Please wait ${hit.retryAfter} seconds before creating another lead.`);
+    }
+
     // Enforce subscription plan client (lead) limits
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: profile } = await supabaseAdmin
+    const { data: profile } = await supabase
       .from("profiles")
       .select("current_organization_id")
       .eq("id", userId)
@@ -122,10 +128,9 @@ export const createLead = createServerFn({ method: "POST" })
     const limit = permissions.maxClients;
 
     if (limit !== Infinity) {
-      const { count, error: countErr } = await supabaseAdmin
+      const { count, error: countErr } = await supabase
         .from("crm_leads")
-        .select("*", { count: "exact", head: true })
-        .eq("owner_id", userId);
+        .select("id", { count: "exact", head: true });
 
       if (countErr) throw countErr;
 
@@ -189,6 +194,17 @@ export const moveLead = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const { data: lead } = await (supabase as any)
+      .from("crm_leads")
+      .select("is_converted")
+      .eq("id", data.lead_id)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (lead?.is_converted) {
+      throw new Error("Converted clients cannot be moved back to other stages.");
+    }
+
     const { error } = await supabase
       .from("crm_leads")
       .update({
@@ -208,6 +224,19 @@ export const updateLead = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { id, ...patch } = data;
+
+    if (patch.stage_id) {
+      const { data: lead } = await (supabase as any)
+        .from("crm_leads")
+        .select("is_converted, stage_id")
+        .eq("id", id)
+        .eq("owner_id", userId)
+        .maybeSingle();
+      if (lead?.is_converted && patch.stage_id !== lead.stage_id) {
+        throw new Error("Converted clients cannot be moved to other stages.");
+      }
+    }
+
     const { error } = await supabase
       .from("crm_leads")
       .update(patch)
@@ -222,6 +251,18 @@ export const deleteLead = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    const { data: lead } = await (supabase as any)
+      .from("crm_leads")
+      .select("is_converted")
+      .eq("id", data.id)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (lead?.is_converted) {
+      throw new Error("Converted clients cannot be deleted.");
+    }
+
     const { error } = await supabase
       .from("crm_leads")
       .delete()
@@ -245,3 +286,272 @@ export const getUpcomingWeddings = createServerFn({ method: "GET" })
       .limit(8);
     return data ?? [];
   });
+
+export const convertLeadToClient = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        leadId: z.string().uuid(),
+        email: z.string().email(),
+        fullName: z.string().min(1),
+        password: z.string().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Fetch caller's profile organization
+    const { data: profile, error: profLookupErr } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const callerOrgId = profile?.current_organization_id;
+    if (profLookupErr || !callerOrgId) {
+      throw new Error("Caller has no active organization link.");
+    }
+
+    // 2. Verify lead exists and belongs to caller's org
+    const { data: lead, error: leadErr } = await supabaseAdmin
+      .from("crm_leads")
+      .select("id, owner_id, pipeline_id, couple_name, wedding_date")
+      .eq("id", data.leadId)
+      .eq("organization_id", callerOrgId)
+      .single();
+    if (leadErr || !lead) {
+      throw new Error("CRM lead not found or not owned by your organization.");
+    }
+
+    // 3. Register user in auth
+    const emailLower = data.email.trim().toLowerCase();
+    const { data: existingUser } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("email", emailLower)
+      .maybeSingle();
+    if (existingUser) {
+      throw new Error("User email is already registered.");
+    }
+
+    const pwd = data.password || "Client@" + Math.random().toString(36).substring(2, 10);
+
+    const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email: emailLower,
+      password: pwd,
+      email_confirm: true,
+      user_metadata: { full_name: data.fullName },
+    });
+    if (authErr || !authUser?.user) {
+      throw new Error(authErr?.message ?? "Failed to create client auth user.");
+    }
+    const newUid = authUser.user.id;
+
+    // 4. Create or update user profile (handling auto-create trigger)
+    const { error: profErr } = await (supabaseAdmin as any).from("profiles").upsert({
+      id: newUid,
+      email: emailLower,
+      full_name: data.fullName,
+      current_organization_id: callerOrgId,
+      user_type: "INVITATION",
+    });
+    if (profErr) {
+      await supabaseAdmin.auth.admin.deleteUser(newUid);
+      throw new Error(`Profile creation failed: ${profErr.message}`);
+    }
+
+    // 5. Setup user role and org membership
+    await supabaseAdmin.from("user_roles").insert({
+      user_id: newUid,
+      role: "client" as any,
+    });
+
+    await supabaseAdmin.from("organization_members").insert({
+      organization_id: callerOrgId,
+      user_id: newUid,
+      role: "client",
+      accepted_at: new Date().toISOString(),
+    });
+
+    // 5.5. Create invitation account if not exists
+    const { data: existingInvite } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", newUid)
+      .maybeSingle();
+
+    if (!existingInvite) {
+      const coupleNameStr = lead.couple_name || data.fullName;
+      
+      // Parse names
+      let bride = "Bride";
+      let groom = "Groom";
+      const clean = coupleNameStr.trim();
+      const splitters = [/\s+&\s+/, /\s+and\s+/i, /\s+\/\s+/, /\s+\+\s+/];
+      let splitDone = false;
+      for (const splitter of splitters) {
+        if (splitter.test(clean)) {
+          const parts = clean.split(splitter);
+          if (parts.length >= 2) {
+            bride = parts[0].trim() || "Bride";
+            groom = parts[1].trim() || "Groom";
+            splitDone = true;
+            break;
+          }
+        }
+      }
+      if (!splitDone) {
+        const firstSpace = clean.indexOf(" ");
+        if (firstSpace !== -1) {
+          bride = clean.slice(0, firstSpace).trim() || "Bride";
+          groom = clean.slice(firstSpace + 1).trim() || "Groom";
+        } else {
+          bride = clean || "Bride";
+          groom = "Groom";
+        }
+      }
+
+      // Generate slug
+      let baseSlug = coupleNameStr
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || "wedding";
+      let slug = baseSlug;
+      let slugExists = true;
+      let counter = 1;
+      while (slugExists) {
+        const { data: ext } = await supabaseAdmin
+          .from("invitation_accounts")
+          .select("id")
+          .eq("slug", slug)
+          .maybeSingle();
+        if (!ext) {
+          slugExists = false;
+        } else {
+          slug = `${baseSlug}-${counter}`;
+          counter++;
+        }
+      }
+
+      const eventDate = lead.wedding_date || new Date(Date.now() + 365*24*60*60*1000).toISOString().slice(0, 10);
+
+      const { error: inviteErr } = await supabaseAdmin
+        .from("invitation_accounts")
+        .insert({
+          user_id: newUid,
+          bride_name: bride,
+          groom_name: groom,
+          event_date: eventDate,
+          slug: slug,
+          status: "draft",
+          payment_status: "pending",
+        });
+
+      if (inviteErr) {
+        throw new Error(`Failed to create invitation account: ${inviteErr.message}`);
+      }
+    }
+
+    // 6. Find/Create 'Converted' stage in pipeline
+    let { data: convertedStage } = await supabaseAdmin
+      .from("crm_stages")
+      .select("id")
+      .eq("pipeline_id", lead.pipeline_id)
+      .eq("name", "Converted")
+      .maybeSingle();
+
+    if (!convertedStage) {
+      const { data: maxStage } = await supabaseAdmin
+        .from("crm_stages")
+        .select("position")
+        .eq("pipeline_id", lead.pipeline_id)
+        .order("position", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const nextPos = (maxStage?.position ?? -1) + 1;
+
+      const { data: newStage, error: stageErr } = await supabaseAdmin
+        .from("crm_stages")
+        .insert({
+          pipeline_id: lead.pipeline_id,
+          owner_id: lead.owner_id,
+          name: "Converted",
+          color: "#10B981",
+          position: nextPos,
+          is_won: true,
+        })
+        .select("id")
+        .single();
+      if (stageErr) {
+        throw new Error(`Failed to create 'Converted' stage: ${stageErr.message}`);
+      }
+      convertedStage = newStage;
+    }
+
+    // 7. Update CRM Lead linkage
+    const { error: updateErr } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .update({
+        client_user_id: newUid,
+        is_converted: true,
+        stage_id: convertedStage.id,
+      })
+      .eq("id", data.leadId);
+
+    if (updateErr) {
+      throw new Error(`Failed to update lead: ${updateErr.message}`);
+    }
+
+    return { email: emailLower, tempPassword: data.password ? undefined : pwd };
+  });
+
+export const unlockClientFeatures = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        leadId: z.string().uuid().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    let targetLeadId = data.leadId;
+    if (!targetLeadId) {
+      const { data: lead, error } = await (supabaseAdmin as any)
+        .from("crm_leads")
+        .select("id")
+        .eq("client_user_id", userId)
+        .maybeSingle();
+      if (error || !lead) throw new Error("No linked CRM lead found for this client.");
+      targetLeadId = lead.id;
+    }
+
+    const { error: updateErr } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .update({ is_features_unlocked: true })
+      .eq("id", targetLeadId);
+
+    if (updateErr) throw new Error(`Unlock failed: ${updateErr.message}`);
+    return { ok: true };
+  });
+
+export const getClientLead = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const { data, error } = await (supabase as any)
+      .from("crm_leads")
+      .select(
+        "id, couple_name, wedding_date, city, budget_amount, currency, is_features_unlocked, is_converted, client_user_id, is_album_submitted",
+      )
+      .eq("client_user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  });
+

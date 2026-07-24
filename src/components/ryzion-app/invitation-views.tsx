@@ -351,18 +351,18 @@ export function InvitationDashboard() {
             </span>
             <div className="mt-2 flex items-center gap-2">
               <span
-                className={`inline-block h-2 w-2 rounded-full ${account?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
+                className={`inline-block h-2 w-2 rounded-full ${(account as any)?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
               />
-              <span className="text-lg font-semibold capitalize">{account?.status || "Draft"}</span>
+              <span className="text-lg font-semibold capitalize">{(account as any)?.status || "Draft"}</span>
             </div>
-            {account?.status === "published" && (
+            {(account as any)?.status === "published" && (
               <a
-                href={`/${(account as any).public_slug || account.slug}`}
+                href={`/${(account as any)?.public_slug || (account as any)?.slug}`}
                 target="_blank"
-                className="mt-2 text-xs text-rose-400 flex items-center gap-1 hover:underline"
+                className="mt-2 text-rose-400 flex items-center gap-1 hover:underline"
               >
                 <LinkIcon className="h-3 w-3" /> ryzion.app/
-                {(account as any).public_slug || account.slug}
+                {(account as any)?.public_slug || (account as any)?.slug}
               </a>
             )}
           </div>
@@ -372,10 +372,10 @@ export function InvitationDashboard() {
               Active Plan
             </span>
             <div className="mt-2 text-lg font-semibold">
-              {account?.selected_plan || "No Active Plan"}
+              {(account as any)?.selected_plan || "No Active Plan"}
             </div>
             <span className="text-xs text-white/40 block mt-1">
-              {account?.payment_status === "paid" ? "Paid Account" : "Draft (Upgrade to publish)"}
+              {(account as any)?.payment_status === "paid" ? "Paid Account" : "Draft (Upgrade to publish)"}
             </span>
           </div>
 
@@ -773,8 +773,8 @@ export function InvitationPublish() {
     }
   }
 
-  const isPaid = account?.payment_status === "paid";
-  const isPublished = account?.status === "published";
+  const isPaid = (account as any)?.payment_status === "paid";
+  const isPublished = (account as any)?.status === "published";
 
   return (
     <InvitationViewWrapper activeTab="publish" title="Publish Invitation">
@@ -798,7 +798,7 @@ export function InvitationPublish() {
             <div className="flex justify-between text-sm">
               <span className="text-white/40">Current Status:</span>
               <span className="font-semibold uppercase tracking-wider text-white capitalize">
-                {account?.status}
+                {(account as any)?.status}
               </span>
             </div>
 
@@ -807,7 +807,7 @@ export function InvitationPublish() {
               <span
                 className={`font-semibold uppercase tracking-wider capitalize ${isPaid ? "text-emerald-400" : "text-yellow-400"}`}
               >
-                {account?.payment_status}
+                {(account as any)?.payment_status}
               </span>
             </div>
 
