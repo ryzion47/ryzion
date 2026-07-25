@@ -133,6 +133,14 @@ export const MODULES: ModuleDef[] = [
     roles: ["admin", "owner", "manager", "staff"],
   },
   {
+    id: "proposals",
+    label: "Proposals",
+    href: "/app/proposals",
+    icon: FileText,
+    section: "Sales & Clients",
+    roles: ["admin", "owner", "manager", "staff"],
+  },
+  {
     id: "clients",
     label: "Clients",
     href: "/app/client-portal",
@@ -414,6 +422,7 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
     const permissions = getPermissionsForPlan(user?.plan || "FREE") as any;
     const MODULE_CAPABILITIES: Record<string, string> = {
       crm: "canUseCRM",
+      proposals: "canUseCRM",
       builder: "canUseWebsiteBuilder",
       "website-builder": "canUseWebsiteBuilder",
       invites: "canUseInvitations",

@@ -27,9 +27,10 @@ export type PurchaseItem =
 export type SubscriptionPlan =
   "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "GROWTH" | "ENTERPRISE";
 
-async function assertSuperAdmin(context: { supabase: any; userId: string }) {
+async function assertSuperAdmin(context: { supabase: any; userId: string; realUserId?: string }) {
+  const checkUserId = context.realUserId || context.userId;
   const { data, error } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
+    _user_id: checkUserId,
     _role: "superadmin",
   });
   if (error || !data) {
@@ -630,16 +631,25 @@ export const adminStartImpersonation = createServerFn({ method: "POST" })
 
     if (tErr || !targetProfile) throw new Error("Target user profile not found");
 
+    const impersonatorId = context.realUserId || context.userId;
+
+    // Close any existing active impersonation logs first
+    await admin
+      .from("impersonation_logs")
+      .update({ ended_at: new Date().toISOString() })
+      .eq("impersonator_id", impersonatorId)
+      .is("ended_at", null);
+
     // Impersonation log
     await admin.from("impersonation_logs").insert({
-      impersonator_id: context.userId,
+      impersonator_id: impersonatorId,
       target_user_id: data.targetUserId,
       reason: data.reason,
     });
 
     // Audit Event
     await admin.from("audit_events").insert({
-      user_id: context.userId,
+      user_id: impersonatorId,
       event_type: "impersonation_started",
       details: {
         target_user_id: data.targetUserId,
@@ -665,10 +675,19 @@ export const adminExitImpersonation = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    const impersonatorId = context.realUserId || context.userId;
+
+    // Update ended_at on active impersonation logs
+    await admin
+      .from("impersonation_logs")
+      .update({ ended_at: new Date().toISOString() })
+      .eq("impersonator_id", impersonatorId)
+      .is("ended_at", null);
+
     await admin.from("audit_events").insert({
-      user_id: context.userId,
+      user_id: impersonatorId,
       event_type: "impersonation_ended",
-      details: { performed_by: context.userId },
+      details: { performed_by: impersonatorId },
     });
 
     return { ok: true };

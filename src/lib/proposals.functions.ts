@@ -1,0 +1,808 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+
+const proposalInput = z.object({
+  id: z.string().uuid().optional(),
+  lead_id: z.string().uuid(),
+  title: z.string().min(1).max(200),
+  company_name: z.string().optional().nullable(),
+  company_address: z.string().optional().nullable(),
+  company_gstin: z.string().optional().nullable(),
+  client_name: z.string().min(1),
+  client_email: z.string().email(),
+  client_phone: z.string().optional().nullable(),
+  items: z.array(z.any()),
+  milestones: z.array(z.any()),
+  gst_enabled: z.boolean(),
+  subtotal: z.number(),
+  gst_amount: z.number(),
+  total_amount: z.number(),
+  notes: z.string().optional().nullable(),
+  terms_conditions: z.string().optional().nullable(),
+  valid_until: z.string().optional().nullable(),
+  status: z.string().optional(),
+});
+
+const DEFAULT_PACKAGES = [
+  {
+    name: "Wedding Silver",
+    description: "Ideal for intimate weddings and pre-wedding shoots.",
+    price: 45000,
+    items: [
+      { description: "Traditional Photography (1 Photographer)", quantity: 1, unit: "day", rate: 25000, amount: 25000 },
+      { description: "Traditional Videography (1 Videographer)", quantity: 1, unit: "day", rate: 20000, amount: 20000 }
+    ]
+  },
+  {
+    name: "Wedding Gold",
+    description: "Standard premium package for complete wedding coverage.",
+    price: 70000,
+    items: [
+      { description: "Candid Photography (1 Photographer)", quantity: 2, unit: "day", rate: 20000, amount: 40000 },
+      { description: "Cinematography (1 Cinematographer)", quantity: 1, unit: "day", rate: 30000, amount: 30000 }
+    ]
+  },
+  {
+    name: "Wedding Platinum",
+    description: "Luxury premium cinematic experience.",
+    price: 120000,
+    items: [
+      { description: "Candid Photography (2 Photographers)", quantity: 2, unit: "day", rate: 20000, amount: 40000 },
+      { description: "Cinematography (2 Cinematographers)", quantity: 2, unit: "day", rate: 25000, amount: 50000 },
+      { description: "Drone Highlights (Premium Operator)", quantity: 1, unit: "day", rate: 20000, amount: 20000 },
+      { description: "Pre-Wedding Cinematic Video", quantity: 1, unit: "event", rate: 10000, amount: 10000 }
+    ]
+  }
+];
+
+export const getProposals = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+
+    // 1. Fetch caller's profile organization
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("User has no active organization link.");
+
+    // 2. Fetch packages (Self-healing backfill/seeding)
+    let { data: packages } = await supabase
+      .from("crm_packages")
+      .select("*")
+      .eq("organization_id", orgId);
+
+    if (!packages || packages.length === 0) {
+      const { error: seedErr } = await supabase
+        .from("crm_packages")
+        .insert(DEFAULT_PACKAGES.map((p) => ({ ...p, organization_id: orgId })));
+
+      if (!seedErr) {
+        const { data: refreshed } = await supabase
+          .from("crm_packages")
+          .select("*")
+          .eq("organization_id", orgId);
+        packages = refreshed || [];
+      }
+    }
+
+    // 3. Fetch proposals with lead details
+    const { data: proposals, error: propErr } = await supabase
+      .from("crm_proposals")
+      .select(`
+        *,
+        crm_leads (
+          couple_name,
+          wedding_date,
+          city
+        )
+      `)
+      .eq("organization_id", orgId)
+      .order("created_at", { ascending: false });
+
+    if (propErr) throw propErr;
+
+    return {
+      packages: packages || [],
+      proposals: proposals || []
+    };
+  });
+
+export const saveProposal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => proposalInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    // 1. Fetch caller's profile organization
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("User has no active organization link.");
+
+    // 2. Auto sync lead budget
+    await supabase
+      .from("crm_leads")
+      .update({ budget_amount: data.total_amount })
+      .eq("id", data.lead_id);
+
+    const cleanValidUntil = data.valid_until && data.valid_until.trim() !== "" ? data.valid_until : null;
+    const cleanCompName = data.company_name?.trim() || null;
+    const cleanCompAddress = data.company_address?.trim() || null;
+    const cleanCompGstin = data.company_gstin?.trim() || null;
+    const cleanClientPhone = data.client_phone?.trim() || null;
+    const cleanNotes = data.notes?.trim() || null;
+    const cleanTerms = data.terms_conditions?.trim() || null;
+
+    // 3. Save or Insert
+    if (data.id) {
+      const { data: updated, error } = await supabase
+        .from("crm_proposals")
+        .update({
+          title: data.title,
+          company_name: cleanCompName,
+          company_address: cleanCompAddress,
+          company_gstin: cleanCompGstin,
+          client_name: data.client_name,
+          client_email: data.client_email,
+          client_phone: cleanClientPhone,
+          items: data.items,
+          milestones: data.milestones,
+          gst_enabled: data.gst_enabled,
+          subtotal: data.subtotal,
+          gst_amount: data.gst_amount,
+          total_amount: data.total_amount,
+          notes: cleanNotes,
+          terms_conditions: cleanTerms,
+          valid_until: cleanValidUntil,
+          status: data.status || "draft",
+        })
+        .eq("id", data.id)
+        .eq("organization_id", orgId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return updated;
+    } else {
+      const { data: inserted, error } = await supabase
+        .from("crm_proposals")
+        .insert({
+          organization_id: orgId,
+          lead_id: data.lead_id,
+          title: data.title,
+          company_name: cleanCompName,
+          company_address: cleanCompAddress,
+          company_gstin: cleanCompGstin,
+          client_name: data.client_name,
+          client_email: data.client_email,
+          client_phone: cleanClientPhone,
+          items: data.items,
+          milestones: data.milestones,
+          gst_enabled: data.gst_enabled,
+          subtotal: data.subtotal,
+          gst_amount: data.gst_amount,
+          total_amount: data.total_amount,
+          notes: cleanNotes,
+          terms_conditions: cleanTerms,
+          valid_until: cleanValidUntil,
+          status: "draft",
+          version: 1,
+          is_current: true,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      return inserted;
+    }
+  });
+
+export const createProposalVersion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    // Fetch existing proposal
+    const { data: proposal } = await supabase
+      .from("crm_proposals")
+      .select("*")
+      .eq("id", data.proposalId)
+      .single();
+
+    if (!proposal) throw new Error("Proposal not found");
+
+    // De-activate current version
+    await supabase
+      .from("crm_proposals")
+      .update({ is_current: false })
+      .eq("id", data.proposalId);
+
+    // Create new version
+    const { data: newVersion, error } = await supabase
+      .from("crm_proposals")
+      .insert({
+        organization_id: proposal.organization_id,
+        lead_id: proposal.lead_id,
+        parent_id: proposal.parent_id || proposal.id,
+        version: proposal.version + 1,
+        is_current: true,
+        title: proposal.title,
+        company_name: proposal.company_name,
+        company_address: proposal.company_address,
+        company_gstin: proposal.company_gstin,
+        client_name: proposal.client_name,
+        client_email: proposal.client_email,
+        client_phone: proposal.client_phone,
+        items: proposal.items,
+        milestones: proposal.milestones,
+        gst_enabled: proposal.gst_enabled,
+        subtotal: proposal.subtotal,
+        gst_amount: proposal.gst_amount,
+        total_amount: proposal.total_amount,
+        notes: proposal.notes,
+        terms_conditions: proposal.terms_conditions,
+        valid_until: proposal.valid_until,
+        status: "draft",
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return newVersion;
+  });
+
+export const deleteProposal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { error } = await supabase
+      .from("crm_proposals")
+      .delete()
+      .eq("id", data.id);
+    if (error) throw error;
+    return { ok: true };
+  });
+
+export const getPublicProposal = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ token: z.string() }).parse(d))
+  .handler(async ({ data }) => {
+    const { token } = data;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Fetch proposal, lead, and organization slug
+    const { data: proposal, error } = await supabaseAdmin
+      .from("crm_proposals")
+      .select(`
+        *,
+        crm_leads (
+          id,
+          couple_name,
+          wedding_date,
+          city,
+          event_type,
+          pipeline_id,
+          owner_id
+        ),
+        organizations (
+          name,
+          slug
+        )
+      `)
+      .eq("public_token", token)
+      .maybeSingle();
+
+    if (error || !proposal) throw new Error("Proposal not found");
+
+    // Increment status to 'viewed' if sent
+    if (proposal.status === "sent") {
+      await supabaseAdmin
+        .from("crm_proposals")
+        .update({ status: "viewed" })
+        .eq("id", proposal.id);
+      proposal.status = "viewed";
+    }
+
+    // Fetch comments
+    const { data: comments } = await supabaseAdmin
+      .from("crm_proposal_comments")
+      .select("*")
+      .eq("proposal_id", proposal.id)
+      .order("created_at", { ascending: true });
+
+    return {
+      proposal,
+      comments: comments || [],
+    };
+  });
+
+export const addProposalComment = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: unknown) =>
+      z
+        .object({
+          token: z.string(),
+          content: z.string().min(1),
+          authorRole: z.enum(["studio", "client"]),
+        })
+        .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Find proposal
+    const { data: proposal } = await supabaseAdmin
+      .from("crm_proposals")
+      .select("id")
+      .eq("public_token", data.token)
+      .single();
+
+    if (!proposal) throw new Error("Proposal not found");
+
+    // Add comment
+    const { data: comment, error } = await supabaseAdmin
+      .from("crm_proposal_comments")
+      .insert({
+        proposal_id: proposal.id,
+        author_role: data.authorRole,
+        content: data.content,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    // Update status to 'customer_commented'
+    if (data.authorRole === "client") {
+      await supabaseAdmin
+        .from("crm_proposals")
+        .update({ status: "customer_commented" })
+        .eq("id", proposal.id);
+    }
+
+    return comment;
+  });
+
+export const confirmProposalBooking = createServerFn({ method: "POST" })
+  .inputValidator(
+    (d: unknown) =>
+      z
+        .object({
+          token: z.string(),
+          signatureName: z.string().min(1),
+        })
+        .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Fetch proposal and lead
+    const { data: proposal } = await supabaseAdmin
+      .from("crm_proposals")
+      .select(`
+        *,
+        crm_leads (*)
+      `)
+      .eq("public_token", data.token)
+      .single();
+
+    if (!proposal || !proposal.crm_leads) throw new Error("Proposal or linked lead not found");
+
+    const lead = proposal.crm_leads;
+    const orgId = proposal.organization_id;
+    const ownerId = lead.owner_id;
+
+    // 2. Set proposal to Accepted / Signed
+    const { error: signErr } = await supabaseAdmin
+      .from("crm_proposals")
+      .update({
+        status: "accepted",
+        signature_name: data.signatureName,
+        signed_at: new Date().toISOString(),
+      })
+      .eq("id", proposal.id);
+    if (signErr) throw signErr;
+
+    // 3. Register user account in auth (using lead email)
+    const emailLower = proposal.client_email.trim().toLowerCase();
+    
+    // Check if profile exists already
+    let { data: existingUser } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("email", emailLower)
+      .maybeSingle();
+
+    let newUid = existingUser?.id;
+    let tempPassword = undefined;
+
+    if (!newUid) {
+      tempPassword = "Client@" + Math.random().toString(36).substring(2, 10);
+      const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+        email: emailLower,
+        password: tempPassword,
+        email_confirm: true,
+        user_metadata: { full_name: proposal.client_name },
+      });
+
+      if (authErr || !authUser?.user) {
+        throw new Error(authErr?.message ?? "Failed to create client user account.");
+      }
+      newUid = authUser.user.id;
+
+      // Create profile
+      await supabaseAdmin.from("profiles").upsert({
+        id: newUid,
+        email: emailLower,
+        full_name: proposal.client_name,
+        current_organization_id: orgId,
+        user_type: "INVITATION",
+      });
+
+      // Assign role
+      await supabaseAdmin.from("user_roles").insert({
+        user_id: newUid,
+        role: "client" as any,
+      });
+
+      // Join Org
+      await supabaseAdmin.from("organization_members").insert({
+        organization_id: orgId,
+        user_id: newUid,
+        role: "client",
+        accepted_at: new Date().toISOString(),
+      });
+    }
+
+    // 4. Update lead in CRM — link client, move to "Advance Pending"
+    //    (lead moves to "Booked" only when booking advance milestone is paid)
+    let { data: advPendingStage } = await supabaseAdmin
+      .from("crm_stages")
+      .select("id")
+      .eq("pipeline_id", lead.pipeline_id)
+      .ilike("name", "%advance%pending%")
+      .maybeSingle();
+
+    if (!advPendingStage) {
+      // Fallback: try "Negotiation" or any stage after Quote Sent
+      const { data: fallback } = await supabaseAdmin
+        .from("crm_stages")
+        .select("id, name")
+        .eq("pipeline_id", lead.pipeline_id)
+        .ilike("name", "%negotiation%")
+        .maybeSingle();
+      advPendingStage = fallback;
+    }
+
+    await supabaseAdmin
+      .from("crm_leads")
+      .update({
+        client_user_id: newUid,
+        is_converted: false,
+        status: "active",
+        ...(advPendingStage ? { stage_id: advPendingStage.id } : {}),
+      })
+      .eq("id", lead.id);
+
+    // 5. Create Calendar Event
+    const eventDate = lead.wedding_date || new Date().toISOString().slice(0, 10);
+    const { data: newEvent } = await supabaseAdmin
+      .from("calendar_events")
+      .insert({
+        owner_id: ownerId,
+        title: `${proposal.client_name} - Wedding Event`,
+        description: `Wedding shoot and schedule for ${proposal.client_name}. Automated by Proposal Engine.`,
+        event_type: "wedding",
+        starts_at: `${eventDate}T09:00:00Z`,
+        all_day: true,
+      })
+      .select("id")
+      .single();
+
+    // 6. Create Project
+    const { data: newProject } = await supabaseAdmin
+      .from("projects")
+      .insert({
+        owner_id: ownerId,
+        name: `${proposal.client_name} Wedding`,
+        type: "Wedding",
+        event_date: eventDate,
+        budget_inr: proposal.total_amount,
+        status: "Planning",
+      })
+      .select("id")
+      .single();
+
+    if (newProject && newEvent) {
+      await supabaseAdmin
+        .from("calendar_events")
+        .update({ project_id: newProject.id })
+        .eq("id", newEvent.id);
+    }
+
+    // 7. Initialize invitation account
+    const { data: existingInvite } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", newUid)
+      .maybeSingle();
+
+    if (!existingInvite) {
+      // split names
+      let bride = "Bride";
+      let groom = "Groom";
+      const clean = (proposal.client_name || "Client").trim();
+      const firstSpace = clean.indexOf(" ");
+      if (firstSpace !== -1) {
+        bride = clean.slice(0, firstSpace).trim() || "Bride";
+        groom = clean.slice(firstSpace + 1).trim() || "Groom";
+      } else {
+        bride = clean || "Bride";
+        groom = "Groom";
+      }
+
+      // slug
+      const baseSlug = (proposal.client_name || "client")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || "wedding";
+      let slug = baseSlug;
+      let slugExists = true;
+      let counter = 1;
+      while (slugExists) {
+        const { data: ext } = await supabaseAdmin
+          .from("invitation_accounts")
+          .select("id")
+          .eq("slug", slug)
+          .maybeSingle();
+        if (!ext) {
+          slugExists = false;
+        } else {
+          slug = `${baseSlug}-${counter}`;
+          counter++;
+        }
+      }
+
+      await supabaseAdmin.from("invitation_accounts").insert({
+        user_id: newUid,
+        bride_name: bride,
+        groom_name: groom,
+        event_date: eventDate,
+        slug: slug,
+        status: "draft",
+        payment_status: "paid",
+      });
+    }
+
+    // Sync proposal status in pipeline
+    const { data: stages } = await supabaseAdmin
+      .from("crm_stages")
+      .select("id, name")
+      .eq("pipeline_id", lead.pipeline_id);
+
+    const quoteSentStage = stages?.find((s: any) =>
+      /quote|proposal|estimate/i.test(s.name) && /sent|delivered/i.test(s.name)
+    );
+
+    if (quoteSentStage) {
+      // Move lead to proposal sent / quote sent if it wasn't already
+      await supabaseAdmin
+        .from("crm_leads")
+        .update({ stage_id: quoteSentStage.id })
+        .eq("id", lead.id);
+    }
+
+    return { email: emailLower, tempPassword };
+  });
+
+export const sendProposal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    // Fetch proposal
+    const { data: proposal } = await supabase
+      .from("crm_proposals")
+      .select(`
+        *,
+        crm_leads (
+          id,
+          pipeline_id
+        )
+      `)
+      .eq("id", data.proposalId)
+      .single();
+
+    if (!proposal) throw new Error("Proposal not found");
+
+    // Update status to 'sent'
+    await supabase
+      .from("crm_proposals")
+      .update({ status: "sent" })
+      .eq("id", data.proposalId);
+
+    // Sync CRM stage
+    if (proposal.crm_leads) {
+      const lead = proposal.crm_leads;
+      const { data: stages } = await supabase
+        .from("crm_stages")
+        .select("id, name")
+        .eq("pipeline_id", lead.pipeline_id);
+
+      const quoteSentStage = stages?.find((s: any) =>
+        /quote|proposal|estimate/i.test(s.name) && /sent/i.test(s.name)
+      );
+
+      if (quoteSentStage) {
+        await supabase
+          .from("crm_leads")
+          .update({ stage_id: quoteSentStage.id })
+          .eq("id", lead.id);
+      }
+    }
+
+    return { ok: true };
+  });
+
+export const getClientPaymentDetails = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        leadId: z.string().uuid().optional().nullable(),
+        clientId: z.string().uuid().optional().nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    let leadId = data.leadId;
+    let lead = null;
+
+    if (data.clientId) {
+      const { data: ld } = await supabaseAdmin
+        .from("crm_leads")
+        .select("id, couple_name, contact_email, is_features_unlocked, budget_amount, client_user_id, wedding_date")
+        .eq("client_user_id", data.clientId)
+        .maybeSingle();
+      lead = ld;
+      if (ld) leadId = ld.id;
+    } else if (leadId) {
+      const { data: ld } = await supabaseAdmin
+        .from("crm_leads")
+        .select("id, couple_name, contact_email, is_features_unlocked, budget_amount, client_user_id, wedding_date")
+        .eq("id", leadId)
+        .maybeSingle();
+      lead = ld;
+    }
+
+    if (!leadId) {
+      return { proposal: null, lead: null };
+    }
+
+    const { data: proposal } = await supabaseAdmin
+      .from("crm_proposals")
+      .select("id, title, subtotal, gst_enabled, gst_amount, total_amount, milestones, status")
+      .eq("lead_id", leadId)
+      .eq("is_current", true)
+      .maybeSingle();
+
+    // Fetch client portal login email if linked
+    let clientEmail: string | null = null;
+    const clientUserId = lead?.client_user_id;
+    if (clientUserId) {
+      const { data: profile } = await supabaseAdmin
+        .from("profiles")
+        .select("email")
+        .eq("id", clientUserId)
+        .maybeSingle();
+      clientEmail = profile?.email || null;
+    }
+
+    return { proposal, lead, clientEmail };
+  });
+
+export const updateProposalMilestones = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        proposalId: z.string().uuid().optional().nullable(),
+        leadId: z.string().uuid(),
+        milestones: z.array(z.any()),
+        isFeaturesUnlocked: z.boolean(),
+        clientId: z.string().uuid().optional().nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Update proposal milestones if proposal exists
+    if (data.proposalId) {
+      const { error } = await supabaseAdmin
+        .from("crm_proposals")
+        .update({ milestones: data.milestones })
+        .eq("id", data.proposalId);
+      if (error) throw error;
+    }
+
+    // 2. Update lead is_features_unlocked
+    const { error: leadErr } = await supabaseAdmin
+      .from("crm_leads")
+      .update({ is_features_unlocked: data.isFeaturesUnlocked })
+      .eq("id", data.leadId);
+    if (leadErr) throw leadErr;
+
+    // 3. Update invitation_accounts payment status if client user id exists
+    if (data.clientId) {
+      await supabaseAdmin
+        .from("invitation_accounts")
+        .update({ payment_status: data.isFeaturesUnlocked ? "paid" : "pending" })
+        .eq("user_id", data.clientId);
+    }
+
+    // 4. Auto-track CRM pipeline stage based on booking advance payment
+    const bookingAdvance = data.milestones?.[0];
+    if (bookingAdvance) {
+      // Fetch lead's pipeline_id
+      const { data: lead } = await supabaseAdmin
+        .from("crm_leads")
+        .select("pipeline_id, is_converted")
+        .eq("id", data.leadId)
+        .maybeSingle();
+
+      if (lead) {
+        const { data: stages } = await supabaseAdmin
+          .from("crm_stages")
+          .select("id, name, is_won")
+          .eq("pipeline_id", lead.pipeline_id)
+          .order("position");
+
+        if (stages && stages.length > 0) {
+          if (bookingAdvance.paid) {
+            // Advance paid → move to "Booked"
+            const bookedStage = stages.find((s: any) =>
+              /booked/i.test(s.name)
+            );
+            if (bookedStage) {
+              await supabaseAdmin
+                .from("crm_leads")
+                .update({
+                  stage_id: bookedStage.id,
+                  is_converted: true,
+                  status: "won",
+                })
+                .eq("id", data.leadId);
+            }
+          } else {
+            // Advance not paid → ensure in "Advance Pending"
+            const advPendingStage = stages.find((s: any) =>
+              /advance.*pending/i.test(s.name)
+            );
+            if (advPendingStage) {
+              await supabaseAdmin
+                .from("crm_leads")
+                .update({
+                  stage_id: advPendingStage.id,
+                  is_converted: false,
+                  status: "active",
+                })
+                .eq("id", data.leadId);
+            }
+          }
+        }
+      }
+    }
+
+    return { ok: true };
+  });

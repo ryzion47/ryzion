@@ -40,6 +40,7 @@ import { Layout } from "@/components/ryzion-app/shell";
 import { toast } from "sonner";
 import { listClients, createClientUser, deleteClient, setClientPaymentStatus } from "@/lib/auth.functions";
 import { getAlbumPhotos, togglePhotoSelection, submitAlbumSelection } from "@/lib/storage.functions";
+import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 
 function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -883,6 +884,7 @@ function ClientPortalAdminView() {
   const [createdUser, setCreatedUser] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
+  const [selectedPayClient, setSelectedPayClient] = useState<{ clientId: string; leadId: string | null } | null>(null);
 
   const createMutation = useMutation({
     mutationFn: (v: { email: string; fullName: string; password?: string }) => createFn({ data: v }),
@@ -994,7 +996,7 @@ function ClientPortalAdminView() {
                     return (
                       <tr
                         key={c.id}
-                        onClick={() => setSelectedClient(c)}
+                        onClick={() => setSelectedPayClient({ clientId: c.id, leadId: c.leadId })}
                         className="group cursor-pointer hover:bg-white/[0.02] transition"
                       >
                         <td className="py-4 pr-3">
@@ -1015,17 +1017,14 @@ function ClientPortalAdminView() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              const targetStatus = !c.isFeaturesUnlocked;
-                              if (confirm(`Mark ${c.fullName} as ${targetStatus ? "PAID" : "UNPAID"}?`)) {
-                                togglePaymentMutation.mutate({ clientId: c.id, isPaid: targetStatus });
-                              }
+                              setSelectedPayClient({ clientId: c.id, leadId: c.leadId });
                             }}
                             className="transition hover:scale-105 active:scale-95"
-                            title={c.isFeaturesUnlocked ? "Click to mark as Unpaid" : "Click to mark as Paid"}
+                            title="Record and manage client payments"
                           >
                             {c.isFeaturesUnlocked ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10.5px] font-semibold hover:bg-emerald-500/20">
-                                Paid (₹999)
+                                Paid (Record)
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10.5px] font-semibold hover:bg-amber-500/20">
@@ -1189,15 +1188,14 @@ function ClientPortalAdminView() {
           </AnimatePresence>
         </div>
       </div>
-      <AnimatePresence>
-        {selectedClient && (
-          <ClientDetailsDrawer
-            client={selectedClient}
-            onClose={() => setSelectedClient(null)}
-            refetchClients={refetch}
-          />
-        )}
-      </AnimatePresence>
+      <PaymentModal
+        isOpen={!!selectedPayClient}
+        onClose={() => setSelectedPayClient(null)}
+        clientId={selectedPayClient?.clientId}
+        leadId={selectedPayClient?.leadId}
+        onSuccess={() => refetch()}
+      />
+
     </div>
   );
 }

@@ -454,41 +454,13 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       }
     }
 
-    // 6. Find/Create 'Converted' stage in pipeline
-    let { data: convertedStage } = await supabaseAdmin
+    // 6. Find 'Booked' stage in pipeline (Booked = Converted)
+    let { data: bookedStage } = await supabaseAdmin
       .from("crm_stages")
       .select("id")
       .eq("pipeline_id", lead.pipeline_id)
-      .eq("name", "Converted")
+      .ilike("name", "%booked%")
       .maybeSingle();
-
-    if (!convertedStage) {
-      const { data: maxStage } = await supabaseAdmin
-        .from("crm_stages")
-        .select("position")
-        .eq("pipeline_id", lead.pipeline_id)
-        .order("position", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const nextPos = (maxStage?.position ?? -1) + 1;
-
-      const { data: newStage, error: stageErr } = await supabaseAdmin
-        .from("crm_stages")
-        .insert({
-          pipeline_id: lead.pipeline_id,
-          owner_id: lead.owner_id,
-          name: "Converted",
-          color: "#10B981",
-          position: nextPos,
-          is_won: true,
-        })
-        .select("id")
-        .single();
-      if (stageErr) {
-        throw new Error(`Failed to create 'Converted' stage: ${stageErr.message}`);
-      }
-      convertedStage = newStage;
-    }
 
     // 7. Update CRM Lead linkage
     const { error: updateErr } = await (supabaseAdmin as any)
@@ -496,7 +468,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       .update({
         client_user_id: newUid,
         is_converted: true,
-        stage_id: convertedStage.id,
+        ...(bookedStage ? { stage_id: bookedStage.id } : {}),
       })
       .eq("id", data.leadId);
 

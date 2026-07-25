@@ -57,9 +57,10 @@ export const ALL_MODULE_CODES = [
   "marketing",
 ];
 
-async function assertSuperAdmin(context: { supabase: any; userId: string }) {
+async function assertSuperAdmin(context: { supabase: any; userId: string; realUserId?: string }) {
+  const checkUserId = context.realUserId || context.userId;
   const { data, error } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
+    _user_id: checkUserId,
     _role: "superadmin",
   });
   if (error || !data) {

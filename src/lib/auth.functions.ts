@@ -651,7 +651,7 @@ export const listClients = createServerFn({ method: "GET" })
     // Fetch leads details linked to clients
     const { data: leads } = await (supabaseAdmin as any)
       .from("crm_leads")
-      .select("client_user_id, wedding_date, is_features_unlocked, is_album_submitted")
+      .select("id, client_user_id, wedding_date, is_features_unlocked, is_album_submitted")
       .eq("organization_id", orgId);
 
     // Fetch album selections

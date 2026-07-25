@@ -33,6 +33,7 @@ import { Route as AppInvitesRouteImport } from './routes/app.invites'
 import { Route as AppMarketplaceRouteImport } from './routes/app.marketplace'
 import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
+import { Route as AppProposalsRouteImport } from './routes/app.proposals'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppStorageRouteImport } from './routes/app.storage'
 import { Route as AppTasksRouteImport } from './routes/app.tasks'
@@ -48,6 +49,7 @@ import { Route as InvitationsProfileRouteImport } from './routes/invitations.pro
 import { Route as InvitationsPublishRouteImport } from './routes/invitations.publish'
 import { Route as InvitationsRsvpRouteImport } from './routes/invitations.rsvp'
 import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.templates'
+import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
 import { Route as ApiPublicReadyRouteImport } from './routes/api/public/ready'
@@ -176,6 +178,11 @@ const AppProjectsRoute = AppProjectsRouteImport.update({
   path: '/app/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppProposalsRoute = AppProposalsRouteImport.update({
+  id: '/app/proposals',
+  path: '/app/proposals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/app/settings',
   path: '/app/settings',
@@ -251,6 +258,12 @@ const InvitationsTemplatesRoute = InvitationsTemplatesRouteImport.update({
   path: '/templates',
   getParentRoute: () => InvitationsRoute,
 } as any)
+const Studio_slugProposalPublic_tokenRoute =
+  Studio_slugProposalPublic_tokenRouteImport.update({
+    id: '/$studio_slug/proposal/$public_token',
+    path: '/$studio_slug/proposal/$public_token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
   id: '/api/public/health',
   path: '/api/public/health',
@@ -313,6 +326,7 @@ export interface FileRoutesByFullPath {
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
   '/app/tasks': typeof AppTasksRoute
@@ -329,6 +343,7 @@ export interface FileRoutesByFullPath {
   '/invitations/templates': typeof InvitationsTemplatesRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
+  '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
@@ -360,6 +375,7 @@ export interface FileRoutesByTo {
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
   '/app/tasks': typeof AppTasksRoute
@@ -376,6 +392,7 @@ export interface FileRoutesByTo {
   '/invitations/templates': typeof InvitationsTemplatesRoute
   '/app': typeof AppIndexRoute
   '/invitations': typeof InvitationsIndexRoute
+  '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
@@ -409,6 +426,7 @@ export interface FileRoutesById {
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
   '/app/tasks': typeof AppTasksRoute
@@ -425,6 +443,7 @@ export interface FileRoutesById {
   '/invitations/templates': typeof InvitationsTemplatesRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
+  '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
@@ -459,6 +478,7 @@ export interface FileRouteTypes {
     | '/app/marketplace'
     | '/app/onboarding'
     | '/app/projects'
+    | '/app/proposals'
     | '/app/settings'
     | '/app/storage'
     | '/app/tasks'
@@ -475,6 +495,7 @@ export interface FileRouteTypes {
     | '/invitations/templates'
     | '/app/'
     | '/invitations/'
+    | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/ready'
@@ -506,6 +527,7 @@ export interface FileRouteTypes {
     | '/app/marketplace'
     | '/app/onboarding'
     | '/app/projects'
+    | '/app/proposals'
     | '/app/settings'
     | '/app/storage'
     | '/app/tasks'
@@ -522,6 +544,7 @@ export interface FileRouteTypes {
     | '/invitations/templates'
     | '/app'
     | '/invitations'
+    | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/ready'
@@ -554,6 +577,7 @@ export interface FileRouteTypes {
     | '/app/marketplace'
     | '/app/onboarding'
     | '/app/projects'
+    | '/app/proposals'
     | '/app/settings'
     | '/app/storage'
     | '/app/tasks'
@@ -570,6 +594,7 @@ export interface FileRouteTypes {
     | '/invitations/templates'
     | '/app/'
     | '/invitations/'
+    | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/ready'
@@ -603,6 +628,7 @@ export interface RootRouteChildren {
   AppMarketplaceRoute: typeof AppMarketplaceRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppProjectsRoute: typeof AppProjectsRoute
+  AppProposalsRoute: typeof AppProposalsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStorageRoute: typeof AppStorageRoute
   AppTasksRoute: typeof AppTasksRoute
@@ -610,6 +636,7 @@ export interface RootRouteChildren {
   AppVendorRoute: typeof AppVendorRoute
   AppWelcomeRoute: typeof AppWelcomeRoute
   AppIndexRoute: typeof AppIndexRoute
+  Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
@@ -788,6 +815,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/proposals': {
+      id: '/app/proposals'
+      path: '/app/proposals'
+      fullPath: '/app/proposals'
+      preLoaderRoute: typeof AppProposalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/settings': {
       id: '/app/settings'
       path: '/app/settings'
@@ -892,6 +926,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invitations/templates'
       preLoaderRoute: typeof InvitationsTemplatesRouteImport
       parentRoute: typeof InvitationsRoute
+    }
+    '/$studio_slug/proposal/$public_token': {
+      id: '/$studio_slug/proposal/$public_token'
+      path: '/$studio_slug/proposal/$public_token'
+      fullPath: '/$studio_slug/proposal/$public_token'
+      preLoaderRoute: typeof Studio_slugProposalPublic_tokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/health': {
       id: '/api/public/health'
@@ -1009,6 +1050,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppMarketplaceRoute: AppMarketplaceRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppProjectsRoute: AppProjectsRoute,
+  AppProposalsRoute: AppProposalsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStorageRoute: AppStorageRoute,
   AppTasksRoute: AppTasksRoute,
@@ -1016,6 +1058,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppVendorRoute: AppVendorRoute,
   AppWelcomeRoute: AppWelcomeRoute,
   AppIndexRoute: AppIndexRoute,
+  Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,
   ApiPublicReadyRoute: ApiPublicReadyRoute,

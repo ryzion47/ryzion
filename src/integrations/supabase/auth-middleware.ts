@@ -166,10 +166,47 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
       }
     }
 
+    const realUserId = userId;
+    let activeUserId = userId;
+
+    if (userId) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const admin = supabaseAdmin as any;
+
+        // Check if the user is a superadmin
+        const { data: roleData } = await admin
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", userId)
+          .eq("role", "superadmin")
+          .maybeSingle();
+
+        if (roleData) {
+          // Check for active impersonation log
+          const { data: impLog } = await admin
+            .from("impersonation_logs")
+            .select("target_user_id")
+            .eq("impersonator_id", userId)
+            .is("ended_at", null)
+            .order("started_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (impLog?.target_user_id) {
+            activeUserId = impLog.target_user_id;
+          }
+        }
+      } catch (err) {
+        console.error("[Auth Middleware] Impersonation check error:", err);
+      }
+    }
+
     return next({
       context: {
         supabase,
-        userId,
+        userId: activeUserId,
+        realUserId,
         claims: null,
       },
     });

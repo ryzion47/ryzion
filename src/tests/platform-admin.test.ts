@@ -79,6 +79,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             .mockImplementation((resolve) => resolve({ data: [{ id: "aud-1" }], error: null })),
         })),
         update: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
         upsert: vi.fn().mockResolvedValue({ error: null }),
         delete: vi.fn().mockReturnThis(),
         then: vi.fn().mockImplementation((resolve) => resolve({ data: [], count: 5, error: null })),
