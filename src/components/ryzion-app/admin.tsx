@@ -18,6 +18,7 @@ import {
   adminUpdatePricingOffer,
   adminUpdateStoragePack,
   getPublicPricingData,
+  adminUpdatePricingCMS,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
@@ -247,12 +248,15 @@ export function AdminPanel() {
   const updatePlanPricingFn = useServerFn(adminUpdatePlanPricing);
   const updatePricingOfferFn = useServerFn(adminUpdatePricingOffer);
   const updateStoragePackFn = useServerFn(adminUpdateStoragePack);
+  const updatePricingCMSFn = useServerFn(adminUpdatePricingCMS);
 
-  const [pricingData, setPricingData] = useState<{ plans: any[]; storagePacks: any[]; offer: any }>({
+  const [pricingData, setPricingData] = useState<{ plans: any[]; storagePacks: any[]; offer: any; cms?: any }>({
     plans: [],
     storagePacks: [],
     offer: null,
+    cms: {},
   });
+  const [commerceSubTab, setCommerceSubTab] = useState<"hero" | "offer" | "couples" | "subscriptions" | "storage" | "addons" | "faqs">("offer");
   const [loadingPricing, setLoadingPricing] = useState(false);
 
   const loadPricing = async () => {
@@ -754,15 +758,15 @@ export function AdminPanel() {
 
         {/* ── TAB 3: COMMERCE & PRICING MANAGEMENT ── */}
         {tab === "commerce" && (
-          <div className="space-y-8">
+          <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div>
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <CreditCard className="h-5 w-5 text-emerald-400" /> Pricing, Offers & Storage Manager
+                  <CreditCard className="h-5 w-5 text-emerald-400" /> Founder Pricing Control Center
                 </h2>
                 <p className="text-xs text-white/50 mt-1">
-                  Super Admin Console: Live update public subscription plans, offer discounts, promotional banners, and storage add-ons.
+                  Manage the public pricing page structure, subscription plan overrides, active discounts, and FAQs.
                 </p>
               </div>
               <Btn onClick={loadPricing} variant="ghost">
@@ -770,215 +774,587 @@ export function AdminPanel() {
               </Btn>
             </div>
 
-            {/* Section 1: Promotional Offers & Banner Manager */}
-            {pricingData.offer && (
-              <Card className="border-purple-500/30 bg-purple-500/[0.03]">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-5 w-5 text-purple-400" />
-                    <h3 className="text-sm font-bold text-white">Active Promotional Offer & Countdown Banner</h3>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                    {pricingData.offer.badge_label || "FOUNDER LAUNCH"}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                  <div className="md:col-span-2">
-                    <label className="text-[11px] text-white/50 block mb-1">Banner Announcement Text</label>
-                    <input
-                      type="text"
-                      defaultValue={pricingData.offer.banner_text}
-                      onBlur={async (e) => {
-                        try {
-                          await updatePricingOfferFn({ data: { code: pricingData.offer.code, bannerText: e.target.value } });
-                          toast.success("Updated promotional banner text");
-                        } catch (err: any) {
-                          toast.error(err.message || "Failed to update offer");
-                        }
-                      }}
-                      className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] text-white/50 block mb-1">Discount Percentage (%)</label>
-                    <input
-                      type="number"
-                      defaultValue={pricingData.offer.discount_percent}
-                      onBlur={async (e) => {
-                        try {
-                          await updatePricingOfferFn({ data: { code: pricingData.offer.code, discountPercent: parseInt(e.target.value) || 25 } });
-                          toast.success("Updated discount percentage");
-                        } catch (err: any) {
-                          toast.error(err.message || "Failed to update discount");
-                        }
-                      }}
-                      className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
-                    />
-                  </div>
-                </div>
-              </Card>
-            )}
-
-            {/* Section 2: Subscription Plans Catalog & Live Price Editor */}
-            <div>
-              <h3 className="text-sm font-bold text-white mb-4 uppercase tracking-wider text-white/60">
-                1. Subscription Plans & Features Matrix
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {(pricingData.plans.length > 0 ? pricingData.plans : [
-                  { code: "CREATOR", name: "Creator", price_monthly: 599, offer_price_monthly: 374, price_yearly: 5990, offer_price_yearly: 3740, offer_badge: "FOUNDER LAUNCH", max_team_members: 3, storage_included_gb: 10, features: ["1 Org", "3 Seats", "100 Clients"] },
-                  { code: "STUDIO", name: "Studio", price_monthly: 1299, offer_price_monthly: 749, price_yearly: 12990, offer_price_yearly: 7490, offer_badge: "MOST POPULAR", max_team_members: 10, storage_included_gb: 50, features: ["Everything in Creator", "10 Seats", "Unlimited Clients"] },
-                  { code: "GROWTH", name: "Growth", price_monthly: 2499, offer_price_monthly: 1499, price_yearly: 24990, offer_price_yearly: 14990, offer_badge: "ADVANCED SCALE", max_team_members: 30, storage_included_gb: 100, features: ["Everything in Studio", "30 Seats", "HR & Payroll"] },
-                  { code: "ENTERPRISE", name: "Enterprise", price_monthly: -1, offer_price_monthly: -1, price_yearly: -1, offer_price_yearly: -1, offer_badge: "ENTERPRISE GRADE", max_team_members: 99999, storage_included_gb: 1000, features: ["Custom Capabilities", "SSO", "Dedicated Manager"] },
-                ]).map((plan) => (
-                  <Card key={plan.code} className="border-white/10 flex flex-col justify-between space-y-4">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-emerald-400 uppercase tracking-widest">
-                          {plan.code}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                          {plan.offer_badge || "ACTIVE"}
-                        </span>
-                      </div>
-
-                      <h4 className="text-lg font-black text-white mt-1">{plan.name} Plan</h4>
-
-                      {/* Monthly & Offer Price Input */}
-                      <div className="mt-4 space-y-3 text-xs">
-                        <div>
-                          <label className="text-[10px] text-white/40 block mb-0.5">Monthly Regular Price (₹)</label>
-                          <input
-                            type="number"
-                            defaultValue={plan.price_monthly}
-                            onBlur={async (e) => {
-                              const val = parseFloat(e.target.value);
-                              try {
-                                await updatePlanPricingFn({ data: { planCode: plan.code, priceMonthly: val } });
-                                toast.success(`Updated ${plan.name} monthly price to ₹${val}`);
-                              } catch (err: any) {
-                                toast.error(err.message || "Failed to update plan");
-                              }
-                            }}
-                            className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] text-emerald-400 block mb-0.5 font-bold">Monthly Offer Price (₹)</label>
-                          <input
-                            type="number"
-                            defaultValue={plan.offer_price_monthly || plan.price_monthly}
-                            onBlur={async (e) => {
-                              const val = parseFloat(e.target.value);
-                              try {
-                                await updatePlanPricingFn({ data: { planCode: plan.code, offerPriceMonthly: val } });
-                                toast.success(`Updated ${plan.name} offer price to ₹${val}`);
-                              } catch (err: any) {
-                                toast.error(err.message || "Failed to update offer price");
-                              }
-                            }}
-                            className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2 text-emerald-300 font-mono font-bold focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="text-[10px] text-white/40 block mb-0.5">Team Seats</label>
-                            <input
-                              type="number"
-                              defaultValue={plan.max_team_members}
-                              onBlur={async (e) => {
-                                try {
-                                  await updatePlanPricingFn({ data: { planCode: plan.code, maxTeamMembers: parseInt(e.target.value) || 1 } });
-                                  toast.success(`Updated ${plan.name} team seats`);
-                                } catch (err: any) {
-                                  toast.error(err.message);
-                                }
-                              }}
-                              className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="text-[10px] text-white/40 block mb-0.5">Included Storage (GB)</label>
-                            <input
-                              type="number"
-                              defaultValue={plan.storage_included_gb || 10}
-                              onBlur={async (e) => {
-                                try {
-                                  await updatePlanPricingFn({ data: { planCode: plan.code, storageIncludedGb: parseInt(e.target.value) || 10 } });
-                                  toast.success(`Updated ${plan.name} storage`);
-                                } catch (err: any) {
-                                  toast.error(err.message);
-                                }
-                              }}
-                              className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-white/10">
-                      <span className="text-[10px] text-white/40 block mb-1">Offer Badge Text</span>
-                      <input
-                        type="text"
-                        defaultValue={plan.offer_badge || "MOST POPULAR"}
-                        onBlur={async (e) => {
-                          try {
-                            await updatePlanPricingFn({ data: { planCode: plan.code, offerBadge: e.target.value } });
-                            toast.success(`Updated ${plan.name} badge tag`);
-                          } catch (err: any) {
-                            toast.error(err.message);
-                          }
-                        }}
-                        className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-xs text-white"
-                      />
-                    </div>
-                  </Card>
-                ))}
+            {/* Split Screen Panel */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* Left Sub-Navigation Sidebar */}
+              <div className="lg:col-span-3 space-y-2 bg-white/[0.02] border border-white/10 rounded-2xl p-4">
+                <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest block mb-3 px-2">
+                  Pricing Sections
+                </span>
+                {[
+                  { id: "offer", label: "Promo Offer Banner", desc: "Countdown banner & discount %" },
+                  { id: "hero", label: "Hero Header Content", desc: "Pricing page title & tags" },
+                  { id: "couples", label: "One-Time Event Plans", desc: "Starter & Premium packages" },
+                  { id: "subscriptions", label: "Subscription Plans", desc: "Creator, Studio & Growth tiers" },
+                  { id: "storage", label: "Storage Add-on Packs", desc: "50 GB to 2 TB storage prices" },
+                  { id: "addons", label: "Add-on Services", desc: "Seats, custom domains & branding" },
+                  { id: "faqs", label: "Pricing FAQs", desc: "Friction-busting Q&A items" },
+                ].map((item) => {
+                  const active = commerceSubTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setCommerceSubTab(item.id as any)}
+                      className={`w-full text-left p-3 rounded-xl transition-all flex flex-col gap-0.5 border ${
+                        active
+                          ? "bg-purple-500/10 border-purple-500/30 text-white shadow-md"
+                          : "border-transparent text-white/60 hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{item.label}</span>
+                      <span className="text-[10px] opacity-60 leading-normal">{item.desc}</span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
 
-            {/* Section 3: Storage Add-on Packs Catalog & Price Control */}
-            <div>
-              <h3 className="text-sm font-bold text-white mb-4 uppercase tracking-wider text-white/60">
-                2. Storage Add-on Packs Pricing
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
-                {(pricingData.storagePacks.length > 0 ? pricingData.storagePacks : [
-                  { code: "STORAGE_50", name: "50 GB Extra Pack", size_gb: 50, price_monthly: 299, price_yearly: 2990 },
-                  { code: "STORAGE_200", name: "200 GB Extra Pack", size_gb: 200, price_monthly: 799, price_yearly: 7990 },
-                  { code: "STORAGE_500", name: "500 GB Extra Pack", size_gb: 500, price_monthly: 1499, price_yearly: 14990 },
-                  { code: "STORAGE_1TB", name: "1 TB Ultra Pack", size_gb: 1024, price_monthly: 2499, price_yearly: 24990 },
-                  { code: "STORAGE_2TB", name: "2 TB Studio Pack", size_gb: 2048, price_monthly: 4499, price_yearly: 44990 },
-                ]).map((pack) => (
-                  <Card key={pack.code} className="border-white/10">
-                    <div className="text-xs font-bold text-sky-400">{pack.name}</div>
-                    <div className="text-sm font-mono text-white/50 mt-0.5">{pack.size_gb} GB Storage</div>
-                    <div className="mt-3 space-y-2 text-xs">
+              {/* Right Panel Workspace */}
+              <div className="lg:col-span-9 space-y-6">
+                {/* 1. Promo Offer Banner */}
+                {commerceSubTab === "offer" && pricingData.offer && (
+                  <Card className="border-purple-500/30 bg-purple-500/[0.03] space-y-6">
+                    <div>
+                      <h3 className="text-sm font-bold text-white mb-1">Active Promotional Offer & Banner</h3>
+                      <p className="text-[11px] text-white/50">Configure global price locked discount and countdown badge.</p>
+                    </div>
+
+                    <div className="space-y-4 text-xs">
                       <div>
-                        <label className="text-[10px] text-white/40 block">Monthly Price (₹)</label>
+                        <label className="text-[11px] text-white/50 block mb-1">Banner Announcement Text</label>
                         <input
-                          type="number"
-                          defaultValue={pack.price_monthly}
+                          type="text"
+                          defaultValue={pricingData.offer.banner_text}
                           onBlur={async (e) => {
                             try {
-                              await updateStoragePackFn({ data: { code: pack.code, priceMonthly: parseFloat(e.target.value) || 0 } });
-                              toast.success(`Updated ${pack.name} price`);
+                              await updatePricingOfferFn({ data: { code: pricingData.offer.code, bannerText: e.target.value } });
+                              toast.success("Updated promotional banner text");
                             } catch (err: any) {
-                              toast.error(err.message);
+                              toast.error(err.message || "Failed to update offer");
                             }
                           }}
-                          className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
+                          className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
                         />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-[11px] text-white/50 block mb-1">Discount Lock Percentage (%)</label>
+                          <input
+                            type="number"
+                            defaultValue={pricingData.offer.discount_percent}
+                            onBlur={async (e) => {
+                              try {
+                                await updatePricingOfferFn({ data: { code: pricingData.offer.code, discountPercent: parseInt(e.target.value) || 25 } });
+                                toast.success("Updated discount percentage");
+                              } catch (err: any) {
+                                toast.error(err.message);
+                              }
+                            }}
+                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] text-white/50 block mb-1">Badge Tag Label</label>
+                          <input
+                            type="text"
+                            defaultValue={pricingData.offer.badge_label || "FOUNDER LAUNCH"}
+                            onBlur={async (e) => {
+                              try {
+                                await updatePricingOfferFn({ data: { code: pricingData.offer.code, badgeLabel: e.target.value } });
+                                toast.success("Updated offer badge label");
+                              } catch (err: any) {
+                                toast.error(err.message);
+                              }
+                            }}
+                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                          />
+                        </div>
                       </div>
                     </div>
                   </Card>
-                ))}
+                )}
+
+                {/* 2. Hero Header Content */}
+                {commerceSubTab === "hero" && (
+                  <Card className="space-y-6">
+                    <div>
+                      <h3 className="text-sm font-bold text-white mb-1">Hero Header Content CMS</h3>
+                      <p className="text-[11px] text-white/50">Edit title and descriptions dynamically on public page.</p>
+                    </div>
+
+                    {(() => {
+                      const hero = pricingData.cms?.hero || {
+                        badge: "PRICING PLANS",
+                        headline: "Simple pricing that grows with your business.",
+                        subtitle: "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+                        primaryCta: "Start Free",
+                        secondaryCta: "Interactive Calculator"
+                      };
+
+                      const saveHero = async (field: string, val: string) => {
+                        const updated = { ...hero, [field]: val };
+                        try {
+                          await updatePricingCMSFn({ data: { key: "hero", payload: updated } });
+                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, hero: updated } }));
+                          toast.success("Updated hero content");
+                        } catch (err: any) {
+                          toast.error(err.message);
+                        }
+                      };
+
+                      return (
+                        <div className="space-y-4 text-xs">
+                          <div>
+                            <label className="text-[11px] text-white/50 block mb-1">Hero Top Badge Tag</label>
+                            <input
+                              type="text"
+                              defaultValue={hero.badge}
+                              onBlur={(e) => saveHero("badge", e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[11px] text-white/50 block mb-1">Headline Text</label>
+                            <input
+                              type="text"
+                              defaultValue={hero.headline}
+                              onBlur={(e) => saveHero("headline", e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[11px] text-white/50 block mb-1">Subtitle Description</label>
+                            <textarea
+                              defaultValue={hero.subtitle}
+                              rows={3}
+                              onBlur={(e) => saveHero("subtitle", e.target.value)}
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-[11px] text-white/50 block mb-1">Primary CTA Button</label>
+                              <input
+                                type="text"
+                                defaultValue={hero.primaryCta}
+                                onBlur={(e) => saveHero("primaryCta", e.target.value)}
+                                className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] text-white/50 block mb-1">Secondary CTA Button</label>
+                              <input
+                                type="text"
+                                defaultValue={hero.secondaryCta}
+                                onBlur={(e) => saveHero("secondaryCta", e.target.value)}
+                                className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </Card>
+                )}
+
+                {/* 3. One-Time Event Plans */}
+                {commerceSubTab === "couples" && (
+                  <div className="space-y-6">
+                    {(() => {
+                      const list = pricingData.cms?.personal_plans || [
+                        {
+                          id: "starter",
+                          dbKey: "STANDARD",
+                          name: "Starter",
+                          bestFor: "SINGLE EVENT",
+                          price: 399,
+                          originalPrice: 499,
+                          description: "Perfect for creating a digital invitation website for a single event.",
+                          cta: "Create Invitation",
+                          badge: "FOUNDER",
+                          features: ["1 Event Invitation Website", "Single Invitation Website (Bride OR Groom)", "Basic Theme Preset", "Digital RSVP Collection"]
+                        },
+                        {
+                          id: "premium",
+                          dbKey: "PREMIUM",
+                          name: "Premium",
+                          bestFor: "RECOMMENDED",
+                          price: 699,
+                          originalPrice: 899,
+                          description: "Perfect for premium weddings requiring separate invitation websites.",
+                          cta: "Go Premium",
+                          badge: "RECOMMENDED",
+                          features: ["Everything in Starter", "Access to Premium Themes", "Separate Bride Website", "Separate Groom Website", "Separate URLs (bride.yourdomain, groom.yourdomain)", "Unlimited Editing", "Priority Customer Support"]
+                        }
+                      ];
+
+                      const savePlan = async (idx: number, field: string, val: any) => {
+                        const updated = [...list];
+                        updated[idx] = { ...updated[idx], [field]: val };
+                        try {
+                          await updatePricingCMSFn({ data: { key: "personal_plans", payload: updated } });
+                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, personal_plans: updated } }));
+                          toast.success("Updated event license configuration");
+                        } catch (err: any) {
+                          toast.error(err.message);
+                        }
+                      };
+
+                      return (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          {list.map((plan: any, idx: number) => (
+                            <Card key={plan.id} className="space-y-4">
+                              <span className="text-[10px] font-bold text-purple-400 uppercase tracking-widest block">
+                                {plan.name} License
+                              </span>
+
+                              <div className="space-y-3 text-xs">
+                                <div>
+                                  <label className="text-[10px] text-white/50 block mb-0.5">Plan Name</label>
+                                  <input
+                                    type="text"
+                                    defaultValue={plan.name}
+                                    onBlur={(e) => savePlan(idx, "name", e.target.value)}
+                                    className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                                  />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div>
+                                    <label className="text-[10px] text-white/50 block mb-0.5">Discount Price (₹)</label>
+                                    <input
+                                      type="number"
+                                      defaultValue={plan.price}
+                                      onBlur={(e) => savePlan(idx, "price", parseFloat(e.target.value) || 0)}
+                                      className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] text-white/50 block mb-0.5">Regular Price (₹)</label>
+                                    <input
+                                      type="number"
+                                      defaultValue={plan.originalPrice}
+                                      onBlur={(e) => savePlan(idx, "originalPrice", parseFloat(e.target.value) || 0)}
+                                      className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <label className="text-[10px] text-white/50 block mb-0.5">Description Blurb</label>
+                                  <input
+                                    type="text"
+                                    defaultValue={plan.description}
+                                    onBlur={(e) => savePlan(idx, "description", e.target.value)}
+                                    className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="text-[10px] text-white/50 block mb-0.5">CTA Button Label</label>
+                                  <input
+                                    type="text"
+                                    defaultValue={plan.cta}
+                                    onBlur={(e) => savePlan(idx, "cta", e.target.value)}
+                                    className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                                  />
+                                </div>
+                              </div>
+                            </Card>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {/* 4. Subscription Plans */}
+                {commerceSubTab === "subscriptions" && (
+                  <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {(pricingData.plans.length > 0 ? pricingData.plans : [
+                        { code: "CREATOR", name: "Creator", price_monthly: 599, offer_price_monthly: 374, price_yearly: 5990, offer_price_yearly: 3740, offer_badge: "FOUNDER LAUNCH", max_team_members: 3, storage_included_gb: 10 },
+                        { code: "STUDIO", name: "Studio", price_monthly: 1299, offer_price_monthly: 749, price_yearly: 12990, offer_price_yearly: 7490, offer_badge: "MOST POPULAR", max_team_members: 10, storage_included_gb: 50 },
+                        { code: "GROWTH", name: "Growth", price_monthly: 2499, offer_price_monthly: 1499, price_yearly: 24990, offer_price_yearly: 14990, offer_badge: "ADVANCED SCALE", max_team_members: 30, storage_included_gb: 100 },
+                        { code: "ENTERPRISE", name: "Enterprise", price_monthly: -1, offer_price_monthly: -1, price_yearly: -1, offer_price_yearly: -1, offer_badge: "ENTERPRISE GRADE", max_team_members: 99999, storage_included_gb: 1000 },
+                      ]).map((plan) => (
+                        <Card key={plan.code} className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-emerald-400 uppercase tracking-widest">{plan.code}</span>
+                            <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                              {plan.offer_badge || "ACTIVE"}
+                            </span>
+                          </div>
+
+                          <div className="space-y-3 text-xs">
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="text-[10px] text-white/50 block mb-0.5">Regular Monthly (₹)</label>
+                                <input
+                                  type="number"
+                                  defaultValue={plan.price_monthly}
+                                  onBlur={async (e) => {
+                                    const val = parseFloat(e.target.value);
+                                    try {
+                                      await updatePlanPricingFn({ data: { planCode: plan.code, priceMonthly: val } });
+                                      toast.success(`Updated ${plan.name} price`);
+                                    } catch (err: any) {
+                                      toast.error(err.message);
+                                    }
+                                  }}
+                                  className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-emerald-400 block mb-0.5 font-bold">Offer Monthly (₹)</label>
+                                <input
+                                  type="number"
+                                  defaultValue={plan.offer_price_monthly || plan.price_monthly}
+                                  onBlur={async (e) => {
+                                    const val = parseFloat(e.target.value);
+                                    try {
+                                      await updatePlanPricingFn({ data: { planCode: plan.code, offerPriceMonthly: val } });
+                                      toast.success(`Updated ${plan.name} offer price`);
+                                    } catch (err: any) {
+                                      toast.error(err.message);
+                                    }
+                                  }}
+                                  className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2 text-emerald-300 font-mono font-bold"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="text-[10px] text-white/50 block mb-0.5">Team Seats Limit</label>
+                                <input
+                                  type="number"
+                                  defaultValue={plan.max_team_members}
+                                  onBlur={async (e) => {
+                                    try {
+                                      await updatePlanPricingFn({ data: { planCode: plan.code, maxTeamMembers: parseInt(e.target.value) || 1 } });
+                                      toast.success(`Updated ${plan.name} seats`);
+                                    } catch (err: any) {
+                                      toast.error(err.message);
+                                    }
+                                  }}
+                                  className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] text-white/50 block mb-0.5">Included Storage (GB)</label>
+                                <input
+                                  type="number"
+                                  defaultValue={plan.storage_included_gb || 10}
+                                  onBlur={async (e) => {
+                                    try {
+                                      await updatePlanPricingFn({ data: { planCode: plan.code, storageIncludedGb: parseInt(e.target.value) || 10 } });
+                                      toast.success(`Updated ${plan.name} storage`);
+                                    } catch (err: any) {
+                                      toast.error(err.message);
+                                    }
+                                  }}
+                                  className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="text-[10px] text-white/50 block mb-0.5 font-semibold">Offer Badge Blurb</label>
+                              <input
+                                type="text"
+                                defaultValue={plan.offer_badge || ""}
+                                onBlur={async (e) => {
+                                  try {
+                                    await updatePlanPricingFn({ data: { planCode: plan.code, offerBadge: e.target.value } });
+                                    toast.success(`Updated ${plan.name} badge tag`);
+                                  } catch (err: any) {
+                                    toast.error(err.message);
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                              />
+                            </div>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 5. Storage Add-on Packs */}
+                {commerceSubTab === "storage" && (
+                  <Card className="space-y-6">
+                    <div>
+                      <h3 className="text-sm font-bold text-white mb-1">Storage Add-on Packs Pricing</h3>
+                      <p className="text-[11px] text-white/50">Manage extra media storage allocation limits and prices.</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                      {(pricingData.storagePacks.length > 0 ? pricingData.storagePacks : [
+                        { code: "STORAGE_50", name: "50 GB Extra Pack", size_gb: 50, price_monthly: 299, price_yearly: 2990 },
+                        { code: "STORAGE_200", name: "200 GB Extra Pack", size_gb: 200, price_monthly: 799, price_yearly: 7990 },
+                        { code: "STORAGE_500", name: "500 GB Extra Pack", size_gb: 500, price_monthly: 1499, price_yearly: 14990 },
+                        { code: "STORAGE_1TB", name: "1 TB Ultra Pack", size_gb: 1024, price_monthly: 2499, price_yearly: 24990 },
+                        { code: "STORAGE_2TB", name: "2 TB Studio Pack", size_gb: 2048, price_monthly: 4499, price_yearly: 44990 },
+                      ]).map((pack) => (
+                        <div key={pack.code} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-xs">
+                          <span className="font-bold text-sky-400 block">{pack.name}</span>
+                          <div>
+                            <label className="text-[10px] text-white/40 block mb-0.5">Monthly Price (₹)</label>
+                            <input
+                              type="number"
+                              defaultValue={pack.price_monthly}
+                              onBlur={async (e) => {
+                                try {
+                                  await updateStoragePackFn({ data: { code: pack.code, priceMonthly: parseFloat(e.target.value) || 0 } });
+                                  toast.success(`Updated storage pack ${pack.name}`);
+                                } catch (err: any) {
+                                  toast.error(err.message);
+                                }
+                              }}
+                              className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                {/* 6. Add-on Services */}
+                {commerceSubTab === "addons" && (
+                  <Card className="space-y-6">
+                    <div>
+                      <h3 className="text-sm font-bold text-white mb-1">Add-on Services Pricing</h3>
+                      <p className="text-[11px] text-white/50">Configure individual service add-ons and seat top-up charges.</p>
+                    </div>
+
+                    {(() => {
+                      const addons = pricingData.cms?.addons || [
+                        { id: "team_member", name: "Extra Team Seats", priceMonthly: 199, displayPrice: "₹199 / seat / mo" },
+                        { id: "domain", name: "Custom Domain Mapping", priceYearly: 499, displayPrice: "₹499 / yr" },
+                        { id: "whitelabel", name: "White-Label Branding", priceMonthly: 999, displayPrice: "₹999 / mo" },
+                        { id: "whatsapp", name: "WhatsApp Broadcasts", priceMonthly: 0, isUsageBased: true, displayPrice: "₹0.15 / message" }
+                      ];
+
+                      const saveAddon = async (idx: number, field: string, val: any) => {
+                        const updated = [...addons];
+                        updated[idx] = { ...updated[idx], [field]: val };
+                        try {
+                          await updatePricingCMSFn({ data: { key: "addons", payload: updated } });
+                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, addons: updated } }));
+                          toast.success("Updated add-on pricing");
+                        } catch (err: any) {
+                          toast.error(err.message);
+                        }
+                      };
+
+                      return (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {addons.map((add: any, idx: number) => (
+                            <div key={add.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-xs">
+                              <span className="font-bold text-purple-300 block">{add.name}</span>
+                              <div className="grid grid-cols-2 gap-2">
+                                {add.priceMonthly !== undefined && (
+                                  <div>
+                                    <label className="text-[10px] text-white/40 block mb-0.5">Monthly Price (₹)</label>
+                                    <input
+                                      type="number"
+                                      defaultValue={add.priceMonthly}
+                                      onBlur={(e) => saveAddon(idx, "priceMonthly", parseFloat(e.target.value) || 0)}
+                                      className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
+                                    />
+                                  </div>
+                                )}
+                                {add.priceYearly !== undefined && (
+                                  <div>
+                                    <label className="text-[10px] text-white/40 block mb-0.5">Yearly Price (₹)</label>
+                                    <input
+                                      type="number"
+                                      defaultValue={add.priceYearly}
+                                      onBlur={(e) => saveAddon(idx, "priceYearly", parseFloat(e.target.value) || 0)}
+                                      className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
+                                    />
+                                  </div>
+                                )}
+                                <div>
+                                  <label className="text-[10px] text-white/40 block mb-0.5">Display Text</label>
+                                  <input
+                                    type="text"
+                                    defaultValue={add.displayPrice}
+                                    onBlur={(e) => saveAddon(idx, "displayPrice", e.target.value)}
+                                    className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </Card>
+                )}
+
+                {/* 7. FAQs Section */}
+                {commerceSubTab === "faqs" && (
+                  <Card className="space-y-6">
+                    <div>
+                      <h3 className="text-sm font-bold text-white mb-1">Pricing FAQs Editor</h3>
+                      <p className="text-[11px] text-white/50">Edit frequently asked questions on the public pricing page.</p>
+                    </div>
+
+                    {(() => {
+                      const faqs = pricingData.cms?.faqs || [
+                        { question: "Can I upgrade or downgrade?", answer: "Yes! Instantly change plans." },
+                      ];
+
+                      const saveFaq = async (idx: number, field: string, val: string) => {
+                        const updated = [...faqs];
+                        updated[idx] = { ...updated[idx], [field]: val };
+                        try {
+                          await updatePricingCMSFn({ data: { key: "faqs", payload: updated } });
+                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, faqs: updated } }));
+                          toast.success("Updated pricing FAQ");
+                        } catch (err: any) {
+                          toast.error(err.message);
+                        }
+                      };
+
+                      return (
+                        <div className="space-y-4 text-xs">
+                          {faqs.map((faq: any, idx: number) => (
+                            <div key={idx} className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
+                              <div>
+                                <label className="text-[10px] text-white/50 block mb-0.5">Question</label>
+                                <input
+                                  type="text"
+                                  defaultValue={faq.question}
+                                  onBlur={(e) => saveFaq(idx, "question", e.target.value)}
+                                  className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="text-[10px] text-white/50 block mb-0.5">Answer</label>
+                                <textarea
+                                  defaultValue={faq.answer}
+                                  rows={2}
+                                  onBlur={(e) => saveFaq(idx, "answer", e.target.value)}
+                                  className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </Card>
+                )}
               </div>
             </div>
           </div>
