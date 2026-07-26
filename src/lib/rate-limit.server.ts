@@ -67,15 +67,15 @@ export const postgresStore: RateLimitStore = {
     );
 
     if (error || !data) {
-      // Fail-open — never take down auth because the limiter is unreachable.
-      // Still emit a warn so it shows up in server logs.
-      // eslint-disable-next-line no-console
-      console.warn("[rate-limit] store error, failing open:", error?.message);
+      // Fail-closed — if the limiter is unreachable, reject the request.
+      // All rate-limited endpoints also require database access, so a
+      // Postgres outage would cause the handler to fail anyway.
+      console.warn("[rate-limit] store error, failing closed:", error?.message);
       return {
-        allowed: true,
-        remaining: limit,
+        allowed: false,
+        remaining: 0,
         resetAt: new Date(Date.now() + windowSeconds * 1000).toISOString(),
-        retryAfter: 0,
+        retryAfter: 60,
         limit,
         bucket,
         key,
