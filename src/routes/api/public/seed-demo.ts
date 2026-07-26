@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { getAppEnv } from "@/lib/env";
 
 type Role = "superadmin" | "admin" | "staff" | "photographer" | "client" | "vendor";
 
@@ -70,10 +71,9 @@ export const Route = createFileRoute("/api/public/seed-demo")({
 });
 
 async function handle() {
-  const env = (process.env.VITE_APP_ENV ?? process.env.APP_ENV ?? "development").toLowerCase();
-  if (env === "production" || env === "prod" || env === "live") {
+  if (getAppEnv() !== "development") {
     return new Response(
-      JSON.stringify({ error: "Forbidden — demo seeding is disabled in production" }),
+      JSON.stringify({ error: "Forbidden — demo seeding is disabled outside development" }),
       {
         status: 403,
         headers: { "content-type": "application/json" },
