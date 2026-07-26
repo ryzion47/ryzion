@@ -479,7 +479,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
       (assets ?? []).map(async (asset: any) => {
         let signedUrl = "";
         try {
-          const signed = await provider.signGet(asset.path, 3600); // 1 hour TTL
+          const signed = await provider.signGet(asset.path, 900);
           signedUrl = signed.url;
         } catch (e) {
           // Fallback or ignore
