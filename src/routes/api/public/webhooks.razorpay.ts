@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import crypto from "node:crypto";
 
 /**
@@ -16,19 +15,32 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
           const signature = request.headers.get("x-razorpay-signature");
           const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
-          // 1. HMAC Signature Verification if secret is configured
-          if (webhookSecret && signature) {
-            const expectedSignature = crypto
-              .createHmac("sha256", webhookSecret)
-              .update(rawBody)
-              .digest("hex");
+          // 1. HMAC Signature Verification — fail closed
+          if (!webhookSecret) {
+            console.error("RAZORPAY_WEBHOOK_SECRET is not configured");
+            return new Response(JSON.stringify({ error: "Webhook verification not configured" }), {
+              status: 500,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
 
-            if (expectedSignature !== signature) {
-              return new Response(JSON.stringify({ error: "Invalid webhook signature" }), {
-                status: 400,
-                headers: { "Content-Type": "application/json" },
-              });
-            }
+          if (!signature) {
+            return new Response(JSON.stringify({ error: "Missing webhook signature" }), {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+
+          const expectedSignature = crypto
+            .createHmac("sha256", webhookSecret)
+            .update(rawBody)
+            .digest("hex");
+
+          if (expectedSignature !== signature) {
+            return new Response(JSON.stringify({ error: "Invalid webhook signature" }), {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            });
           }
 
           const payload = JSON.parse(rawBody);
@@ -39,17 +51,19 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
           const razorpayOrderId = paymentEntity?.order_id || orderEntity?.id;
           const razorpayPaymentId = paymentEntity?.id;
 
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
           if (event === "order.paid" || event === "payment.captured") {
             // A. Update invitation orders
             if (razorpayOrderId) {
-              const { data: invOrder } = await supabaseAdmin
+              const { data: invOrder } = await (supabaseAdmin as any)
                 .from("invitation_orders")
                 .select("id, invitation_account_id")
                 .eq("razorpay_order_id", razorpayOrderId)
                 .maybeSingle();
 
               if (invOrder) {
-                await supabaseAdmin
+                await (supabaseAdmin as any)
                   .from("invitation_orders")
                   .update({
                     payment_status: "paid",
@@ -58,7 +72,7 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
                   })
                   .eq("id", invOrder.id);
 
-                await supabaseAdmin
+                await (supabaseAdmin as any)
                   .from("invitation_accounts")
                   .update({
                     payment_status: "paid",
@@ -71,7 +85,7 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
             }
 
             // B. Log audit event
-            await supabaseAdmin.from("audit_events").insert({
+            await (supabaseAdmin as any).from("audit_events").insert({
               event_type: "payment_succeeded",
               details: {
                 event,
@@ -82,13 +96,13 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
             });
           } else if (event === "payment.failed") {
             if (razorpayOrderId) {
-              await supabaseAdmin
+              await (supabaseAdmin as any)
                 .from("invitation_orders")
                 .update({ payment_status: "failed" })
                 .eq("razorpay_order_id", razorpayOrderId);
             }
 
-            await supabaseAdmin.from("audit_events").insert({
+            await (supabaseAdmin as any).from("audit_events").insert({
               event_type: "payment_failed",
               details: {
                 event,
