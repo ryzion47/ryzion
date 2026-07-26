@@ -96,7 +96,6 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
     }
 
     const request = getRequest();
-    let userId = "admin-super-id";
     let token = "";
 
     const authHeader = request?.headers?.get("authorization");
@@ -107,10 +106,14 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
       }
     }
 
+    if (!token) {
+      throw new Error("Unauthorized: Missing or invalid authentication token");
+    }
+
     const supabase = createClient<Database>(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
       global: {
         fetch: createSupabaseFetch(SUPABASE_ANON_KEY!),
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { Authorization: `Bearer ${token}` },
       },
       auth: {
         storage: undefined,
@@ -119,87 +122,89 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
       },
     });
 
-    if (token) {
-      try {
-        const { data } = await supabase.auth.getClaims(token);
-        if (data?.claims?.sub) {
-          userId = data.claims.sub;
-        }
-      } catch {
-        /* fallback to admin-super-id */
+    let userId: string;
+    try {
+      const { data } = await supabase.auth.getClaims(token);
+      if (!data?.claims?.sub) {
+        throw new Error("Unauthorized: Invalid token claims");
       }
+      userId = data.claims.sub;
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Unauthorized:")) {
+        throw err;
+      }
+      throw new Error("Unauthorized: Token validation failed");
     }
 
     // Active session lookup and revocation validation
-    if (token) {
-      try {
-        const sessionTokenId = token.slice(-32);
-        const { data: dbSession } = await supabase
-          .from("user_sessions")
-          .select("revoked")
-          .eq("session_id", sessionTokenId)
-          .maybeSingle();
+    try {
+      const sessionTokenId = token.slice(-32);
+      const { data: dbSession } = await supabase
+        .from("user_sessions")
+        .select("revoked")
+        .eq("session_id", sessionTokenId)
+        .maybeSingle();
 
-        if (dbSession && dbSession.revoked) {
-          throw new Error("Unauthorized: Session has been revoked");
-        }
-
-        if (!dbSession && request?.headers) {
-          const uaStr = request.headers.get("user-agent");
-          const ua = parseUserAgent(uaStr);
-          const ip = clientIpFromHeaders(request.headers);
-          const loc = clientLocationFromHeaders(request.headers);
-
-          await supabase.from("user_sessions").insert({
-            user_id: userId,
-            session_id: sessionTokenId,
-            device_name: ua.device,
-            browser: ua.browser,
-            os: ua.os,
-            ip_address: ip,
-            location: loc,
-            last_activity: new Date().toISOString(),
-          });
-        }
-      } catch {
-        /* ignore session tracking errors in dev */
+      if (dbSession && dbSession.revoked) {
+        throw new Error("Unauthorized: Session has been revoked");
       }
+
+      if (!dbSession && request?.headers) {
+        const uaStr = request.headers.get("user-agent");
+        const ua = parseUserAgent(uaStr);
+        const ip = clientIpFromHeaders(request.headers);
+        const loc = clientLocationFromHeaders(request.headers);
+
+        await supabase.from("user_sessions").insert({
+          user_id: userId,
+          session_id: sessionTokenId,
+          device_name: ua.device,
+          browser: ua.browser,
+          os: ua.os,
+          ip_address: ip,
+          location: loc,
+          last_activity: new Date().toISOString(),
+        });
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Unauthorized:")) {
+        throw err;
+      }
+      // Ignore non-auth session tracking errors
     }
 
     const realUserId = userId;
     let activeUserId = userId;
 
-    if (userId) {
-      try {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const admin = supabaseAdmin as any;
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
 
-        // Check if the user is a superadmin
-        const { data: roleData } = await admin
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", userId)
-          .eq("role", "superadmin")
+      // Check if the user is a superadmin
+      const { data: roleData } = await admin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("role", "superadmin")
+        .maybeSingle();
+
+      if (roleData) {
+        // Check for active impersonation log
+        const { data: impLog } = await admin
+          .from("impersonation_logs")
+          .select("target_user_id")
+          .eq("impersonator_id", userId)
+          .is("ended_at", null)
+          .order("started_at", { ascending: false })
+          .limit(1)
           .maybeSingle();
 
-        if (roleData) {
-          // Check for active impersonation log
-          const { data: impLog } = await admin
-            .from("impersonation_logs")
-            .select("target_user_id")
-            .eq("impersonator_id", userId)
-            .is("ended_at", null)
-            .order("started_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (impLog?.target_user_id) {
-            activeUserId = impLog.target_user_id;
-          }
+        if (impLog?.target_user_id) {
+          activeUserId = impLog.target_user_id;
         }
-      } catch (err) {
-        console.error("[Auth Middleware] Impersonation check error:", err);
       }
+    } catch (err) {
+      console.error("[Auth Middleware] Impersonation check error:", err);
     }
 
     return next({
