@@ -33,11 +33,11 @@ const DEFAULT_STAGES = [
  * partial rollback) the pipeline became a zombie with 0 stages and
  * `createLead` crashed with "Cannot read properties of null (reading 'id')".
  */
-async function ensurePipeline(supabase: any, userId: string): Promise<string> {
-  const { data: existing, error: selErr } = await supabase
+async function ensurePipeline(supabaseAdmin: any, userId: string, orgId: string): Promise<string> {
+  const { data: existing, error: selErr } = await supabaseAdmin
     .from("crm_pipelines")
     .select("id")
-    .eq("owner_id", userId)
+    .eq("organization_id", orgId)
     .eq("is_default", true)
     .maybeSingle();
   if (selErr) throw new Error(`crm_pipelines lookup: ${selErr.message}`);
@@ -45,27 +45,49 @@ async function ensurePipeline(supabase: any, userId: string): Promise<string> {
   let pipelineId = existing?.id as string | undefined;
 
   if (!pipelineId) {
-    const { data: pipe, error: pErr } = await supabase
+    const { data: userExisting } = await supabaseAdmin
       .from("crm_pipelines")
-      .insert({ owner_id: userId, name: "Studio Sales", is_default: true })
+      .select("id")
+      .eq("owner_id", userId)
+      .eq("is_default", true)
+      .maybeSingle();
+    pipelineId = userExisting?.id as string | undefined;
+  }
+
+  if (!pipelineId) {
+    const { data: pipe, error: pErr } = await supabaseAdmin
+      .from("crm_pipelines")
+      .insert({
+        owner_id: userId,
+        name: "Studio Sales",
+        is_default: true,
+        organization_id: orgId,
+      })
       .select("id")
       .single();
     if (pErr) throw new Error(`crm_pipelines insert: ${pErr.message}`);
     pipelineId = pipe.id as string;
   }
 
-  // Backfill missing stages every time (cheap: one indexed SELECT + at most
-  // one INSERT). Guarantees createLead always has a stage to attach to.
-  const { count, error: cErr } = await supabase
+  const { count, error: cErr } = await supabaseAdmin
     .from("crm_stages")
     .select("id", { count: "exact", head: true })
     .eq("pipeline_id", pipelineId);
   if (cErr) throw new Error(`crm_stages count: ${cErr.message}`);
 
   if ((count ?? 0) === 0) {
-    const { error: sErr } = await supabase
+    const { error: sErr } = await supabaseAdmin
       .from("crm_stages")
-      .insert(DEFAULT_STAGES.map((s) => ({ ...s, pipeline_id: pipelineId, owner_id: userId })));
+      .insert(
+        DEFAULT_STAGES.map((s) => ({
+          ...s,
+          pipeline_id: pipelineId,
+          owner_id: userId,
+          organization_id: orgId,
+          is_won: s.is_won || false,
+          is_lost: s.is_lost || false,
+        }))
+      );
     if (sErr) throw new Error(`crm_stages seed: ${sErr.message}`);
   }
 
@@ -75,16 +97,28 @@ async function ensurePipeline(supabase: any, userId: string): Promise<string> {
 export const getCrmBoard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase, userId } = context;
-    const pipelineId = await ensurePipeline(supabase, userId);
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) {
+      throw new Error("Unauthorized: User has no active organization");
+    }
+
+    const pipelineId = await ensurePipeline(supabaseAdmin, userId, orgId);
 
     const [{ data: stages }, { data: leads }] = await Promise.all([
-      supabase
+      supabaseAdmin
         .from("crm_stages")
         .select("id,name,color,position,is_won,is_lost")
         .eq("pipeline_id", pipelineId)
         .order("position"),
-      supabase
+      supabaseAdmin
         .from("crm_leads")
         .select(
           "id,couple_name,contact_email,contact_phone,city,event_type,wedding_date,budget_amount,currency,source,notes,score,stage_id,position,status,updated_at,is_converted,client_user_id,is_features_unlocked,is_album_submitted",
@@ -104,7 +138,8 @@ export const createLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => leadInput.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Enforce rate limit (Task H-5)
     const { enforce } = await import("./rate-limit.server");
@@ -113,12 +148,15 @@ export const createLead = createServerFn({ method: "POST" })
       throw new Error(`Rate limit exceeded. Please wait ${hit.retryAfter} seconds before creating another lead.`);
     }
 
-    // Enforce subscription plan client (lead) limits
-    const { data: profile } = await supabase
+    const { data: profile } = await supabaseAdmin
       .from("profiles")
       .select("current_organization_id")
       .eq("id", userId)
       .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) {
+      throw new Error("Unauthorized: User has no active organization");
+    }
 
     const { resolveUserPermissions } = await import("./permissions");
     const permissions = await resolveUserPermissions(userId);
@@ -128,9 +166,10 @@ export const createLead = createServerFn({ method: "POST" })
     const limit = permissions.maxClients;
 
     if (limit !== Infinity) {
-      const { count, error: countErr } = await supabase
+      const { count, error: countErr } = await supabaseAdmin
         .from("crm_leads")
-        .select("id", { count: "exact", head: true });
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", orgId);
 
       if (countErr) throw countErr;
 
@@ -142,11 +181,11 @@ export const createLead = createServerFn({ method: "POST" })
       }
     }
 
-    const pipelineId = await ensurePipeline(supabase, userId);
+    const pipelineId = await ensurePipeline(supabaseAdmin, userId, orgId);
 
     let stageId = data.stage_id;
     if (!stageId) {
-      const { data: firstStage } = await supabase
+      const { data: firstStage } = await supabaseAdmin
         .from("crm_stages")
         .select("id")
         .eq("pipeline_id", pipelineId)
@@ -156,7 +195,7 @@ export const createLead = createServerFn({ method: "POST" })
       stageId = firstStage!.id;
     }
 
-    const { data: posRow } = await supabase
+    const { data: posRow } = await supabaseAdmin
       .from("crm_leads")
       .select("position")
       .eq("stage_id", stageId)
@@ -165,13 +204,14 @@ export const createLead = createServerFn({ method: "POST" })
       .maybeSingle();
     const nextPos = (posRow?.position ?? -1) + 1;
 
-    const { data: lead, error } = await supabase
+    const { data: lead, error } = await supabaseAdmin
       .from("crm_leads")
       .insert({
         ...data,
         stage_id: stageId,
         pipeline_id: pipelineId,
         owner_id: userId,
+        organization_id: orgId,
         position: nextPos,
         last_activity_at: new Date().toISOString(),
       })
@@ -193,27 +233,39 @@ export const moveLead = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: lead } = await (supabase as any)
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("Unauthorized: No organization");
+
+    const { data: lead } = await supabaseAdmin
       .from("crm_leads")
-      .select("is_converted")
+      .select("is_converted, organization_id")
       .eq("id", data.lead_id)
-      .eq("owner_id", userId)
-      .maybeSingle();
+      .single();
+
+    if (!lead || lead.organization_id !== orgId) {
+      throw new Error("CRM lead not found or not owned by your organization.");
+    }
 
     if (lead?.is_converted) {
       throw new Error("Converted clients cannot be moved back to other stages.");
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from("crm_leads")
       .update({
         stage_id: data.stage_id,
         position: data.position,
         last_activity_at: new Date().toISOString(),
       })
-      .eq("id", data.lead_id)
-      .eq("owner_id", userId);
+      .eq("id", data.lead_id);
     if (error) throw error;
     return { ok: true };
   });
@@ -222,26 +274,38 @@ export const updateLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => leadInput.partial().extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { id, ...patch } = data;
 
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("Unauthorized: No organization");
+
+    const { data: lead } = await supabaseAdmin
+      .from("crm_leads")
+      .select("is_converted, stage_id, organization_id")
+      .eq("id", id)
+      .single();
+
+    if (!lead || lead.organization_id !== orgId) {
+      throw new Error("CRM lead not found or not owned by your organization.");
+    }
+
     if (patch.stage_id) {
-      const { data: lead } = await (supabase as any)
-        .from("crm_leads")
-        .select("is_converted, stage_id")
-        .eq("id", id)
-        .eq("owner_id", userId)
-        .maybeSingle();
       if (lead?.is_converted && patch.stage_id !== lead.stage_id) {
         throw new Error("Converted clients cannot be moved to other stages.");
       }
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from("crm_leads")
       .update(patch)
-      .eq("id", id)
-      .eq("owner_id", userId);
+      .eq("id", id);
     if (error) throw error;
     return { ok: true };
   });
@@ -250,24 +314,35 @@ export const deleteLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: lead } = await (supabase as any)
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("Unauthorized: No organization");
+
+    const { data: lead } = await supabaseAdmin
       .from("crm_leads")
-      .select("is_converted")
+      .select("is_converted, organization_id")
       .eq("id", data.id)
-      .eq("owner_id", userId)
-      .maybeSingle();
+      .single();
+
+    if (!lead || lead.organization_id !== orgId) {
+      throw new Error("CRM lead not found or not owned by your organization.");
+    }
 
     if (lead?.is_converted) {
       throw new Error("Converted clients cannot be deleted.");
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from("crm_leads")
       .delete()
-      .eq("id", data.id)
-      .eq("owner_id", userId);
+      .eq("id", data.id);
     if (error) throw error;
     return { ok: true };
   });
@@ -275,11 +350,22 @@ export const deleteLead = createServerFn({ method: "POST" })
 export const getUpcomingWeddings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase } = context;
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) return [];
+
     const today = new Date().toISOString().slice(0, 10);
-    const { data } = await supabase
+    const { data } = await supabaseAdmin
       .from("crm_leads")
       .select("id,couple_name,wedding_date,city,budget_amount,currency")
+      .eq("organization_id", orgId)
       .not("wedding_date", "is", null)
       .gte("wedding_date", today)
       .order("wedding_date", { ascending: true })

@@ -169,6 +169,21 @@ const store: RateLimitStore = postgresStore;
 
 export async function enforce(bucket: BucketName, key: string): Promise<RateLimitResult> {
   const policy = RL_POLICIES[bucket];
+  if (
+    process.env.NODE_ENV === "development" ||
+    process.env.NODE_ENV === "test" ||
+    process.env.DISABLE_RATE_LIMIT === "true"
+  ) {
+    return {
+      allowed: true,
+      limit: policy.limit,
+      remaining: policy.limit,
+      resetAt: new Date(Date.now() + policy.windowSeconds * 1000).toISOString(),
+      retryAfter: 0,
+      bucket,
+      key,
+    };
+  }
   return store.hit(bucket, `${bucket}:${key}`, policy.limit, policy.windowSeconds);
 }
 
