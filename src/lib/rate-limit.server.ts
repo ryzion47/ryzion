@@ -67,15 +67,15 @@ export const postgresStore: RateLimitStore = {
     );
 
     if (error || !data) {
-      // Fail-open — never take down auth because the limiter is unreachable.
-      // Still emit a warn so it shows up in server logs.
-      // eslint-disable-next-line no-console
-      console.warn("[rate-limit] store error, failing open:", error?.message);
+      // Fail-closed — if the limiter is unreachable, reject the request.
+      // All rate-limited endpoints also require database access, so a
+      // Postgres outage would cause the handler to fail anyway.
+      console.warn("[rate-limit] store error, failing closed:", error?.message);
       return {
-        allowed: true,
-        remaining: limit,
+        allowed: false,
+        remaining: 0,
         resetAt: new Date(Date.now() + windowSeconds * 1000).toISOString(),
-        retryAfter: 0,
+        retryAfter: 60,
         limit,
         bucket,
         key,
@@ -157,6 +157,10 @@ export const RL_POLICIES = {
     limit: num(process.env.RL_WEBHOOK_LIMIT, 600),
     windowSeconds: num(process.env.RL_WEBHOOK_WINDOW, 60),
   },
+  lead_create: {
+    limit: num(process.env.RL_LEAD_CREATE_LIMIT, 30),
+    windowSeconds: num(process.env.RL_LEAD_CREATE_WINDOW, 3600),
+  },
 } as const;
 
 export type BucketName = keyof typeof RL_POLICIES;
@@ -165,6 +169,21 @@ const store: RateLimitStore = postgresStore;
 
 export async function enforce(bucket: BucketName, key: string): Promise<RateLimitResult> {
   const policy = RL_POLICIES[bucket];
+  if (
+    process.env.NODE_ENV === "development" ||
+    process.env.NODE_ENV === "test" ||
+    process.env.DISABLE_RATE_LIMIT === "true"
+  ) {
+    return {
+      allowed: true,
+      limit: policy.limit,
+      remaining: policy.limit,
+      resetAt: new Date(Date.now() + policy.windowSeconds * 1000).toISOString(),
+      retryAfter: 0,
+      bucket,
+      key,
+    };
+  }
   return store.hit(bucket, `${bucket}:${key}`, policy.limit, policy.windowSeconds);
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useRef, Component, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
@@ -13,6 +13,7 @@ import {
 
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
+import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
 import {
   Users,
@@ -46,98 +47,110 @@ import {
   Loader2,
 } from "lucide-react";
 
+// Global cache for session user data to avoid redundant API queries and loading states on page transitions
+let cachedUser: any = null;
+let cachedLoading = true;
+let isFetchingSession = false;
+const cacheCallbacks = new Set<(data: { user: any; loading: boolean }) => void>();
+
+export function clearSessionUserCache() {
+  cachedUser = null;
+  cachedLoading = true;
+  isFetchingSession = false;
+  cacheCallbacks.forEach((cb) => cb({ user: null, loading: true }));
+}
+
 export function useSessionUser() {
-  const [user, setUser] = useState<{
-    id: string;
-    email: string;
-    full_name: string;
-    role: string;
-    initials: string;
-    user_type: string | null;
-    company_type: string | null;
-    disabled_modules: string[] | null;
-    studio: string | null;
-    plan: string | null;
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState(() => ({
+    user: cachedUser,
+    loading: cachedLoading,
+  }));
 
   useEffect(() => {
-    let active = true;
+    const update = (data: { user: any; loading: boolean }) => {
+      setState(data);
+    };
+    cacheCallbacks.add(update);
+
     async function load() {
-      setLoading(true);
-      const { data: s } = await supabase.auth.getSession();
-      const authUser = s.session?.user;
-
-      if (!authUser) {
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem("ryzion.impersonating_user");
-        }
-        if (active) {
-          setUser(null);
-          setLoading(false);
-        }
-        return;
+      // Only trigger loading state update if we don't have a cached user yet
+      if (!cachedUser) {
+        cachedLoading = true;
+        cacheCallbacks.forEach((cb) => cb({ user: null, loading: true }));
       }
+      try {
+        const { data: s } = await supabase.auth.getSession();
+        const authUser = s.session?.user;
 
-      // Fetch logged-in user profile & roles first
-      const [{ data: profile, error: profErr }, { data: roles, error: rolesErr }] =
-        await Promise.all([
+        if (!authUser) {
+          if (typeof window !== "undefined") {
+            window.localStorage.removeItem("ryzion.impersonating_user");
+          }
+          cachedUser = null;
+          cachedLoading = false;
+          cacheCallbacks.forEach((cb) => cb({ user: null, loading: false }));
+          return;
+        }
+
+        // Fetch logged-in user profile & roles first
+        const [{ data: profile }, { data: roles }] = await Promise.all([
           supabase
             .from("profiles")
-            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,plan,current_organization_id")
+            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id")
             .eq("id", authUser.id)
             .maybeSingle(),
           supabase.from("user_roles").select("role").eq("user_id", authUser.id),
         ]);
 
-      const loggedInRole = roles?.[0]?.role || "member";
-      const isSuperAdmin = loggedInRole === "superadmin";
+        const loggedInRole = roles?.[0]?.role || "member";
+        const isSuperAdmin = loggedInRole === "superadmin";
 
-      const impersonatedEmail =
-        isSuperAdmin && typeof window !== "undefined"
-          ? window.localStorage.getItem("ryzion.impersonating_user")
-          : null;
+        const impersonatedEmail =
+          isSuperAdmin && typeof window !== "undefined"
+            ? window.localStorage.getItem("ryzion.impersonating_user")
+            : null;
 
-      if (!isSuperAdmin && typeof window !== "undefined") {
-        window.localStorage.removeItem("ryzion.impersonating_user");
-      }
+        if (!isSuperAdmin && typeof window !== "undefined") {
+          window.localStorage.removeItem("ryzion.impersonating_user");
+        }
 
-      if (impersonatedEmail) {
-        const { data: impProfile } = await supabase
-          .from("profiles")
-          .select("id,full_name,email,user_type,company_type,disabled_modules,studio,plan,current_organization_id")
-          .eq("email", impersonatedEmail)
-          .maybeSingle();
+        if (impersonatedEmail) {
+          const { data: impProfile } = await supabase
+            .from("profiles")
+            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id")
+            .eq("email", impersonatedEmail)
+            .maybeSingle();
 
-        if (impProfile) {
-          const { data: impRoles } = await supabase
-            .from("user_roles")
-            .select("role")
-            .eq("user_id", impProfile.id);
+          if (impProfile) {
+            const { data: impRoles } = await supabase
+              .from("user_roles")
+              .select("role")
+              .eq("user_id", impProfile.id);
 
-          const impRole =
-            impRoles?.[0]?.role || (impProfile.user_type === "INVITATION" ? "client" : "member");
-          const name = impProfile.full_name || impProfile.email;
-          const initials =
-            name
-              .split(" ")
-              .map((p: string) => p[0])
-              .slice(0, 2)
-              .join("")
-              .toUpperCase() || "I";
+            const impRole =
+              impRoles?.[0]?.role || (impProfile.user_type === "INVITATION" ? "client" : "member");
+            const name = impProfile.full_name || impProfile.email;
+            const initials =
+              name
+                .split(" ")
+                .map((p: string) => p[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase() || "I";
 
-          let impPlan = impProfile.plan || "FREE";
-          if (impProfile.current_organization_id) {
-            const { data: org } = await supabase
-              .from("organizations")
-              .select("plan")
-              .eq("id", impProfile.current_organization_id)
-              .maybeSingle();
-            if (org?.plan) impPlan = org.plan;
-          }
+            let impPlan = "FREE";
+            let impOrgName = null;
+            if (impProfile.current_organization_id) {
+              const { data: org } = await supabase
+                .from("organizations")
+                .select("name, plan")
+                .eq("id", impProfile.current_organization_id)
+                .maybeSingle();
+              if (org?.plan) impPlan = org.plan;
+              if (org?.name) impOrgName = org.name;
+            }
 
-          if (active) {
-            setUser({
+            cachedUser = {
               id: impProfile.id,
               email: impProfile.email,
               full_name: name,
@@ -150,34 +163,36 @@ export function useSessionUser() {
                 : null,
               studio: impProfile.studio || null,
               plan: impPlan,
-            });
-            setLoading(false);
+              organization_name: impOrgName,
+            };
+            cachedLoading = false;
+            cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
+            return;
           }
-          return;
         }
-      }
 
-      const name = profile?.full_name || authUser.email || "";
-      const initials =
-        name
-          .split(" ")
-          .map((p) => p[0])
-          .slice(0, 2)
-          .join("")
-          .toUpperCase() || "R";
+        const name = profile?.full_name || authUser.email || "";
+        const initials =
+          name
+            .split(" ")
+            .map((p) => p[0])
+            .slice(0, 2)
+            .join("")
+            .toUpperCase() || "R";
 
-      let userPlan = profile?.plan || "FREE";
-      if (profile?.current_organization_id) {
-        const { data: org } = await supabase
-          .from("organizations")
-          .select("plan")
-          .eq("id", profile.current_organization_id)
-          .maybeSingle();
-        if (org?.plan) userPlan = org.plan;
-      }
+        let userPlan = "FREE";
+        let userOrgName = null;
+        if (profile?.current_organization_id) {
+          const { data: org } = await supabase
+            .from("organizations")
+            .select("name, plan")
+            .eq("id", profile.current_organization_id)
+            .maybeSingle();
+          if (org?.plan) userPlan = org.plan;
+          if (org?.name) userOrgName = org.name;
+        }
 
-      if (active) {
-        setUser({
+        cachedUser = {
           id: authUser.id,
           email: profile?.email || authUser.email || "",
           full_name: name,
@@ -190,11 +205,24 @@ export function useSessionUser() {
             : null,
           studio: profile?.studio || null,
           plan: userPlan,
-        });
-        setLoading(false);
+          organization_name: userOrgName,
+        };
+        cachedLoading = false;
+        cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
+      } catch (err) {
+        console.error("Error loading session user:", err);
+        cachedLoading = false;
+        cacheCallbacks.forEach((cb) => cb({ user: null, loading: false }));
       }
     }
-    load();
+
+    // Trigger fetch if not already done or in progress
+    if (!cachedUser && cachedLoading && !isFetchingSession) {
+      isFetchingSession = true;
+      load().finally(() => {
+        isFetchingSession = false;
+      });
+    }
 
     const { data: sub } = supabase.auth.onAuthStateChange(() => load());
     window.addEventListener("ryzion:impersonation_changed", load);
@@ -203,7 +231,7 @@ export function useSessionUser() {
     window.addEventListener("storage", load);
 
     return () => {
-      active = false;
+      cacheCallbacks.delete(update);
       sub.subscription.unsubscribe();
       window.removeEventListener("ryzion:impersonation_changed", load);
       window.removeEventListener("ryzion:subscription_updated", load);
@@ -211,7 +239,8 @@ export function useSessionUser() {
       window.removeEventListener("storage", load);
     };
   }, []);
-  return { user, loading };
+
+  return state;
 }
 
 function TopBanner() {
@@ -269,6 +298,45 @@ function TopBanner() {
   }
 
   return null;
+}
+
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: any) {
+    console.error("ErrorBoundary caught an error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-8 bg-red-950/40 border border-red-500/30 rounded-2xl m-6 text-red-200 backdrop-blur-xl">
+          <h2 className="text-lg font-bold">Something went wrong during render:</h2>
+          <pre className="mt-2 text-xs font-mono bg-black/40 p-4 rounded overflow-auto max-w-full">
+            {this.state.error?.stack || this.state.error?.message}
+          </pre>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs transition"
+          >
+            Reload Page
+          </button>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
 }
 
 export function Layout({
@@ -344,7 +412,7 @@ export function Layout({
     // Module Security Guard (Enforce backend & route security)
     const ROUTE_MODULE_MAP: Record<string, string> = {
       "/app/crm": "crm",
-      "/app/client-portal": "client-portal",
+      "/app/client-portal": "clients",
       "/app/marketplace": "marketplace",
       "/app/vendor": "vendors",
       "/app/projects": "projects",
@@ -395,47 +463,51 @@ export function Layout({
 
   if (isBuilderPath) {
     return (
-      <OperatorThemeScope>
-        <ModuleRegistryProvider user={user}>
-          <div className={dark ? "dark" : ""}>
-            <div className="min-h-screen bg-[#0a0a0b] text-[var(--op-fg)] antialiased">
-              <main className="h-screen w-screen overflow-hidden">{children}</main>
+      <ErrorBoundary>
+        <OperatorThemeScope>
+          <ModuleRegistryProvider user={user}>
+            <div className={dark ? "dark" : ""}>
+              <div className="min-h-screen bg-[#0a0a0b] text-[var(--op-fg)] antialiased">
+                <main className="h-screen w-screen overflow-hidden">{children}</main>
+              </div>
             </div>
-          </div>
-        </ModuleRegistryProvider>
-      </OperatorThemeScope>
+          </ModuleRegistryProvider>
+        </OperatorThemeScope>
+      </ErrorBoundary>
     );
   }
 
   return (
-    <OperatorThemeScope>
-      <ModuleRegistryProvider user={user}>
-        <div className={dark ? "dark" : ""}>
-          <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased selection:bg-[color-mix(in_oklab,var(--op-brand)_35%,transparent)]">
-            <TopBanner />
-            <div className="pointer-events-none fixed inset-0 opacity-70">
-              <div className="absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand)_22%,transparent),transparent)]" />
-              <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand-2)_18%,transparent),transparent)]" />
-            </div>
-
-            <div className="relative flex">
-              <Sidebar activePath={activePath} />
-              <div className="flex-1 min-w-0 flex flex-col">
-                <Topbar
-                  onCmd={() => setCmdOpen(true)}
-                  dark={dark}
-                  setDark={setDark}
-                  breadcrumb={breadcrumb}
-                />
-                <main className="flex-1 px-6 sm:px-8 pb-24">{children}</main>
+    <ErrorBoundary>
+      <OperatorThemeScope>
+        <ModuleRegistryProvider user={user}>
+          <div className={dark ? "dark" : ""}>
+            <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased selection:bg-[color-mix(in_oklab,var(--op-brand)_35%,transparent)]">
+              <TopBanner />
+              <div className="pointer-events-none fixed inset-0 opacity-70">
+                <div className="absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand)_22%,transparent),transparent)]" />
+                <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand-2)_18%,transparent),transparent)]" />
               </div>
-            </div>
 
-            <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+              <div className="relative flex">
+                <Sidebar activePath={activePath} />
+                <div className="flex-1 min-w-0 flex flex-col">
+                  <Topbar
+                    onCmd={() => setCmdOpen(true)}
+                    dark={dark}
+                    setDark={setDark}
+                    breadcrumb={breadcrumb}
+                  />
+                  <main className="flex-1 px-6 sm:px-8 pb-24">{children}</main>
+                </div>
+              </div>
+
+              <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+            </div>
           </div>
-        </div>
-      </ModuleRegistryProvider>
-    </OperatorThemeScope>
+        </ModuleRegistryProvider>
+      </OperatorThemeScope>
+    </ErrorBoundary>
   );
 }
 
@@ -551,7 +623,9 @@ function Sidebar({ activePath }: { activePath: string }) {
             <Heart className="h-5 w-5 fill-rose-400/20" />
           </div>
           <div>
-            <div className="text-[13px] font-bold text-white leading-none">Bride & Groom</div>
+            <div className="text-[13px] font-bold text-white leading-none">
+              {user.organization_name || "Bride & Groom"}
+            </div>
             <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">
               Wedding Portal
             </div>
@@ -582,6 +656,7 @@ function Sidebar({ activePath }: { activePath: string }) {
         <div className="border-t border-white/10 pt-4">
           <button
             onClick={async () => {
+              clearSessionUserCache();
               await supabase.auth.signOut();
               navigate({ to: "/login" });
             }}
@@ -895,21 +970,13 @@ function Topbar({
         </button>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <DensityToggle />
           <button
             onClick={() => setDark(!dark)}
             className="h-8 px-2.5 text-[11.5px] rounded-lg hover:bg-[var(--op-panel-hover)] text-[var(--op-fg-muted)]"
           >
             {dark ? "Dark" : "Light"}
           </button>
-          <button className="h-8 w-8 grid place-items-center rounded-lg hover:bg-[var(--op-panel-hover)] text-[var(--op-fg-muted)] relative">
-            <Bell className="h-4 w-4" />
-            <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--op-brand)]" />
-          </button>
-          <button className="h-8 flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-3 hover:bg-white/90">
-            <Plus className="h-3.5 w-3.5" />
-            New
-          </button>
+          <NotificationsMenu user={user} />
           <UserChip />
         </div>
       </div>
@@ -917,39 +984,162 @@ function Topbar({
   );
 }
 
-function DensityToggle() {
-  const { density, setDensity } = useOperatorTheme();
-  const opts: { key: "compact" | "cozy" | "comfortable"; label: string }[] = [
-    { key: "compact", label: "S" },
-    { key: "cozy", label: "M" },
-    { key: "comfortable", label: "L" },
-  ];
+function NotificationsMenu({ user }: { user: any }) {
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    
+    const fetchNotifications = async () => {
+      const { data, error } = await (supabase as any)
+        .from("notifications")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+      if (!error && data) {
+        setNotifications(data);
+        setUnreadCount((data as any[]).filter((n: any) => !n.read).length);
+      }
+    };
+    fetchNotifications();
+
+    const channel = supabase
+      .channel(`user-notifications-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          fetchNotifications();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const markAllAsRead = async () => {
+    if (!user?.id || unreadCount === 0) return;
+    const { error } = await (supabase as any)
+      .from("notifications")
+      .update({ read: true })
+      .eq("user_id", user.id)
+      .eq("read", false);
+    if (!error) {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    }
+  };
+
+  const markAsRead = async (id: string) => {
+    const { error } = await (supabase as any)
+      .from("notifications")
+      .update({ read: true })
+      .eq("id", id);
+    if (!error) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+    }
+  };
+
   return (
-    <div
-      role="radiogroup"
-      aria-label="UI density"
-      className="hidden sm:flex items-center gap-0.5 rounded-lg border border-[var(--op-line)] bg-[var(--op-panel)] p-0.5"
-    >
-      {opts.map((o) => {
-        const active = density === o.key;
-        return (
-          <button
-            key={o.key}
-            role="radio"
-            aria-checked={active}
-            aria-label={`Density ${o.key}`}
-            title={`Density: ${o.key}`}
-            onClick={() => setDensity(o.key)}
-            className={`h-6 w-6 rounded-md text-[10.5px] font-medium tracking-tight transition ${
-              active
-                ? "bg-[var(--op-fg)] text-[var(--op-bg)]"
-                : "text-[var(--op-fg-subtle)] hover:text-[var(--op-fg)]"
-            }`}
+    <div className="relative" ref={menuRef}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="h-8 w-8 grid place-items-center rounded-lg hover:bg-[var(--op-panel-hover)] text-[var(--op-fg-muted)] relative transition-colors"
+      >
+        <Bell className="h-4 w-4" />
+        {unreadCount > 0 && (
+          <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--op-brand)] ring-2 ring-[#0a0a0b]" />
+        )}
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.95 }}
+            transition={{ duration: 0.15 }}
+            className="absolute right-0 mt-2 w-80 rounded-2xl border border-[var(--op-line-strong)] bg-[#0d0d0f]/95 p-3 backdrop-blur-2xl shadow-2xl z-50 flex flex-col gap-2 max-h-[400px] overflow-hidden"
           >
-            {o.label}
-          </button>
-        );
-      })}
+            <div className="flex items-center justify-between border-b border-white/5 pb-2">
+              <span className="text-[13px] font-semibold text-white/90">Notifications</span>
+              {unreadCount > 0 && (
+                <button
+                  onClick={markAllAsRead}
+                  className="text-[10px] text-[#8FA7FF] hover:text-[#a855f7] transition-colors"
+                >
+                  Mark all as read
+                </button>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-1.5 max-h-[300px] pr-1">
+              {notifications.length === 0 ? (
+                <div className="py-8 text-center text-white/40 text-[12px] italic">
+                  No notifications yet.
+                </div>
+              ) : (
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => {
+                      if (!n.read) markAsRead(n.id);
+                    }}
+                    className={`p-2.5 rounded-xl border transition-colors cursor-pointer text-left ${
+                      n.read
+                        ? "bg-transparent border-transparent hover:bg-white/[0.02]"
+                        : "bg-white/[0.03] border-white/[0.05] hover:bg-white/[0.05]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`text-[12px] font-medium leading-snug ${n.read ? "text-white/70" : "text-white"}`}>
+                        {n.title}
+                      </span>
+                      {!n.read && (
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--op-brand)] mt-1.5" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-white/40 leading-relaxed">
+                      {n.message}
+                    </p>
+                    <div className="mt-1.5 text-[9.5px] text-white/30">
+                      {new Date(n.created_at).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -960,6 +1150,7 @@ function UserChip() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
+    clearSessionUserCache();
     await supabase.auth.signOut();
     navigate({ to: "/login" });
   }
@@ -1024,7 +1215,10 @@ function DashboardContent() {
   const [loadingStats, setLoadingStats] = useState(true);
 
   useEffect(() => {
-    if (!activeOrg?.id) return;
+    if (!activeOrg?.id) {
+      setLoadingStats(false);
+      return;
+    }
 
     let active = true;
     setLoadingStats(true);
@@ -1062,9 +1256,9 @@ function DashboardContent() {
         .eq("organization_id", activeOrg.id),
 
       // 6. CRM leads & stages (for conversion, pipeline and activities)
-      supabase
+      (supabase as any)
         .from("crm_leads")
-        .select("id, budget_amount, stage_id, couple_name, created_at, source, city")
+        .select("id, budget_amount, stage_id, couple_name, created_at, source, city, is_album_submitted")
         .eq("organization_id", activeOrg.id),
       supabase
         .from("crm_stages")
@@ -1078,7 +1272,7 @@ function DashboardContent() {
       const invs = invoices.data ?? [];
       const projs = projects.data ?? [];
       const strg = storage.data ?? [];
-      const lds = leads.data ?? [];
+      const lds: any[] = leads.data ?? [];
       const stgs = stages.data ?? [];
 
       // Compute shoots count
@@ -1188,6 +1382,20 @@ function DashboardContent() {
         });
       });
 
+      // c. Album submission activities
+      lds
+        .filter((l) => l.is_album_submitted)
+        .slice(0, 2)
+        .forEach((l) => {
+          activities.push({
+            icon: ImageIcon,
+            color: "text-amber-400",
+            text: `${l.couple_name} submitted album`,
+            time: "1d",
+            sub: "Wedding Album selection complete",
+          });
+        });
+
       if (activities.length === 0) {
         activities.push({
           icon: CheckCircle2,
@@ -1211,6 +1419,11 @@ function DashboardContent() {
         projects: projs.slice(0, 5),
       });
       setLoadingStats(false);
+    }).catch((err) => {
+      console.error("Error loading dashboard stats:", err);
+      if (active) {
+        setLoadingStats(false);
+      }
     });
 
     return () => {
@@ -1237,6 +1450,8 @@ function DashboardContent() {
     return `₹${(val / 1000).toFixed(0)}K`;
   };
 
+  const labels = getBusinessLabels((activeOrg as any)?.business_type);
+
   return (
     <div className="mx-auto max-w-7xl pt-8 space-y-6">
       {/* Greeting */}
@@ -1247,15 +1462,15 @@ function DashboardContent() {
             Good morning, {user?.full_name?.split(" ")[0] ?? "User"}.
           </h1>
           <p className="mt-2 text-[14px] text-white/50">
-            You have <span className="text-white">{stats.shootsCount} shoots scheduled</span>,{" "}
+            You have <span className="text-white">{stats.shootsCount} {labels.event.toLowerCase()}s scheduled</span>,{" "}
             <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
-            invoices, and <span className="text-white">{stats.albumsCount} galleries</span> active.
+            invoices, and <span className="text-white">{stats.albumsCount} {labels.deliverable.toLowerCase()}</span> active.
           </p>
         </div>
         <div className="flex gap-2">
-          <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" />
-          <QuickButton icon={<Briefcase className="h-3.5 w-3.5" />} label="New project" />
-          <QuickButton icon={<Wallet className="h-3.5 w-3.5" />} label="Invoice" primary />
+          <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
+          <QuickButton icon={<Briefcase className="h-3.5 w-3.5" />} label="New project" to="/app/projects" />
+          <QuickButton icon={<Wallet className="h-3.5 w-3.5" />} label="Invoice" to="/app/finance" primary />
         </div>
       </div>
 
@@ -1611,13 +1826,16 @@ function QuickButton({
   icon,
   label,
   primary,
+  to,
 }: {
   icon: ReactNode;
   label: string;
   primary?: boolean;
+  to: string;
 }) {
   return (
-    <button
+    <Link
+      to={to}
       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition ${
         primary
           ? "bg-white text-black hover:bg-white/90"
@@ -1626,7 +1844,7 @@ function QuickButton({
     >
       {icon}
       {label}
-    </button>
+    </Link>
   );
 }
 

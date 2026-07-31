@@ -3,12 +3,10 @@
  * Do NOT import from client-reachable code.
  */
 
-function isProd() {
-  return (process.env.VITE_APP_ENV ?? process.env.APP_ENV ?? "development") === "production";
-}
+import { getAppEnv } from "@/lib/env";
 
 export async function seedSuperAdminFromEnv() {
-  if (isProd()) return { ok: false as const, reason: "Refusing to seed in production" };
+  if (getAppEnv() !== "development") return { ok: false as const, reason: "Refusing to seed outside development" };
 
   const email = process.env.DEV_SUPER_ADMIN_EMAIL;
   const password = process.env.DEV_SUPER_ADMIN_PASSWORD;

@@ -31,33 +31,36 @@ export type ResolvedModulePermission = {
 
 export const ALL_MODULE_CODES = [
   "dashboard",
-  "builder",
-  "templates",
-  "gallery",
-  "guests",
-  "rsvp",
   "crm",
-  "finance",
-  "storage",
-  "analytics",
-  "reports",
-  "ai",
-  "marketing",
-  "client-portal",
-  "website-builder",
-  "vendors",
-  "marketplace",
+  "clients",
   "projects",
   "calendar",
   "tasks",
+  "gallery",
+  "builder",
+  "invitation",
+  "guests",
+  "ai",
+  "finance",
   "team",
+  "analytics",
+  "storage",
+  "marketplace",
+  "vendors",
   "settings",
   "admin",
+  "client-portal",
+  "website-builder",
+  "templates",
+  "rsvp",
+  "reports",
+  "marketing",
 ];
 
-async function assertSuperAdmin(context: { supabase: any; userId: string }) {
+async function assertSuperAdmin(context: { supabase: any; userId: string; realUserId?: string }) {
+  const checkUserId = context.realUserId || context.userId;
   const { data, error } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
+    _user_id: checkUserId,
     _role: "superadmin",
   });
   if (error || !data) {

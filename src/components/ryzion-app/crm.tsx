@@ -16,8 +16,13 @@ import {
   Heart,
   Trash2,
   ChevronRight,
+  UserPlus,
+  CheckCircle2,
+  Copy,
+  Check,
+  Loader2,
 } from "lucide-react";
-import { createLead, deleteLead, getCrmBoard, moveLead, updateLead } from "@/lib/crm.functions";
+import { createLead, deleteLead, getCrmBoard, moveLead, updateLead, convertLeadToClient } from "@/lib/crm.functions";
 
 type Stage = {
   id: string;
@@ -44,6 +49,10 @@ type Lead = {
   position: number;
   status: string;
   updated_at: string;
+  is_converted?: boolean;
+  client_user_id?: string | null;
+  is_features_unlocked?: boolean;
+  is_album_submitted?: boolean;
 };
 
 function daysUntil(date: string | null): number | null {
@@ -76,8 +85,8 @@ export function CRMContent() {
   const [selected, setSelected] = useState<Lead | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const stages: Stage[] = data?.stages ?? [];
-  const allLeads: Lead[] = data?.leads ?? [];
+  const stages: Stage[] = (data?.stages ?? []) as any[];
+  const allLeads: Lead[] = (data?.leads ?? []) as any[];
   const leads = useMemo(
     () =>
       query
@@ -143,6 +152,11 @@ export function CRMContent() {
     e.preventDefault();
     const leadId = e.dataTransfer.getData("text/lead-id");
     if (!leadId) return;
+    const targetLead = allLeads.find((l) => l.id === leadId);
+    if (targetLead?.is_converted) {
+      toast.error("Converted clients cannot be moved back to other stages.");
+      return;
+    }
     const stageLeads = allLeads.filter((l) => l.stage_id === stageId);
     const nextPos = stageLeads.length;
     moveMut.mutate({ lead_id: leadId, stage_id: stageId, position: nextPos });
@@ -256,10 +270,18 @@ export function CRMContent() {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.24, delay: i * 0.03 }}
-                        draggable
-                        onDragStart={(e: any) => e.dataTransfer.setData("text/lead-id", l.id)}
+                        draggable={!l.is_converted}
+                        onDragStart={(e: any) => {
+                          if (l.is_converted) {
+                            e.preventDefault();
+                            return;
+                          }
+                          e.dataTransfer.setData("text/lead-id", l.id);
+                        }}
                         onClick={() => setSelected(l)}
-                        className="group w-full text-left rounded-xl border border-[var(--op-line)] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/15 transition p-3 cursor-grab active:cursor-grabbing"
+                        className={`group w-full text-left rounded-xl border border-[var(--op-line)] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/15 transition p-3 ${
+                          l.is_converted ? "cursor-default" : "cursor-grab active:cursor-grabbing"
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -495,6 +517,49 @@ function LeadDrawer({
   const [notes, setNotes] = useState(lead.notes ?? "");
   useEffect(() => setNotes(lead.notes ?? ""), [lead.id]);
   const days = daysUntil(lead.wedding_date);
+
+  const [showConvert, setShowConvert] = useState(false);
+  const [convertEmail, setConvertEmail] = useState(lead.contact_email ?? "");
+  const [convertName, setConvertName] = useState(lead.couple_name);
+  const [convertPassword, setConvertPassword] = useState("");
+  const [createdClient, setCreatedClient] = useState<any>(null);
+  const [isConverting, setIsConverting] = useState(false);
+  const convert = useServerFn(convertLeadToClient);
+
+  // Sync state when lead changes
+  useEffect(() => {
+    setConvertEmail(lead.contact_email ?? "");
+    setConvertName(lead.couple_name);
+    setConvertPassword("");
+    setCreatedClient(null);
+    setShowConvert(false);
+  }, [lead.id]);
+
+  const handleConvert = async () => {
+    if (!convertEmail || !convertName) {
+      toast.error("Name and Email are required");
+      return;
+    }
+    setIsConverting(true);
+    try {
+      const res = await convert({
+        data: {
+          leadId: lead.id,
+          email: convertEmail,
+          fullName: convertName,
+          password: convertPassword || undefined,
+        },
+      });
+      setCreatedClient(res);
+      toast.success("Lead successfully converted to Client!");
+      onPatch({ is_converted: true });
+    } catch (e: any) {
+      toast.error("Failed to convert lead", { description: e?.message ?? String(e) });
+    } finally {
+      setIsConverting(false);
+    }
+  };
+
   return (
     <>
       <motion.div
@@ -558,10 +623,11 @@ function LeadDrawer({
               {stages.map((s) => (
                 <button
                   key={s.id}
+                  disabled={lead.is_converted}
                   onClick={() => onPatch({ stage_id: s.id })}
                   className={`text-[11.5px] px-2.5 py-1 rounded-full border transition ${
                     s.id === lead.stage_id ? "text-white" : "text-white/60 hover:text-white"
-                  }`}
+                  } ${lead.is_converted ? "cursor-not-allowed opacity-60" : ""}`}
                   style={{
                     borderColor: s.id === lead.stage_id ? s.color : "rgba(255,255,255,0.1)",
                     background: s.id === lead.stage_id ? `${s.color}22` : "transparent",
@@ -578,6 +644,120 @@ function LeadDrawer({
             <Stat label="Score" value={String(lead.score)} />
             <Stat label="Email" value={lead.contact_email ?? "—"} />
             <Stat label="Phone" value={lead.contact_phone ?? "—"} />
+          </div>
+
+          {/* Client Conversion Section */}
+          <div className="mt-6 border-t border-[var(--op-line-strong)] pt-6">
+            {lead.is_converted ? (
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 flex items-start gap-2.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-[12.5px] font-semibold text-emerald-400">Converted to Client</div>
+                  <p className="mt-0.5 text-[11px] text-white/40 leading-relaxed">
+                    This lead is linked to an active client user profile. They can sign in to their portal page.
+                  </p>
+                </div>
+              </div>
+            ) : createdClient ? (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 relative"
+              >
+                <div className="flex items-center gap-2 text-emerald-400 font-semibold text-xs mb-2">
+                  <Check className="h-4 w-4" />
+                  <span>Converted successfully!</span>
+                </div>
+                <div className="space-y-1.5 rounded-lg bg-black/40 border border-white/5 p-3 text-[11px] font-mono text-white/80">
+                  <div>
+                    <span className="text-white/40">Email:</span> {createdClient.email}
+                  </div>
+                  {createdClient.tempPassword && (
+                    <div>
+                      <span className="text-white/40">Password:</span> {createdClient.tempPassword}
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={() => {
+                    const text = `Hey ${convertName},\n\nHere is the login credentials to your Workspace:\nURL: ${window.location.origin}/login\nEmail: ${createdClient.email}${createdClient.tempPassword ? `\nPassword: ${createdClient.tempPassword}` : ""}\n\nYou can now log in to view your milestones, select photos, and track billing.`;
+                    navigator.clipboard.writeText(text);
+                    toast.success("Credentials copied to clipboard!");
+                  }}
+                  className="mt-3 w-full h-8 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-[11px] flex items-center justify-center gap-1.5 transition"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy credentials
+                </button>
+              </motion.div>
+            ) : showConvert ? (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                className="space-y-3.5 bg-white/[0.02] border border-white/5 rounded-xl p-4"
+              >
+                <div className="text-[12px] font-semibold text-white/90">Convert to Client Account</div>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[9.5px] font-medium text-white/40 uppercase mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      value={convertName}
+                      onChange={(e) => setConvertName(e.target.value)}
+                      className="w-full h-9 rounded-lg bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9.5px] font-medium text-white/40 uppercase mb-1">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      value={convertEmail}
+                      onChange={(e) => setConvertEmail(e.target.value)}
+                      className="w-full h-9 rounded-lg bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9.5px] font-medium text-white/40 uppercase mb-1">
+                      Password (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Auto-generated if empty"
+                      value={convertPassword}
+                      onChange={(e) => setConvertPassword(e.target.value)}
+                      className="w-full h-9 rounded-lg bg-white/[0.03] border border-white/10 px-3 text-xs text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      onClick={() => setShowConvert(false)}
+                      className="flex-1 h-8 rounded-lg border border-white/10 hover:bg-white/5 text-[11px] transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      disabled={isConverting || !convertEmail || !convertName}
+                      onClick={handleConvert}
+                      className="flex-1 h-8 rounded-lg bg-white text-black font-medium text-[11px] hover:bg-white/90 transition flex items-center justify-center gap-1"
+                    >
+                      {isConverting && <Loader2 className="h-3 w-3 animate-spin" />}
+                      Create Login
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            ) : (
+              <button
+                onClick={() => setShowConvert(true)}
+                className="w-full flex items-center justify-center gap-1.5 h-10 rounded-xl bg-white text-black font-semibold text-xs hover:bg-white/90 transition"
+              >
+                <UserPlus className="h-4 w-4" /> Convert to client
+              </button>
+            )}
           </div>
 
           <div className="mt-6 rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/12 via-transparent to-[#a855f7]/8 p-4">
@@ -606,12 +786,18 @@ function LeadDrawer({
             />
           </div>
 
-          <button
-            onClick={onDelete}
-            className="mt-6 flex items-center gap-1.5 text-[12px] text-rose-300 hover:text-rose-200"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Delete lead
-          </button>
+          {lead.is_converted ? (
+            <div className="mt-6 flex items-center gap-1.5 text-[11.5px] text-white/30">
+              <Trash2 className="h-3.5 w-3.5" /> Converted clients cannot be deleted from CRM
+            </div>
+          ) : (
+            <button
+              onClick={onDelete}
+              className="mt-6 flex items-center gap-1.5 text-[12px] text-rose-300 hover:text-rose-200"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete lead
+            </button>
+          )}
         </div>
       </motion.aside>
     </>

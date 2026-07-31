@@ -32,11 +32,13 @@ function AppShellRoute() {
       ]);
       const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
       if (active) {
-        if (!p?.user_type && !isSuperadmin) {
+        if (isSuperadmin) {
+          navigate({ to: "/app/admin" });
+        } else if (!p?.user_type) {
           navigate({ to: "/app/welcome" });
         } else if (p?.user_type === "INVITATION") {
           navigate({ to: "/invitations" });
-        } else if (!p?.onboarded_at && !isSuperadmin) {
+        } else if (!p?.onboarded_at) {
           navigate({ to: "/app/onboarding" });
         }
       }

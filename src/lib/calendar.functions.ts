@@ -51,22 +51,14 @@ export const createEvent = createServerFn({ method: "POST" })
     if (!data.starts_at) throw new Error("Start time required");
 
     // Enforce subscription plan active event limits
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("current_organization_id, plan")
-      .eq("id", context.userId)
-      .single();
-
     const { resolveUserPermissions } = await import("./permissions");
-    const permissions = await resolveUserPermissions(userId);
+    const permissions = await resolveUserPermissions(context.userId);
     const limit = permissions.maxEvents;
 
     if (limit !== Infinity) {
-      const { count, error: countErr } = await supabaseAdmin
+      const { count, error: countErr } = await context.supabase
         .from("calendar_events")
-        .select("*", { count: "exact", head: true })
-        .eq("owner_id", context.userId);
+        .select("id", { count: "exact", head: true });
 
       if (countErr) throw countErr;
 

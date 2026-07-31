@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { getAppEnv } from "@/lib/env";
 
 type AppRole = "superadmin" | "admin" | "staff" | "photographer" | "vendor" | "client";
 const ALLOWED_ROLES: AppRole[] = [
@@ -13,9 +14,10 @@ const ALLOWED_ROLES: AppRole[] = [
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-async function assertSuperAdmin(context: { supabase: any; userId: string }) {
+async function assertSuperAdmin(context: { supabase: any; userId: string; realUserId?: string }) {
+  const checkUserId = context.realUserId || context.userId;
   const { data, error } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
+    _user_id: checkUserId,
     _role: "superadmin",
   });
   if (error) throw new Error("Role check failed");
@@ -25,6 +27,9 @@ async function assertSuperAdmin(context: { supabase: any; userId: string }) {
 /* ─────────── seed dev super admin (idempotent, env-driven) ─────────── */
 
 export const seedDevSuperAdmin = createServerFn({ method: "POST" }).handler(async () => {
+  if (getAppEnv() !== "development") {
+    throw new Error("Forbidden — seed is disabled outside development");
+  }
   const { seedSuperAdminFromEnv } = await import("./admin-seed.server");
   return seedSuperAdminFromEnv();
 });

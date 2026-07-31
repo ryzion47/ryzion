@@ -46,6 +46,13 @@ vi.mock("@tanstack/react-start/server", () => {
   };
 });
 
+vi.mock("../lib/rate-limit.server", () => ({
+  enforce: vi.fn().mockResolvedValue({ allowed: true, remaining: 5, retryAfter: 0 }),
+  logSecurityEvent: vi.fn(),
+  normalizeEmail: (e: string) => e.trim().toLowerCase(),
+  clientIpFromRequest: vi.fn().mockReturnValue("127.0.0.1"),
+}));
+
 import { signUpUser, onboardInvitation, inviteEmployee } from "../lib/auth.functions";
 
 // Mock Supabase Admin Client

@@ -88,11 +88,11 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
 
   const { data: profile } = await admin
     .from("profiles")
-    .select("plan, current_organization_id")
+    .select("current_organization_id")
     .eq("id", userId)
     .maybeSingle();
 
-  let userPlan = profile?.plan || "FREE";
+  let userPlan = "FREE";
 
   if (profile?.current_organization_id) {
     const { data: org } = await admin
@@ -118,7 +118,26 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     planCode = upperPlan;
   }
 
-  return getPermissionsForPlan(planCode);
+  const basePermissions = getPermissionsForPlan(planCode);
+
+  // Attempt to fetch dynamic plan metrics from DB plans table (Task M-4)
+  const { data: dbPlan } = await admin
+    .from("plans")
+    .select("max_team_members, max_clients, max_events, max_storage_mb")
+    .eq("code", planCode)
+    .maybeSingle();
+
+  if (dbPlan) {
+    return {
+      ...basePermissions,
+      maxTeamMembers: dbPlan.max_team_members,
+      maxClients: dbPlan.max_clients,
+      maxEvents: dbPlan.max_events,
+      maxStorageMb: dbPlan.max_storage_mb,
+    };
+  }
+
+  return basePermissions;
 }
 
 export const getUserPermissionsFn = createServerFn({ method: "GET" })

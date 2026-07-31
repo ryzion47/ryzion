@@ -347,7 +347,7 @@ export function StoragePage() {
             </h2>
             <ul className="space-y-2">
               {rules.length === 0 && <li className="text-xs text-white/40">No active rules.</li>}
-              {rules.map((r) => (
+              {rules.map((r: any) => (
                 <li
                   key={r.id}
                   className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-[11px]"

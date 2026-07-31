@@ -66,34 +66,42 @@ export function WelcomeSelectionPage() {
         navigate({ to: "/login" });
         return;
       }
-      const [{ data: p }, { data: invite }, { data: roles }] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("user_type, onboarded_at")
-          .eq("id", session.user.id)
-          .maybeSingle(),
-        supabase
-          .from("invitation_accounts")
-          .select("id")
-          .eq("user_id", session.user.id)
-          .maybeSingle(),
-        supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", session.user.id),
-      ]);
+      try {
+        const [{ data: p }, { data: invite }, { data: roles }] = await Promise.all([
+          supabase
+            .from("profiles")
+            .select("user_type, onboarded_at")
+            .eq("id", session.user.id)
+            .maybeSingle(),
+          supabase
+            .from("invitation_accounts")
+            .select("id")
+            .eq("user_id", session.user.id)
+            .maybeSingle(),
+          supabase
+            .from("user_roles")
+            .select("role")
+            .eq("user_id", session.user.id),
+        ]);
 
-      const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
+        const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
-      if (isSuperadmin) {
-        navigate({ to: "/app" });
-      } else if (p?.user_type === "STUDIO" && p.onboarded_at) {
-        navigate({ to: "/app" });
-      } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
-        navigate({ to: "/invitations" });
-      } else {
+        if (isSuperadmin) {
+          navigate({ to: "/app/admin" });
+        } else if (p?.user_type === "STUDIO" && p.onboarded_at) {
+          navigate({ to: "/app" });
+        } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
+          navigate({ to: "/invitations" });
+        } else {
+          setLoadingProfile(false);
+        }
+      } catch (err) {
+        console.error("Error checking welcome status:", err);
         setLoadingProfile(false);
       }
+    }).catch((err) => {
+      console.error("Error getting auth session:", err);
+      navigate({ to: "/login" });
     });
   }, [navigate]);
 

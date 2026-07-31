@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate, Link, useSearch } from "@tanstack/react-router";
 import { Layout, useSessionUser } from "./shell";
+import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 import {
   Heart,
   Palette,
@@ -285,6 +286,7 @@ export function InvitationDashboard() {
   });
 
   const cd = useCountdown(account?.event_date);
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
 
   return (
     <InvitationViewWrapper activeTab="dashboard" title="Dashboard">
@@ -351,33 +353,36 @@ export function InvitationDashboard() {
             </span>
             <div className="mt-2 flex items-center gap-2">
               <span
-                className={`inline-block h-2 w-2 rounded-full ${account?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
+                className={`inline-block h-2 w-2 rounded-full ${(account as any)?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
               />
-              <span className="text-lg font-semibold capitalize">{account?.status || "Draft"}</span>
+              <span className="text-lg font-semibold capitalize">{(account as any)?.status || "Draft"}</span>
             </div>
-            {account?.status === "published" && (
+            {(account as any)?.status === "published" && (
               <a
-                href={`/${(account as any).public_slug || account.slug}`}
+                href={`/${(account as any)?.public_slug || (account as any)?.slug}`}
                 target="_blank"
-                className="mt-2 text-xs text-rose-400 flex items-center gap-1 hover:underline"
+                className="mt-2 text-rose-400 flex items-center gap-1 hover:underline"
               >
                 <LinkIcon className="h-3 w-3" /> ryzion.app/
-                {(account as any).public_slug || account.slug}
+                {(account as any)?.public_slug || (account as any)?.slug}
               </a>
             )}
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+          <button
+            onClick={() => setIsPayModalOpen(true)}
+            className="rounded-2xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.04] transition p-5 text-left w-full h-full block"
+          >
             <span className="text-[11px] text-white/40 uppercase tracking-widest block">
-              Active Plan
+              Active Plan & Milestones
             </span>
-            <div className="mt-2 text-lg font-semibold">
-              {account?.selected_plan || "No Active Plan"}
+            <div className="mt-2 text-lg font-semibold text-white">
+              {(account as any)?.selected_plan || "No Active Plan"}
             </div>
-            <span className="text-xs text-white/40 block mt-1">
-              {account?.payment_status === "paid" ? "Paid Account" : "Draft (Upgrade to publish)"}
+            <span className="text-xs text-rose-400 block mt-1 hover:underline">
+              View Payment Breakdown &rarr;
             </span>
-          </div>
+          </button>
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
             <span className="text-[11px] text-white/40 uppercase tracking-widest block">
@@ -388,6 +393,12 @@ export function InvitationDashboard() {
           </div>
         </div>
       </div>
+      <PaymentModal
+        isOpen={isPayModalOpen}
+        onClose={() => setIsPayModalOpen(false)}
+        clientId={user?.id}
+        readOnly={true}
+      />
     </InvitationViewWrapper>
   );
 }
@@ -773,8 +784,8 @@ export function InvitationPublish() {
     }
   }
 
-  const isPaid = account?.payment_status === "paid";
-  const isPublished = account?.status === "published";
+  const isPaid = (account as any)?.payment_status === "paid";
+  const isPublished = (account as any)?.status === "published";
 
   return (
     <InvitationViewWrapper activeTab="publish" title="Publish Invitation">
@@ -798,7 +809,7 @@ export function InvitationPublish() {
             <div className="flex justify-between text-sm">
               <span className="text-white/40">Current Status:</span>
               <span className="font-semibold uppercase tracking-wider text-white capitalize">
-                {account?.status}
+                {(account as any)?.status}
               </span>
             </div>
 
@@ -807,7 +818,7 @@ export function InvitationPublish() {
               <span
                 className={`font-semibold uppercase tracking-wider capitalize ${isPaid ? "text-emerald-400" : "text-yellow-400"}`}
               >
-                {account?.payment_status}
+                {(account as any)?.payment_status}
               </span>
             </div>
 
@@ -900,7 +911,10 @@ export function InvitationPublish() {
    8. BILLING VIEW
    ============================================================ */
 export function InvitationBilling() {
+  const { user } = useSessionUser();
   const getOrders = useServerFn(getInvitationOrders);
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+
   const { data: orders, isLoading } = useQuery({
     queryKey: ["invitation-orders"],
     queryFn: () => getOrders(),
@@ -909,12 +923,27 @@ export function InvitationBilling() {
   return (
     <InvitationViewWrapper activeTab="billing" title="Billing & Invoices">
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Billing Settings</h2>
-          <p className="text-sm text-white/50 mt-1">
-            Review wedding website plans, invoices, and payments.
-          </p>
+        <div className="flex justify-between items-start flex-wrap gap-4">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">Billing Settings</h2>
+            <p className="text-sm text-white/50 mt-1">
+              Review wedding website plans, invoices, and payments.
+            </p>
+          </div>
+          <button
+            onClick={() => setIsPayModalOpen(true)}
+            className="h-9 rounded-lg border border-white/10 hover:bg-white/5 text-white/80 text-xs px-4 flex items-center gap-1.5 transition"
+          >
+            <Wallet className="h-4 w-4" /> View Payment Schedule
+          </button>
         </div>
+
+        <PaymentModal
+          isOpen={isPayModalOpen}
+          onClose={() => setIsPayModalOpen(false)}
+          clientId={user?.id}
+          readOnly={true}
+        />
 
         {isLoading ? (
           <div className="flex justify-center p-8">
