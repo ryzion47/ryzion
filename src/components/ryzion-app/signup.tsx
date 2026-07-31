@@ -10,6 +10,10 @@ export function SignUpPage() {
   const navigate = useNavigate();
   const registerUser = useServerFn(signUpUser);
 
+  const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const selectedPlan = searchParams.get("plan");
+  const billingPeriod = searchParams.get("billing") || "monthly";
+
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -113,6 +117,25 @@ export function SignUpPage() {
               ← Go home
             </Link>
           </div>
+
+          {selectedPlan && (
+            <div className="mb-5 p-3.5 rounded-2xl bg-gradient-to-r from-purple-500/15 via-indigo-500/10 to-blue-500/15 border border-purple-500/30 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 rounded-xl bg-purple-500/20 text-purple-300">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div>
+                  <span className="font-bold text-white uppercase tracking-wider">{selectedPlan} PLAN SELECTED</span>
+                  <p className="text-white/60 text-[11px] mt-0.5">
+                    {billingPeriod === "yearly" ? "Billed Annually — 25% Off Founder Discount Applied" : "Monthly Subscription Tier"}
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase border border-emerald-500/40">
+                Active Offer
+              </span>
+            </div>
+          )}
 
           <div className="mb-4 inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
             <Sparkles className="h-3 w-3 text-[#5B7FFF]" /> Get Started

@@ -31,12 +31,13 @@ import {
 import { OperatorThemeScope } from "@/components/ryzion-app/theme-scope";
 import { getOnboardingStatus, completeOnboarding } from "@/lib/onboarding.functions";
 
-type CompanyType =
-  "photography" | "planner" | "venue" | "decor" | "invitation" | "catering" | "makeup";
+import { BUSINESS_TYPES, type BusinessTypeCode } from "@/lib/business-engine";
+
+type CompanyType = string;
 type RoleId = "admin" | "staff" | "photographer" | "vendor";
 type PlanId = "creator" | "studio" | "growth" | "enterprise";
 
-const COMPANY_TYPES: { id: CompanyType; label: string; blurb: string; Icon: any }[] = [
+const COMPANY_TYPES: { id: string; label: string; blurb: string; Icon: any }[] = [
   {
     id: "photography",
     label: "Photography Studio",
@@ -49,21 +50,61 @@ const COMPANY_TYPES: { id: CompanyType; label: string; blurb: string; Icon: any 
     blurb: "Full-service planning & coordination",
     Icon: Heart,
   },
-  { id: "venue", label: "Venue", blurb: "Hotels, resorts, banquet halls", Icon: Building2 },
-  { id: "decor", label: "Decor", blurb: "Florals, stage, mandap, lighting", Icon: Palette },
-  { id: "invitation", label: "Invitations", blurb: "Print & digital invites", Icon: Mail },
-  { id: "catering", label: "Catering", blurb: "Menus, tastings, events", Icon: FileText },
-  { id: "makeup", label: "Makeup Artist", blurb: "Bridal, party, HD makeup", Icon: Sparkles },
+  {
+    id: "event_company",
+    label: "Event Management Company",
+    blurb: "Full-service event producers & concerts",
+    Icon: Briefcase,
+  },
+  {
+    id: "videography",
+    label: "Videography Studio",
+    blurb: "Cinematography, drone, video films",
+    Icon: ImageIcon,
+  },
+  { id: "decor", label: "Decorator & Designer", blurb: "Florals, stage, mandap, lighting", Icon: Palette },
+  { id: "makeup", label: "Makeup & Styling Studio", blurb: "Bridal, party, HD makeup", Icon: Sparkles },
+  { id: "rental", label: "Equipment Rental", blurb: "AV, sound, furniture hire", Icon: Store },
+  { id: "venue", label: "Venue & Resort", blurb: "Hotels, resorts, banquet halls", Icon: Building2 },
+  { id: "corporate", label: "Corporate Events", blurb: "Summits, trade shows, corporate", Icon: Globe },
+  { id: "custom", label: "Custom Business", blurb: "Tailored event service business", Icon: Rocket },
 ];
 
-const ROLES: { id: RoleId; label: string; blurb: string; Icon: any }[] = [
-  { id: "admin", label: "Owner / Admin", blurb: "Full access, billing, team", Icon: ShieldCheck },
-  { id: "staff", label: "Manager / Staff", blurb: "Sales, ops, client comms", Icon: Users },
-  { id: "photographer", label: "Photographer", blurb: "Shoots, galleries, delivery", Icon: Camera },
-  { id: "vendor", label: "Vendor", blurb: "Marketplace supplier", Icon: Briefcase },
-];
+function getRolesForType(type: string | null): { id: RoleId; label: string; blurb: string; Icon: any }[] {
+  let thirdRole = {
+    id: "photographer" as RoleId,
+    label: "Team Specialist / Professional",
+    blurb: "Event operations & deliverables",
+    Icon: UserCog,
+  };
 
-const CATEGORY_PRESETS: Record<CompanyType, string[]> = {
+  if (type === "photography") {
+    thirdRole = { id: "photographer", label: "Photographer / Lead Creator", blurb: "Shoots, proofing galleries, delivery", Icon: Camera };
+  } else if (type === "planner") {
+    thirdRole = { id: "photographer", label: "Lead Planner / Coordinator", blurb: "Event timelines, vendor coordination", Icon: Heart };
+  } else if (type === "event_company") {
+    thirdRole = { id: "photographer", label: "Event Producer / Logistics Lead", blurb: "Event execution & run sheets", Icon: Briefcase };
+  } else if (type === "videography") {
+    thirdRole = { id: "photographer", label: "Cinematographer / Video Editor", blurb: "Filming & video master delivery", Icon: ImageIcon };
+  } else if (type === "decor") {
+    thirdRole = { id: "photographer", label: "Lead Designer / Supervisor", blurb: "Stage decor & site installation", Icon: Palette };
+  } else if (type === "makeup") {
+    thirdRole = { id: "photographer", label: "Makeup Stylist / Artist", blurb: "Styling sessions & lookbooks", Icon: Sparkles };
+  } else if (type === "venue") {
+    thirdRole = { id: "photographer", label: "Venue / Banquet Manager", blurb: "Site tours & date hold bookings", Icon: Building2 };
+  } else if (type === "corporate") {
+    thirdRole = { id: "photographer", label: "Project Manager / Specialist", blurb: "Corporate summits & RFP delivery", Icon: Globe };
+  }
+
+  return [
+    { id: "admin", label: "Owner / Admin", blurb: "Full workspace access, billing, team", Icon: ShieldCheck },
+    { id: "staff", label: "Manager / Staff", blurb: "Sales, operations, client comms", Icon: Users },
+    thirdRole,
+    { id: "vendor", label: "Vendor Partner", blurb: "Marketplace supplier & contractor", Icon: Store },
+  ];
+}
+
+const CATEGORY_PRESETS: Record<string, string[]> = {
   photography: [
     "Wedding",
     "Pre-wedding",
@@ -82,6 +123,8 @@ const CATEGORY_PRESETS: Record<CompanyType, string[]> = {
     "Anniversary",
     "Birthday",
   ],
+  event_company: ["Corporate Summit", "Product Launch", "Concert", "Exhibition", "Private Party"],
+  videography: ["Wedding Film", "Trailer", "Documentary", "Commercial", "Drone Highlights"],
   venue: [
     "Banquet Hall",
     "Outdoor Lawn",
@@ -92,19 +135,13 @@ const CATEGORY_PRESETS: Record<CompanyType, string[]> = {
     "Convention",
   ],
   decor: ["Mandap", "Stage", "Entrance", "Floral", "Lighting", "Table Setting", "Cocktail Setup"],
-  invitation: [
-    "Print Cards",
-    "Digital Invite",
-    "Save-the-Date",
-    "RSVP Site",
-    "Caricature",
-    "Video",
-  ],
-  catering: ["Indian", "Continental", "Live Counters", "Bar Service", "Desserts", "Vegan"],
   makeup: ["Bridal", "Engagement", "Party", "HD Airbrush", "Pre-wedding", "Groom Grooming"],
+  rental: ["AV & Sound", "Furniture", "Stage & Truss", "Lighting Props"],
+  corporate: ["Annual Summit", "Town Hall", "Partner Conference", "Exhibition"],
+  custom: ["Custom Event", "General Service"],
 };
 
-const STAGE_PREVIEW: Record<CompanyType, string[]> = {
+const STAGE_PREVIEW: Record<string, string[]> = {
   photography: [
     "New Enquiry",
     "Shoot Discussed",
@@ -114,11 +151,14 @@ const STAGE_PREVIEW: Record<CompanyType, string[]> = {
     "Lost",
   ],
   planner: ["Discovery Call", "Site Visit", "Proposal Sent", "Contract Review", "Booked", "Lost"],
+  event_company: ["Inquiry", "Briefing", "Proposal Sent", "Contract Signed", "Execution", "Lost"],
+  videography: ["Inquiry", "Concept Call", "Quote Sent", "Advance Pending", "Master Delivered", "Lost"],
   venue: ["Inquiry", "Site Tour Booked", "Hold Applied", "Contract Sent", "Booked", "Lost"],
   decor: ["Brief Received", "Mood Board Sent", "Quote Sent", "Sampling", "Confirmed", "Lost"],
-  invitation: ["New Enquiry", "Design Draft", "Proof Approved", "Print Queue", "Delivered", "Lost"],
-  catering: ["New Enquiry", "Menu Tasting", "Quote Sent", "Contract Sent", "Confirmed", "Lost"],
   makeup: ["New Enquiry", "Trial Booked", "Quote Sent", "Advance Pending", "Confirmed", "Lost"],
+  rental: ["Inquiry", "Inventory Checked", "Estimate Sent", "Deposit Paid", "Dispatched", "Lost"],
+  corporate: ["RFP Received", "Pitch Submitted", "PO Approved", "Pre-Event", "Execution", "Lost"],
+  custom: ["Inquiry", "Qualified", "Proposal Sent", "Confirmed", "Completed", "Lost"],
 };
 
 /** Optional modules the operator can toggle. Core modules (Dashboard, CRM, Projects,
@@ -134,60 +174,60 @@ const OPTIONAL_MODULES: OptModule[] = [
   {
     id: "clients",
     label: "Client Portal",
-    blurb: "Give couples a branded space for updates, files, payments.",
+    blurb: "Give clients & hosts a branded workspace for updates, files, invoices.",
     Icon: Heart,
   },
   {
     id: "gallery",
-    label: "Photo Galleries",
-    blurb: "Deliver shoots with password-gated albums & downloads.",
+    label: "Media & Photo Asset Hub",
+    blurb: "Deliver event media assets, proofing galleries, & downloads.",
     Icon: ImageIcon,
-    suggestedFor: ["photography", "planner"],
+    suggestedFor: ["photography", "videography", "planner"],
   },
   {
     id: "builder",
     label: "Website Builder",
-    blurb: "Public studio site with SEO & lead capture.",
+    blurb: "Public organization site with SEO & lead capture.",
     Icon: Globe,
   },
   {
     id: "invitation",
     label: "Invitation Builder",
-    blurb: "Digital invites, RSVP tracking, guest lists.",
+    blurb: "Digital event invites, RSVP tracking, & guest management.",
     Icon: Palette,
-    suggestedFor: ["invitation", "planner"],
+    suggestedFor: ["invitation", "planner", "event_company"],
   },
   {
     id: "guests",
     label: "Guest Portal",
-    blurb: "RSVP, meal choices, transport for guests.",
+    blurb: "Guest RSVPs, meal choices, & event access.",
     Icon: Mail,
     suggestedFor: ["planner", "invitation", "venue"],
   },
   {
     id: "marketplace",
     label: "Vendor Marketplace",
-    blurb: "Discover & request quotes from cross-tenant vendors.",
+    blurb: "Discover & request quotes from cross-tenant event vendors.",
     Icon: Store,
   },
-  { id: "ai", label: "AI Copilot", blurb: "Draft proposals, replies, SEO copy.", Icon: Sparkles },
+  { id: "ai", label: "AI Copilot", blurb: "Draft proposals, replies, & marketing copy.", Icon: Sparkles },
   {
     id: "analytics",
-    label: "Analytics",
-    blurb: "Revenue, funnel, storage insights.",
+    label: "Analytics & Reports",
+    blurb: "Revenue, lead funnel, & workspace insights.",
     Icon: BarChart3,
   },
   {
     id: "storage",
     label: "Storage Console",
-    blurb: "Tiered storage, WebP/AVIF, cost tracking.",
+    blurb: "Tiered asset storage, WebP/AVIF, & cost tracking.",
     Icon: HardDrive,
-    suggestedFor: ["photography"],
+    suggestedFor: ["photography", "videography"],
   },
   {
     id: "vendors",
     label: "Vendor Portal",
-    blurb: "Only if you operate as a marketplace vendor.",
+    blurb: "Operate & manage vendor marketplace profiles.",
     Icon: Building2,
   },
 ];
@@ -490,7 +530,7 @@ export function OnboardingWizard() {
                   </p>
 
                   <div className="mt-8 grid sm:grid-cols-2 gap-3">
-                    {ROLES.map(({ id, label, blurb, Icon }) => {
+                    {getRolesForType(companyType).map(({ id, label, blurb, Icon }) => {
                       const active = role === id;
                       return (
                         <button
@@ -782,7 +822,7 @@ export function OnboardingWizard() {
                         </li>
                         <li>
                           <span className="opacity-60">Role:</span>{" "}
-                          {ROLES.find((r) => r.id === role)?.label}
+                          {getRolesForType(companyType).find((r: any) => r.id === role)?.label}
                         </li>
                         <li>
                           <span className="opacity-60">Team:</span> {teamSize} ·{" "}

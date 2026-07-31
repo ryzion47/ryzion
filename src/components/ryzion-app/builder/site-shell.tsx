@@ -5,6 +5,18 @@ import { Music, VolumeX } from "lucide-react";
 import type { BuilderDocument, WebsiteTheme } from "@/lib/builder-types";
 import { Petals, Confetti, Fireworks } from "./effects";
 
+function sanitizeCss(raw: string): string {
+  let css = raw;
+  // Strip anything that could break out of a <style> tag
+  css = css.replace(/<\/?[a-z][^>]*>/gi, "");
+  // Remove CSS expressions (IE) and javascript: URLs
+  css = css.replace(/expression\s*\(/gi, "");
+  css = css.replace(/url\s*\(\s*["']?\s*javascript:/gi, "url(about:invalid");
+  // Remove @import to prevent loading external stylesheets
+  css = css.replace(/@import\b/gi, "");
+  return css;
+}
+
 /** Google Fonts loader for the curated builder font list. */
 export function useSiteFonts(theme: WebsiteTheme, extra: string[] = []) {
   React.useEffect(() => {
@@ -96,7 +108,7 @@ export function SiteShell({
         </>
       )}
 
-      {theme.customCss && <style dangerouslySetInnerHTML={{ __html: theme.customCss }} />}
+      {theme.customCss && <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />}
       {children}
     </div>
   );

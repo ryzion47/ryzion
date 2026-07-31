@@ -201,6 +201,25 @@ export const generateAiCopy = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { enforce, logSecurityEvent } = await import("./rate-limit.server");
+    for (const bucket of ["ai", "ai_daily"] as const) {
+      const hit = await enforce(bucket, `user:${context.userId}`);
+      if (!hit.allowed) {
+        await logSecurityEvent({
+          eventType: "rate_limit_exceeded",
+          severity: "warn",
+          userId: context.userId,
+          bucket,
+          route: "builder/generateAiCopy",
+          detail: { retry_after: hit.retryAfter },
+        });
+        throw new Response(`AI rate limit reached. Try again in ${hit.retryAfter}s.`, {
+          status: 429,
+          headers: { "Retry-After": String(hit.retryAfter) },
+        });
+      }
+    }
+
     const key = process.env.OPENROUTER_API_KEY;
     if (!key) throw new Response("AI is not configured", { status: 500 });
     const gateway = createAiProvider(key);

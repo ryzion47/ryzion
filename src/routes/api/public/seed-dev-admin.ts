@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { getAppEnv } from "@/lib/env";
 
 /**
  * Public bootstrap endpoint for the FIRST-EVER super admin.
  * - Reads credentials from server env vars (DEV_SUPER_ADMIN_EMAIL / _PASSWORD).
- * - Refuses in production.
+ * - Refuses outside development environment.
  * - Idempotent.
  * POST /api/public/seed-dev-admin
  */
@@ -11,14 +12,9 @@ export const Route = createFileRoute("/api/public/seed-dev-admin")({
   server: {
     handlers: {
       POST: async () => {
-        const env = (
-          process.env.VITE_APP_ENV ??
-          process.env.APP_ENV ??
-          "development"
-        ).toLowerCase();
-        if (env === "production" || env === "prod" || env === "live") {
+        if (getAppEnv() !== "development") {
           return new Response(
-            JSON.stringify({ error: "Forbidden — bootstrap seeding is disabled in production" }),
+            JSON.stringify({ error: "Forbidden — bootstrap seeding is disabled outside development" }),
             {
               status: 403,
               headers: { "content-type": "application/json" },

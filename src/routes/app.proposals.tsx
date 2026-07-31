@@ -1,0 +1,909 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { motion, AnimatePresence } from "motion/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Layout } from "@/components/ryzion-app/shell";
+import { useSessionUser } from "@/components/ryzion-app/shell";
+import {
+  Plus,
+  Trash2,
+  Copy,
+  Check,
+  FileText,
+  Send,
+  CheckCircle2,
+  Loader2,
+  ArrowLeft,
+  RefreshCw,
+  Layers,
+  IndianRupee,
+  Calendar as CalIcon,
+  HelpCircle,
+  Eye,
+  Settings,
+  ChevronRight,
+  ShieldCheck,
+} from "lucide-react";
+import { getCrmBoard } from "@/lib/crm.functions";
+import {
+  getProposals,
+  saveProposal,
+  createProposalVersion,
+  deleteProposal,
+  sendProposal,
+} from "@/lib/proposals.functions";
+
+export const Route = createFileRoute("/app/proposals")({
+  head: () => ({
+    meta: [
+      { title: "Proposals — Ryzion Studio" },
+      {
+        name: "description",
+        content: "Draft itemized proposals, milestones, digital contracts and track customer reviews.",
+      },
+    ],
+  }),
+  component: ProposalsPage,
+});
+
+type Proposal = {
+  id: string;
+  lead_id: string;
+  parent_id: string | null;
+  version: number;
+  is_current: boolean;
+  public_token: string;
+  title: string;
+  company_name: string | null;
+  company_address: string | null;
+  company_gstin: string | null;
+  client_name: string;
+  client_email: string;
+  client_phone: string | null;
+  items: any[];
+  milestones: any[];
+  gst_enabled: boolean;
+  subtotal: number;
+  gst_amount: number;
+  total_amount: number;
+  notes: string | null;
+  terms_conditions: string | null;
+  valid_until: string | null;
+  status: "draft" | "sent" | "viewed" | "customer_commented" | "accepted" | "rejected" | "expired" | "converted";
+  created_at: string;
+  crm_leads?: {
+    couple_name: string;
+    wedding_date: string | null;
+    city: string | null;
+  } | null;
+};
+
+type Package = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  items: any[];
+};
+
+function ProposalsPage() {
+  const { user } = useSessionUser();
+  const qc = useQueryClient();
+  const getProposalsFn = useServerFn(getProposals);
+  const getCrmBoardFn = useServerFn(getCrmBoard);
+  const saveProposalFn = useServerFn(saveProposal);
+  const sendProposalFn = useServerFn(sendProposal);
+  const createVersionFn = useServerFn(createProposalVersion);
+  const deleteProposalFn = useServerFn(deleteProposal);
+
+  const [activeTab, setActiveTab] = useState<"list" | "builder">("list");
+  const [editingProposal, setEditingProposal] = useState<Proposal | null>(null);
+
+  // Queries
+  const { data: crmData } = useQuery({
+    queryKey: ["crm-board"],
+    queryFn: () => getCrmBoardFn(),
+  });
+
+  const { data: proposalData, isLoading, error } = useQuery({
+    queryKey: ["crm-proposals"],
+    queryFn: () => getProposalsFn(),
+  });
+
+  const leads = crmData?.leads ?? [];
+  const proposals: Proposal[] = (proposalData?.proposals ?? []) as Proposal[];
+  const packages: Package[] = (proposalData?.packages ?? []) as Package[];
+
+  // Mutations
+  const saveMut = useMutation({
+    mutationFn: (v: any) => saveProposalFn({ data: v }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+      qc.invalidateQueries({ queryKey: ["crm-board"] });
+      toast.success("Proposal saved successfully");
+      setActiveTab("list");
+      setEditingProposal(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const sendMut = useMutation({
+    mutationFn: (id: string) => sendProposalFn({ data: { proposalId: id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+      toast.success("Proposal status updated to Sent");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const versionMut = useMutation({
+    mutationFn: (id: string) => createVersionFn({ data: { proposalId: id } }),
+    onSuccess: (newVer) => {
+      qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+      toast.success("Created new version");
+      setEditingProposal(newVer as Proposal);
+      setActiveTab("builder");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => deleteProposalFn({ data: { id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+      toast.success("Proposal deleted");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  // Builder States
+  const [selectedLeadId, setSelectedLeadId] = useState("");
+  const [title, setTitle] = useState("Premium Wedding Photography Proposal");
+  const [compName, setCompName] = useState(user?.studio || user?.organization_name || "Ryzion Studio");
+  const [compAddress, setCompAddress] = useState("");
+  const [compGstin, setCompGstin] = useState("");
+  const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [validUntil, setValidUntil] = useState("");
+  const [items, setItems] = useState<any[]>([{ description: "", quantity: 1, unit: "day", rate: 0, amount: 0 }]);
+  const [gstEnabled, setGstEnabled] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [terms, setTerms] = useState("1. Booking advance is non-refundable.\n2. Final deliverables will be shared after full payment completion.\n3. Turnaround time for photos is 30 days.");
+  const [milestones, setMilestones] = useState<any[]>([
+    { name: "Booking Advance", pct: 20, amount: 0 },
+    { name: "Shoot Completion", pct: 50, amount: 0 },
+    { name: "Final Delivery", pct: 30, amount: 0 }
+  ]);
+
+  // Sync lead details when selected
+  useEffect(() => {
+    if (selectedLeadId && !editingProposal) {
+      const lead = leads.find((l: any) => l.id === selectedLeadId);
+      if (lead) {
+        setClientName(lead.couple_name);
+        setClientEmail(lead.contact_email || "");
+        setClientPhone(lead.contact_phone || "");
+        if (lead.budget_amount) {
+          setItems([{ description: `${lead.event_type || "Wedding"} Photography & Videography Packages`, quantity: 1, unit: "event", rate: lead.budget_amount, amount: lead.budget_amount }]);
+        }
+      }
+    }
+  }, [selectedLeadId, leads, editingProposal]);
+
+  // Load editing proposal
+  const handleEdit = (p: Proposal) => {
+    setEditingProposal(p);
+    setSelectedLeadId(p.lead_id);
+    setTitle(p.title);
+    setCompName(p.company_name || "");
+    setCompAddress(p.company_address || "");
+    setCompGstin(p.company_gstin || "");
+    setClientName(p.client_name);
+    setClientEmail(p.client_email);
+    setClientPhone(p.client_phone || "");
+    setValidUntil(p.valid_until || "");
+    setItems(p.items);
+    setGstEnabled(p.gst_enabled);
+    setNotes(p.notes || "");
+    setTerms(p.terms_conditions || "");
+    setMilestones(p.milestones || []);
+    setActiveTab("builder");
+  };
+
+  const handleNew = () => {
+    setEditingProposal(null);
+    setSelectedLeadId("");
+    setTitle("Premium Wedding Photography Proposal");
+    setCompName(user?.studio || user?.organization_name || "Ryzion Studio");
+    setCompAddress("");
+    setCompGstin("");
+    setClientName("");
+    setClientEmail("");
+    setClientPhone("");
+    setValidUntil("");
+    setItems([{ description: "", quantity: 1, unit: "day", rate: 0, amount: 0 }]);
+    setGstEnabled(false);
+    setNotes("");
+    setTerms("1. Booking advance is non-refundable.\n2. Final deliverables will be shared after full payment completion.\n3. Turnaround time for photos is 30 days.");
+    setMilestones([
+      { name: "Booking Advance", pct: 20, amount: 0 },
+      { name: "Shoot Completion", pct: 50, amount: 0 },
+      { name: "Final Delivery", pct: 30, amount: 0 }
+    ]);
+    setActiveTab("builder");
+  };
+
+  const handleApplyPackage = (pkg: Package) => {
+    setItems(pkg.items.map(item => ({ ...item })));
+    toast.success(`Applied package: ${pkg.name}`);
+  };
+
+  // Calculations
+  const subtotal = useMemo(() => {
+    return items.reduce((sum, item) => sum + (item.rate * item.quantity || 0), 0);
+  }, [items]);
+
+  const gstAmount = useMemo(() => {
+    return gstEnabled ? Math.round(subtotal * 0.18 * 100) / 100 : 0;
+  }, [subtotal, gstEnabled]);
+
+  const totalAmount = useMemo(() => {
+    return subtotal + gstAmount;
+  }, [subtotal, gstAmount]);
+
+  // Auto calculate milestone values
+  useEffect(() => {
+    setMilestones(prev =>
+      prev.map(m => ({
+        ...m,
+        amount: Math.round((totalAmount * (m.pct / 100)) * 100) / 100
+      }))
+    );
+  }, [totalAmount]);
+
+  const handleSave = () => {
+    if (!selectedLeadId) {
+      toast.error("Please select a CRM Lead");
+      return;
+    }
+    if (!clientName || !clientEmail) {
+      toast.error("Client Name and Client Email are required");
+      return;
+    }
+
+    saveMut.mutate({
+      id: editingProposal?.id,
+      lead_id: selectedLeadId,
+      title,
+      company_name: compName,
+      company_address: compAddress,
+      company_gstin: compGstin,
+      client_name: clientName,
+      client_email: clientEmail,
+      client_phone: clientPhone,
+      items,
+      milestones,
+      gst_enabled: gstEnabled,
+      subtotal,
+      gst_amount: gstAmount,
+      total_amount: totalAmount,
+      notes,
+      terms_conditions: terms,
+      valid_until: validUntil,
+      status: editingProposal?.status || "draft",
+    });
+  };
+
+  const handleCopyLink = (token: string) => {
+    const url = `${window.location.origin}/${user?.studio ? encodeURIComponent(user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : "studio"}/proposal/${token}`;
+    navigator.clipboard.writeText(url);
+    toast.success("Proposal public link copied!");
+  };
+
+  // Filter latest version proposals to display primarily
+  const displayProposals = useMemo(() => {
+    return proposals.filter(p => p.is_current);
+  }, [proposals]);
+
+  const getVersionsForProposal = (parentId: string | null, proposalId: string) => {
+    const rootId = parentId || proposalId;
+    return proposals.filter(p => p.id === rootId || p.parent_id === rootId).sort((a, b) => b.version - a.version);
+  };
+
+  return (
+    <Layout activePath="/app/proposals" breadcrumb={["CRM", "Proposals"]}>
+      <div className="mx-auto max-w-[1600px] pt-8 pb-12 px-4">
+        {activeTab === "list" ? (
+          <div>
+            <div className="flex items-center justify-between gap-6 flex-wrap mb-8">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">CRM MODULE</p>
+                <h1 className="mt-2 text-[32px] leading-[1.05] tracking-tight font-semibold">Proposals & Estimates</h1>
+                <p className="mt-1.5 text-[13.5px] text-white/50">
+                  Manage commercial estimates, client agreements and payment milestone definitions.
+                </p>
+              </div>
+              <button
+                onClick={handleNew}
+                className="h-9 flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-4 hover:bg-white/90 transition shadow-lg"
+              >
+                <Plus className="h-4 w-4" /> New Proposal
+              </button>
+            </div>
+
+            {isLoading ? (
+              <div className="flex h-64 items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-white/30" />
+              </div>
+            ) : error ? (
+              <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-8 text-center max-w-lg mx-auto">
+                <AlertTriangle className="h-10 w-10 text-rose-400 mx-auto mb-3" />
+                <h3 className="text-[15px] font-semibold text-white">Database Migration Required</h3>
+                <p className="text-white/60 text-[12.5px] mt-2 leading-relaxed">
+                  The Proposals tables are missing from your Supabase schema. Copy the SQL from:
+                </p>
+                <div className="mt-3 p-3 bg-black/40 border border-white/5 rounded-lg font-mono text-[11px] text-white/70 text-left select-all">
+                  supabase/migrations/20260725060000_proposal_engine.sql
+                </div>
+                <p className="text-white/65 text-[12px] mt-3">
+                  And paste it directly into the SQL Editor on your Supabase Dashboard:
+                </p>
+                <a
+                  href="https://supabase.com/dashboard/project/bdjulmenjmdsngmqnwnn/sql/new"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white text-black font-semibold px-4 py-2 text-[12.5px] hover:bg-white/90 transition shadow-md"
+                >
+                  Open Supabase SQL Editor
+                </a>
+              </div>
+            ) : displayProposals.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--op-line)] bg-white/[0.01] p-12 text-center">
+                <FileText className="h-10 w-10 text-white/20 mx-auto mb-4" />
+                <h3 className="text-[15px] font-medium text-white/80">No proposals drafted yet</h3>
+                <p className="text-white/40 text-[13px] mt-1">Start by creating a clean quote or estimator proposal for your leads.</p>
+                <button
+                  onClick={handleNew}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3.5 py-1.5 text-[12.5px] text-white hover:bg-white/5 transition"
+                >
+                  Create first proposal
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {displayProposals.map((p) => {
+                  const versions = getVersionsForProposal(p.parent_id, p.id);
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-xl border border-[var(--op-line)] bg-white/[0.02] hover:border-white/10 transition p-5 relative overflow-hidden"
+                    >
+                      <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[15px] font-semibold text-white/95">{p.title}</span>
+                            <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full uppercase border ${
+                              p.status === "accepted" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" :
+                              p.status === "sent" ? "border-blue-500/30 bg-blue-500/10 text-blue-300" :
+                              p.status === "viewed" ? "border-purple-500/30 bg-purple-500/10 text-purple-300" :
+                              p.status === "customer_commented" ? "border-amber-500/30 bg-amber-500/10 text-amber-300" :
+                              "border-white/15 bg-white/5 text-white/50"
+                            }`}>
+                              {p.status.replace("_", " ")}
+                            </span>
+                            <span className="text-[10px] text-white/30 rounded bg-white/5 px-1.5 py-0.5 font-mono">
+                              v{p.version}
+                            </span>
+                          </div>
+                          <p className="text-[12.5px] text-white/50">
+                            Client: <span className="text-white/80">{p.client_name}</span> ({p.client_email}) · Lead: <span className="text-white/80">{p.crm_leads?.couple_name || "—"}</span>
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[16px] font-bold text-white tabular-nums">
+                            ₹{p.total_amount.toLocaleString("en-IN")}
+                          </div>
+                          <p className="text-[11px] text-white/40 mt-0.5">
+                            GST {p.gst_enabled ? "Included (18%)" : "Excluded"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 pt-4 border-t border-white/5 flex items-center justify-between gap-4 flex-wrap">
+                        {/* Versions Selector dropdown */}
+                        <div className="flex items-center gap-2">
+                          <Layers className="h-3.5 w-3.5 text-white/40" />
+                          <span className="text-[11.5px] text-white/40">Versions:</span>
+                          <div className="flex items-center gap-1">
+                            {versions.map((ver) => (
+                              <button
+                                key={ver.id}
+                                onClick={() => handleEdit(ver)}
+                                className={`text-[10px] h-5 px-1.5 rounded border transition font-mono ${
+                                  ver.id === p.id
+                                    ? "border-[var(--op-brand)] bg-[var(--op-brand)]/15 text-[#a8bcff]"
+                                    : "border-white/5 hover:bg-white/5 text-white/50"
+                                }`}
+                              >
+                                v{ver.version}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleCopyLink(p.public_token)}
+                            className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
+                          >
+                            <Copy className="h-3 w-3" /> Share Link
+                          </button>
+                          {p.status === "draft" && (
+                            <button
+                              onClick={() => sendMut.mutate(p.id)}
+                              className="h-8 rounded-lg bg-white text-black text-[11.5px] px-3 font-semibold flex items-center gap-1.5 transition hover:bg-white/90"
+                            >
+                              <Send className="h-3 w-3" /> Send Quote
+                            </button>
+                          )}
+                          <button
+                            onClick={() => versionMut.mutate(p.id)}
+                            className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
+                          >
+                            <RefreshCw className="h-3 w-3" /> Revise (v{p.version + 1})
+                          </button>
+                          <button
+                            onClick={() => handleEdit(p)}
+                            className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm("Delete this proposal version?")) {
+                                deleteMut.mutate(p.id);
+                              }
+                            }}
+                            className="h-8 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/25 text-rose-400 text-[11.5px] px-3 flex items-center transition"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
+            {/* Header */}
+            <div className="flex items-center gap-4 mb-6">
+              <button
+                onClick={() => {
+                  setActiveTab("list");
+                  setEditingProposal(null);
+                }}
+                className="h-8 w-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 flex items-center justify-center text-white/70 transition"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <div>
+                <h2 className="text-[20px] font-semibold text-white/95">
+                  {editingProposal ? `Revise Proposal (v${editingProposal.version})` : "Create New Proposal"}
+                </h2>
+                <p className="text-[12.5px] text-white/40">Real-time live proposal drafting workspace</p>
+              </div>
+            </div>
+
+            {/* Split Screen Panel */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left pane: Library & templates (3 cols) */}
+              <div className="lg:col-span-3 space-y-4">
+                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01] p-4">
+                  <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40 mb-3 flex items-center gap-1.5">
+                    <Layers className="h-3.5 w-3.5 text-white/30" /> Reusable Packages
+                  </h3>
+                  <div className="space-y-2">
+                    {packages.map((pkg) => (
+                      <button
+                        key={pkg.id}
+                        onClick={() => handleApplyPackage(pkg)}
+                        className="w-full text-left rounded-lg border border-white/5 bg-white/[0.015] hover:bg-white/[0.04] p-3 transition group"
+                      >
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-[13px] font-medium text-white/90 group-hover:text-white">{pkg.name}</span>
+                          <span className="text-[11.5px] font-semibold text-[var(--op-brand)]">
+                            ₹{pkg.price.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-white/40 mt-1 leading-snug">{pkg.description}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01] p-4">
+                  <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40 mb-2 flex items-center gap-1.5">
+                    <Settings className="h-3.5 w-3.5 text-white/30" /> Proposal Toggles
+                  </h3>
+                  <div className="space-y-4 pt-2">
+                    <label className="flex items-center justify-between cursor-pointer group">
+                      <span className="text-[12.5px] text-white/70 group-hover:text-white">Enable GST (18%)</span>
+                      <button
+                        onClick={() => setGstEnabled(!gstEnabled)}
+                        className={`h-5 w-9 rounded-full relative transition ${
+                          gstEnabled ? "bg-[var(--op-brand)]" : "bg-white/10"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
+                            gstEnabled ? "left-4.5" : "left-0.5"
+                          }`}
+                        />
+                      </button>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Center Panel: Editor/Form (5 cols) */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                  <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
+                    General Information
+                  </h3>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">Linked Lead</label>
+                      <select
+                        value={selectedLeadId}
+                        onChange={(e) => setSelectedLeadId(e.target.value)}
+                        disabled={!!editingProposal}
+                        className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20 disabled:opacity-50"
+                      >
+                        <option value="" disabled className="bg-neutral-900">Select active CRM Lead…</option>
+                        {leads.map((l: any) => (
+                          <option key={l.id} value={l.id} className="bg-neutral-900">
+                            {l.couple_name} ({l.city || "No City"})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">Proposal Title</label>
+                      <input
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder="Proposal Title…"
+                        className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">Client Name</label>
+                        <input
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Client Full Name…"
+                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">Client Email</label>
+                        <input
+                          value={clientEmail}
+                          onChange={(e) => setClientEmail(e.target.value)}
+                          placeholder="Client Email Address…"
+                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">Client Phone</label>
+                        <input
+                          value={clientPhone}
+                          onChange={(e) => setClientPhone(e.target.value)}
+                          placeholder="Phone Number…"
+                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">Valid Until</label>
+                        <input
+                          type="date"
+                          value={validUntil}
+                          onChange={(e) => setValidUntil(e.target.value)}
+                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items builder */}
+                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                  <div className="flex justify-between items-center border-b border-white/5 pb-2">
+                    <h3 className="text-[13.5px] font-semibold text-white/90">Line Items & Rates</h3>
+                    <button
+                      onClick={() => setItems([...items, { description: "", quantity: 1, unit: "day", rate: 0, amount: 0 }])}
+                      className="text-[11.5px] text-[#a8bcff] hover:underline flex items-center gap-1"
+                    >
+                      <Plus className="h-3 w-3" /> Add Item
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                    {items.map((item, index) => (
+                      <div key={index} className="space-y-2 p-3 rounded-lg border border-white/5 bg-white/[0.01] relative group">
+                        <button
+                          onClick={() => {
+                            if (items.length > 1) {
+                              setItems(items.filter((_, i) => i !== index));
+                            }
+                          }}
+                          className="absolute top-2 right-2 text-white/30 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+
+                        <div>
+                          <label className="text-[9.5px] uppercase tracking-wider text-white/35">Description</label>
+                          <input
+                            value={item.description}
+                            onChange={(e) => {
+                              const newItems = [...items];
+                              newItems[index].description = e.target.value;
+                              setItems(newItems);
+                            }}
+                            placeholder="Traditional Video, Drone shots…"
+                            className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-[9.5px] uppercase tracking-wider text-white/35">Quantity</label>
+                            <input
+                              type="number"
+                              value={item.quantity}
+                              onChange={(e) => {
+                                const newItems = [...items];
+                                newItems[index].quantity = Number(e.target.value);
+                                newItems[index].amount = newItems[index].quantity * newItems[index].rate;
+                                setItems(newItems);
+                              }}
+                              className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10 text-center"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9.5px] uppercase tracking-wider text-white/35">Unit</label>
+                            <input
+                              value={item.unit}
+                              onChange={(e) => {
+                                const newItems = [...items];
+                                newItems[index].unit = e.target.value;
+                                setItems(newItems);
+                              }}
+                              placeholder="day, event, pkg…"
+                              className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10 text-center"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9.5px] uppercase tracking-wider text-white/35">Rate (₹)</label>
+                            <input
+                              type="number"
+                              value={item.rate}
+                              onChange={(e) => {
+                                const newItems = [...items];
+                                newItems[index].rate = Number(e.target.value);
+                                newItems[index].amount = newItems[index].quantity * newItems[index].rate;
+                                setItems(newItems);
+                              }}
+                              className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Milestone split */}
+                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                  <div className="border-b border-white/5 pb-2">
+                    <h3 className="text-[13.5px] font-semibold text-white/90">Milestone Payments split</h3>
+                  </div>
+
+                  <div className="space-y-3">
+                    {milestones.map((m, idx) => (
+                      <div key={idx} className="flex items-center gap-3">
+                        <span className="text-[12.5px] text-white/70 w-28 text-left truncate">{m.name}</span>
+                        <div className="relative w-20 flex-shrink-0">
+                          <input
+                            type="number"
+                            value={m.pct}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setMilestones(prev => {
+                                const next = [...prev];
+                                next[idx].pct = val;
+                                next[idx].amount = Math.round((totalAmount * (val / 100)) * 100) / 100;
+                                return next;
+                              });
+                            }}
+                            className="w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 pr-6 outline-none focus:border-white/10 text-center"
+                          />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-white/40">%</span>
+                        </div>
+                        <div className="flex-1 text-[12.5px] font-mono text-white/80 text-right tabular-nums">
+                          ₹{m.amount.toLocaleString("en-IN")}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Terms and notes */}
+                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                  <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
+                    Terms & Notes
+                  </h3>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">Important Notes</label>
+                      <textarea
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Add some personal notes for the couple/client…"
+                        rows={2}
+                        className="mt-1 w-full rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white p-2.5 outline-none focus:border-white/20 resize-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">Terms & Conditions</label>
+                      <textarea
+                        value={terms}
+                        onChange={(e) => setTerms(e.target.value)}
+                        placeholder="Terms and conditions..."
+                        rows={3}
+                        className="mt-1 w-full rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white p-2.5 outline-none focus:border-white/20 resize-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setActiveTab("list");
+                      setEditingProposal(null);
+                    }}
+                    className="h-9 px-4 rounded-lg border border-white/10 text-white/80 text-[12.5px] hover:bg-white/5 transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSave}
+                    disabled={saveMut.isPending}
+                    className="h-9 px-4 rounded-lg bg-[var(--op-brand)] hover:opacity-90 text-white text-[12.5px] font-semibold flex items-center gap-1.5 transition"
+                  >
+                    {saveMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save Proposal
+                  </button>
+                </div>
+              </div>
+
+              {/* Right Panel: Live Document Preview (4 cols) */}
+              <div className="lg:col-span-4 space-y-4 sticky top-24">
+                <div className="rounded-xl border border-[var(--op-line-strong)] bg-black/40 backdrop-blur-xl p-6 shadow-2xl relative">
+                  <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-medium tracking-tight">
+                    <ShieldCheck className="h-3 w-3" /> Live Preview
+                  </div>
+
+                  {/* Letterhead Header */}
+                  <div className="flex justify-between items-start gap-4 border-b border-white/10 pb-6 mb-6 mt-2">
+                    <div>
+                      <h4 className="text-[17px] font-bold text-white tracking-tight">{compName}</h4>
+                      <p className="text-[10px] text-white/40 mt-1 max-w-[200px] leading-relaxed truncate">{compAddress || "Studio Address Link"}</p>
+                      {compGstin && <p className="text-[9.5px] text-white/30 mt-0.5">GSTIN: {compGstin}</p>}
+                    </div>
+                    <div className="text-right">
+                      <h5 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--op-brand)]">Proposal Proposal</h5>
+                      <p className="text-[9.5px] text-white/40 mt-1">Date: {new Date().toLocaleDateString()}</p>
+                      {validUntil && <p className="text-[9.5px] text-white/40 mt-0.5">Valid Till: {new Date(validUntil).toLocaleDateString()}</p>}
+                    </div>
+                  </div>
+
+                  {/* Client Info */}
+                  <div className="mb-6 space-y-1">
+                    <span className="text-[9.5px] uppercase tracking-wider text-white/45">PREPARED FOR</span>
+                    <h5 className="text-[13px] font-bold text-white">{clientName || "Client Name"}</h5>
+                    <p className="text-[10.5px] text-white/40">{clientEmail || "client@email.com"}</p>
+                    {clientPhone && <p className="text-[10.5px] text-white/40">{clientPhone}</p>}
+                  </div>
+
+                  {/* Line Items Table */}
+                  <div className="space-y-2 mb-6">
+                    <span className="text-[9.5px] uppercase tracking-wider text-white/45 block mb-1">PROPOSAL ESTIMATE ITEMS</span>
+                    <div className="border border-white/5 rounded-lg overflow-hidden bg-white/[0.01]">
+                      {items.map((item, idx) => (
+                        <div key={idx} className="flex justify-between items-center gap-4 px-3 py-2 border-b border-white/5 last:border-b-0">
+                          <div className="min-w-0">
+                            <p className="text-[11.5px] text-white/90 font-medium truncate">{item.description || "Line Item Description"}</p>
+                            <p className="text-[10px] text-white/40 mt-0.5">{item.quantity} {item.unit} @ ₹{item.rate.toLocaleString("en-IN")}</p>
+                          </div>
+                          <span className="text-[11.5px] text-white/90 font-mono tabular-nums">
+                            ₹{(item.rate * item.quantity || 0).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Totals */}
+                  <div className="space-y-1.5 border-t border-white/10 pt-4 mb-6">
+                    <div className="flex justify-between text-[11.5px] text-white/50">
+                      <span>Subtotal</span>
+                      <span className="font-mono tabular-nums">₹{subtotal.toLocaleString("en-IN")}</span>
+                    </div>
+                    {gstEnabled && (
+                      <div className="flex justify-between text-[11.5px] text-white/50">
+                        <span>GST (18%)</span>
+                        <span className="font-mono tabular-nums">₹{gstAmount.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[13.5px] font-bold text-white pt-1">
+                      <span>Grand Total</span>
+                      <span className="font-mono text-[#a8bcff] tabular-nums">₹{totalAmount.toLocaleString("en-IN")}</span>
+                    </div>
+                  </div>
+
+                  {/* Milestones Preview */}
+                  <div className="space-y-2 mb-6 border-t border-white/10 pt-4">
+                    <span className="text-[9.5px] uppercase tracking-wider text-white/45 block mb-1">PAYMENT SCHEDULE</span>
+                    <div className="space-y-1.5">
+                      {milestones.map((m, idx) => (
+                        <div key={idx} className="flex justify-between text-[11px] text-white/60">
+                          <span>{m.name} ({m.pct}%)</span>
+                          <span className="font-mono tabular-nums">₹{m.amount.toLocaleString("en-IN")}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Terms & Notes */}
+                  {(notes || terms) && (
+                    <div className="space-y-3 border-t border-white/10 pt-4">
+                      {notes && (
+                        <div>
+                          <span className="text-[9px] uppercase tracking-wider text-white/35 block">Notes</span>
+                          <p className="text-[10px] text-white/50 leading-relaxed mt-0.5">{notes}</p>
+                        </div>
+                      )}
+                      {terms && (
+                        <div>
+                          <span className="text-[9px] uppercase tracking-wider text-white/35 block">Terms & Conditions</span>
+                          <p className="text-[10px] text-white/40 leading-relaxed mt-0.5 whitespace-pre-line">{terms}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+}

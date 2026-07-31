@@ -7,14 +7,17 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies
 node_modules
+node_modules_old
+
+# Build output
 dist
 dist-ssr
 .output
 .vinxi
 .tanstack/**
 .nitro
-*.local
 
 # Wrangler / Cloudflare
 .wrangler/
@@ -30,3 +33,33 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# ──────────────────────────────────────
+# LOCAL-ONLY — never push to GitHub
+# ──────────────────────────────────────
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Docker (local testing only)
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Playwright test artifacts
+playwright-report/
+test-results/
+
+# One-off debug & migration scripts
+src/scripts/
+
+# AI agent / planning config
+.agent/
+.claude/
+.planning/
+
+# Personal notes
+TODOS.md
+*.local

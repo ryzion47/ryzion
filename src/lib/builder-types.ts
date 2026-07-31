@@ -729,7 +729,7 @@ export function applyTemplateToDocument(
         if (accContext.groom_name) newSec.data.nameB = accContext.groom_name;
         if (accContext.venue_address) newSec.data.venueLine = accContext.venue_address;
       }
-      updatedSections.push(newSec);
+      updatedSections.push(newSec as any);
     }
   }
 

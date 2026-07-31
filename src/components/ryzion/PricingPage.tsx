@@ -19,6 +19,9 @@ import {
 import { Nav } from "./nav";
 import { Footer } from "./rest";
 
+import { useServerFn } from "@tanstack/react-start";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
+
 import {
   PERSONAL_PLANS,
   BUSINESS_PLANS,
@@ -112,14 +115,93 @@ export function PricingPage() {
     return 1 - (resolved.annualDiscountApplied || 20) / 100;
   }, [isYearly]);
 
+  // Fetch public pricing data dynamically from Supabase database
+  const fetchPricingFn = useServerFn(getPublicPricingData);
+  const [dbPricing, setDbPricing] = useState<any>(null);
+
+  useEffect(() => {
+    fetchPricingFn()
+      .then((data) => setDbPricing(data))
+      .catch((err) => console.error("Failed to load DB pricing:", err));
+  }, []);
+
+  // Merge DB plans into business plans
+  const dynamicBusinessPlans = useMemo(() => {
+    if (!dbPricing?.plans || dbPricing.plans.length === 0) return BUSINESS_PLANS;
+
+    return BUSINESS_PLANS.map((plan) => {
+      const dbMatch = dbPricing.plans.find((p: any) => p.code.toLowerCase() === plan.id.toLowerCase());
+      if (!dbMatch) return plan;
+
+      return {
+        ...plan,
+        name: dbMatch.name || plan.name,
+        description: dbMatch.headline || plan.description,
+        priceMonthly: dbMatch.offer_price_monthly !== undefined && dbMatch.offer_price_monthly !== null ? dbMatch.offer_price_monthly : dbMatch.price_monthly,
+        storageGb: dbMatch.storage_included_gb || plan.storageGb,
+        storageDesc: dbMatch.storage_included_gb ? `${dbMatch.storage_included_gb} GB Included` : plan.storageDesc,
+        limits: {
+          ...plan.limits,
+          team: dbMatch.max_team_members >= 999 ? "Unlimited Team Seats" : `${dbMatch.max_team_members} Team Members`,
+        },
+        features: Array.isArray(dbMatch.features) && dbMatch.features.length > 0 ? dbMatch.features : plan.features,
+      };
+    });
+  }, [dbPricing]);
+
   // Find active plan details
   const activeBusinessPlan = useMemo(() => {
-    return BUSINESS_PLANS.find((p) => p.id === selectedPlanId) || null;
-  }, [selectedPlanId]);
+    return dynamicBusinessPlans.find((p) => p.id === selectedPlanId) || null;
+  }, [selectedPlanId, dynamicBusinessPlans]);
 
   const activePersonalPlan = useMemo(() => {
     return PERSONAL_PLANS.find((p) => p.id === selectedPlanId) || null;
   }, [selectedPlanId]);
+
+  const heroCms = useMemo(() => {
+    return dbPricing?.cms?.hero || {
+      badge: "PRICING PLANS",
+      headline: "Simple pricing that grows with your business.",
+      subtitle: "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+      primaryCta: "Start Free",
+      secondaryCta: "Interactive Calculator"
+    };
+  }, [dbPricing]);
+
+  const personalPlansCms = useMemo(() => {
+    return dbPricing?.cms?.personal_plans || PERSONAL_PLANS;
+  }, [dbPricing]);
+
+  const addonsCms = useMemo(() => {
+    const raw = dbPricing?.cms?.addons || CONFIG_ADDONS;
+    const iconMap: Record<string, any> = {
+      team_member: Users,
+      domain: Globe,
+      whitelabel: Building,
+      whatsapp: MessageSquare,
+      sms: Zap,
+      ai: Sparkles,
+    };
+    return raw.map((a: any) => ({
+      ...a,
+      icon: iconMap[a.id] || Sparkles,
+      type: a.type || (a.id === "domain" ? "yearly" : a.id === "whatsapp" ? "usage" : "monthly")
+    }));
+  }, [dbPricing]);
+
+  const storageTiersCms = useMemo(() => {
+    if (!dbPricing?.storagePacks || dbPricing.storagePacks.length === 0) return STORAGE_TIERS;
+    return dbPricing.storagePacks.map((p: any) => ({
+      id: p.code.toLowerCase(),
+      size: `${p.size_gb >= 1024 ? (p.size_gb / 1024) + " TB" : p.size_gb + " GB"}`,
+      sizeGb: p.size_gb,
+      priceMonthly: p.price_monthly,
+    }));
+  }, [dbPricing]);
+
+  const faqsCms = useMemo(() => {
+    return dbPricing?.cms?.faqs || FAQS;
+  }, [dbPricing]);
 
   // Calculate live price
   const priceBreakdown = useMemo(() => {
@@ -162,7 +244,7 @@ export function PricingPage() {
 
     // Extra Storage
     if (extraStorageId && !isOneTime) {
-      const storageOpt = STORAGE_TIERS.find((s) => s.id === extraStorageId);
+      const storageOpt = storageTiersCms.find((s: any) => s.id === extraStorageId);
       if (storageOpt) {
         if (storageOpt.priceMonthly > 0) {
           const storagePrice = Math.round(storageOpt.priceMonthly * discountMultiplier);
@@ -192,7 +274,7 @@ export function PricingPage() {
     }
 
     // Addons
-    ADDONS.forEach((addon) => {
+    addonsCms.forEach((addon: any) => {
       if (selectedAddons[addon.id]) {
         if (addon.isUsageBased) {
           isUsageBilled = true;
@@ -253,13 +335,15 @@ export function PricingPage() {
     teamCount,
     discountMultiplier,
     isYearly,
+    storageTiersCms,
+    addonsCms,
   ]);
 
   // Handle plan toggle in calculator
   const handleSelectPlan = (id: string) => {
     setSelectedPlanId(id);
     // Personal plans cannot have subscriptions/storage/team members, reset if personal
-    if (PERSONAL_PLANS.some((p) => p.id === id)) {
+    if (personalPlansCms.some((p: any) => p.id === id)) {
       setExtraStorageId(null);
       setTeamCount(0);
       setSelectedAddons((prev) => ({
@@ -273,7 +357,7 @@ export function PricingPage() {
   const toggleAddon = (id: string) => {
     // Prevent adding team members or whitelabel to personal plans
     if (
-      PERSONAL_PLANS.some((p) => p.id === selectedPlanId) &&
+      personalPlansCms.some((p: any) => p.id === selectedPlanId) &&
       (id === "team_member" || id === "whitelabel")
     ) {
       return;
@@ -391,32 +475,44 @@ export function PricingPage() {
                 : "border-black/10 bg-black/5 text-black/55"
             }`}
           >
-            Pricing Plans
+            {heroCms.badge}
           </span>
 
           <h1
             className={`mt-8 font-display text-5xl sm:text-6xl lg:text-[76px] font-semibold tracking-[-0.035em] leading-[0.96] max-w-4xl mx-auto`}
           >
-            Simple pricing that grows
-            <br />
-            <span className="italic font-serif font-normal bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#d4b8ff] bg-clip-text text-transparent">
-              with your business.
-            </span>
+            {heroCms.headline.split("grows").map((part: string, idx: number) => {
+              if (idx === 0) {
+                return (
+                  <span key={idx}>
+                    {part}grows
+                    <br />
+                  </span>
+                );
+              }
+              return (
+                <span
+                  key={idx}
+                  className="italic font-serif font-normal bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#d4b8ff] bg-clip-text text-transparent"
+                >
+                  {part}
+                </span>
+              );
+            })}
           </h1>
 
           <p
             className={`mt-6 text-lg max-w-2xl mx-auto leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}
           >
-            Launch your first event website or manage thousands of events with one platform.
-            Dedicated pipelines for wedding planners, photography studios, and creative agencies.
+            {heroCms.subtitle}
           </p>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <a
-              href="/signup"
+              href="/signup?plan=STUDIO&billing=monthly"
               className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:shadow-[0_8px_30px_-6px_rgba(91,127,255,0.4)] transition-all"
             >
-              Start Free
+              {heroCms.primaryCta}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </a>
             <a
@@ -427,7 +523,7 @@ export function PricingPage() {
                   : "border-black/10 bg-black/5 text-black hover:bg-black/10"
               }`}
             >
-              Interactive Calculator
+              {heroCms.secondaryCta}
             </a>
           </div>
         </div>
@@ -500,7 +596,7 @@ export function PricingPage() {
         </div>
 
         <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          {PERSONAL_PLANS.map((plan) => (
+          {personalPlansCms.map((plan: any) => (
             <div
               key={plan.id}
               onClick={() => handleSelectPlan(plan.id)}
@@ -529,9 +625,9 @@ export function PricingPage() {
                   >
                     {plan.bestFor}
                   </span>
-                  {resolvePromotion(plan.id, "one-time").founderStatus && (
+                  {(resolvePromotion(plan.id, "one-time").founderStatus || plan.badge) && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300">
-                      <Sparkles className="h-2 w-2" /> Founder
+                      <Sparkles className="h-2 w-2" /> {plan.badge || "Founder"}
                     </span>
                   )}
                   {selectedPlanId === plan.id && (
@@ -547,13 +643,14 @@ export function PricingPage() {
 
                 {(() => {
                   const pricing = resolvePromotion(plan.id, "one-time");
-                  const hasPromo = pricing.promotionApplied !== null;
+                  const finalPrice = plan.price !== undefined ? plan.price : pricing.finalPrice;
+                  const originalPrice = plan.originalPrice !== undefined ? plan.originalPrice : pricing.originalPrice;
                   return (
                     <div className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-                      <span className="text-4xl font-bold tracking-tight">₹{pricing.finalPrice}</span>
-                      {hasPromo && (
-                        <span className={`text-sm line-through ${isDark ? "text-white/30" : "text-black/30"}`}>
-                          ₹{pricing.originalPrice}
+                      <span className="text-4xl font-bold tracking-tight font-mono">₹{finalPrice}</span>
+                      {originalPrice > finalPrice && (
+                        <span className={`text-sm line-through font-mono ${isDark ? "text-white/30" : "text-black/30"}`}>
+                          ₹{originalPrice}
                         </span>
                       )}
                       <span
@@ -566,7 +663,7 @@ export function PricingPage() {
                 })()}
 
                 <ul className="mt-8 space-y-3.5 text-xs">
-                  {plan.features.map((feat) => (
+                  {plan.features.map((feat: string) => (
                     <li key={feat} className="flex items-start gap-2.5">
                       <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
                         <Check className="h-3 w-3 text-[#5B7FFF]" />
@@ -581,7 +678,7 @@ export function PricingPage() {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleSelectPlan(plan.id);
+                    window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
                   }}
                   className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
                     selectedPlanId === plan.id
@@ -617,13 +714,13 @@ export function PricingPage() {
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 items-stretch">
-          {BUSINESS_PLANS.map((plan) => {
+          {dynamicBusinessPlans.map((plan) => {
             const isStudio = plan.id === "studio";
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
-            const originalPriceVal = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
+            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(plan.priceMonthly * (1 - (pricing.annualDiscountApplied || 20) / 100)) : plan.priceMonthly) : null;
+            const originalPriceVal = plan.priceMonthly > 0 ? (plan.regularPriceMonthly || Math.round(plan.priceMonthly * 1.5)) : null;
 
             return (
               <div
@@ -739,7 +836,7 @@ export function PricingPage() {
                   </div>
 
                   <ul className="mt-6 space-y-3.5 text-xs">
-                    {plan.features.map((feat) => (
+                    {plan.features.map((feat: string) => (
                       <li key={feat} className="flex items-start gap-2.5">
                         <div
                           className={`mt-0.5 rounded-full p-0.5 ${
@@ -775,7 +872,7 @@ export function PricingPage() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleSelectPlan(plan.id);
+                      window.location.href = `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
                       selectedPlanId === plan.id
@@ -821,11 +918,11 @@ export function PricingPage() {
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                  {STORAGE_TIERS.map((tier) => {
+                  {storageTiersCms.map((tier: any) => {
                     const hasPrice = tier.priceMonthly > 0;
                     const price = hasPrice ? Math.round(tier.priceMonthly * discountMultiplier) : 0;
                     const disabled =
-                      PERSONAL_PLANS.some((p) => p.id === selectedPlanId) ||
+                      personalPlansCms.some((p: any) => p.id === selectedPlanId) ||
                       selectedPlanId === "enterprise";
 
                     return (
@@ -870,7 +967,7 @@ export function PricingPage() {
                     );
                   })}
                 </div>
-                {PERSONAL_PLANS.some((p) => p.id === selectedPlanId) && (
+                {personalPlansCms.some((p: any) => p.id === selectedPlanId) && (
                   <p className="text-[10px] text-amber-500 font-medium">
                     * Extra storage add-ons require a Business Plan (Creator or Studio).
                   </p>
@@ -896,12 +993,12 @@ export function PricingPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-3">
-                  {ADDONS.map((addon) => {
+                  {addonsCms.map((addon: any) => {
                     const isSelected = !!selectedAddons[addon.id];
                     const AddonIcon = addon.icon;
 
                     // Disable specific monthly addons for personal plans
-                    const isPersonal = PERSONAL_PLANS.some((p) => p.id === selectedPlanId);
+                    const isPersonal = personalPlansCms.some((p: any) => p.id === selectedPlanId);
                     const disabled =
                       isPersonal && (addon.id === "team_member" || addon.id === "whitelabel");
 
@@ -1449,7 +1546,7 @@ export function PricingPage() {
         </div>
 
         <div className="space-y-4">
-          {FAQS.map((faq, idx) => {
+          {faqsCms.map((faq: any, idx: number) => {
             const isOpen = openFaqIndex === idx;
 
             return (
@@ -1469,7 +1566,7 @@ export function PricingPage() {
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                   className="w-full flex items-center justify-between p-6 text-left"
                 >
-                  <span className="text-sm font-semibold tracking-tight">{faq.q}</span>
+                  <span className="text-sm font-semibold tracking-tight">{faq.question || faq.q}</span>
                   <motion.div
                     animate={{ rotate: isOpen ? 180 : 0 }}
                     transition={{ duration: 0.25 }}
@@ -1492,7 +1589,7 @@ export function PricingPage() {
                       <div
                         className={`px-6 pb-6 pt-1 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}
                       >
-                        {faq.a}
+                        {faq.answer || faq.a}
                       </div>
                     </motion.div>
                   )}

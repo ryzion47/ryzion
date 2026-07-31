@@ -525,6 +525,7 @@ export type Database = {
         Row: {
           budget_amount: number | null;
           city: string | null;
+          client_user_id: string | null;
           contact_email: string | null;
           contact_phone: string | null;
           couple_name: string;
@@ -532,6 +533,9 @@ export type Database = {
           currency: string;
           event_type: string | null;
           id: string;
+          is_album_submitted: boolean | null;
+          is_converted: boolean | null;
+          is_features_unlocked: boolean | null;
           last_activity_at: string | null;
           notes: string | null;
           organization_id: string | null;
@@ -548,6 +552,7 @@ export type Database = {
         Insert: {
           budget_amount?: number | null;
           city?: string | null;
+          client_user_id?: string | null;
           contact_email?: string | null;
           contact_phone?: string | null;
           couple_name: string;
@@ -555,6 +560,9 @@ export type Database = {
           currency?: string;
           event_type?: string | null;
           id?: string;
+          is_album_submitted?: boolean | null;
+          is_converted?: boolean | null;
+          is_features_unlocked?: boolean | null;
           last_activity_at?: string | null;
           notes?: string | null;
           organization_id?: string | null;
@@ -571,6 +579,7 @@ export type Database = {
         Update: {
           budget_amount?: number | null;
           city?: string | null;
+          client_user_id?: string | null;
           contact_email?: string | null;
           contact_phone?: string | null;
           couple_name?: string;
@@ -578,6 +587,9 @@ export type Database = {
           currency?: string;
           event_type?: string | null;
           id?: string;
+          is_album_submitted?: boolean | null;
+          is_converted?: boolean | null;
+          is_features_unlocked?: boolean | null;
           last_activity_at?: string | null;
           notes?: string | null;
           organization_id?: string | null;

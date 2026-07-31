@@ -25,8 +25,94 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
         .maybeSingle();
 
       if (data) return data;
-    } catch {
-      /* ignore and return fallback */
+
+      // Self-healing: if the user exists but is missing an invitation account, auto-create it
+      const { data: profile } = await supabaseAdmin
+        .from("profiles")
+        .select("full_name, email, user_type")
+        .eq("id", uid)
+        .maybeSingle();
+
+      if (profile) {
+        const { data: lead } = await (supabaseAdmin as any)
+          .from("crm_leads")
+          .select("couple_name, wedding_date, is_features_unlocked")
+          .eq("client_user_id", uid)
+          .maybeSingle();
+
+        const coupleNameStr = lead?.couple_name || profile.full_name || "Bride & Groom";
+        
+        let bride = "Bride";
+        let groom = "Groom";
+        const clean = coupleNameStr.trim();
+        const splitters = [/\s+&\s+/, /\s+and\s+/i, /\s+\/\s+/, /\s+\+\s+/];
+        let splitDone = false;
+        for (const splitter of splitters) {
+          if (splitter.test(clean)) {
+            const parts = clean.split(splitter);
+            if (parts.length >= 2) {
+              bride = parts[0].trim() || "Bride";
+              groom = parts[1].trim() || "Groom";
+              splitDone = true;
+              break;
+            }
+          }
+        }
+        if (!splitDone) {
+          const firstSpace = clean.indexOf(" ");
+          if (firstSpace !== -1) {
+            bride = clean.slice(0, firstSpace).trim() || "Bride";
+            groom = clean.slice(firstSpace + 1).trim() || "Groom";
+          } else {
+            bride = clean || "Bride";
+            groom = "Groom";
+          }
+        }
+
+        let baseSlug = coupleNameStr
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || "wedding";
+        let slug = baseSlug;
+        let slugExists = true;
+        let counter = 1;
+        while (slugExists) {
+          const { data: ext } = await supabaseAdmin
+            .from("invitation_accounts")
+            .select("id")
+            .eq("slug", slug)
+            .maybeSingle();
+          if (!ext) {
+            slugExists = false;
+          } else {
+            slug = `${baseSlug}-${counter}`;
+            counter++;
+          }
+        }
+
+        const eventDate = lead?.wedding_date || new Date(Date.now() + 365*24*60*60*1000).toISOString().slice(0, 10);
+        const isPaid = lead?.is_features_unlocked || false;
+
+        const { data: newAccount, error: createErr } = await supabaseAdmin
+          .from("invitation_accounts")
+          .insert({
+            user_id: uid,
+            bride_name: bride,
+            groom_name: groom,
+            event_date: eventDate,
+            slug: slug,
+            status: "draft",
+            payment_status: isPaid ? "paid" : "pending",
+          })
+          .select()
+          .single();
+
+        if (!createErr && newAccount) {
+          return newAccount;
+        }
+      }
+    } catch (e) {
+      console.error("Self-healing invitation account creation failed:", e);
     }
 
     // Default fallback invitation account for demo/impersonated users if no row exists in DB
