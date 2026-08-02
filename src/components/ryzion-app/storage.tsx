@@ -358,78 +358,80 @@ export function StoragePage() {
         </div>
       )}
 
-      {/* ── TRACKED ASSETS CATALOG TABLE (Common to both SuperAdmin & Studio) ── */}
-      <div className="mt-8 overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
-        <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
-          <h2 className="text-base font-medium text-white">Tracked Assets Catalog</h2>
-          <span className="text-xs text-white/40">{assets.length} items</span>
-        </div>
-        {isLoading ? (
-          <div className="flex items-center justify-center py-16 text-white/40">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Loading assets…
+      {/* ── TRACKED ASSETS CATALOG TABLE (Only for Studio Owners & Staff) ── */}
+      {!isSuperAdmin && (
+        <div className="mt-8 overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
+          <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
+            <h2 className="text-base font-medium text-white">Tracked Assets Catalog</h2>
+            <span className="text-xs text-white/40">{assets.length} items</span>
           </div>
-        ) : assets.length === 0 ? (
-          <div className="px-5 py-12 text-center text-sm text-white/50">
-            No assets tracked yet. Upload media through Gallery or the Invitation Builder to
-            populate the catalog.
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
-              <tr>
-                <th className="px-6 py-3.5 text-left font-medium">File Name</th>
-                <th className="px-6 py-3.5 text-left font-medium">Size</th>
-                <th className="px-6 py-3.5 text-left font-medium">Module</th>
-                <th className="px-6 py-3.5 text-left font-medium">Uploaded Date</th>
-                <th className="px-6 py-3.5 text-right font-medium">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {assets.map((a: any) => {
-                const Icon = mimeIcon(a.mime);
-                const dateStr = a.created_at
-                  ? new Date(a.created_at).toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })
-                  : "—";
-                return (
-                  <tr key={a.id} className="border-t border-white/5 hover:bg-white/[0.03] transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center">
-                          <Icon className="h-4 w-4 text-amber-400" />
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16 text-white/40">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Loading assets…
+            </div>
+          ) : assets.length === 0 ? (
+            <div className="px-5 py-12 text-center text-sm text-white/50">
+              No assets tracked yet. Upload media through Gallery or the Invitation Builder to
+              populate the catalog.
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
+                <tr>
+                  <th className="px-6 py-3.5 text-left font-medium">File Name</th>
+                  <th className="px-6 py-3.5 text-left font-medium">Size</th>
+                  <th className="px-6 py-3.5 text-left font-medium">Module</th>
+                  <th className="px-6 py-3.5 text-left font-medium">Uploaded Date</th>
+                  <th className="px-6 py-3.5 text-right font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {assets.map((a: any) => {
+                  const Icon = mimeIcon(a.mime);
+                  const dateStr = a.created_at
+                    ? new Date(a.created_at).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "—";
+                  return (
+                    <tr key={a.id} className="border-t border-white/5 hover:bg-white/[0.03] transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="h-8 w-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center">
+                            <Icon className="h-4 w-4 text-amber-400" />
+                          </div>
+                          <span className="font-mono text-xs text-white font-medium">
+                            {a.original_name ?? a.id.slice(0, 8)}
+                          </span>
                         </div>
-                        <span className="font-mono text-xs text-white font-medium">
-                          {a.original_name ?? a.id.slice(0, 8)}
+                      </td>
+                      <td className="px-6 py-4 text-white/70 font-mono text-xs">{fmtBytes(Number(a.bytes))}</td>
+                      <td className="px-6 py-4">
+                        <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-white/70 capitalize">
+                          {a.module || "gallery"}
                         </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-white/70 font-mono text-xs">{fmtBytes(Number(a.bytes))}</td>
-                    <td className="px-6 py-4">
-                      <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-white/70 capitalize">
-                        {a.module || "gallery"}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-white/50 text-xs">{dateStr}</td>
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => signMut.mutate({ assetId: a.id, variant: "original" })}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 transition-colors"
-                      >
-                        <Link2 className="h-3.5 w-3.5 text-amber-400" />
-                        Copy Link
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+                      </td>
+                      <td className="px-6 py-4 text-white/50 text-xs">{dateStr}</td>
+                      <td className="px-6 py-4 text-right">
+                        <button
+                          onClick={() => signMut.mutate({ assetId: a.id, variant: "original" })}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 transition-colors"
+                        >
+                          <Link2 className="h-3.5 w-3.5 text-amber-400" />
+                          Copy Link
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </Layout>
   );
 }

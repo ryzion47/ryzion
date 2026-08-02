@@ -69,47 +69,93 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       used_gb: number;
       asset_count: number;
       used_percent: number;
+      users_count?: number;
+      status?: string;
       last_upload_at?: string;
     }> = [];
 
     if (isSuperAdmin) {
-      const [{ data: orgs }, { data: allAssets }] = await Promise.all([
-        admin.from("organizations").select("id, name, plan, storage_gb, max_storage_mb, created_at"),
-        admin.from("storage_assets").select("id, organization_id, bytes, created_at"),
+      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }] = await Promise.all([
+        admin.from("studios").select("*"),
+        admin.from("profiles").select("id, studio, current_organization_id, company_type, onboarded_at, recommended_plan").not("studio", "is", null),
+        admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
       ]);
 
       const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
       (allAssets || []).forEach((a: any) => {
-        const orgId = a.organization_id || "unassigned";
-        const current = orgMap.get(orgId) || { bytes: 0, count: 0 };
+        const key = a.organization_id || a.owner_id || "unassigned";
+        const current = orgMap.get(key) || { bytes: 0, count: 0 };
         current.bytes += Number(a.bytes) || 0;
         current.count += 1;
         if (!current.lastUpload || a.created_at > current.lastUpload) {
           current.lastUpload = a.created_at;
         }
-        orgMap.set(orgId, current);
+        orgMap.set(key, current);
       });
 
-      studioStorageList = (orgs || []).map((o: any) => {
-        const stats = orgMap.get(o.id) || { bytes: 0, count: 0 };
-        const allocatedGb = o.storage_gb ?? (o.max_storage_mb ? o.max_storage_mb / 1024 : 10);
+      const studioMap = new Map<string, any>();
+
+      // 1. Include studios from studios table
+      (dbStudios || []).forEach((s: any) => {
+        const stats = orgMap.get(s.id) || { bytes: 0, count: 0 };
+        const allocatedGb = Number(s.storage_gb) || 10;
         const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
         const usedGb = stats.bytes / (1024 * 1024 * 1024);
         const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
-        return {
-          organization_id: o.id,
-          name: o.name || "Unnamed Studio",
-          plan: (o.plan || "STUDIO").toUpperCase(),
+
+        studioMap.set(s.name.toLowerCase(), {
+          organization_id: s.id,
+          name: s.name,
+          plan: (s.plan || "STUDIO").toUpperCase(),
           allocated_gb: Number(allocatedGb.toFixed(1)),
           used_bytes: stats.bytes,
           used_gb: Number(usedGb.toFixed(3)),
           asset_count: stats.count,
           used_percent: Number(usedPercent.toFixed(1)),
+          users_count: s.users_count || 1,
+          status: s.status || "Active",
           last_upload_at: stats.lastUpload,
-        };
+        });
       });
 
-      // Sort studios by highest storage usage first
+      // 2. Include onboarded profiles with studios
+      (dbProfiles || []).forEach((p: any) => {
+        const name = p.studio?.trim();
+        if (!name) return;
+        const key = p.current_organization_id || p.id;
+        const stats = orgMap.get(p.current_organization_id) || orgMap.get(p.id) || { bytes: 0, count: 0 };
+
+        if (!studioMap.has(name.toLowerCase())) {
+          const allocatedGb = 10;
+          const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
+          const usedGb = stats.bytes / (1024 * 1024 * 1024);
+          const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+
+          studioMap.set(name.toLowerCase(), {
+            organization_id: key,
+            name: name,
+            plan: (p.recommended_plan || "STUDIO").toUpperCase(),
+            allocated_gb: Number(allocatedGb.toFixed(1)),
+            used_bytes: stats.bytes,
+            used_gb: Number(usedGb.toFixed(3)),
+            asset_count: stats.count,
+            used_percent: Number(usedPercent.toFixed(1)),
+            users_count: 1,
+            status: "Active",
+            last_upload_at: stats.lastUpload,
+          });
+        } else {
+          const existing = studioMap.get(name.toLowerCase());
+          if (stats.bytes > existing.used_bytes) {
+            existing.used_bytes = stats.bytes;
+            existing.used_gb = Number((stats.bytes / (1024 * 1024 * 1024)).toFixed(3));
+            existing.asset_count = stats.count;
+          }
+        }
+      });
+
+      studioStorageList = Array.from(studioMap.values());
+      // Sort by highest storage usage first
       studioStorageList.sort((a, b) => b.used_bytes - a.used_bytes);
     }
 
