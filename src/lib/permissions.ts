@@ -93,15 +93,21 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     .maybeSingle();
 
   let userPlan = "FREE";
+  let customStorageMb: number | null = null;
 
   if (profile?.current_organization_id) {
     const { data: org } = await admin
       .from("organizations")
-      .select("plan")
+      .select("plan, storage_gb, max_storage_mb")
       .eq("id", profile.current_organization_id)
       .maybeSingle();
     if (org?.plan) {
       userPlan = org.plan;
+    }
+    if (typeof org?.storage_gb === "number") {
+      customStorageMb = org.storage_gb * 1024;
+    } else if (typeof org?.max_storage_mb === "number") {
+      customStorageMb = org.max_storage_mb;
     }
   }
 
@@ -127,13 +133,15 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     .eq("code", planCode)
     .maybeSingle();
 
-  if (dbPlan) {
+  const finalMaxStorageMb = customStorageMb ?? (dbPlan?.max_storage_mb ?? basePermissions.maxStorageMb);
+
+  if (dbPlan || customStorageMb !== null) {
     return {
       ...basePermissions,
-      maxTeamMembers: dbPlan.max_team_members,
-      maxClients: dbPlan.max_clients,
-      maxEvents: dbPlan.max_events,
-      maxStorageMb: dbPlan.max_storage_mb,
+      maxTeamMembers: dbPlan?.max_team_members ?? basePermissions.maxTeamMembers,
+      maxClients: dbPlan?.max_clients ?? basePermissions.maxClients,
+      maxEvents: dbPlan?.max_events ?? basePermissions.maxEvents,
+      maxStorageMb: finalMaxStorageMb,
     };
   }
 

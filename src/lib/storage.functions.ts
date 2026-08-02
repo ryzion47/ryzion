@@ -30,8 +30,12 @@ const uploadSchema = z.object({
 export const listStorageOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
+
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
 
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
       admin.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
@@ -50,12 +54,29 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         .limit(20),
       admin.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
     ]);
+
+    const maxStorageMb = permissions.maxStorageMb ?? 10240;
+    const maxStorageBytes = maxStorageMb * 1024 * 1024;
+    const allAssets = assets.data ?? [];
+    const usedBytes = allAssets.reduce((sum: number, a: any) => sum + (Number(a.bytes) || 0), 0);
+    const remainingBytes = Math.max(0, maxStorageBytes - usedBytes);
+    const usedPercent = maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
+
     return {
       buckets: buckets.data ?? [],
-      assets: assets.data ?? [],
+      assets: allAssets,
       rules: rules.data ?? [],
       jobs: jobs.data ?? [],
       usage: usage.data ?? null,
+      quota: {
+        maxStorageMb,
+        maxStorageBytes,
+        usedBytes,
+        remainingBytes,
+        usedPercent: Number(usedPercent.toFixed(1)),
+        isFull: usedBytes >= maxStorageBytes && maxStorageBytes > 0,
+        isZeroPlan: maxStorageMb === 0,
+      },
     };
   });
 
@@ -94,10 +115,17 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
       throw new Response("Organization not resolved", { status: 400 });
     }
 
-    // 2.5. Enforce organizational storage quota (Task H-3)
+    // 2.5. Enforce organizational storage quota
     const { resolveUserPermissions } = await import("./permissions");
     const permissions = await resolveUserPermissions(userId);
     const maxBytes = permissions.maxStorageMb * 1024 * 1024;
+
+    if (permissions.maxStorageMb === 0) {
+      throw new Response(
+        "NO_STORAGE_PLAN: No storage plan is currently active for your studio. Please add or upgrade a storage plan to upload media.",
+        { status: 402 },
+      );
+    }
 
     const { data: usageRow } = await supabase
       .from("storage_usage_by_org")
@@ -109,8 +137,11 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     const requestedBytes = data.size ?? 0;
 
     if (currentBytes + requestedBytes > maxBytes) {
+      const usedMb = (currentBytes / (1024 * 1024)).toFixed(1);
+      const limitMb = permissions.maxStorageMb;
+      const neededMb = Math.ceil((currentBytes + requestedBytes - maxBytes) / (1024 * 1024));
       throw new Response(
-        `Storage quota exceeded. Your workspace uses ${Math.round(currentBytes / (1024 * 1024))} MB of ${permissions.maxStorageMb} MB. Please upgrade your plan or purchase a storage pack.`,
+        `QUOTA_EXCEEDED: Storage quota exceeded! Studio is using ${usedMb} MB of ${limitMb} MB limit. You need at least ${neededMb} MB more storage. Please upgrade your storage plan.`,
         { status: 402 },
       );
     }

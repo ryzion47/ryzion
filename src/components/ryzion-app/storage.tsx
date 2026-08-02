@@ -52,7 +52,20 @@ export function StoragePage() {
   });
 
   const assets = data?.assets ?? [];
-  const totalBytes = assets.reduce((s: number, a: any) => s + Number(a.bytes), 0);
+  const quota = data?.quota ?? {
+    maxStorageMb: 10240,
+    maxStorageBytes: 10240 * 1024 * 1024,
+    usedBytes: assets.reduce((s: number, a: any) => s + Number(a.bytes), 0),
+    remainingBytes: 10240 * 1024 * 1024,
+    usedPercent: 0,
+    isFull: false,
+    isZeroPlan: false,
+  };
+
+  const totalBytes = quota.usedBytes;
+  const maxGb = (quota.maxStorageMb / 1024).toFixed(1);
+  const usedGb = (quota.usedBytes / 1_073_741_824).toFixed(3);
+  const remainingGb = (quota.remainingBytes / 1_073_741_824).toFixed(3);
 
   return (
     <Layout activePath="/app/storage" breadcrumb={["Studio", "Storage"]}>
@@ -62,7 +75,7 @@ export function StoragePage() {
           <p className="mt-2 text-sm text-white/50">
             {isLoading
               ? "Loading…"
-              : `${fmtBytes(totalBytes)} in Ryzion Storage · ${assets.length} tracked assets`}
+              : `${fmtBytes(totalBytes)} used of ${maxGb} GB Allocated · ${fmtBytes(quota.remainingBytes)} Remaining`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -74,6 +87,36 @@ export function StoragePage() {
         </div>
       </div>
 
+      {/* Warning Banners for 0 GB Plan or Full Storage */}
+      {quota.isZeroPlan && (
+        <div className="mb-6 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-rose-200 flex items-center justify-between">
+          <div>
+            <h4 className="font-bold text-sm text-rose-300">No Active Storage Plan (0 GB Allocated)</h4>
+            <p className="text-xs text-rose-200/70 mt-0.5">
+              Your studio currently has 0 GB storage. Uploading images or media is disabled until you add a storage plan.
+            </p>
+          </div>
+          <button className="rounded-xl bg-rose-500 text-white font-bold text-xs px-4 py-2 hover:bg-rose-600 transition-colors shadow-lg">
+            Add Storage Plan
+          </button>
+        </div>
+      )}
+
+      {quota.isFull && !quota.isZeroPlan && (
+        <div className="mb-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-200 flex items-center justify-between">
+          <div>
+            <h4 className="font-bold text-sm text-amber-300">Storage Quota Full (100% Used)</h4>
+            <p className="text-xs text-amber-200/70 mt-0.5">
+              Your studio has reached its maximum storage limit of {maxGb} GB. Upgrade your storage plan to continue uploading.
+            </p>
+          </div>
+          <button className="rounded-xl bg-amber-500 text-black font-bold text-xs px-4 py-2 hover:bg-amber-400 transition-colors shadow-lg">
+            Upgrade Storage Plan
+          </button>
+        </div>
+      )}
+
+      {/* Primary Storage Quota Card */}
       <div className="mb-8 grid gap-4 md:grid-cols-1">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -81,36 +124,81 @@ export function StoragePage() {
           className="relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl"
         >
           <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-gradient-to-br from-amber-300 to-orange-400 opacity-20 blur-3xl" />
+          
           <div className="relative flex items-start justify-between">
             <div>
-              <div className="flex items-center gap-2 text-sm font-medium">
+              <div className="flex items-center gap-2 text-sm font-medium text-white">
                 <Cloud className="h-4 w-4 text-amber-400" />
                 Ryzion Cloud Storage
               </div>
               <div className="mt-0.5 text-[11px] text-white/40">
-                Primary Object Store (Galleries, Client Portals & Media)
+                Primary Studio Storage Quota (Galleries, Client Portals & Media)
               </div>
             </div>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] text-emerald-300 font-medium">
-              Active Storage Provider
-            </span>
+            
+            <div className="flex items-center gap-2">
+              <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                quota.isZeroPlan
+                  ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                  : quota.isFull
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                  : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+              }`}>
+                {quota.isZeroPlan ? "No Storage Plan" : `${quota.usedPercent}% Used`}
+              </span>
+            </div>
           </div>
-          <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-4xl font-semibold">
-              {(totalBytes / 1_073_741_824).toFixed(3)}
-            </span>
-            <span className="text-sm text-white/40">GB</span>
+
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6 border-y border-white/5 py-4 my-4">
+            <div>
+              <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">Allocated Storage</span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-3xl font-black text-white">{maxGb}</span>
+                <span className="text-sm text-white/40">GB</span>
+              </div>
+              <span className="text-[11px] text-white/40">From Studio Creation & Plan</span>
+            </div>
+
+            <div>
+              <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">Used Storage</span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-3xl font-black text-amber-300">{usedGb}</span>
+                <span className="text-sm text-white/40">GB</span>
+              </div>
+              <span className="text-[11px] text-white/40">{fmtBytes(totalBytes)} across {assets.length} files</span>
+            </div>
+
+            <div>
+              <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">Remaining Storage</span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className={`text-3xl font-black ${quota.remainingBytes > 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                  {remainingGb}
+                </span>
+                <span className="text-sm text-white/40">GB</span>
+              </div>
+              <span className="text-[11px] text-white/40">{fmtBytes(quota.remainingBytes)} available</span>
+            </div>
           </div>
-          <div className="mt-2 text-xs text-white/50">
-            {fmtBytes(totalBytes)} used across {assets.length} tracked media assets
-          </div>
-          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/5">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.min(100, (totalBytes / (10 * 1024 * 1024 * 1024)) * 100)}%` }}
-              transition={{ duration: 0.8 }}
-              className="h-full bg-gradient-to-r from-amber-300 to-orange-400"
-            />
+
+          <div className="mt-2">
+            <div className="flex justify-between text-xs text-white/50 mb-2 font-mono">
+              <span>{usedGb} GB Used</span>
+              <span>{remainingGb} GB Free</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-white/5">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${quota.usedPercent}%` }}
+                transition={{ duration: 0.8 }}
+                className={`h-full bg-gradient-to-r ${
+                  quota.isZeroPlan || quota.isFull
+                    ? "from-rose-500 to-red-600"
+                    : quota.usedPercent > 80
+                    ? "from-amber-400 to-orange-500"
+                    : "from-emerald-400 to-teal-400"
+                }`}
+              />
+            </div>
           </div>
         </motion.div>
       </div>
