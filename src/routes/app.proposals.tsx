@@ -25,6 +25,7 @@ import {
   Settings,
   ChevronRight,
   ShieldCheck,
+  AlertCircle,
 } from "lucide-react";
 import { getCrmBoard } from "@/lib/crm.functions";
 import {
@@ -113,8 +114,8 @@ function ProposalsPage() {
   });
 
   const leads = crmData?.leads ?? [];
-  const proposals: Proposal[] = (proposalData?.proposals ?? []) as Proposal[];
-  const packages: Package[] = (proposalData?.packages ?? []) as Package[];
+  const proposals: Proposal[] = ((proposalData as any)?.proposals ?? []) as Proposal[];
+  const packages: Package[] = ((proposalData as any)?.packages ?? []) as Package[];
 
   // Mutations
   const saveMut = useMutation({
@@ -340,7 +341,7 @@ function ProposalsPage() {
               </div>
             ) : error ? (
               <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-8 text-center max-w-lg mx-auto">
-                <AlertTriangle className="h-10 w-10 text-rose-400 mx-auto mb-3" />
+                <AlertCircle className="h-10 w-10 text-rose-400 mx-auto mb-3" />
                 <h3 className="text-[15px] font-semibold text-white">Database Migration Required</h3>
                 <p className="text-white/60 text-[12.5px] mt-2 leading-relaxed">
                   The Proposals tables are missing from your Supabase schema. Copy the SQL from:

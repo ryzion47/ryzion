@@ -30,30 +30,159 @@ const uploadSchema = z.object({
 export const listStorageOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase } = context;
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { resolveUserPermissions } = await import("./permissions");
+    const permissions = await resolveUserPermissions(userId);
+
+    const { data: isSuperAdmin } = await admin.rpc("has_role", {
+      _user_id: userId,
+      _role: "superadmin",
+    });
+
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
-      supabase.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
-      supabase
+      admin.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
+      admin
         .from("storage_assets")
         .select(
-          "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds",
+          "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
         )
         .order("bytes", { ascending: false })
-        .limit(50),
-      (supabase as any).from("storage_tier_rules").select("*").eq("enabled", true),
-      supabase
+        .limit(100),
+      admin.from("storage_tier_rules").select("*").eq("enabled", true),
+      admin
         .from("storage_pipeline_jobs")
         .select("id,asset_id,kind,status,updated_at")
         .order("updated_at", { ascending: false })
         .limit(20),
-      supabase.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
+      admin.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
     ]);
+
+    let studioStorageList: Array<{
+      organization_id: string;
+      name: string;
+      plan: string;
+      allocated_gb: number;
+      used_bytes: number;
+      used_gb: number;
+      asset_count: number;
+      used_percent: number;
+      users_count?: number;
+      status?: string;
+      last_upload_at?: string;
+    }> = [];
+
+    if (isSuperAdmin) {
+      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }] = await Promise.all([
+        admin.from("studios").select("*"),
+        admin.from("profiles").select("id, studio, current_organization_id, company_type, onboarded_at, recommended_plan").not("studio", "is", null),
+        admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
+      ]);
+
+      const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
+      (allAssets || []).forEach((a: any) => {
+        const key = a.organization_id || a.owner_id || "unassigned";
+        const current = orgMap.get(key) || { bytes: 0, count: 0 };
+        current.bytes += Number(a.bytes) || 0;
+        current.count += 1;
+        if (!current.lastUpload || a.created_at > current.lastUpload) {
+          current.lastUpload = a.created_at;
+        }
+        orgMap.set(key, current);
+      });
+
+      const studioMap = new Map<string, any>();
+
+      // 1. Include studios from studios table
+      (dbStudios || []).forEach((s: any) => {
+        const stats = orgMap.get(s.id) || { bytes: 0, count: 0 };
+        const allocatedGb = Number(s.storage_gb) || 10;
+        const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
+        const usedGb = stats.bytes / (1024 * 1024 * 1024);
+        const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+
+        studioMap.set(s.name.toLowerCase(), {
+          organization_id: s.id,
+          name: s.name,
+          plan: (s.plan || "STUDIO").toUpperCase(),
+          allocated_gb: Number(allocatedGb.toFixed(1)),
+          used_bytes: stats.bytes,
+          used_gb: Number(usedGb.toFixed(3)),
+          asset_count: stats.count,
+          used_percent: Number(usedPercent.toFixed(1)),
+          users_count: s.users_count || 1,
+          status: s.status || "Active",
+          last_upload_at: stats.lastUpload,
+        });
+      });
+
+      // 2. Include onboarded profiles with studios
+      (dbProfiles || []).forEach((p: any) => {
+        const name = p.studio?.trim();
+        if (!name) return;
+        const key = p.current_organization_id || p.id;
+        const stats = orgMap.get(p.current_organization_id) || orgMap.get(p.id) || { bytes: 0, count: 0 };
+
+        if (!studioMap.has(name.toLowerCase())) {
+          const allocatedGb = 10;
+          const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
+          const usedGb = stats.bytes / (1024 * 1024 * 1024);
+          const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+
+          studioMap.set(name.toLowerCase(), {
+            organization_id: key,
+            name: name,
+            plan: (p.recommended_plan || "STUDIO").toUpperCase(),
+            allocated_gb: Number(allocatedGb.toFixed(1)),
+            used_bytes: stats.bytes,
+            used_gb: Number(usedGb.toFixed(3)),
+            asset_count: stats.count,
+            used_percent: Number(usedPercent.toFixed(1)),
+            users_count: 1,
+            status: "Active",
+            last_upload_at: stats.lastUpload,
+          });
+        } else {
+          const existing = studioMap.get(name.toLowerCase());
+          if (stats.bytes > existing.used_bytes) {
+            existing.used_bytes = stats.bytes;
+            existing.used_gb = Number((stats.bytes / (1024 * 1024 * 1024)).toFixed(3));
+            existing.asset_count = stats.count;
+          }
+        }
+      });
+
+      studioStorageList = Array.from(studioMap.values());
+      // Sort by highest storage usage first
+      studioStorageList.sort((a, b) => b.used_bytes - a.used_bytes);
+    }
+
+    const maxStorageMb = permissions.maxStorageMb ?? 10240;
+    const maxStorageBytes = maxStorageMb * 1024 * 1024;
+    const allAssets = assets.data ?? [];
+    const usedBytes = allAssets.reduce((sum: number, a: any) => sum + (Number(a.bytes) || 0), 0);
+    const remainingBytes = Math.max(0, maxStorageBytes - usedBytes);
+    const usedPercent = maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
+
     return {
+      isSuperAdmin: !!isSuperAdmin,
+      studioStorageList,
       buckets: buckets.data ?? [],
-      assets: assets.data ?? [],
+      assets: allAssets,
       rules: rules.data ?? [],
       jobs: jobs.data ?? [],
       usage: usage.data ?? null,
+      quota: {
+        maxStorageMb,
+        maxStorageBytes,
+        usedBytes,
+        remainingBytes,
+        usedPercent: Number(usedPercent.toFixed(1)),
+        isFull: usedBytes >= maxStorageBytes && maxStorageBytes > 0,
+        isZeroPlan: maxStorageMb === 0,
+      },
     };
   });
 
@@ -92,10 +221,17 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
       throw new Response("Organization not resolved", { status: 400 });
     }
 
-    // 2.5. Enforce organizational storage quota (Task H-3)
+    // 2.5. Enforce organizational storage quota
     const { resolveUserPermissions } = await import("./permissions");
     const permissions = await resolveUserPermissions(userId);
     const maxBytes = permissions.maxStorageMb * 1024 * 1024;
+
+    if (permissions.maxStorageMb === 0) {
+      throw new Response(
+        "NO_STORAGE_PLAN: No storage plan is currently active for your studio. Please add or upgrade a storage plan to upload media.",
+        { status: 402 },
+      );
+    }
 
     const { data: usageRow } = await supabase
       .from("storage_usage_by_org")
@@ -107,8 +243,11 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     const requestedBytes = data.size ?? 0;
 
     if (currentBytes + requestedBytes > maxBytes) {
+      const usedMb = (currentBytes / (1024 * 1024)).toFixed(1);
+      const limitMb = permissions.maxStorageMb;
+      const neededMb = Math.ceil((currentBytes + requestedBytes - maxBytes) / (1024 * 1024));
       throw new Response(
-        `Storage quota exceeded. Your workspace uses ${Math.round(currentBytes / (1024 * 1024))} MB of ${permissions.maxStorageMb} MB. Please upgrade your plan or purchase a storage pack.`,
+        `QUOTA_EXCEEDED: Storage quota exceeded! Studio is using ${usedMb} MB of ${limitMb} MB limit. You need at least ${neededMb} MB more storage. Please upgrade your storage plan.`,
         { status: 402 },
       );
     }
@@ -141,6 +280,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
         module: data.module,
         entity: data.entity ?? null,
         entity_id: data.entityId ?? null,
+        album_id: data.entity === "album" ? (data.entityId ?? null) : null,
         tier: "hot",
         thumb_status: "pending",
         webp_status: "pending",

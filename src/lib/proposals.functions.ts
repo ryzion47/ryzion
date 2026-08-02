@@ -71,18 +71,18 @@ export const getProposals = createServerFn({ method: "GET" })
     if (!orgId) throw new Error("User has no active organization link.");
 
     // 2. Fetch packages (Self-healing backfill/seeding)
-    let { data: packages } = await supabase
+    let { data: packages } = await (supabase as any)
       .from("crm_packages")
       .select("*")
       .eq("organization_id", orgId);
 
     if (!packages || packages.length === 0) {
-      const { error: seedErr } = await supabase
+      const { error: seedErr } = await (supabase as any)
         .from("crm_packages")
         .insert(DEFAULT_PACKAGES.map((p) => ({ ...p, organization_id: orgId })));
 
       if (!seedErr) {
-        const { data: refreshed } = await supabase
+        const { data: refreshed } = await (supabase as any)
           .from("crm_packages")
           .select("*")
           .eq("organization_id", orgId);
@@ -91,7 +91,7 @@ export const getProposals = createServerFn({ method: "GET" })
     }
 
     // 3. Fetch proposals with lead details
-    const { data: proposals, error: propErr } = await supabase
+    const { data: proposals, error: propErr } = await (supabase as any)
       .from("crm_proposals")
       .select(`
         *,
@@ -107,8 +107,8 @@ export const getProposals = createServerFn({ method: "GET" })
     if (propErr) throw propErr;
 
     return {
-      packages: packages || [],
-      proposals: proposals || []
+      packages: (packages || []) as any[],
+      proposals: (proposals || []) as any[]
     };
   });
 
@@ -143,7 +143,7 @@ export const saveProposal = createServerFn({ method: "POST" })
 
     // 3. Save or Insert
     if (data.id) {
-      const { data: updated, error } = await supabase
+      const { data: updated, error } = await (supabase as any)
         .from("crm_proposals")
         .update({
           title: data.title,
@@ -172,7 +172,7 @@ export const saveProposal = createServerFn({ method: "POST" })
       if (error) throw error;
       return updated;
     } else {
-      const { data: inserted, error } = await supabase
+      const { data: inserted, error } = await (supabase as any)
         .from("crm_proposals")
         .insert({
           organization_id: orgId,
@@ -212,7 +212,7 @@ export const createProposalVersion = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
 
     // Fetch existing proposal
-    const { data: proposal } = await supabase
+    const { data: proposal } = await (supabase as any)
       .from("crm_proposals")
       .select("*")
       .eq("id", data.proposalId)
@@ -221,36 +221,36 @@ export const createProposalVersion = createServerFn({ method: "POST" })
     if (!proposal) throw new Error("Proposal not found");
 
     // De-activate current version
-    await supabase
+    await (supabase as any)
       .from("crm_proposals")
       .update({ is_current: false })
       .eq("id", data.proposalId);
 
     // Create new version
-    const { data: newVersion, error } = await supabase
+    const { data: newVersion, error } = await (supabase as any)
       .from("crm_proposals")
       .insert({
-        organization_id: proposal.organization_id,
-        lead_id: proposal.lead_id,
-        parent_id: proposal.parent_id || proposal.id,
-        version: proposal.version + 1,
+        organization_id: (proposal as any).organization_id,
+        lead_id: (proposal as any).lead_id,
+        parent_id: (proposal as any).parent_id || (proposal as any).id,
+        version: ((proposal as any).version || 1) + 1,
         is_current: true,
-        title: proposal.title,
-        company_name: proposal.company_name,
-        company_address: proposal.company_address,
-        company_gstin: proposal.company_gstin,
-        client_name: proposal.client_name,
-        client_email: proposal.client_email,
-        client_phone: proposal.client_phone,
-        items: proposal.items,
-        milestones: proposal.milestones,
-        gst_enabled: proposal.gst_enabled,
-        subtotal: proposal.subtotal,
-        gst_amount: proposal.gst_amount,
-        total_amount: proposal.total_amount,
-        notes: proposal.notes,
-        terms_conditions: proposal.terms_conditions,
-        valid_until: proposal.valid_until,
+        title: (proposal as any).title,
+        company_name: (proposal as any).company_name,
+        company_address: (proposal as any).company_address,
+        company_gstin: (proposal as any).company_gstin,
+        client_name: (proposal as any).client_name,
+        client_email: (proposal as any).client_email,
+        client_phone: (proposal as any).client_phone,
+        items: (proposal as any).items,
+        milestones: (proposal as any).milestones,
+        gst_enabled: (proposal as any).gst_enabled,
+        subtotal: (proposal as any).subtotal,
+        gst_amount: (proposal as any).gst_amount,
+        total_amount: (proposal as any).total_amount,
+        notes: (proposal as any).notes,
+        terms_conditions: (proposal as any).terms_conditions,
+        valid_until: (proposal as any).valid_until,
         status: "draft",
       })
       .select()
@@ -265,7 +265,7 @@ export const deleteProposal = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { error } = await supabase
+    const { error } = await (supabase as any)
       .from("crm_proposals")
       .delete()
       .eq("id", data.id);
@@ -280,7 +280,7 @@ export const getPublicProposal = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Fetch proposal, lead, and organization slug
-    const { data: proposal, error } = await supabaseAdmin
+    const { data: proposal, error } = await (supabaseAdmin as any)
       .from("crm_proposals")
       .select(`
         *,
@@ -305,7 +305,7 @@ export const getPublicProposal = createServerFn({ method: "GET" })
 
     // Increment status to 'viewed' if sent
     if (proposal.status === "sent") {
-      await supabaseAdmin
+      await (supabaseAdmin as any)
         .from("crm_proposals")
         .update({ status: "viewed" })
         .eq("id", proposal.id);
@@ -313,7 +313,7 @@ export const getPublicProposal = createServerFn({ method: "GET" })
     }
 
     // Fetch comments
-    const { data: comments } = await supabaseAdmin
+    const { data: comments } = await (supabaseAdmin as any)
       .from("crm_proposal_comments")
       .select("*")
       .eq("proposal_id", proposal.id)
@@ -340,7 +340,7 @@ export const addProposalComment = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Find proposal
-    const { data: proposal } = await supabaseAdmin
+    const { data: proposal } = await (supabaseAdmin as any)
       .from("crm_proposals")
       .select("id")
       .eq("public_token", data.token)
@@ -349,7 +349,7 @@ export const addProposalComment = createServerFn({ method: "POST" })
     if (!proposal) throw new Error("Proposal not found");
 
     // Add comment
-    const { data: comment, error } = await supabaseAdmin
+    const { data: comment, error } = await (supabaseAdmin as any)
       .from("crm_proposal_comments")
       .insert({
         proposal_id: proposal.id,
@@ -363,7 +363,7 @@ export const addProposalComment = createServerFn({ method: "POST" })
 
     // Update status to 'customer_commented'
     if (data.authorRole === "client") {
-      await supabaseAdmin
+      await (supabaseAdmin as any)
         .from("crm_proposals")
         .update({ status: "customer_commented" })
         .eq("id", proposal.id);
@@ -386,7 +386,7 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // 1. Fetch proposal and lead
-    const { data: proposal } = await supabaseAdmin
+    const { data: proposal } = await (supabaseAdmin as any)
       .from("crm_proposals")
       .select(`
         *,
@@ -395,25 +395,25 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       .eq("public_token", data.token)
       .single();
 
-    if (!proposal || !proposal.crm_leads) throw new Error("Proposal or linked lead not found");
+    if (!proposal || !(proposal as any).crm_leads) throw new Error("Proposal or linked lead not found");
 
-    const lead = proposal.crm_leads;
-    const orgId = proposal.organization_id;
-    const ownerId = lead.owner_id;
+    const lead: any = (proposal as any).crm_leads;
+    const orgId = (proposal as any).organization_id;
+    const ownerId = lead?.owner_id;
 
     // 2. Set proposal to Accepted / Signed
-    const { error: signErr } = await supabaseAdmin
+    const { error: signErr } = await (supabaseAdmin as any)
       .from("crm_proposals")
       .update({
         status: "accepted",
         signature_name: data.signatureName,
         signed_at: new Date().toISOString(),
       })
-      .eq("id", proposal.id);
+      .eq("id", (proposal as any).id);
     if (signErr) throw signErr;
 
     // 3. Register user account in auth (using lead email)
-    const emailLower = proposal.client_email.trim().toLowerCase();
+    const emailLower = ((proposal as any).client_email || "").trim().toLowerCase();
     
     // Check if profile exists already
     let { data: existingUser } = await supabaseAdmin
@@ -431,7 +431,7 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
         email: emailLower,
         password: tempPassword,
         email_confirm: true,
-        user_metadata: { full_name: proposal.client_name },
+        user_metadata: { full_name: (proposal as any).client_name },
       });
 
       if (authErr || !authUser?.user) {
@@ -443,7 +443,7 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       await supabaseAdmin.from("profiles").upsert({
         id: newUid,
         email: emailLower,
-        full_name: proposal.client_name,
+        full_name: (proposal as any).client_name,
         current_organization_id: orgId,
         user_type: "INVITATION",
       });
@@ -499,8 +499,8 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       .from("calendar_events")
       .insert({
         owner_id: ownerId,
-        title: `${proposal.client_name} - Wedding Event`,
-        description: `Wedding shoot and schedule for ${proposal.client_name}. Automated by Proposal Engine.`,
+        title: `${(proposal as any).client_name} - Wedding Event`,
+        description: `Wedding shoot and schedule for ${(proposal as any).client_name}. Automated by Proposal Engine.`,
         event_type: "wedding",
         starts_at: `${eventDate}T09:00:00Z`,
         all_day: true,
@@ -513,10 +513,10 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       .from("projects")
       .insert({
         owner_id: ownerId,
-        name: `${proposal.client_name} Wedding`,
+        name: `${(proposal as any).client_name} Wedding`,
         type: "Wedding",
         event_date: eventDate,
-        budget_inr: proposal.total_amount,
+        budget_inr: (proposal as any).total_amount,
         status: "Planning",
       })
       .select("id")
@@ -540,7 +540,7 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       // split names
       let bride = "Bride";
       let groom = "Groom";
-      const clean = (proposal.client_name || "Client").trim();
+      const clean = ((proposal as any).client_name || "Client").trim();
       const firstSpace = clean.indexOf(" ");
       if (firstSpace !== -1) {
         bride = clean.slice(0, firstSpace).trim() || "Bride";
@@ -551,7 +551,7 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       }
 
       // slug
-      const baseSlug = (proposal.client_name || "client")
+      const baseSlug = ((proposal as any).client_name || "client")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/(^-|-$)/g, "") || "wedding";
@@ -593,12 +593,12 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       /quote|proposal|estimate/i.test(s.name) && /sent|delivered/i.test(s.name)
     );
 
-    if (quoteSentStage) {
+    if (quoteSentStage && (lead as any)?.id) {
       // Move lead to proposal sent / quote sent if it wasn't already
       await supabaseAdmin
         .from("crm_leads")
         .update({ stage_id: quoteSentStage.id })
-        .eq("id", lead.id);
+        .eq("id", (lead as any).id);
     }
 
     return { email: emailLower, tempPassword };
@@ -611,7 +611,7 @@ export const sendProposal = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
 
     // Fetch proposal
-    const { data: proposal } = await supabase
+    const { data: proposal } = await (supabase as any)
       .from("crm_proposals")
       .select(`
         *,
@@ -626,7 +626,7 @@ export const sendProposal = createServerFn({ method: "POST" })
     if (!proposal) throw new Error("Proposal not found");
 
     // Update status to 'sent'
-    await supabase
+    await (supabase as any)
       .from("crm_proposals")
       .update({ status: "sent" })
       .eq("id", data.proposalId);
@@ -690,7 +690,7 @@ export const getClientPaymentDetails = createServerFn({ method: "POST" })
       return { proposal: null, lead: null };
     }
 
-    const { data: proposal } = await supabaseAdmin
+    const { data: proposal } = await (supabaseAdmin as any)
       .from("crm_proposals")
       .select("id, title, subtotal, gst_enabled, gst_amount, total_amount, milestones, status")
       .eq("lead_id", leadId)
@@ -699,7 +699,7 @@ export const getClientPaymentDetails = createServerFn({ method: "POST" })
 
     // Fetch client portal login email if linked
     let clientEmail: string | null = null;
-    const clientUserId = lead?.client_user_id;
+    const clientUserId = (lead as any)?.client_user_id;
     if (clientUserId) {
       const { data: profile } = await supabaseAdmin
         .from("profiles")
@@ -729,7 +729,7 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
 
     // 1. Update proposal milestones if proposal exists
     if (data.proposalId) {
-      const { error } = await supabaseAdmin
+      const { error } = await (supabaseAdmin as any)
         .from("crm_proposals")
         .update({ milestones: data.milestones })
         .eq("id", data.proposalId);

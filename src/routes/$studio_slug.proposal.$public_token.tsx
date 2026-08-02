@@ -94,8 +94,8 @@ function PublicProposalPage() {
     queryFn: () => getProposalFn({ data: { token: public_token } }),
   });
 
-  const proposal = data?.proposal as Proposal | null;
-  const comments = (data?.comments ?? []) as Comment[];
+  const proposal = (data as any)?.proposal as Proposal | null;
+  const comments = ((data as any)?.comments ?? []) as Comment[];
 
   // Mutations
   const commentMut = useMutation({
@@ -376,7 +376,7 @@ function PublicProposalPage() {
                 </p>
                 <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-3 mt-4 text-left">
                   <span className="text-[9.5px] text-emerald-400 font-semibold block uppercase">Signed Digitally By</span>
-                  <span className="text-[13px] font-bold text-white">{proposal.signature_name}</span>
+                  <span className="text-[13px] font-bold text-white">{(proposal as any).signature_name}</span>
                 </div>
               </div>
             ) : bookingStep === "review" ? (
