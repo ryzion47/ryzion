@@ -14,6 +14,8 @@ import {
   HardDrive,
   Shield,
   TrendingUp,
+  CreditCard,
+  DollarSign,
 } from "lucide-react";
 import {
   listStorageOverview,
@@ -57,6 +59,11 @@ export function StoragePage() {
 
   const isSuperAdmin = !!data?.isSuperAdmin;
   const studioStorageList = data?.studioStorageList ?? [];
+
+  // Platform total bytes and allocated quota for superadmin
+  const platformTotalBytes = studioStorageList.reduce((acc: number, s: any) => acc + (s.used_bytes || 0), 0);
+  const platformTotalAllocatedGb = studioStorageList.reduce((acc: number, s: any) => acc + (s.allocated_gb || 0), 0);
+
   const assets = data?.assets ?? [];
   const quota = data?.quota ?? {
     maxStorageMb: 10240,
@@ -73,9 +80,15 @@ export function StoragePage() {
   const usedGb = (quota.usedBytes / 1_073_741_824).toFixed(3);
   const remainingGb = (quota.remainingBytes / 1_073_741_824).toFixed(3);
 
-  // Platform total bytes and allocated quota for superadmin
-  const platformTotalBytes = studioStorageList.reduce((acc, s) => acc + s.used_bytes, 0);
-  const platformTotalAllocatedGb = studioStorageList.reduce((acc, s) => acc + (s.allocated_gb || 0), 0);
+  // Infrastructure Billing Calculations ($0.006 / GB / Month, 1 USD = 83 INR)
+  const usedStorageGb = platformTotalBytes / (1024 * 1024 * 1024);
+  const usedCostUsd = usedStorageGb * 0.006;
+  const usedCostInr = usedCostUsd * 83;
+
+  const allocatedCostUsd = platformTotalAllocatedGb * 0.006;
+  const allocatedCostInr = allocatedCostUsd * 83;
+
+  const monthlySavingsInr = Math.max(0, allocatedCostInr - usedCostInr);
 
   return (
     <Layout activePath="/app/storage" breadcrumb={["Storage", isSuperAdmin ? "Platform Overview" : "Studio Storage"]}>
@@ -159,6 +172,83 @@ export function StoragePage() {
               </div>
               <div className="text-[11px] text-purple-300 font-mono mt-1">
                 {studioStorageList[0] ? `${fmtBytes(studioStorageList[0].used_bytes)} used` : "0 B"}
+              </div>
+            </div>
+          </div>
+
+          {/* ── SUPERADMIN STORAGE BILLING & COST ANALYTICS ── */}
+          <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/5 pb-4">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <CreditCard className="h-4.5 w-4.5 text-emerald-400" />
+                  Infrastructure Storage Billing & Cost Estimation
+                </h3>
+                <p className="text-xs text-white/40 mt-0.5">
+                  Real-time storage infrastructure cost breakdown based on object storage rates ($0.006 / GB / month)
+                </p>
+              </div>
+              <span className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono font-bold text-emerald-300">
+                Pay-For-Used-Data Mode Active
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5">
+                <span className="text-xs text-emerald-300 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <DollarSign className="h-3.5 w-3.5" />
+                  Actual Used Storage Cost (Pay for used data)
+                </span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-white">
+                    ₹{usedCostInr < 1 ? usedCostInr.toFixed(4) : usedCostInr.toFixed(2)}
+                  </span>
+                  <span className="text-xs text-emerald-400 font-mono">/ mo</span>
+                </div>
+                <div className="mt-1 text-[11px] text-white/50 font-mono">
+                  ${usedCostUsd < 0.01 ? usedCostUsd.toFixed(6) : usedCostUsd.toFixed(4)} USD / month
+                </div>
+                <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
+                  SuperAdmin actual monthly infrastructure payout based strictly on stored data ({fmtBytes(platformTotalBytes)}).
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">
+                <span className="text-xs text-amber-300 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <HardDrive className="h-3.5 w-3.5" />
+                  Allocated Quota Storage Price (Max Capacity)
+                </span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-amber-300">
+                    ₹{allocatedCostInr.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-xs text-amber-300/70 font-mono">/ mo</span>
+                </div>
+                <div className="mt-1 text-[11px] text-white/50 font-mono">
+                  ${allocatedCostUsd.toFixed(2)} USD / month
+                </div>
+                <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
+                  Projected monthly storage cost if all {studioStorageList.length} studios utilize 100% of their allocated storage quotas ({platformTotalAllocatedGb.toFixed(1)} GB).
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-5">
+                <span className="text-xs text-sky-300 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <TrendingUp className="h-3.5 w-3.5 text-sky-400" />
+                  Infrastructure Monthly Savings
+                </span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-sky-300">
+                    ₹{monthlySavingsInr.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-xs text-sky-300/70 font-mono">/ mo</span>
+                </div>
+                <div className="mt-1 text-[11px] text-emerald-400 font-mono font-bold">
+                  {((monthlySavingsInr / Math.max(1, allocatedCostInr)) * 100).toFixed(1)}% Cost Efficiency
+                </div>
+                <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
+                  Savings achieved by paying only for active stored bytes instead of reserving unallocated quota space.
+                </p>
               </div>
             </div>
           </div>
