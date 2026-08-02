@@ -905,7 +905,7 @@ export const getPublicPricingData = createServerFn({ method: "GET" }).handler(as
   const [pRes, sRes, oRes, cmsRes] = await Promise.all([
     admin.from("plans").select("*").eq("active", true).order("price_monthly", { ascending: true }),
     admin.from("storage_pricing_packs").select("*").eq("active", true).order("size_gb", { ascending: true }),
-    admin.from("pricing_offers").select("*").eq("active", true).single(),
+    admin.from("pricing_offers").select("*").limit(1).maybeSingle(),
     admin.from("pricing_cms").select("*"),
   ]);
 
