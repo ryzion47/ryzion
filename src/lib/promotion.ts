@@ -84,7 +84,8 @@ export const ACTIVE_PROMOTIONS: Promotion[] = [
 export function resolvePromotion(
   planId: string,
   billingPeriod: "monthly" | "yearly" | "one-time",
-  context: EligibilityContext = {}
+  context: EligibilityContext = {},
+  offerActive: boolean = true,
 ): ResolvedPricing {
   // 1. Get Base Plan Details
   const personalPlan = PERSONAL_PLANS.find((p) => p.id === planId);
@@ -112,7 +113,26 @@ export function resolvePromotion(
     };
   }
 
-  // 2. Filter Eligible Promotions
+  // 2. If offer is disabled by SuperAdmin, return base pricing with no promo
+  if (!offerActive) {
+    let basePrice = originalBase;
+    let annualDisc = 0;
+    if (billingPeriod === "yearly") {
+      annualDisc = 20; // standard annual discount
+      basePrice = originalBase * 12 * (1 - annualDisc / 100);
+    }
+    return {
+      originalPrice: billingPeriod === "yearly" ? originalBase * 12 : originalBase,
+      discountAmount: billingPeriod === "yearly" ? (originalBase * 12) - Math.round(basePrice) : 0,
+      finalPrice: Math.round(basePrice),
+      promotionApplied: null,
+      annualDiscountApplied: annualDisc,
+      founderStatus: false,
+      priceLockExpiry: null,
+    };
+  }
+
+  // 3. Filter Eligible Promotions
   const eligiblePromos = ACTIVE_PROMOTIONS.filter((promo) => {
     if (promo.status !== "active") return false;
 

@@ -828,6 +828,7 @@ export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
         banner_text: data.bannerText !== undefined ? data.bannerText : prev.offer.banner_text,
         discount_percent: data.discountPercent !== undefined ? data.discountPercent : prev.offer.discount_percent,
         badge_label: data.badgeLabel !== undefined ? data.badgeLabel : prev.offer.badge_label,
+        countdown_end_at: data.countdownEndAt !== undefined ? data.countdownEndAt : prev.offer.countdown_end_at,
         active: data.active !== undefined ? data.active : prev.offer.active,
       },
     }));

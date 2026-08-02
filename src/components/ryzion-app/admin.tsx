@@ -853,6 +853,7 @@ export function AdminPanel() {
                           const discountPercent = parseInt(formData.get("discountPercent") as string) || 25;
                           const badgeLabel = formData.get("badgeLabel") as string;
                           const active = formData.get("active") === "true";
+                          const countdownEndAt = formData.get("countdownEndAt") as string;
 
                           try {
                             await updatePricingOfferFn({
@@ -862,11 +863,12 @@ export function AdminPanel() {
                                 discountPercent,
                                 badgeLabel,
                                 active,
+                                countdownEndAt: countdownEndAt || undefined,
                               },
                             });
                             setPricingData((prev: any) => ({
                               ...prev,
-                              offer: { ...offer, banner_text: bannerText, discount_percent: discountPercent, badge_label: badgeLabel, active },
+                              offer: { ...offer, banner_text: bannerText, discount_percent: discountPercent, badge_label: badgeLabel, active, countdown_end_at: countdownEndAt || undefined },
                             }));
                             toast.success(`Saved promo offer! Status: ${active ? "ENABLED" : "REMOVED/HIDDEN"}`);
                           } catch (err: any) {
@@ -921,6 +923,23 @@ export function AdminPanel() {
                               className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
                             />
                           </div>
+                        </div>
+
+                        {/* Countdown End Date */}
+                        <div className="p-4 rounded-2xl border border-amber-500/20 bg-amber-500/[0.03] space-y-2">
+                          <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                            ⏱ Countdown Timer End Date
+                          </div>
+                          <p className="text-[11px] text-white/50">
+                            Set a real end date/time for the countdown timer on the pricing page. When the countdown reaches zero, the offer banner, badges, and discounted prices will automatically be removed and regular pricing will show.
+                          </p>
+                          <input
+                            type="datetime-local"
+                            name="countdownEndAt"
+                            defaultValue={offer.countdown_end_at ? new Date(offer.countdown_end_at).toISOString().slice(0, 16) : ""}
+                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-amber-500"
+                          />
+                          <p className="text-[10px] text-white/30">Leave empty for no auto-expiry. The timer will only display if an end date is set.</p>
                         </div>
 
                         <div className="pt-2 flex justify-end">
