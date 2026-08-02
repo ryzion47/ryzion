@@ -177,8 +177,14 @@ export const deleteAsset = createServerFn({ method: "POST" })
       .select("path,bucket_id")
       .eq("id", data.id)
       .maybeSingle();
-    if (asset?.bucket_id === "ryzion-media" && asset.path) {
-      await supabase.storage.from("ryzion-media").remove([asset.path]);
+    if (asset?.path) {
+      try {
+        const { getStorageProvider } = await import("../storage/storage.service");
+        const provider = await getStorageProvider();
+        await provider.delete(asset.path);
+      } catch (err) {
+        console.warn("[gallery] storage delete warning:", err);
+      }
     }
     const { error } = await supabase.from("storage_assets").delete().eq("id", data.id);
     if (error) throw new Error(error.message);

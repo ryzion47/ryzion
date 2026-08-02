@@ -994,14 +994,18 @@ function NotificationsMenu({ user }: { user: any }) {
     if (!user?.id) return;
     
     const fetchNotifications = async () => {
-      const { data, error } = await (supabase as any)
-        .from("notifications")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
-      if (!error && data) {
-        setNotifications(data);
-        setUnreadCount((data as any[]).filter((n: any) => !n.read).length);
+      try {
+        const { data, error } = await (supabase as any)
+          .from("notifications")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+        if (!error && data) {
+          setNotifications(data);
+          setUnreadCount((data as any[]).filter((n: any) => !n.read).length);
+        }
+      } catch (err) {
+        // Silently ignore notification fetch permission restrictions
       }
     };
     fetchNotifications();

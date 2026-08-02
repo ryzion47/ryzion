@@ -24,6 +24,7 @@ import {
   signAssetUrl,
   deleteAsset,
 } from "@/lib/gallery.functions";
+import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -53,6 +54,8 @@ export function GalleryPage() {
   const _register = useServerFn(registerUploadedAsset);
   const _sign = useServerFn(signAssetUrl);
   const _delAsset = useServerFn(deleteAsset);
+  const _requestUploadUrl = useServerFn(requestUploadUrl);
+  const _finalizeUpload = useServerFn(finalizeUpload);
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -123,31 +126,56 @@ export function GalleryPage() {
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || !files.length) return;
-    const { data: userRes } = await supabase.auth.getUser();
-    const uid = userRes.user?.id;
-    if (!uid) return;
     setUploading(files.length);
     try {
       for (const file of Array.from(files)) {
-        const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const path = `${uid}/${activeAlbum?.id ?? "unfiled"}/${crypto.randomUUID()}-${safe}`;
-        const up = await supabase.storage.from("ryzion-media").upload(path, file, {
-          contentType: file.type || "image/jpeg",
-          upsert: false,
-        });
-        if (up.error) {
-          console.error(up.error);
-          continue;
+        try {
+          // 1. Get presigned upload URL from storage provider (Backblaze B2 / active provider)
+          const uploadRes = await _requestUploadUrl({
+            data: {
+              module: "gallery",
+              entity: activeAlbum?.id ? "album" : undefined,
+              entityId: activeAlbum?.id ?? undefined,
+              filename: file.name,
+              contentType: file.type || "image/jpeg",
+              size: file.size,
+            },
+          });
+
+          // 2. Direct upload to B2 / storage provider
+          const putRes = await fetch(uploadRes.uploadUrl, {
+            method: "PUT",
+            headers: {
+              "content-type": file.type || "image/jpeg",
+            },
+            body: file,
+          });
+
+          if (!putRes.ok) {
+            console.error("Direct upload failed:", putRes.statusText);
+            continue;
+          }
+
+          // 3. Confirm upload & record metadata
+          await _finalizeUpload({
+            data: {
+              assetId: uploadRes.assetId,
+            },
+          });
+
+          // 4. Register in album if active
+          await _register({
+            data: {
+              path: uploadRes.objectKey,
+              original_name: file.name,
+              bytes: file.size,
+              mime: file.type || "image/jpeg",
+              album_id: activeAlbum?.id ?? null,
+            },
+          });
+        } catch (err) {
+          console.error("Upload error for file:", file.name, err);
         }
-        await _register({
-          data: {
-            path,
-            original_name: file.name,
-            bytes: file.size,
-            mime: file.type || "image/jpeg",
-            album_id: activeAlbum?.id ?? null,
-          },
-        });
       }
       await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
     } finally {
