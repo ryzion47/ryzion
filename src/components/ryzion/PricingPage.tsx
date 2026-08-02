@@ -392,28 +392,30 @@ export function PricingPage() {
       }`}
     >
       {/* Founding Member Launch Banner */}
-      <div className="relative z-50 w-full overflow-hidden bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 border-b border-purple-500/20 py-2.5 px-4 text-center text-white shadow-lg shadow-purple-500/5 flex items-center justify-center flex-wrap gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
-          <Sparkles className="h-3 w-3" /> Founder Launch
-        </span>
-        <span className="font-semibold">Claim locked founding pricing + annual discounts (25% off) and Founder Badge.</span>
-        <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
-          <span>Ends in:</span>
-          <span className="font-bold">{timeLeft.days}d</span>
-          <span>:</span>
-          <span className="font-bold">{String(timeLeft.hours).padStart(2, "0")}h</span>
-          <span>:</span>
-          <span className="font-bold">{String(timeLeft.minutes).padStart(2, "0")}m</span>
-          <span>:</span>
-          <span className="font-bold">{String(timeLeft.seconds).padStart(2, "0")}s</span>
+      {(dbPricing?.offer === undefined || dbPricing?.offer?.active !== false) && (
+        <div className="relative z-30 w-full overflow-hidden bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 border-b border-purple-500/20 py-2.5 px-4 text-center text-white shadow-lg shadow-purple-500/5 flex items-center justify-center flex-wrap gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
+            <Sparkles className="h-3 w-3" /> Founder Launch
+          </span>
+          <span className="font-semibold">{dbPricing?.offer?.banner_text || "Claim locked founding pricing + annual discounts (25% off) and Founder Badge."}</span>
+          <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
+            <span>Ends in:</span>
+            <span className="font-bold">{timeLeft.days}d</span>
+            <span>:</span>
+            <span className="font-bold">{String(timeLeft.hours).padStart(2, "0")}h</span>
+            <span>:</span>
+            <span className="font-bold">{String(timeLeft.minutes).padStart(2, "0")}m</span>
+            <span>:</span>
+            <span className="font-bold">{String(timeLeft.seconds).padStart(2, "0")}s</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Header Nav */}
       <Nav />
 
       {/* Hero Section */}
-      <section className="relative pt-36 pb-20 overflow-hidden">
+      <section className="relative pt-12 pb-20 overflow-hidden">
         {/* Background glow and grids */}
         <div
           className={`absolute inset-0 transition-opacity duration-500 ${isDark ? "grid-lines-dark opacity-40" : "grid-lines opacity-20"}`}

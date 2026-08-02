@@ -20,8 +20,8 @@ export function Nav() {
       initial={{ y: -24, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className={`fixed top-0 inset-x-0 z-50 transition-all duration-500 ${
-        scrolled ? "py-2" : "py-4"
+      className={`sticky top-0 inset-x-0 z-40 transition-all duration-500 ${
+        scrolled ? "py-2" : "py-3"
       }`}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">

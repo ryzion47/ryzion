@@ -823,18 +823,25 @@ export function AdminPanel() {
                     banner_text: "🎉 Exclusive Founder Special: Get 25% Off Lifetime Subscriptions",
                     discount_percent: 25,
                     badge_label: "FOUNDER LAUNCH",
+                    active: true,
                   };
+                  const isOfferActive = offer.active !== false;
+
                   return (
                     <Card className="border-purple-500/30 bg-purple-500/[0.03] space-y-6">
                       <div className="flex items-center justify-between border-b border-white/10 pb-4">
                         <div>
                           <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                            <Sparkles className="h-4 w-4 text-purple-400" /> Active Promotional Offer & Banner
+                            <Sparkles className="h-4 w-4 text-purple-400" /> Active Promotional Offer & Banner Controls
                           </h3>
-                          <p className="text-[11px] text-white/50">Configure global price locked discount and countdown badge.</p>
+                          <p className="text-[11px] text-white/50">Configure global price locked discount, countdown badge, or remove offer banner entirely.</p>
                         </div>
-                        <span className="rounded-full border border-purple-500/40 bg-purple-500/10 px-3 py-1 text-[10px] font-bold text-purple-300">
-                          {offer.badge_label || "FOUNDER LAUNCH"} ({offer.discount_percent}% OFF)
+                        <span className={`rounded-full border px-3 py-1 text-[10px] font-bold ${
+                          isOfferActive
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                            : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                        }`}>
+                          {isOfferActive ? "LIVE ON WEBSITE" : "DISABLED / HIDDEN"}
                         </span>
                       </div>
 
@@ -845,6 +852,7 @@ export function AdminPanel() {
                           const bannerText = formData.get("bannerText") as string;
                           const discountPercent = parseInt(formData.get("discountPercent") as string) || 25;
                           const badgeLabel = formData.get("badgeLabel") as string;
+                          const active = formData.get("active") === "true";
 
                           try {
                             await updatePricingOfferFn({
@@ -853,19 +861,36 @@ export function AdminPanel() {
                                 bannerText,
                                 discountPercent,
                                 badgeLabel,
+                                active,
                               },
                             });
                             setPricingData((prev: any) => ({
                               ...prev,
-                              offer: { ...offer, banner_text: bannerText, discount_percent: discountPercent, badge_label: badgeLabel },
+                              offer: { ...offer, banner_text: bannerText, discount_percent: discountPercent, badge_label: badgeLabel, active },
                             }));
-                            toast.success("Saved promotional offer changes!");
+                            toast.success(`Saved promo offer! Status: ${active ? "ENABLED" : "REMOVED/HIDDEN"}`);
                           } catch (err: any) {
                             toast.error(err.message || "Failed to save offer");
                           }
                         }}
                         className="space-y-4 text-xs"
                       >
+                        {/* Visibility Control Toggle */}
+                        <div className="p-4 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-between">
+                          <div>
+                            <div className="text-xs font-bold text-white">Promo Offer Banner Visibility</div>
+                            <div className="text-[11px] text-white/50">Show or completely remove/hide the promotional offer banner across public pages.</div>
+                          </div>
+                          <select
+                            name="active"
+                            defaultValue={isOfferActive ? "true" : "false"}
+                            className="rounded-xl border border-white/20 bg-black p-2 text-white text-xs font-bold focus:outline-none focus:border-purple-500"
+                          >
+                            <option value="true">🟢 ENABLED — Show Banner on Website</option>
+                            <option value="false">🔴 DISABLED — Hide & Remove Banner</option>
+                          </select>
+                        </div>
+
                         <div>
                           <label className="text-[11px] text-white/50 block mb-1">Banner Announcement Text</label>
                           <input
@@ -900,7 +925,7 @@ export function AdminPanel() {
 
                         <div className="pt-2 flex justify-end">
                           <Btn type="submit" variant="primary" className="px-6 py-2">
-                            <Check className="mr-1.5 h-3.5 w-3.5" /> Save Offer Banner Changes
+                            <Check className="mr-1.5 h-3.5 w-3.5" /> Save Offer Controls & Visibility
                           </Btn>
                         </div>
                       </form>
