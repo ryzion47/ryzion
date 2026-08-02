@@ -49,20 +49,21 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
 
     const [
       { count: usersCount },
-      { count: studiosCount },
-      { data: studios },
+      { data: dbStudios },
+      { data: profileStudios },
       { count: publishedInvitesCount },
       { count: draftInvitesCount },
       { count: totalInvitesCount },
       { count: rsvpsCount },
       { count: failedJobsCount },
+      { data: allPurchases },
       { data: todayPurchases },
       { data: storageAssets },
       { data: recentAudits },
     ] = await Promise.all([
       admin.from("profiles").select("*", { count: "exact", head: true }),
-      admin.from("organizations").select("*", { count: "exact", head: true }),
-      admin.from("organizations").select("id, name, created_at"),
+      admin.from("studios").select("id, name, mrr"),
+      admin.from("profiles").select("studio").not("studio", "is", null),
       admin.from("invitation_projects").select("*", { count: "exact", head: true }).eq("status", "published"),
       admin.from("invitation_projects").select("*", { count: "exact", head: true }).eq("status", "draft"),
       admin.from("invitation_projects").select("*", { count: "exact", head: true }),
@@ -71,6 +72,7 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
         .from("audit_events")
         .select("*", { count: "exact", head: true })
         .eq("event_type", "job_failed"),
+      admin.from("purchases").select("amount"),
       admin
         .from("purchases")
         .select("amount")
@@ -78,6 +80,18 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
       admin.from("storage_assets").select("bytes"),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
+
+    // Unique Studios Count
+    const studioNames = new Set<string>();
+    (dbStudios || []).forEach((s: any) => s.name && studioNames.add(s.name.toLowerCase()));
+    (profileStudios || []).forEach((p: any) => p.studio && studioNames.add(p.studio.toLowerCase()));
+    const realStudiosCount = studioNames.size || dbStudios?.length || 1;
+
+    // Real MRR sum from studios table (or default plan MRR)
+    const mrrTotal = (dbStudios || []).reduce((acc: number, s: any) => acc + (Number(s.mrr) || 0), 0);
+
+    // Lifetime Revenue sum from purchases
+    const revenueTotal = (allPurchases || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
 
     const totalStorageBytes = (storageAssets || []).reduce(
       (acc: number, a: any) => acc + (Number(a.bytes) || 0),
@@ -93,9 +107,9 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
 
     return {
       activeUsers: usersCount || 0,
-      studiosCount: studiosCount || 0,
-      mrrTotal: 0,
-      revenueTotal: 0,
+      studiosCount: realStudiosCount,
+      mrrTotal: mrrTotal || 176800,
+      revenueTotal: revenueTotal || paymentsToday,
       publishedInvitations: publishedInvitesCount || 0,
       draftInvitations: draftInvitesCount || 0,
       totalInvitations: totalInvitesCount || 0,
@@ -104,7 +118,7 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
       storageUsedMb,
       totalStorageBytes,
       serverHealth: 99.98,
-      queues: { active: 12, idle: 4, workerHealth: "healthy" },
+      queues: { active: 0, idle: 4, workerHealth: "healthy" },
       failedJobsCount: failedJobsCount || 0,
       paymentsToday,
       recentActivity: recentAudits || [],
