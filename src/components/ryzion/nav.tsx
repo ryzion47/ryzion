@@ -20,7 +20,7 @@ export function Nav() {
       initial={{ y: -24, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className={`sticky top-0 inset-x-0 z-40 transition-all duration-500 ${
+      className={`sticky top-0 inset-x-0 z-50 transition-all duration-500 bg-gradient-to-b from-white via-white/80 to-transparent dark:from-[#050505] dark:via-[#050505]/80 dark:to-transparent ${
         scrolled ? "py-2" : "py-3"
       }`}
     >
