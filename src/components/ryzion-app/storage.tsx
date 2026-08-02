@@ -73,8 +73,9 @@ export function StoragePage() {
   const usedGb = (quota.usedBytes / 1_073_741_824).toFixed(3);
   const remainingGb = (quota.remainingBytes / 1_073_741_824).toFixed(3);
 
-  // Platform total bytes for superadmin
+  // Platform total bytes and allocated quota for superadmin
   const platformTotalBytes = studioStorageList.reduce((acc, s) => acc + s.used_bytes, 0);
+  const platformTotalAllocatedGb = studioStorageList.reduce((acc, s) => acc + (s.allocated_gb || 0), 0);
 
   return (
     <Layout activePath="/app/storage" breadcrumb={["Storage", isSuperAdmin ? "Platform Overview" : "Studio Storage"]}>
@@ -93,7 +94,7 @@ export function StoragePage() {
             {isLoading
               ? "Loading…"
               : isSuperAdmin
-              ? `${fmtBytes(platformTotalBytes)} total platform storage used across ${studioStorageList.length} studios`
+              ? `${fmtBytes(platformTotalBytes)} used of ${platformTotalAllocatedGb >= 1024 ? `${(platformTotalAllocatedGb / 1024).toFixed(2)} TB` : `${platformTotalAllocatedGb.toFixed(1)} GB`} Total Allocated Quota across ${studioStorageList.length} studios`
               : `${fmtBytes(totalBytes)} used of ${maxGb} GB Allocated · ${fmtBytes(quota.remainingBytes)} Remaining`}
           </p>
         </div>
@@ -110,10 +111,10 @@ export function StoragePage() {
       {isSuperAdmin ? (
         <div className="space-y-8">
           {/* Top SuperAdmin Storage KPIs */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
               <div className="flex items-center justify-between text-white/50 text-xs font-semibold">
-                <span>Total Platform Storage</span>
+                <span>Total Storage Used</span>
                 <HardDrive className="h-4 w-4 text-emerald-400" />
               </div>
               <div className="text-3xl font-black text-white mt-2">
@@ -122,6 +123,19 @@ export function StoragePage() {
               <div className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
                 <TrendingUp className="h-3 w-3" /> Real-time database sum
               </div>
+            </div>
+
+            <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
+              <div className="flex items-center justify-between text-white/50 text-xs font-semibold">
+                <span>Total Allocated Quota</span>
+                <Cloud className="h-4 w-4 text-amber-400" />
+              </div>
+              <div className="text-3xl font-black text-amber-300 mt-2">
+                {platformTotalAllocatedGb >= 1024
+                  ? `${(platformTotalAllocatedGb / 1024).toFixed(2)} TB`
+                  : `${platformTotalAllocatedGb.toFixed(1)} GB`}
+              </div>
+              <div className="text-[11px] text-white/40 mt-1">Combined studio quotas</div>
             </div>
 
             <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
@@ -138,12 +152,12 @@ export function StoragePage() {
             <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
               <div className="flex items-center justify-between text-white/50 text-xs font-semibold">
                 <span>Top Storage Consumer</span>
-                <Cloud className="h-4 w-4 text-amber-400" />
+                <Cloud className="h-4 w-4 text-purple-400" />
               </div>
               <div className="text-xl font-bold text-white mt-2 truncate">
                 {studioStorageList[0]?.name ?? "None"}
               </div>
-              <div className="text-[11px] text-amber-300 font-mono mt-1">
+              <div className="text-[11px] text-purple-300 font-mono mt-1">
                 {studioStorageList[0] ? `${fmtBytes(studioStorageList[0].used_bytes)} used` : "0 B"}
               </div>
             </div>
