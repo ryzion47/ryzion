@@ -1,0 +1,10 @@
+{
+  "offer": {
+    "code": "LAUNCH25",
+    "banner_text": "🎉 Exclusive Founder Special: Get 25% Off Lifetime Subscriptions",
+    "discount_percent": 25,
+    "badge_label": "FOUNDER LAUNCH",
+    "active": true
+  },
+  "cms": {}
+}

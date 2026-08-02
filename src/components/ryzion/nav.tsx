@@ -20,16 +20,16 @@ export function Nav() {
       initial={{ y: -24, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className={`fixed top-0 inset-x-0 z-50 transition-all duration-500 ${
-        scrolled ? "py-2" : "py-4"
+      className={`sticky top-0 inset-x-0 z-50 transition-all duration-500 bg-gradient-to-b from-white via-white/80 to-transparent dark:from-[#050505] dark:via-[#050505]/80 dark:to-transparent ${
+        scrolled ? "py-2" : "py-3"
       }`}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div
-          className={`flex items-center justify-between rounded-full border transition-all duration-500 ${
+          className={`flex items-center justify-between rounded-full border transition-all duration-500 backdrop-blur-xl ${
             scrolled
-              ? "border-black/10 bg-white/70 backdrop-blur-xl shadow-[0_8px_32px_-12px_rgba(0,0,0,0.12)] dark:border-white/10 dark:bg-black/70 dark:shadow-[0_8px_32px_-12px_rgba(0,0,0,0.5)]"
-              : "border-transparent bg-transparent"
+              ? "border-black/15 bg-white/90 shadow-[0_12px_36px_-12px_rgba(0,0,0,0.15)] dark:border-white/15 dark:bg-black/85 dark:shadow-[0_12px_36px_-12px_rgba(0,0,0,0.6)]"
+              : "border-black/10 bg-white/80 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-black/75 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)]"
           } px-4 sm:px-5 py-2.5`}
         >
           <a href="#top" className="flex items-center gap-2 group">
@@ -47,7 +47,7 @@ export function Nav() {
               <a
                 key={l}
                 href={l === "Pricing" ? "/pricing" : `/#${l.toLowerCase()}`}
-                className="px-3 py-1.5 text-[13.5px] text-black/70 hover:text-black dark:text-white/70 dark:hover:text-white rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                className="px-3 py-1.5 text-[13.5px] font-medium text-black/80 hover:text-black dark:text-white/80 dark:hover:text-white rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
               >
                 {l}
               </a>
@@ -57,7 +57,7 @@ export function Nav() {
           <div className="flex items-center gap-2">
             <a
               href="/login"
-              className="hidden sm:inline-flex px-3 py-1.5 text-[13.5px] text-black/70 hover:text-black dark:text-white/70 dark:hover:text-white transition-colors"
+              className="inline-flex items-center justify-center px-4 py-2 text-[13.5px] font-semibold text-black dark:text-white bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 border border-black/15 dark:border-white/20 rounded-full transition-all"
             >
               Login
             </a>

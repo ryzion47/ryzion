@@ -10,19 +10,19 @@ export const listAlbums = createServerFn({ method: "GET" })
       supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
       supabase
         .from("storage_assets")
-        .select("id,album_id,bytes,starred")
-        .not("album_id", "is", null),
+        .select("id,album_id,entity_id,bytes,starred"),
     ]);
     const albums = albumsRes.data ?? [];
     const assets = assetsRes.data ?? [];
     const stats = new Map<string, { count: number; bytes: number; starred: number }>();
     for (const a of assets) {
-      if (!a.album_id) continue;
-      const s = stats.get(a.album_id) ?? { count: 0, bytes: 0, starred: 0 };
+      const albumKey = a.album_id || a.entity_id;
+      if (!albumKey) continue;
+      const s = stats.get(albumKey) ?? { count: 0, bytes: 0, starred: 0 };
       s.count += 1;
       s.bytes += Number(a.bytes || 0);
       if (a.starred) s.starred += 1;
-      stats.set(a.album_id, s);
+      stats.set(albumKey, s);
     }
     return albums.map((a) => ({
       ...a,
@@ -82,11 +82,13 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     let q = context.supabase
       .from("storage_assets")
       .select(
-        "id,original_name,bytes,mime,path,bucket_id,starred,album_id,thumb_status,webp_status,created_at",
+        "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at",
       )
       .order("created_at", { ascending: false })
       .limit(data.limit);
-    if (data.albumId) q = q.eq("album_id", data.albumId);
+    if (data.albumId) {
+      q = q.or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
+    }
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
     return rows ?? [];
@@ -123,7 +125,7 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
       .from("storage_assets")
       .insert({
         owner_id: userId,
-        bucket_id: "ryzion-media",
+        bucket_id: null,
         path: data.path,
         original_name: data.original_name,
         bytes: data.bytes,
@@ -177,8 +179,14 @@ export const deleteAsset = createServerFn({ method: "POST" })
       .select("path,bucket_id")
       .eq("id", data.id)
       .maybeSingle();
-    if (asset?.bucket_id === "ryzion-media" && asset.path) {
-      await supabase.storage.from("ryzion-media").remove([asset.path]);
+    if (asset?.path) {
+      try {
+        const { getStorageProvider } = await import("../storage/storage.service");
+        const provider = await getStorageProvider();
+        await provider.delete(asset.path);
+      } catch (err) {
+        console.warn("[gallery] storage delete warning:", err);
+      }
     }
     const { error } = await supabase.from("storage_assets").delete().eq("id", data.id);
     if (error) throw new Error(error.message);

@@ -76,27 +76,59 @@ export function PricingPage() {
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("yearly");
   const [isDark, setIsDark] = useState<boolean>(true); // Starting in stunning dark theme by default
 
-  // Countdown timer for Founding Member Launch promo
-  const [timeLeft, setTimeLeft] = useState({ days: 6, hours: 18, minutes: 42, seconds: 53 });
+  // Fetch public pricing data dynamically from SuperAdmin settings
+  const fetchPricingFn = useServerFn(getPublicPricingData);
+  const [dbPricing, setDbPricing] = useState<any>(null);
+
   useEffect(() => {
+    fetchPricingFn()
+      .then((data) => setDbPricing(data))
+      .catch((err) => console.error("Failed to load DB pricing:", err));
+  }, []);
+
+  // Countdown timer — driven by real end date from SuperAdmin settings
+  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+  const [offerExpired, setOfferExpired] = useState(false);
+
+  useEffect(() => {
+    const endAt = dbPricing?.offer?.countdown_end_at;
+    if (!endAt) {
+      // No countdown date set — don't show timer
+      setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+      return;
+    }
+    const endDate = new Date(endAt).getTime();
+
+    const computeTimeLeft = () => {
+      const now = Date.now();
+      const diff = endDate - now;
+      if (diff <= 0) {
+        setOfferExpired(true);
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+        return false; // expired
+      }
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+      const minutes = Math.floor((diff / (1000 * 60)) % 60);
+      const seconds = Math.floor((diff / 1000) % 60);
+      setTimeLeft({ days, hours, minutes, seconds });
+      setOfferExpired(false);
+      return true; // still running
+    };
+
+    // Initial computation
+    if (!computeTimeLeft()) return;
+
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) {
-          return { ...prev, seconds: prev.seconds - 1 };
-        } else if (prev.minutes > 0) {
-          return { ...prev, minutes: prev.minutes - 1, seconds: 59 };
-        } else if (prev.hours > 0) {
-          return { ...prev, hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        } else if (prev.days > 0) {
-          return { ...prev, days: prev.days - 1, hours: 23, minutes: 59, seconds: 59 };
-        } else {
-          clearInterval(timer);
-          return prev;
-        }
-      });
+      if (!computeTimeLeft()) {
+        clearInterval(timer);
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [dbPricing?.offer?.countdown_end_at]);
+
+  // Master flag: is the offer actually live on the website?
+  const isOfferLive = dbPricing?.offer?.active !== false && !offerExpired;
 
   // Calculator State
   const [selectedPlanId, setSelectedPlanId] = useState<string>("studio");
@@ -111,19 +143,9 @@ export function PricingPage() {
   const isYearly = billingPeriod === "yearly";
   const discountMultiplier = useMemo(() => {
     if (!isYearly) return 1.0;
-    const resolved = resolvePromotion("studio", "yearly");
+    const resolved = resolvePromotion("studio", "yearly", {}, isOfferLive);
     return 1 - (resolved.annualDiscountApplied || 20) / 100;
-  }, [isYearly]);
-
-  // Fetch public pricing data dynamically from Supabase database
-  const fetchPricingFn = useServerFn(getPublicPricingData);
-  const [dbPricing, setDbPricing] = useState<any>(null);
-
-  useEffect(() => {
-    fetchPricingFn()
-      .then((data) => setDbPricing(data))
-      .catch((err) => console.error("Failed to load DB pricing:", err));
-  }, []);
+  }, [isYearly, isOfferLive]);
 
   // Merge DB plans into business plans
   const dynamicBusinessPlans = useMemo(() => {
@@ -133,11 +155,16 @@ export function PricingPage() {
       const dbMatch = dbPricing.plans.find((p: any) => p.code.toLowerCase() === plan.id.toLowerCase());
       if (!dbMatch) return plan;
 
+      // Only use offer pricing when offer is live; otherwise use regular price
+      const effectivePrice = isOfferLive && dbMatch.offer_price_monthly !== undefined && dbMatch.offer_price_monthly !== null
+        ? dbMatch.offer_price_monthly
+        : dbMatch.price_monthly;
+
       return {
         ...plan,
         name: dbMatch.name || plan.name,
         description: dbMatch.headline || plan.description,
-        priceMonthly: dbMatch.offer_price_monthly !== undefined && dbMatch.offer_price_monthly !== null ? dbMatch.offer_price_monthly : dbMatch.price_monthly,
+        priceMonthly: effectivePrice,
         storageGb: dbMatch.storage_included_gb || plan.storageGb,
         storageDesc: dbMatch.storage_included_gb ? `${dbMatch.storage_included_gb} GB Included` : plan.storageDesc,
         limits: {
@@ -147,7 +174,7 @@ export function PricingPage() {
         features: Array.isArray(dbMatch.features) && dbMatch.features.length > 0 ? dbMatch.features : plan.features,
       };
     });
-  }, [dbPricing]);
+  }, [dbPricing, isOfferLive]);
 
   // Find active plan details
   const activeBusinessPlan = useMemo(() => {
@@ -213,7 +240,7 @@ export function PricingPage() {
     // Base Plan
     if (activePersonalPlan) {
       isOneTime = true;
-      const pricing = resolvePromotion(activePersonalPlan.id, "one-time");
+      const pricing = resolvePromotion(activePersonalPlan.id, "one-time", {}, isOfferLive);
       subtotal += pricing.finalPrice;
       details.push({
         label: `${activePersonalPlan.name} Plan`,
@@ -222,7 +249,7 @@ export function PricingPage() {
       });
     } else if (activeBusinessPlan) {
       if (activeBusinessPlan.priceMonthly > 0) {
-        const pricing = resolvePromotion(activeBusinessPlan.id, isYearly ? "yearly" : "monthly");
+        const pricing = resolvePromotion(activeBusinessPlan.id, isYearly ? "yearly" : "monthly", {}, isOfferLive);
         const planPrice = isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice;
         subtotal += planPrice;
         details.push({
@@ -337,6 +364,7 @@ export function PricingPage() {
     isYearly,
     storageTiersCms,
     addonsCms,
+    isOfferLive,
   ]);
 
   // Handle plan toggle in calculator
@@ -391,29 +419,33 @@ export function PricingPage() {
         isDark ? "dark bg-[#050505] text-white" : "bg-[#fafafa] text-black"
       }`}
     >
-      {/* Founding Member Launch Banner */}
-      <div className="relative z-50 w-full overflow-hidden bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 border-b border-purple-500/20 py-2.5 px-4 text-center text-white shadow-lg shadow-purple-500/5 flex items-center justify-center flex-wrap gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
-          <Sparkles className="h-3 w-3" /> Founder Launch
-        </span>
-        <span className="font-semibold">Claim locked founding pricing + annual discounts (25% off) and Founder Badge.</span>
-        <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
-          <span>Ends in:</span>
-          <span className="font-bold">{timeLeft.days}d</span>
-          <span>:</span>
-          <span className="font-bold">{String(timeLeft.hours).padStart(2, "0")}h</span>
-          <span>:</span>
-          <span className="font-bold">{String(timeLeft.minutes).padStart(2, "0")}m</span>
-          <span>:</span>
-          <span className="font-bold">{String(timeLeft.seconds).padStart(2, "0")}s</span>
+      {/* Founding Member Launch Banner — only show when offer is live (enabled + not expired) */}
+      {isOfferLive && (
+        <div className="relative z-30 w-full overflow-hidden bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 border-b border-purple-500/20 py-2.5 px-4 text-center text-white shadow-lg shadow-purple-500/5 flex items-center justify-center flex-wrap gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
+            <Sparkles className="h-3 w-3" /> {dbPricing?.offer?.badge_label || "Founder Launch"}
+          </span>
+          <span className="font-semibold">{dbPricing?.offer?.banner_text || "Claim locked founding pricing + annual discounts (25% off) and Founder Badge."}</span>
+          {dbPricing?.offer?.countdown_end_at && (
+            <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
+              <span>Ends in:</span>
+              <span className="font-bold">{timeLeft.days}d</span>
+              <span>:</span>
+              <span className="font-bold">{String(timeLeft.hours).padStart(2, "0")}h</span>
+              <span>:</span>
+              <span className="font-bold">{String(timeLeft.minutes).padStart(2, "0")}m</span>
+              <span>:</span>
+              <span className="font-bold">{String(timeLeft.seconds).padStart(2, "0")}s</span>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Header Nav */}
       <Nav />
 
       {/* Hero Section */}
-      <section className="relative pt-36 pb-20 overflow-hidden">
+      <section className="relative pt-20 pb-20 overflow-hidden">
         {/* Background glow and grids */}
         <div
           className={`absolute inset-0 transition-opacity duration-500 ${isDark ? "grid-lines-dark opacity-40" : "grid-lines opacity-20"}`}
@@ -625,7 +657,7 @@ export function PricingPage() {
                   >
                     {plan.bestFor}
                   </span>
-                  {(resolvePromotion(plan.id, "one-time").founderStatus || plan.badge) && (
+                  {(resolvePromotion(plan.id, "one-time", {}, isOfferLive).founderStatus || plan.badge) && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300">
                       <Sparkles className="h-2 w-2" /> {plan.badge || "Founder"}
                     </span>
@@ -642,7 +674,7 @@ export function PricingPage() {
                 </p>
 
                 {(() => {
-                  const pricing = resolvePromotion(plan.id, "one-time");
+                  const pricing = resolvePromotion(plan.id, "one-time", {}, isOfferLive);
                   const finalPrice = plan.price !== undefined ? plan.price : pricing.finalPrice;
                   const originalPrice = plan.originalPrice !== undefined ? plan.originalPrice : pricing.originalPrice;
                   return (
@@ -717,10 +749,10 @@ export function PricingPage() {
           {dynamicBusinessPlans.map((plan) => {
             const isStudio = plan.id === "studio";
             const billingPeriod = isYearly ? "yearly" : "monthly";
-            const pricing = resolvePromotion(plan.id, billingPeriod);
+            const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(plan.priceMonthly * (1 - (pricing.annualDiscountApplied || 20) / 100)) : plan.priceMonthly) : null;
-            const originalPriceVal = plan.priceMonthly > 0 ? (plan.regularPriceMonthly || Math.round(plan.priceMonthly * 1.5)) : null;
+            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
+            const originalPriceVal = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
 
             return (
               <div
@@ -785,25 +817,32 @@ export function PricingPage() {
                     {plan.description}
                   </p>
 
-                  <div className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-                    {price !== null ? (
-                      <>
-                        <span className="text-4xl font-bold tracking-tight">₹{price}</span>
-                        {hasPromo && originalPriceVal !== null && (
-                          <span className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}>
-                            ₹{originalPriceVal}
+                  <div className="mt-6 flex flex-col gap-0.5">
+                    <div className="flex items-baseline gap-1.5 flex-wrap">
+                      {price !== null ? (
+                        <>
+                          <span className="text-4xl font-bold tracking-tight">₹{price}</span>
+                          {originalPriceVal !== null && originalPriceVal > price && (
+                            <span className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}>
+                              ₹{originalPriceVal}
+                            </span>
+                          )}
+                          <span
+                            className={`text-xs font-semibold ${
+                              isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
+                            }`}
+                          >
+                            / month
                           </span>
-                        )}
-                        <span
-                          className={`text-xs font-semibold ${
-                            isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
-                          }`}
-                        >
-                          / month
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-4xl font-bold tracking-tight">Custom</span>
+                        </>
+                      ) : (
+                        <span className="text-4xl font-bold tracking-tight">Custom</span>
+                      )}
+                    </div>
+                    {price !== null && isYearly && (
+                      <span className="text-[10px] font-medium text-emerald-400">
+                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
+                      </span>
                     )}
                   </div>
 

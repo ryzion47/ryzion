@@ -60,6 +60,11 @@ export class BackblazeStorageProvider implements StorageProvider {
   }
 
   private objectUrl(objectKey: string): string {
+    const cdn = process.env.CLOUDFLARE_CDN_URL || process.env.BACKBLAZE_CDN_HOST;
+    if (cdn) {
+      const baseUrl = cdn.startsWith("http") ? cdn : `https://${cdn}`;
+      return `${baseUrl.replace(/\/+$/, "")}/${encodeURI(objectKey)}`;
+    }
     return `${this.cfg.endpoint}/${this.cfg.bucket}/${encodeURI(objectKey)}`;
   }
 
