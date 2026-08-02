@@ -123,7 +123,7 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
       .from("storage_assets")
       .insert({
         owner_id: userId,
-        bucket_id: "ryzion-media",
+        bucket_id: null,
         path: data.path,
         original_name: data.original_name,
         bytes: data.bytes,
