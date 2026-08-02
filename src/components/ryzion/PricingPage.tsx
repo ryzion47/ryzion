@@ -719,8 +719,8 @@ export function PricingPage() {
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(plan.priceMonthly * (1 - (pricing.annualDiscountApplied || 20) / 100)) : plan.priceMonthly) : null;
-            const originalPriceVal = plan.priceMonthly > 0 ? (plan.regularPriceMonthly || Math.round(plan.priceMonthly * 1.5)) : null;
+            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
+            const originalPriceVal = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
 
             return (
               <div
@@ -785,25 +785,32 @@ export function PricingPage() {
                     {plan.description}
                   </p>
 
-                  <div className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-                    {price !== null ? (
-                      <>
-                        <span className="text-4xl font-bold tracking-tight">₹{price}</span>
-                        {hasPromo && originalPriceVal !== null && (
-                          <span className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}>
-                            ₹{originalPriceVal}
+                  <div className="mt-6 flex flex-col gap-0.5">
+                    <div className="flex items-baseline gap-1.5 flex-wrap">
+                      {price !== null ? (
+                        <>
+                          <span className="text-4xl font-bold tracking-tight">₹{price}</span>
+                          {originalPriceVal !== null && originalPriceVal > price && (
+                            <span className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}>
+                              ₹{originalPriceVal}
+                            </span>
+                          )}
+                          <span
+                            className={`text-xs font-semibold ${
+                              isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
+                            }`}
+                          >
+                            / month
                           </span>
-                        )}
-                        <span
-                          className={`text-xs font-semibold ${
-                            isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
-                          }`}
-                        >
-                          / month
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-4xl font-bold tracking-tight">Custom</span>
+                        </>
+                      ) : (
+                        <span className="text-4xl font-bold tracking-tight">Custom</span>
+                      )}
+                    </div>
+                    {price !== null && isYearly && (
+                      <span className="text-[10px] font-medium text-emerald-400">
+                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
+                      </span>
                     )}
                   </div>
 
