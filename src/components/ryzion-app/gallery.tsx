@@ -162,17 +162,6 @@ export function GalleryPage() {
               assetId: uploadRes.assetId,
             },
           });
-
-          // 4. Register in album if active
-          await _register({
-            data: {
-              path: uploadRes.objectKey,
-              original_name: file.name,
-              bytes: file.size,
-              mime: file.type || "image/jpeg",
-              album_id: activeAlbum?.id ?? null,
-            },
-          });
         } catch (err) {
           console.error("Upload error for file:", file.name, err);
         }

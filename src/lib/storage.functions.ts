@@ -141,6 +141,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
         module: data.module,
         entity: data.entity ?? null,
         entity_id: data.entityId ?? null,
+        album_id: data.entity === "album" ? (data.entityId ?? null) : null,
         tier: "hot",
         thumb_status: "pending",
         webp_status: "pending",
