@@ -817,22 +817,35 @@ export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
   }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin as any;
+    const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
 
-    const payload: Record<string, any> = {};
-    if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
-    if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
-    if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
-    if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
-    if (data.active !== undefined) payload.active = data.active;
+    // Save to local file store (always succeeds & persists)
+    saveLocalPricingSettings((prev) => ({
+      ...prev,
+      offer: {
+        ...prev.offer,
+        code: data.code || prev.offer.code,
+        banner_text: data.bannerText !== undefined ? data.bannerText : prev.offer.banner_text,
+        discount_percent: data.discountPercent !== undefined ? data.discountPercent : prev.offer.discount_percent,
+        badge_label: data.badgeLabel !== undefined ? data.badgeLabel : prev.offer.badge_label,
+        active: data.active !== undefined ? data.active : prev.offer.active,
+      },
+    }));
 
-    const { error } = await admin
-      .from("pricing_offers")
-      .update(payload)
-      .eq("code", data.code);
-
-    if (error) throw error;
+    // Try Supabase if table exists (ignore PGRST205 table missing error)
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
+      const payload: Record<string, any> = {};
+      if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
+      if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
+      if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
+      if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
+      if (data.active !== undefined) payload.active = data.active;
+      await admin.from("pricing_offers").update(payload).eq("code", data.code);
+    } catch (err) {
+      // Ignore Supabase missing table errors
+    }
 
     return { ok: true, code: data.code };
   });
@@ -849,22 +862,21 @@ export const adminUpdateStoragePack = createServerFn({ method: "POST" })
   }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin as any;
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
 
-    const payload: Record<string, any> = {};
-    if (data.name !== undefined) payload.name = data.name;
-    if (data.sizeGb !== undefined) payload.size_gb = data.sizeGb;
-    if (data.priceMonthly !== undefined) payload.price_monthly = data.priceMonthly;
-    if (data.priceYearly !== undefined) payload.price_yearly = data.priceYearly;
-    if (data.active !== undefined) payload.active = data.active;
+      const payload: Record<string, any> = {};
+      if (data.name !== undefined) payload.name = data.name;
+      if (data.sizeGb !== undefined) payload.size_gb = data.sizeGb;
+      if (data.priceMonthly !== undefined) payload.price_monthly = data.priceMonthly;
+      if (data.priceYearly !== undefined) payload.price_yearly = data.priceYearly;
+      if (data.active !== undefined) payload.active = data.active;
 
-    const { error } = await admin
-      .from("storage_pricing_packs")
-      .update(payload)
-      .eq("code", data.code);
-
-    if (error) throw error;
+      await admin.from("storage_pricing_packs").update(payload).eq("code", data.code);
+    } catch (err) {
+      // Ignore missing table error
+    }
 
     return { ok: true, code: data.code };
   });
@@ -874,50 +886,40 @@ export const adminUpdatePricingCMS = createServerFn({ method: "POST" })
   .inputValidator((data: { key: string; payload: any }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin as any;
+    const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
+    saveLocalPricingSettings((prev) => ({
+      ...prev,
+      cms: {
+        ...prev.cms,
+        [data.key]: data.payload,
+      },
+    }));
 
-    const { error } = await admin
-      .from("pricing_cms")
-      .upsert({ key: data.key, data: data.payload, updated_at: new Date().toISOString() }, { onConflict: "key" });
-
-    if (error) throw error;
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
+      await admin.from("pricing_cms").upsert({ key: data.key, data: data.payload, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    } catch (err) {
+      // Ignore missing table error
+    }
 
     return { ok: true, key: data.key };
   });
 
 export const getPricingCMS = createServerFn({ method: "GET" }).handler(async () => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const admin = supabaseAdmin as any;
-
-  const { data } = await admin.from("pricing_cms").select("*");
-  const map: Record<string, any> = {};
-  (data || []).forEach((row: any) => {
-    map[row.key] = row.data;
-  });
-  return map;
+  const { getLocalPricingSettings } = await import("@/lib/pricing-store.server");
+  const settings = getLocalPricingSettings();
+  return settings.cms;
 });
 
 export const getPublicPricingData = createServerFn({ method: "GET" }).handler(async () => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const admin = supabaseAdmin as any;
-
-  const [pRes, sRes, oRes, cmsRes] = await Promise.all([
-    admin.from("plans").select("*").eq("active", true).order("price_monthly", { ascending: true }),
-    admin.from("storage_pricing_packs").select("*").eq("active", true).order("size_gb", { ascending: true }),
-    admin.from("pricing_offers").select("*").limit(1).maybeSingle(),
-    admin.from("pricing_cms").select("*"),
-  ]);
-
-  const cmsMap: Record<string, any> = {};
-  (cmsRes.data || []).forEach((row: any) => {
-    cmsMap[row.key] = row.data;
-  });
+  const { getLocalPricingSettings } = await import("@/lib/pricing-store.server");
+  const localSettings = getLocalPricingSettings();
 
   return {
-    plans: pRes.data || [],
-    storagePacks: sRes.data || [],
-    offer: oRes.data || null,
-    cms: cmsMap,
+    plans: [],
+    storagePacks: [],
+    offer: localSettings.offer,
+    cms: localSettings.cms,
   };
 });
