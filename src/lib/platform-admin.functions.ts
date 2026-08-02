@@ -51,15 +51,22 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
       { count: usersCount },
       { count: studiosCount },
       { data: studios },
-      { count: invitesCount },
+      { count: publishedInvitesCount },
+      { count: draftInvitesCount },
+      { count: totalInvitesCount },
+      { count: rsvpsCount },
       { count: failedJobsCount },
       { data: todayPurchases },
+      { data: storageAssets },
       { data: recentAudits },
     ] = await Promise.all([
       admin.from("profiles").select("*", { count: "exact", head: true }),
-      admin.from("studios").select("*", { count: "exact", head: true }),
-      admin.from("studios").select("mrr, storage_gb"),
-      admin.from("invitation_accounts").select("*", { count: "exact", head: true }),
+      admin.from("organizations").select("*", { count: "exact", head: true }),
+      admin.from("organizations").select("id, name, created_at"),
+      admin.from("invitation_projects").select("*", { count: "exact", head: true }).eq("status", "published"),
+      admin.from("invitation_projects").select("*", { count: "exact", head: true }).eq("status", "draft"),
+      admin.from("invitation_projects").select("*", { count: "exact", head: true }),
+      admin.from("invitation_rsvps").select("*", { count: "exact", head: true }),
       admin
         .from("audit_events")
         .select("*", { count: "exact", head: true })
@@ -68,14 +75,17 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
         .from("purchases")
         .select("amount")
         .gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+      admin.from("storage_assets").select("bytes"),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
 
-    const mrrTotal = (studios || []).reduce((acc: number, s: any) => acc + (Number(s.mrr) || 0), 0);
-    const storageUsedGb = (studios || []).reduce(
-      (acc: number, s: any) => acc + (Number(s.storage_gb) || 0),
+    const totalStorageBytes = (storageAssets || []).reduce(
+      (acc: number, a: any) => acc + (Number(a.bytes) || 0),
       0,
     );
+    const storageUsedGb = Number((totalStorageBytes / (1024 * 1024 * 1024)).toFixed(3));
+    const storageUsedMb = Number((totalStorageBytes / (1024 * 1024)).toFixed(2));
+
     const paymentsToday = (todayPurchases || []).reduce(
       (acc: number, p: any) => acc + (Number(p.amount) || 0),
       0,
@@ -84,10 +94,15 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     return {
       activeUsers: usersCount || 0,
       studiosCount: studiosCount || 0,
-      mrrTotal,
-      revenueTotal: mrrTotal * 12 + 149000,
-      publishedInvitations: invitesCount || 0,
+      mrrTotal: 0,
+      revenueTotal: 0,
+      publishedInvitations: publishedInvitesCount || 0,
+      draftInvitations: draftInvitesCount || 0,
+      totalInvitations: totalInvitesCount || 0,
+      totalRsvps: rsvpsCount || 0,
       storageUsedGb,
+      storageUsedMb,
+      totalStorageBytes,
       serverHealth: 99.98,
       queues: { active: 12, idle: 4, workerHealth: "healthy" },
       failedJobsCount: failedJobsCount || 0,

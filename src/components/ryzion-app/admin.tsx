@@ -571,15 +571,15 @@ export function AdminPanel() {
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="flex justify-between">
                     <span>Active Websites</span>
-                    <span className="font-mono text-white">42</span>
+                    <span className="font-mono text-white">{(stats as any)?.publishedInvitations ?? 0}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Draft Invitations</span>
-                    <span className="font-mono text-white">18</span>
+                    <span className="font-mono text-white">{(stats as any)?.draftInvitations ?? 0}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Total RSVPs Collected</span>
-                    <span className="font-mono text-white">1,840</span>
+                    <span className="font-mono text-white">{(stats as any)?.totalRsvps ?? 0}</span>
                   </div>
                 </div>
               </Card>
@@ -590,16 +590,19 @@ export function AdminPanel() {
                     <HardDrive className="h-4 w-4 text-sky-400" /> Storage Utilization
                   </h3>
                   <span className="text-xs font-bold text-sky-400">
-                    {stats?.storageUsedGb ?? 0} GB Used
+                    {stats ? (stats.storageUsedGb > 0 ? `${stats.storageUsedGb} GB` : `${(stats as any).storageUsedMb ?? 0} MB`) : "0 MB"}
                   </span>
                 </div>
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
-                    <div className="bg-sky-400 h-full w-[35%]" />
+                    <div
+                      className="bg-sky-400 h-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.max(2, ((stats?.storageUsedGb ?? 0) / 10) * 100))}%` }}
+                    />
                   </div>
                   <div className="flex justify-between text-[11px]">
                     <span>Backblaze B2 Storage</span>
-                    <span>35% of quota</span>
+                    <span>{stats ? (stats.storageUsedGb > 0 ? `${stats.storageUsedGb} GB` : `${(stats as any).storageUsedMb ?? 0} MB`) : "0 MB"}</span>
                   </div>
                 </div>
               </Card>

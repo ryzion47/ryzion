@@ -30,23 +30,25 @@ const uploadSchema = z.object({
 export const listStorageOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
-      supabase.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
-      supabase
+      admin.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
+      admin
         .from("storage_assets")
         .select(
           "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds",
         )
         .order("bytes", { ascending: false })
         .limit(50),
-      (supabase as any).from("storage_tier_rules").select("*").eq("enabled", true),
-      supabase
+      admin.from("storage_tier_rules").select("*").eq("enabled", true),
+      admin
         .from("storage_pipeline_jobs")
         .select("id,asset_id,kind,status,updated_at")
         .order("updated_at", { ascending: false })
         .limit(20),
-      supabase.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
+      admin.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
     ]);
     return {
       buckets: buckets.data ?? [],

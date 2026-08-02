@@ -111,11 +111,11 @@ export function StoragePage() {
     return map;
   }, [assets]);
 
-  const totalBytes = assets.reduce((s, a) => s + Number(a.bytes), 0);
+  const totalBytes = assets.reduce((s: number, a: any) => s + Number(a.bytes), 0);
   const monthlySavings = useMemo(() => {
     // baseline: all-hot at R2 rate ≈ ₹1.25/GB; current: weighted by tier
     const baseline = (totalBytes / 1_073_741_824) * 1.25;
-    const current = assets.reduce((s, a) => {
+    const current = assets.reduce((s: number, a: any) => {
       const rate = a.tier === "hot" ? 1.25 : a.tier === "warm" ? 0.5 : 0.08;
       return s + (Number(a.bytes) / 1_073_741_824) * rate;
     }, 0);
@@ -130,7 +130,7 @@ export function StoragePage() {
           <p className="mt-2 text-sm text-white/50">
             {isLoading
               ? "Loading…"
-              : `${fmtBytes(totalBytes)} across ${buckets.length} tiers · ${assets.length} tracked assets`}
+              : `${fmtBytes(totalBytes)} stored in Backblaze B2 · ${assets.length} tracked assets`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -139,69 +139,48 @@ export function StoragePage() {
               {flash}
             </span>
           )}
-          <button className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-brand)]/40 bg-[var(--op-brand)]/10 px-3 py-2 text-xs text-[#a8bcff]">
-            <Sparkles className="h-3.5 w-3.5" />
-            Optimize now
-          </button>
         </div>
       </div>
 
-      <div className="mb-8 grid gap-4 md:grid-cols-3">
-        {(buckets.length
-          ? buckets
-          : Object.keys(tierMeta).map((t) => ({
-              id: t,
-              tier: t,
-              name: tierMeta[t].label,
-              price_per_gb_month: 0,
-            }))
-        ).map((b: any, i) => {
-          const meta = tierMeta[b.tier] ?? tierMeta.hot;
-          const bytes = bucketAgg.get(b.id) ?? 0;
-          const gb = bytes / 1_073_741_824;
-          const cost = gb * (b.price_per_gb_month ?? 0) * 83; // USD→INR
-          const Icon = meta.icon;
-          return (
+      <div className="mb-8 grid gap-4 md:grid-cols-1">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl"
+        >
+          <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-gradient-to-br from-amber-300 to-orange-400 opacity-20 blur-3xl" />
+          <div className="relative flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Cloud className="h-4 w-4 text-amber-400" />
+                Backblaze B2 Cloud Storage
+              </div>
+              <div className="mt-0.5 text-[11px] text-white/40">
+                Primary Object Store (Galleries, Client Portals & Media)
+              </div>
+            </div>
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] text-emerald-300 font-medium">
+              Active Storage Provider
+            </span>
+          </div>
+          <div className="mt-6 flex items-baseline gap-2">
+            <span className="text-4xl font-semibold">
+              {(totalBytes / 1_073_741_824).toFixed(3)}
+            </span>
+            <span className="text-sm text-white/40">GB</span>
+          </div>
+          <div className="mt-2 text-xs text-white/50">
+            {fmtBytes(totalBytes)} used across {assets.length} tracked media assets
+          </div>
+          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/5">
             <motion.div
-              key={b.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className="relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl"
-            >
-              <div
-                className={`absolute -right-12 -top-12 h-40 w-40 rounded-full bg-gradient-to-br ${meta.tint} opacity-20 blur-3xl`}
-              />
-              <div className="relative flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-2 text-sm font-medium">
-                    <Icon className="h-4 w-4" />
-                    {b.name}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-white/40">{meta.desc}</div>
-                </div>
-                <span className="rounded-full border border-[var(--op-line-strong)] bg-white/5 px-2 py-0.5 text-[10px]">
-                  {b.active === false ? "Off" : "Active"}
-                </span>
-              </div>
-              <div className="mt-6 flex items-baseline gap-2">
-                <span className="text-4xl font-semibold">{gb.toFixed(1)}</span>
-                <span className="text-sm text-white/40">GB</span>
-              </div>
-              <div className="mt-2 text-xs text-white/50">
-                ₹{cost.toFixed(0)}/month · ${b.price_per_gb_month ?? 0}/GB
-              </div>
-              <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/5">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${Math.min(100, gb / 2.5)}%` }}
-                  transition={{ duration: 0.8 }}
-                  className={`h-full bg-gradient-to-r ${meta.tint}`}
-                />
-              </div>
-            </motion.div>
-          );
-        })}
+              initial={{ width: 0 }}
+              animate={{ width: `${Math.min(100, (totalBytes / (10 * 1024 * 1024 * 1024)) * 100)}%` }}
+              transition={{ duration: 0.8 }}
+              className="h-full bg-gradient-to-r from-amber-300 to-orange-400"
+            />
+          </div>
+        </motion.div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
@@ -232,7 +211,7 @@ export function StoragePage() {
                 </tr>
               </thead>
               <tbody>
-                {assets.slice(0, 12).map((a) => {
+                {assets.slice(0, 12).map((a: any) => {
                   const Icon = mimeIcon(a.mime);
                   const nextTier = a.tier === "hot" ? "warm" : a.tier === "warm" ? "cold" : "hot";
                   return (
