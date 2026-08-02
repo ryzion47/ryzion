@@ -57,7 +57,7 @@ export function Nav() {
           <div className="flex items-center gap-2">
             <a
               href="/login"
-              className="hidden sm:inline-flex px-3 py-1.5 text-[13.5px] text-black/70 hover:text-black dark:text-white/70 dark:hover:text-white transition-colors"
+              className="inline-flex items-center justify-center px-4 py-2 text-[13.5px] font-semibold text-black dark:text-white bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 border border-black/10 dark:border-white/15 rounded-full transition-all"
             >
               Login
             </a>

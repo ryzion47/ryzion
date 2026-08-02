@@ -164,6 +164,7 @@ function Btn({
   className = "",
   title,
   disabled = false,
+  type = "button",
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -171,6 +172,7 @@ function Btn({
   className?: string;
   title?: string;
   disabled?: boolean;
+  type?: "button" | "submit" | "reset";
 }) {
   const v =
     variant === "primary"
@@ -182,6 +184,7 @@ function Btn({
           : "border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:text-white";
   return (
     <button
+      type={type}
       onClick={onClick}
       title={title}
       disabled={disabled}
@@ -814,76 +817,105 @@ export function AdminPanel() {
               {/* Right Panel Workspace */}
               <div className="lg:col-span-9 space-y-6">
                 {/* 1. Promo Offer Banner */}
-                {commerceSubTab === "offer" && pricingData.offer && (
-                  <Card className="border-purple-500/30 bg-purple-500/[0.03] space-y-6">
-                    <div>
-                      <h3 className="text-sm font-bold text-white mb-1">Active Promotional Offer & Banner</h3>
-                      <p className="text-[11px] text-white/50">Configure global price locked discount and countdown badge.</p>
-                    </div>
-
-                    <div className="space-y-4 text-xs">
-                      <div>
-                        <label className="text-[11px] text-white/50 block mb-1">Banner Announcement Text</label>
-                        <input
-                          type="text"
-                          defaultValue={pricingData.offer.banner_text}
-                          onBlur={async (e) => {
-                            try {
-                              await updatePricingOfferFn({ data: { code: pricingData.offer.code, bannerText: e.target.value } });
-                              toast.success("Updated promotional banner text");
-                            } catch (err: any) {
-                              toast.error(err.message || "Failed to update offer");
-                            }
-                          }}
-                          className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
-                        />
+                {commerceSubTab === "offer" && (() => {
+                  const offer = pricingData.offer || {
+                    code: "LAUNCH25",
+                    banner_text: "🎉 Exclusive Founder Special: Get 25% Off Lifetime Subscriptions",
+                    discount_percent: 25,
+                    badge_label: "FOUNDER LAUNCH",
+                  };
+                  return (
+                    <Card className="border-purple-500/30 bg-purple-500/[0.03] space-y-6">
+                      <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                        <div>
+                          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                            <Sparkles className="h-4 w-4 text-purple-400" /> Active Promotional Offer & Banner
+                          </h3>
+                          <p className="text-[11px] text-white/50">Configure global price locked discount and countdown badge.</p>
+                        </div>
+                        <span className="rounded-full border border-purple-500/40 bg-purple-500/10 px-3 py-1 text-[10px] font-bold text-purple-300">
+                          {offer.badge_label || "FOUNDER LAUNCH"} ({offer.discount_percent}% OFF)
+                        </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="text-[11px] text-white/50 block mb-1">Discount Lock Percentage (%)</label>
-                          <input
-                            type="number"
-                            defaultValue={pricingData.offer.discount_percent}
-                            onBlur={async (e) => {
-                              try {
-                                await updatePricingOfferFn({ data: { code: pricingData.offer.code, discountPercent: parseInt(e.target.value) || 25 } });
-                                toast.success("Updated discount percentage");
-                              } catch (err: any) {
-                                toast.error(err.message);
-                              }
-                            }}
-                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
-                          />
-                        </div>
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const formData = new FormData(e.currentTarget);
+                          const bannerText = formData.get("bannerText") as string;
+                          const discountPercent = parseInt(formData.get("discountPercent") as string) || 25;
+                          const badgeLabel = formData.get("badgeLabel") as string;
 
+                          try {
+                            await updatePricingOfferFn({
+                              data: {
+                                code: offer.code || "LAUNCH25",
+                                bannerText,
+                                discountPercent,
+                                badgeLabel,
+                              },
+                            });
+                            setPricingData((prev: any) => ({
+                              ...prev,
+                              offer: { ...offer, banner_text: bannerText, discount_percent: discountPercent, badge_label: badgeLabel },
+                            }));
+                            toast.success("Saved promotional offer changes!");
+                          } catch (err: any) {
+                            toast.error(err.message || "Failed to save offer");
+                          }
+                        }}
+                        className="space-y-4 text-xs"
+                      >
                         <div>
-                          <label className="text-[11px] text-white/50 block mb-1">Badge Tag Label</label>
+                          <label className="text-[11px] text-white/50 block mb-1">Banner Announcement Text</label>
                           <input
                             type="text"
-                            defaultValue={pricingData.offer.badge_label || "FOUNDER LAUNCH"}
-                            onBlur={async (e) => {
-                              try {
-                                await updatePricingOfferFn({ data: { code: pricingData.offer.code, badgeLabel: e.target.value } });
-                                toast.success("Updated offer badge label");
-                              } catch (err: any) {
-                                toast.error(err.message);
-                              }
-                            }}
-                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                            name="bannerText"
+                            defaultValue={offer.banner_text}
+                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
                           />
                         </div>
-                      </div>
-                    </div>
-                  </Card>
-                )}
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="text-[11px] text-white/50 block mb-1">Discount Lock Percentage (%)</label>
+                            <input
+                              type="number"
+                              name="discountPercent"
+                              defaultValue={offer.discount_percent}
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[11px] text-white/50 block mb-1">Badge Tag Label</label>
+                            <input
+                              type="text"
+                              name="badgeLabel"
+                              defaultValue={offer.badge_label || "FOUNDER LAUNCH"}
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="pt-2 flex justify-end">
+                          <Btn type="submit" variant="primary" className="px-6 py-2">
+                            <Check className="mr-1.5 h-3.5 w-3.5" /> Save Offer Banner Changes
+                          </Btn>
+                        </div>
+                      </form>
+                    </Card>
+                  );
+                })()}
 
                 {/* 2. Hero Header Content */}
                 {commerceSubTab === "hero" && (
                   <Card className="space-y-6">
-                    <div>
-                      <h3 className="text-sm font-bold text-white mb-1">Hero Header Content CMS</h3>
-                      <p className="text-[11px] text-white/50">Edit title and descriptions dynamically on public page.</p>
+                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-white mb-1">Hero Header Content CMS</h3>
+                        <p className="text-[11px] text-white/50">Edit title and descriptions dynamically on public page.</p>
+                      </div>
                     </div>
 
                     {(() => {
@@ -895,25 +927,34 @@ export function AdminPanel() {
                         secondaryCta: "Interactive Calculator"
                       };
 
-                      const saveHero = async (field: string, val: string) => {
-                        const updated = { ...hero, [field]: val };
-                        try {
-                          await updatePricingCMSFn({ data: { key: "hero", payload: updated } });
-                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, hero: updated } }));
-                          toast.success("Updated hero content");
-                        } catch (err: any) {
-                          toast.error(err.message);
-                        }
-                      };
-
                       return (
-                        <div className="space-y-4 text-xs">
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const formData = new FormData(e.currentTarget);
+                            const updated = {
+                              badge: formData.get("badge") as string,
+                              headline: formData.get("headline") as string,
+                              subtitle: formData.get("subtitle") as string,
+                              primaryCta: formData.get("primaryCta") as string,
+                              secondaryCta: formData.get("secondaryCta") as string,
+                            };
+                            try {
+                              await updatePricingCMSFn({ data: { key: "hero", payload: updated } });
+                              setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, hero: updated } }));
+                              toast.success("Saved hero CMS changes!");
+                            } catch (err: any) {
+                              toast.error(err.message || "Failed to save hero CMS");
+                            }
+                          }}
+                          className="space-y-4 text-xs"
+                        >
                           <div>
                             <label className="text-[11px] text-white/50 block mb-1">Hero Top Badge Tag</label>
                             <input
                               type="text"
+                              name="badge"
                               defaultValue={hero.badge}
-                              onBlur={(e) => saveHero("badge", e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
                             />
                           </div>
@@ -922,8 +963,8 @@ export function AdminPanel() {
                             <label className="text-[11px] text-white/50 block mb-1">Headline Text</label>
                             <input
                               type="text"
+                              name="headline"
                               defaultValue={hero.headline}
-                              onBlur={(e) => saveHero("headline", e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
                             />
                           </div>
@@ -931,9 +972,9 @@ export function AdminPanel() {
                           <div>
                             <label className="text-[11px] text-white/50 block mb-1">Subtitle Description</label>
                             <textarea
+                              name="subtitle"
                               defaultValue={hero.subtitle}
                               rows={3}
-                              onBlur={(e) => saveHero("subtitle", e.target.value)}
                               className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
                             />
                           </div>
@@ -943,8 +984,8 @@ export function AdminPanel() {
                               <label className="text-[11px] text-white/50 block mb-1">Primary CTA Button</label>
                               <input
                                 type="text"
+                                name="primaryCta"
                                 defaultValue={hero.primaryCta}
-                                onBlur={(e) => saveHero("primaryCta", e.target.value)}
                                 className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
                               />
                             </div>
@@ -952,13 +993,19 @@ export function AdminPanel() {
                               <label className="text-[11px] text-white/50 block mb-1">Secondary CTA Button</label>
                               <input
                                 type="text"
+                                name="secondaryCta"
                                 defaultValue={hero.secondaryCta}
-                                onBlur={(e) => saveHero("secondaryCta", e.target.value)}
                                 className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
                               />
                             </div>
                           </div>
-                        </div>
+
+                          <div className="pt-2 flex justify-end">
+                            <Btn type="submit" variant="primary" className="px-6 py-2">
+                              <Check className="mr-1.5 h-3.5 w-3.5" /> Save Hero CMS Content
+                            </Btn>
+                          </div>
+                        </form>
                       );
                     })()}
                   </Card>
@@ -1086,29 +1133,48 @@ export function AdminPanel() {
                         { code: "ENTERPRISE", name: "Enterprise", price_monthly: -1, offer_price_monthly: -1, price_yearly: -1, offer_price_yearly: -1, offer_badge: "ENTERPRISE GRADE", max_team_members: 99999, storage_included_gb: 1000 },
                       ]).map((plan) => (
                         <Card key={plan.code} className="space-y-4">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between border-b border-white/10 pb-3">
                             <span className="text-xs font-bold text-emerald-400 uppercase tracking-widest">{plan.code}</span>
                             <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
                               {plan.offer_badge || "ACTIVE"}
                             </span>
                           </div>
 
-                          <div className="space-y-3 text-xs">
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const formData = new FormData(e.currentTarget);
+                              const priceMonthly = parseFloat(formData.get("priceMonthly") as string);
+                              const offerPriceMonthly = parseFloat(formData.get("offerPriceMonthly") as string);
+                              const maxTeamMembers = parseInt(formData.get("maxTeamMembers") as string) || 1;
+                              const storageIncludedGb = parseInt(formData.get("storageIncludedGb") as string) || 10;
+                              const offerBadge = formData.get("offerBadge") as string;
+
+                              try {
+                                await updatePlanPricingFn({
+                                  data: {
+                                    planCode: plan.code,
+                                    priceMonthly,
+                                    offerPriceMonthly,
+                                    maxTeamMembers,
+                                    storageIncludedGb,
+                                    offerBadge,
+                                  },
+                                });
+                                toast.success(`Saved ${plan.name} plan pricing!`);
+                              } catch (err: any) {
+                                toast.error(err.message || "Failed to save plan");
+                              }
+                            }}
+                            className="space-y-3 text-xs"
+                          >
                             <div className="grid grid-cols-2 gap-2">
                               <div>
                                 <label className="text-[10px] text-white/50 block mb-0.5">Regular Monthly (₹)</label>
                                 <input
                                   type="number"
+                                  name="priceMonthly"
                                   defaultValue={plan.price_monthly}
-                                  onBlur={async (e) => {
-                                    const val = parseFloat(e.target.value);
-                                    try {
-                                      await updatePlanPricingFn({ data: { planCode: plan.code, priceMonthly: val } });
-                                      toast.success(`Updated ${plan.name} price`);
-                                    } catch (err: any) {
-                                      toast.error(err.message);
-                                    }
-                                  }}
                                   className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
                                 />
                               </div>
@@ -1116,16 +1182,8 @@ export function AdminPanel() {
                                 <label className="text-[10px] text-emerald-400 block mb-0.5 font-bold">Offer Monthly (₹)</label>
                                 <input
                                   type="number"
+                                  name="offerPriceMonthly"
                                   defaultValue={plan.offer_price_monthly || plan.price_monthly}
-                                  onBlur={async (e) => {
-                                    const val = parseFloat(e.target.value);
-                                    try {
-                                      await updatePlanPricingFn({ data: { planCode: plan.code, offerPriceMonthly: val } });
-                                      toast.success(`Updated ${plan.name} offer price`);
-                                    } catch (err: any) {
-                                      toast.error(err.message);
-                                    }
-                                  }}
                                   className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2 text-emerald-300 font-mono font-bold"
                                 />
                               </div>
@@ -1136,15 +1194,8 @@ export function AdminPanel() {
                                 <label className="text-[10px] text-white/50 block mb-0.5">Team Seats Limit</label>
                                 <input
                                   type="number"
+                                  name="maxTeamMembers"
                                   defaultValue={plan.max_team_members}
-                                  onBlur={async (e) => {
-                                    try {
-                                      await updatePlanPricingFn({ data: { planCode: plan.code, maxTeamMembers: parseInt(e.target.value) || 1 } });
-                                      toast.success(`Updated ${plan.name} seats`);
-                                    } catch (err: any) {
-                                      toast.error(err.message);
-                                    }
-                                  }}
                                   className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
                                 />
                               </div>
@@ -1152,15 +1203,8 @@ export function AdminPanel() {
                                 <label className="text-[10px] text-white/50 block mb-0.5">Included Storage (GB)</label>
                                 <input
                                   type="number"
+                                  name="storageIncludedGb"
                                   defaultValue={plan.storage_included_gb || 10}
-                                  onBlur={async (e) => {
-                                    try {
-                                      await updatePlanPricingFn({ data: { planCode: plan.code, storageIncludedGb: parseInt(e.target.value) || 10 } });
-                                      toast.success(`Updated ${plan.name} storage`);
-                                    } catch (err: any) {
-                                      toast.error(err.message);
-                                    }
-                                  }}
                                   className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
                                 />
                               </div>
@@ -1170,19 +1214,18 @@ export function AdminPanel() {
                               <label className="text-[10px] text-white/50 block mb-0.5 font-semibold">Offer Badge Blurb</label>
                               <input
                                 type="text"
+                                name="offerBadge"
                                 defaultValue={plan.offer_badge || ""}
-                                onBlur={async (e) => {
-                                  try {
-                                    await updatePlanPricingFn({ data: { planCode: plan.code, offerBadge: e.target.value } });
-                                    toast.success(`Updated ${plan.name} badge tag`);
-                                  } catch (err: any) {
-                                    toast.error(err.message);
-                                  }
-                                }}
                                 className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
                               />
                             </div>
-                          </div>
+
+                            <div className="pt-2 flex justify-end">
+                              <Btn type="submit" variant="primary" className="w-full justify-center text-xs py-2">
+                                <Check className="mr-1.5 h-3.5 w-3.5" /> Save {plan.name} Tier
+                              </Btn>
+                            </div>
+                          </form>
                         </Card>
                       ))}
                     </div>
@@ -1368,49 +1411,71 @@ export function AdminPanel() {
           <div className="space-y-8">
             {/* Resolution Hierarchy Diagram */}
             <Card className="border-emerald-500/30 bg-emerald-500/[0.02]">
-              <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                <Layers className="h-4 w-4 text-emerald-400" /> Permission Resolution Hierarchy (6
-                Levels)
-              </h3>
-              <p className="text-xs text-white/50 mb-6">
-                Permissions resolve dynamically in this exact order. Each level overrides the
-                previous level. Manual Overrides take highest priority and always win.
-              </p>
+              <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-emerald-400" /> Permission Resolution Hierarchy (6 Levels)
+                  </h3>
+                  <p className="text-xs text-white/50 mt-1">
+                    Permissions resolve dynamically in this exact order. Each level overrides the previous level. Manual Overrides take highest priority and always win.
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Granular Enterprise Control Active
+                </span>
+              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-2 text-center text-xs font-semibold">
+              <div className="grid grid-cols-1 md:grid-cols-6 gap-2 text-center text-xs font-semibold mb-6">
                 {[
                   {
                     level: "1. Platform Default",
+                    desc: "System defaults for all accounts",
                     color: "border-white/10 bg-white/5 text-white/70",
                   },
                   {
                     level: "2. Subscription Plan",
+                    desc: "Features per CREATOR/STUDIO/GROWTH tier",
                     color: "border-sky-500/30 bg-sky-500/10 text-sky-300",
                   },
                   {
                     level: "3. Studio Override",
+                    desc: "Custom add-on modules for a studio",
                     color: "border-purple-500/30 bg-purple-500/10 text-purple-300",
                   },
                   {
                     level: "4. Role Override",
+                    desc: "Studio Owner vs Admin vs Staff role permissions",
                     color: "border-blue-500/30 bg-blue-500/10 text-blue-300",
                   },
                   {
                     level: "5. User Override",
+                    desc: "Specific user account permissions",
                     color: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
                   },
                   {
                     level: "6. Manual Override (Highest)",
+                    desc: "SuperAdmin emergency override",
                     color: "border-amber-500/50 bg-amber-500/20 text-amber-200 shadow-md font-bold",
                   },
                 ].map((item, idx) => (
                   <div
                     key={idx}
-                    className={`p-3 rounded-2xl border ${item.color} flex flex-col justify-center items-center gap-1`}
+                    className={`p-3 rounded-2xl border ${item.color} flex flex-col justify-between items-center text-center gap-1.5 min-h-[90px]`}
                   >
-                    <span className="text-[11px] leading-tight">{item.level}</span>
+                    <span className="text-[11px] font-bold leading-tight">{item.level}</span>
+                    <span className="text-[9.5px] opacity-75 font-normal leading-tight">{item.desc}</span>
                   </div>
                 ))}
+              </div>
+
+              <div className="p-4 rounded-2xl border border-white/10 bg-black/40 text-xs text-white/70 space-y-2">
+                <div className="font-bold text-emerald-400 flex items-center gap-2">
+                  <Shield className="h-4 w-4" /> Why is this 6-Level Hierarchy helpful for SuperAdmins?
+                </div>
+                <p className="text-[11px] leading-relaxed text-white/60">
+                  This multi-layer permission system ensures you can sell customized enterprise packages or temporarily block specific features without writing custom code or deploying backend changes.
+                  For example: If a Studio upgrades their plan (Level 2), they instantly gain access to CRM & Finance. If a specific user needs emergency access to Storage, you can apply a User Override (Level 5) or Manual Override (Level 6) without affecting other team members.
+                </p>
               </div>
             </Card>
 
