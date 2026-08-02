@@ -10,19 +10,19 @@ export const listAlbums = createServerFn({ method: "GET" })
       supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
       supabase
         .from("storage_assets")
-        .select("id,album_id,bytes,starred")
-        .not("album_id", "is", null),
+        .select("id,album_id,entity_id,bytes,starred"),
     ]);
     const albums = albumsRes.data ?? [];
     const assets = assetsRes.data ?? [];
     const stats = new Map<string, { count: number; bytes: number; starred: number }>();
     for (const a of assets) {
-      if (!a.album_id) continue;
-      const s = stats.get(a.album_id) ?? { count: 0, bytes: 0, starred: 0 };
+      const albumKey = a.album_id || a.entity_id;
+      if (!albumKey) continue;
+      const s = stats.get(albumKey) ?? { count: 0, bytes: 0, starred: 0 };
       s.count += 1;
       s.bytes += Number(a.bytes || 0);
       if (a.starred) s.starred += 1;
-      stats.set(a.album_id, s);
+      stats.set(albumKey, s);
     }
     return albums.map((a) => ({
       ...a,
@@ -82,11 +82,13 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     let q = context.supabase
       .from("storage_assets")
       .select(
-        "id,original_name,bytes,mime,path,bucket_id,starred,album_id,thumb_status,webp_status,created_at",
+        "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at",
       )
       .order("created_at", { ascending: false })
       .limit(data.limit);
-    if (data.albumId) q = q.eq("album_id", data.albumId);
+    if (data.albumId) {
+      q = q.or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
+    }
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
     return rows ?? [];
