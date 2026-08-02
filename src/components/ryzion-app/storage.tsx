@@ -130,7 +130,7 @@ export function StoragePage() {
           <p className="mt-2 text-sm text-white/50">
             {isLoading
               ? "Loading…"
-              : `${fmtBytes(totalBytes)} stored in Backblaze B2 · ${assets.length} tracked assets`}
+              : `${fmtBytes(totalBytes)} in Ryzion Storage · ${assets.length} tracked assets`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -153,7 +153,7 @@ export function StoragePage() {
             <div>
               <div className="flex items-center gap-2 text-sm font-medium">
                 <Cloud className="h-4 w-4 text-amber-400" />
-                Backblaze B2 Cloud Storage
+                Ryzion Cloud Storage
               </div>
               <div className="mt-0.5 text-[11px] text-white/40">
                 Primary Object Store (Galleries, Client Portals & Media)

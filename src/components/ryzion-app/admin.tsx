@@ -601,7 +601,7 @@ export function AdminPanel() {
                     />
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span>Backblaze B2 Storage</span>
+                    <span>Ryzion Cloud Storage</span>
                     <span>{stats ? (stats.storageUsedGb > 0 ? `${stats.storageUsedGb} GB` : `${(stats as any).storageUsedMb ?? 0} MB`) : "0 MB"}</span>
                   </div>
                 </div>
@@ -1605,8 +1605,8 @@ export function AdminPanel() {
                   <span className="text-emerald-400 font-bold">Connected (Production)</span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/5">
-                  <span className="text-white/70">Backblaze B2 Storage</span>
-                  <span className="text-emerald-400 font-bold">Connected (Production)</span>
+                  <span className="text-white/70">Ryzion Cloud Storage</span>
+                  <span className="text-emerald-400 font-bold">Connected (Active)</span>
                 </div>
               </div>
             </Card>
