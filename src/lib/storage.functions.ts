@@ -37,15 +37,20 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     const { resolveUserPermissions } = await import("./permissions");
     const permissions = await resolveUserPermissions(userId);
 
+    const { data: isSuperAdmin } = await admin.rpc("has_role", {
+      _user_id: userId,
+      _role: "superadmin",
+    });
+
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
       admin.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
       admin
         .from("storage_assets")
         .select(
-          "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds",
+          "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
         )
         .order("bytes", { ascending: false })
-        .limit(50),
+        .limit(100),
       admin.from("storage_tier_rules").select("*").eq("enabled", true),
       admin
         .from("storage_pipeline_jobs")
@@ -55,6 +60,59 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       admin.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
     ]);
 
+    let studioStorageList: Array<{
+      organization_id: string;
+      name: string;
+      plan: string;
+      allocated_gb: number;
+      used_bytes: number;
+      used_gb: number;
+      asset_count: number;
+      used_percent: number;
+      last_upload_at?: string;
+    }> = [];
+
+    if (isSuperAdmin) {
+      const [{ data: orgs }, { data: allAssets }] = await Promise.all([
+        admin.from("organizations").select("id, name, plan, storage_gb, max_storage_mb, created_at"),
+        admin.from("storage_assets").select("id, organization_id, bytes, created_at"),
+      ]);
+
+      const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
+      (allAssets || []).forEach((a: any) => {
+        const orgId = a.organization_id || "unassigned";
+        const current = orgMap.get(orgId) || { bytes: 0, count: 0 };
+        current.bytes += Number(a.bytes) || 0;
+        current.count += 1;
+        if (!current.lastUpload || a.created_at > current.lastUpload) {
+          current.lastUpload = a.created_at;
+        }
+        orgMap.set(orgId, current);
+      });
+
+      studioStorageList = (orgs || []).map((o: any) => {
+        const stats = orgMap.get(o.id) || { bytes: 0, count: 0 };
+        const allocatedGb = o.storage_gb ?? (o.max_storage_mb ? o.max_storage_mb / 1024 : 10);
+        const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
+        const usedGb = stats.bytes / (1024 * 1024 * 1024);
+        const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+        return {
+          organization_id: o.id,
+          name: o.name || "Unnamed Studio",
+          plan: (o.plan || "STUDIO").toUpperCase(),
+          allocated_gb: Number(allocatedGb.toFixed(1)),
+          used_bytes: stats.bytes,
+          used_gb: Number(usedGb.toFixed(3)),
+          asset_count: stats.count,
+          used_percent: Number(usedPercent.toFixed(1)),
+          last_upload_at: stats.lastUpload,
+        };
+      });
+
+      // Sort studios by highest storage usage first
+      studioStorageList.sort((a, b) => b.used_bytes - a.used_bytes);
+    }
+
     const maxStorageMb = permissions.maxStorageMb ?? 10240;
     const maxStorageBytes = maxStorageMb * 1024 * 1024;
     const allAssets = assets.data ?? [];
@@ -63,6 +121,8 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     const usedPercent = maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
 
     return {
+      isSuperAdmin: !!isSuperAdmin,
+      studioStorageList,
       buckets: buckets.data ?? [],
       assets: allAssets,
       rules: rules.data ?? [],
