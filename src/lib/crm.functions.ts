@@ -84,8 +84,8 @@ async function ensurePipeline(supabaseAdmin: any, userId: string, orgId: string)
           pipeline_id: pipelineId,
           owner_id: userId,
           organization_id: orgId,
-          is_won: s.is_won || false,
-          is_lost: s.is_lost || false,
+          is_won: (s as any).is_won || false,
+          is_lost: (s as any).is_lost || false,
         }))
       );
     if (sErr) throw new Error(`crm_stages seed: ${sErr.message}`);
