@@ -30,6 +30,45 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+function getCookieDomain() {
+  if (typeof window === "undefined") return undefined;
+  const host = window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") return undefined;
+  
+  if (host.endsWith("ryzion.site")) {
+    return ".ryzion.site";
+  }
+  
+  const parts = host.split(".");
+  if (parts.length > 2) {
+    return "." + parts.slice(-2).join(".");
+  }
+  return undefined;
+}
+
+const cookieStorage = {
+  getItem: (key: string) => {
+    if (typeof document === "undefined") return null;
+    const value = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith(`${key}=`))
+      ?.split("=")[1];
+    return value ? decodeURIComponent(value) : null;
+  },
+  setItem: (key: string, value: string) => {
+    if (typeof document === "undefined") return;
+    const domain = getCookieDomain();
+    const domainStr = domain ? `; domain=${domain}` : "";
+    document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=31536000${domainStr}; SameSite=Lax; Secure`;
+  },
+  removeItem: (key: string) => {
+    if (typeof document === "undefined") return;
+    const domain = getCookieDomain();
+    const domainStr = domain ? `; domain=${domain}` : "";
+    document.cookie = `${key}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT${domainStr}; SameSite=Lax; Secure`;
+  }
+};
+
 function createSupabaseClient() {
   const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
   const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -49,9 +88,10 @@ function createSupabaseClient() {
       fetch: createSupabaseFetch(SUPABASE_ANON_KEY),
     },
     auth: {
-      storage: typeof window !== "undefined" ? localStorage : undefined,
+      storage: cookieStorage,
       persistSession: true,
       autoRefreshToken: true,
+      detectSessionInUrl: true,
     },
   });
 }

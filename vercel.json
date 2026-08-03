@@ -81,6 +81,17 @@
       ],
       "destination": "https://client.ryzion.site/client/:path*",
       "permanent": false
+    },
+    {
+      "source": "/(login|signup|forgot-password|reset-password|verify-email|verify-phone|logout|auth/callback)",
+      "has": [
+        {
+          "type": "host",
+          "value": "ryzion.site"
+        }
+      ],
+      "destination": "https://login.ryzion.site/$1",
+      "permanent": false
     }
   ]
 }

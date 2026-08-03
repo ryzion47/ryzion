@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
-import { detectDomainContext, getHostname } from "../../lib/domain";
+import { detectDomainContext, getHostname, getDomainUrl } from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -59,6 +59,18 @@ export function clearSessionUserCache() {
   cachedLoading = true;
   isFetchingSession = false;
   cacheCallbacks.forEach((cb) => cb({ user: null, loading: true }));
+}
+
+export async function performSignOutRedirect(navigate: any) {
+  clearSessionUserCache();
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+  const isLocal = host === "localhost" || host === "127.0.0.1";
+  if (!isLocal && !host.endsWith(".vercel.app")) {
+    window.location.href = `${getDomainUrl("login")}/logout`;
+  } else {
+    await supabase.auth.signOut();
+    navigate({ to: "/login" });
+  }
 }
 
 export function useSessionUser() {
@@ -372,14 +384,25 @@ export function Layout({
   const navigate = useNavigate();
 
   useEffect(() => {
+    const redirectToLogin = () => {
+      const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+      const isLocal = host === "localhost" || host === "127.0.0.1";
+      if (!isLocal && !host.endsWith(".vercel.app")) {
+        const loginUrl = getDomainUrl("login");
+        window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
+      } else {
+        navigate({ to: "/login" });
+      }
+    };
+
     supabase.auth.getSession().then(({ data }) => {
       setAuthed(!!data.session);
       setAuthChecked(true);
-      if (!data.session) navigate({ to: "/login" });
+      if (!data.session) redirectToLogin();
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
       setAuthed(!!session);
-      if (!session) navigate({ to: "/login" });
+      if (!session) redirectToLogin();
     });
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
@@ -692,9 +715,7 @@ function Sidebar({ activePath }: { activePath: string }) {
         <div className="border-t border-white/10 pt-4">
           <button
             onClick={async () => {
-              clearSessionUserCache();
-              await supabase.auth.signOut();
-              navigate({ to: "/login" });
+              await performSignOutRedirect(navigate);
             }}
             className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/60 hover:bg-white/[0.04] hover:text-white transition"
           >
@@ -1190,9 +1211,7 @@ function UserChip() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
-    clearSessionUserCache();
-    await supabase.auth.signOut();
-    navigate({ to: "/login" });
+    await performSignOutRedirect(navigate);
   }
   if (loading || !user) return null;
   return (

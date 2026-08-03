@@ -1,10 +1,20 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
-import { performRoleBasedRedirect } from "../lib/domain";
+import { performRoleBasedRedirect, getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
 
 export const Route = createFileRoute("/reset-password")({
+  beforeLoad: () => {
+    const host = getHostname();
+    const context = detectDomainContext(host);
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+
+    if (context !== "login" && !isLocal && !host.endsWith(".vercel.app")) {
+      const loginUrl = getDomainUrl("login");
+      throw redirect({ href: `${loginUrl}/reset-password` });
+    }
+  },
   head: () => ({
     meta: [{ title: "Reset password — Ryzion" }, { name: "robots", content: "noindex" }],
   }),

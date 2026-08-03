@@ -1,11 +1,22 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { Mail, ArrowRight, Loader2, Sparkles, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
+import { getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
 
 export const Route = createFileRoute("/forgot-password")({
+  beforeLoad: () => {
+    const host = getHostname();
+    const context = detectDomainContext(host);
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+
+    if (context !== "login" && !isLocal && !host.endsWith(".vercel.app")) {
+      const loginUrl = getDomainUrl("login");
+      throw redirect({ href: `${loginUrl}/forgot-password` });
+    }
+  },
   head: () => ({
     meta: [
       { title: "Forgot password — Ryzion" },

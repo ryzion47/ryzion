@@ -5,7 +5,7 @@ import { useNavigate, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { signUpUser } from "@/lib/auth.functions";
-import { performRoleBasedRedirect } from "../../lib/domain";
+import { performRoleBasedRedirect, getDomainUrl } from "../../lib/domain";
 
 export function SignUpPage() {
   const navigate = useNavigate();
@@ -29,10 +29,18 @@ export function SignUpPage() {
 
   async function handleGoogleSignUp() {
     setError(null);
+    const params = new URLSearchParams(window.location.search);
+    const targetRedirect = params.get("redirectTo") || "";
+    
+    const callbackBase = `${getDomainUrl("login")}/auth/callback`;
+    const finalRedirectUrl = targetRedirect 
+      ? `${callbackBase}?redirectTo=${encodeURIComponent(targetRedirect)}`
+      : callbackBase;
+
     const { error: googleErr } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/app`,
+        redirectTo: finalRedirectUrl,
       },
     });
     if (googleErr) setError(googleErr.message);

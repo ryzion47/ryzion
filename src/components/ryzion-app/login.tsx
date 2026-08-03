@@ -15,7 +15,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
-import { performRoleBasedRedirect } from "../../lib/domain";
+import { performRoleBasedRedirect, getDomainUrl } from "../../lib/domain";
 
 const COUNTRIES = [
   { code: "IN", dialCode: "+91", name: "India" },
@@ -59,10 +59,19 @@ export function LoginPage() {
   async function signInWithGoogle() {
     setError(null);
     setLoading(true);
+    
+    const params = new URLSearchParams(window.location.search);
+    const targetRedirect = params.get("redirectTo") || "";
+    
+    const callbackBase = `${getDomainUrl("login")}/auth/callback`;
+    const finalRedirectUrl = targetRedirect 
+      ? `${callbackBase}?redirectTo=${encodeURIComponent(targetRedirect)}`
+      : callbackBase;
+
     const { error: googleErr } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/app`,
+        redirectTo: finalRedirectUrl,
       },
     });
     setLoading(false);

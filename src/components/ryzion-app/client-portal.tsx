@@ -260,8 +260,15 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const total = milestones.length || 1;
 
   async function handleSignOut() {
-    await supabase.auth.signOut();
-    navigate({ to: "/login" });
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+    if (!isLocal && !host.endsWith(".vercel.app")) {
+      const { getDomainUrl } = await import("../../lib/domain");
+      window.location.href = `${getDomainUrl("login")}/logout`;
+    } else {
+      await supabase.auth.signOut();
+      navigate({ to: "/login" });
+    }
   }
 
   // Photo Selection statistics

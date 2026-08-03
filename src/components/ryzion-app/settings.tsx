@@ -125,8 +125,15 @@ export function SettingsPage() {
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
-    window.location.href = "/auth";
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+    if (!isLocal && !host.endsWith(".vercel.app")) {
+      const { getDomainUrl } = await import("../../lib/domain");
+      window.location.href = `${getDomainUrl("login")}/logout`;
+    } else {
+      await supabase.auth.signOut();
+      window.location.href = "/login";
+    }
   }
 
   const initials = (profile?.studio || profile?.full_name || profile?.email || "R")

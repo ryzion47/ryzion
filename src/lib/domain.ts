@@ -1,5 +1,6 @@
 export type DomainContext =
   | "marketing"
+  | "login"
   | "app"
   | "studio"
   | "client"
@@ -28,6 +29,7 @@ export function getHostname(hostFromContext?: string): string {
 export function detectDomainContext(host: string): DomainContext {
   const h = host.toLowerCase();
   
+  if (h.startsWith("login.")) return "login";
   if (h.startsWith("app.")) return "app";
   if (h.startsWith("studio.")) return "studio";
   if (h.startsWith("client.")) return "client";
@@ -43,6 +45,7 @@ export function detectDomainContext(host: string): DomainContext {
 
 // Subdomain Context Helpers
 export const isMarketing = (host?: string) => detectDomainContext(getHostname(host)) === "marketing";
+export const isLogin = (host?: string) => detectDomainContext(getHostname(host)) === "login";
 export const isCRM = (host?: string) => detectDomainContext(getHostname(host)) === "app";
 export const isStudio = (host?: string) => detectDomainContext(getHostname(host)) === "studio";
 export const isClient = (host?: string) => detectDomainContext(getHostname(host)) === "client";
@@ -71,6 +74,8 @@ export function getDomainUrl(
 
   // Production and Staging URLs map to standard domain configuration
   switch (context) {
+    case "login":
+      return import.meta.env?.VITE_LOGIN_URL || "https://login.ryzion.site";
     case "app":
       return import.meta.env?.VITE_APP_URL || "https://app.ryzion.site";
     case "studio":
@@ -100,6 +105,33 @@ export function getDomainUrl(
  */
 export async function performRoleBasedRedirect(uid: string, navigate: any) {
   const { supabase } = await import("../integrations/supabase/client");
+  
+  // 1. Check for custom redirectTo parameter first
+  let redirectTo = "";
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    redirectTo = params.get("redirectTo") || "";
+  }
+
+  const isValidRedirect = (url: string) => {
+    if (!url) return false;
+    if (url.startsWith("/")) return true;
+    try {
+      const parsed = new URL(url);
+      return parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith("ryzion.site");
+    } catch {
+      return false;
+    }
+  };
+
+  if (redirectTo && isValidRedirect(redirectTo)) {
+    if (typeof window !== "undefined") {
+      window.location.href = redirectTo;
+      return;
+    }
+  }
+
+  // 2. Fallback to default subdomain routing based on profile and roles
   const [{ data: profile }, { data: roles }] = await Promise.all([
     supabase.from("profiles").select("user_type").eq("id", uid).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", uid),
