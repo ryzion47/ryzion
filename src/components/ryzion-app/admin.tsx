@@ -349,11 +349,30 @@ export function AdminPanel() {
 
         const targetUserType = impersonateModal.user?.user_type;
         const targetRole = impersonateModal.user?.role;
-        const isClient = targetUserType === "INVITATION" || targetRole === "client";
+        
+        let targetContext: "app" | "studio" | "client" | "invitation" = "app";
+        let targetPath = "/app";
+        
+        if (targetUserType === "STUDIO") {
+          targetContext = "studio";
+          targetPath = "/app";
+        } else if (targetUserType === "INVITATION") {
+          if (targetRole === "client") {
+            targetContext = "client";
+            targetPath = "/invitations";
+          } else {
+            targetContext = "invitation";
+            targetPath = "/invitations";
+          }
+        }
+
+        const { getDomainUrl } = await import("../../lib/domain");
+        const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+        const targetUrl = getDomainUrl(targetContext, host) + targetPath;
 
         setImpersonateModal({ open: false, user: null });
         setImpersonateReason("");
-        window.location.href = isClient ? "/invitations" : "/app";
+        window.location.href = targetUrl;
       }
     } catch (err: any) {
       toast.error(err.message || "Impersonation failed");
