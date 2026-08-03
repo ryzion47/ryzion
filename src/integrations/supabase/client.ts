@@ -38,15 +38,6 @@ function getCookieDomain() {
     return ".localhost";
   }
   
-  if (host.endsWith("dev.ryzion.site")) {
-    return ".dev.ryzion.site";
-  }
-  if (host.endsWith("test.ryzion.site")) {
-    return ".test.ryzion.site";
-  }
-  if (host.endsWith("testing.ryzion.site")) {
-    return ".testing.ryzion.site";
-  }
   if (host.endsWith("ryzion.site")) {
     return ".ryzion.site";
   }
