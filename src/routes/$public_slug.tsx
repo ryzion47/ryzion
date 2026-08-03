@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicInvitation } from "@/lib/invitation.functions";
@@ -6,8 +6,22 @@ import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
 import { WEBSITE_TEMPLATES, instantiateTemplate } from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
+import { getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
 
 export const Route = createFileRoute("/$public_slug")({
+  beforeLoad: ({ params }) => {
+    const host = getHostname();
+    const context = detectDomainContext(host);
+
+    if (context === "marketing" && host !== "localhost" && host !== "127.0.0.1" && !host.endsWith(".vercel.app")) {
+      const eventUrl = getDomainUrl("event");
+      if (typeof window !== "undefined") {
+        window.location.href = `${eventUrl}/${params.public_slug}`;
+      } else {
+        throw redirect({ href: `${eventUrl}/${params.public_slug}` });
+      }
+    }
+  },
   head: ({ params }) => ({
     meta: [
       { title: `${params.public_slug} — Wedding Invitation | Ryzion` },

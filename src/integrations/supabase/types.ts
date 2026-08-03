@@ -1871,6 +1871,53 @@ export type Database = {
           },
         ];
       };
+      wedding_guests: {
+        Row: {
+          id: string;
+          invitation_account_id: string;
+          name: string;
+          email: string | null;
+          side: "Bride" | "Groom" | "Both";
+          rsvp_status: "Pending" | "Going" | "Not Going" | "Maybe";
+          food_preference: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          invitation_account_id: string;
+          name: string;
+          email?: string | null;
+          side?: "Bride" | "Groom" | "Both";
+          rsvp_status?: "Pending" | "Going" | "Not Going" | "Maybe";
+          food_preference?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          invitation_account_id?: string;
+          name?: string;
+          email?: string | null;
+          side?: "Bride" | "Groom" | "Both";
+          rsvp_status?: "Pending" | "Going" | "Not Going" | "Maybe";
+          food_preference?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "wedding_guests_invitation_account_id_fkey";
+            columns: ["invitation_account_id"];
+            isOneToOne: false;
+            referencedRelation: "invitation_accounts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       support_tickets: {
         Row: {
           body: string | null;

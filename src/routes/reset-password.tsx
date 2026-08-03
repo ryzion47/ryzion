@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
+import { performRoleBasedRedirect } from "../lib/domain";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -52,7 +53,14 @@ function ResetPasswordPage() {
     setBusy(false);
     if (error) return setErr(error.message);
     setOk(true);
-    setTimeout(() => navigate({ to: "/app" }), 1200);
+    const { data: userDetails } = await supabase.auth.getUser();
+    setTimeout(async () => {
+      if (userDetails.user) {
+        await performRoleBasedRedirect(userDetails.user.id, navigate);
+      } else {
+        navigate({ to: "/app" });
+      }
+    }, 1200);
   }
 
   return (

@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
+import { detectDomainContext, getHostname } from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -399,6 +400,41 @@ export function Layout({
 
   useEffect(() => {
     if (!user) return;
+
+    // Subdomain Role-Based Enforcement Redirects
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const context = detectDomainContext(host);
+    const isLocal = host === "localhost" || host === "127.0.0.1";
+
+    if (!isLocal && !host.endsWith(".vercel.app")) {
+      if (user.role === "superadmin") {
+        if (context !== "app") {
+          window.location.href = "https://app.ryzion.site/app/admin";
+          return;
+        }
+      } else if (user.user_type === "STUDIO") {
+        if (context !== "studio") {
+          window.location.href = "https://studio.ryzion.site/app";
+          return;
+        }
+      } else if (user.user_type === "INVITATION") {
+        (async () => {
+          const { data: orgs } = await supabase.from("organization_members").select("role").eq("user_id", user.id);
+          const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
+          if (isClientRole) {
+            if (context !== "client") {
+              window.location.href = "https://client.ryzion.site/invitations";
+            }
+          } else {
+            if (context !== "invitation") {
+              window.location.href = "https://invitation.ryzion.site/invitations";
+            }
+          }
+        })();
+        return;
+      }
+    }
+
     if (user.user_type === "INVITATION") {
       if (path.startsWith("/app/admin")) {
         navigate({ to: "/invitations" });
@@ -489,16 +525,16 @@ export function Layout({
                 <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--op-brand-2)_18%,transparent),transparent)]" />
               </div>
 
-              <div className="relative flex">
+              <div className="relative flex h-screen overflow-hidden">
                 <Sidebar activePath={activePath} />
-                <div className="flex-1 min-w-0 flex flex-col">
+                <div className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden">
                   <Topbar
                     onCmd={() => setCmdOpen(true)}
                     dark={dark}
                     setDark={setDark}
                     breadcrumb={breadcrumb}
                   />
-                  <main className="flex-1 px-6 sm:px-8 pb-24">{children}</main>
+                  <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">{children}</main>
                 </div>
               </div>
 

@@ -46,6 +46,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         eq: vi.fn().mockReturnThis(),
         neq: vi.fn().mockReturnThis(),
         in: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
         maybeSingle: mockSingle,
         single: vi.fn().mockResolvedValue({ data: { id: "mock-id" }, error: null }),
         insert: vi.fn().mockImplementation(() => queryBuilder),
@@ -68,6 +69,11 @@ import {
   validateSlug,
   checkSlugAvailability,
   selectInvitationTemplate,
+  getInvitationGuests,
+  addInvitationGuest,
+  deleteInvitationGuest,
+  submitWeddingRsvp,
+  getWeddingGuestForRsvp,
 } from "../lib/invitation.functions";
 
 describe("Invitation Website Identity & URL Slug Tests", () => {
@@ -187,6 +193,50 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
       expect(DEFAULT_CONTENT.HERO.dateLabel).toBe("Select Wedding Date");
       expect(DEFAULT_CONTENT.HERO.venueLine).toBe("Enter Venue");
       expect(DEFAULT_CONTENT.FOOTER.hashtag).toBe("#YourWedding");
+    });
+  });
+
+  describe("Wedding Guest List & RSVP Server Functions Tests", () => {
+    vi.mocked(mockSingle).mockResolvedValue({ data: { id: "mock-id", name: "mock-id", rsvp_status: "Going" }, error: null });
+
+    test("getInvitationGuests resolves guests successfully", async () => {
+      const res = await getInvitationGuests();
+      expect(Array.isArray(res)).toBe(true);
+    });
+
+    test("addInvitationGuest resolves and inserts guest successfully", async () => {
+      const res = await addInvitationGuest({
+        data: {
+          name: "Rijk Riyaz",
+          email: "riyaz@ryzion.com",
+          side: "Bride",
+          rsvpStatus: "Going",
+        },
+      });
+      expect(res).toBeDefined();
+      expect(res.id).toBe("mock-id");
+    });
+
+    test("deleteInvitationGuest resolves successfully", async () => {
+      const res = await deleteInvitationGuest({ data: { id: "guest-123" } });
+      expect(res.success).toBe(true);
+    });
+
+    test("getWeddingGuestForRsvp fetches guest info successfully", async () => {
+      const res = await getWeddingGuestForRsvp({ data: { guestId: "guest-123" } });
+      expect(res.name).toBe("mock-id");
+    });
+
+    test("submitWeddingRsvp records public guest RSVP response successfully", async () => {
+      const res = await submitWeddingRsvp({
+        data: {
+          slug: "asha-rohan",
+          status: "ACCEPTED",
+          foodPreference: "VEG",
+          notes: "Congrats!",
+        },
+      });
+      expect(res.success).toBe(true);
     });
   });
 });

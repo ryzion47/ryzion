@@ -788,3 +788,166 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
 
     return { ok: true };
   });
+
+/* ───────────────────────────────────────────────────────────── Wedding Guests & RSVPs */
+
+export const getInvitationGuests = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+    
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+      
+    if (!acc) return [];
+    
+    const { data: guests, error } = await supabaseAdmin
+      .from("wedding_guests")
+      .select("*")
+      .eq("invitation_account_id", acc.id)
+      .order("created_at", { ascending: false });
+      
+    if (error) {
+      console.warn("wedding_guests table query failed (likely table not migrated yet):", error.message);
+      return [];
+    }
+    return guests || [];
+  });
+
+export const addInvitationGuest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({
+      name: z.string(),
+      email: z.string().optional(),
+      side: z.enum(["Bride", "Groom", "Both"]),
+      rsvpStatus: z.enum(["Pending", "Going", "Not Going", "Maybe"]),
+    }).parse(d)
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+    
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+      
+    if (!acc) throw new Error("No invitation account found");
+    
+    const { data: newGuest, error } = await supabaseAdmin
+      .from("wedding_guests")
+      .insert({
+        invitation_account_id: acc.id,
+        name: data.name,
+        email: data.email || null,
+        side: data.side,
+        rsvp_status: data.rsvpStatus,
+      })
+      .select()
+      .single();
+      
+    if (error) throw new Error(error.message);
+    return newGuest;
+  });
+
+export const deleteInvitationGuest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+    
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+      
+    if (!acc) throw new Error("No invitation account found");
+    
+    const { error } = await supabaseAdmin
+      .from("wedding_guests")
+      .delete()
+      .eq("id", data.id)
+      .eq("invitation_account_id", acc.id);
+      
+    if (error) throw new Error(error.message);
+    return { success: true };
+  });
+
+export const getWeddingGuestForRsvp = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ guestId: z.string() }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: guest, error } = await supabaseAdmin
+      .from("wedding_guests")
+      .select("name, rsvp_status, food_preference, notes")
+      .eq("id", data.guestId)
+      .maybeSingle();
+    if (error) {
+      console.warn("getWeddingGuestForRsvp table query failed:", error.message);
+      return null;
+    }
+    return guest;
+  });
+
+export const submitWeddingRsvp = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({
+      slug: z.string(),
+      guestId: z.string().optional(),
+      name: z.string().optional(),
+      status: z.enum(["ACCEPTED", "DECLINED", "MAYBE"]),
+      foodPreference: z.string().optional(),
+      notes: z.string().optional(),
+    }).parse(d)
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("slug", data.slug)
+      .maybeSingle();
+      
+    if (!acc) throw new Error("Wedding website not found");
+    
+    const mappedStatus = data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";
+    
+    if (data.guestId) {
+      const { error } = await supabaseAdmin
+        .from("wedding_guests")
+        .update({
+          rsvp_status: mappedStatus,
+          food_preference: data.foodPreference || null,
+          notes: data.notes || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", data.guestId)
+        .eq("invitation_account_id", acc.id);
+         
+      if (error) throw new Error(error.message);
+    } else {
+      const nameVal = data.name?.trim() || "Anonymous Guest";
+      const { error } = await supabaseAdmin
+        .from("wedding_guests")
+        .insert({
+          invitation_account_id: acc.id,
+          name: nameVal,
+          rsvp_status: mappedStatus,
+          food_preference: data.foodPreference || null,
+          notes: data.notes || null,
+        });
+         
+      if (error) throw new Error(error.message);
+    }
+    
+    return { success: true };
+  });

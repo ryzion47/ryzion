@@ -5,6 +5,7 @@ import { useNavigate, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { signUpUser } from "@/lib/auth.functions";
+import { performRoleBasedRedirect } from "../../lib/domain";
 
 export function SignUpPage() {
   const navigate = useNavigate();
@@ -80,7 +81,12 @@ export function SignUpPage() {
         setNotice("Account created! Please log in.");
         setTimeout(() => navigate({ to: "/login" }), 2000);
       } else {
-        navigate({ to: "/app" }); // takes them to app.index which handles welcome onboarding
+        const { data: userDetails } = await supabase.auth.getUser();
+        if (userDetails.user) {
+          await performRoleBasedRedirect(userDetails.user.id, navigate);
+        } else {
+          navigate({ to: "/app" });
+        }
       }
     } catch (err: any) {
       setLoading(false);
