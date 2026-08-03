@@ -5,7 +5,17 @@ import { performRoleBasedRedirect } from "../lib/domain";
 import { Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 
+import { z } from "zod";
+
+const authCallbackSearchSchema = z.object({
+  code: z.string().optional(),
+  redirectTo: z.string().optional(),
+  error: z.string().optional(),
+  error_description: z.string().optional(),
+});
+
 export const Route = createFileRoute("/auth/callback")({
+  validateSearch: (search) => authCallbackSearchSchema.parse(search),
   head: () => ({
     meta: [
       { title: "Authenticating · Ryzion" },
@@ -24,6 +34,31 @@ function AuthCallbackPage() {
     
     async function handleSession() {
       try {
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const code = params.get("code");
+          const errorParam = params.get("error");
+          const errorDesc = params.get("error_description");
+
+          if (errorParam || errorDesc) {
+            if (mounted) setError(errorDesc || errorParam || "Failed to authenticate.");
+            return;
+          }
+
+          if (code) {
+            // Manually exchange PKCE code for session
+            const { data: { session }, error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+            if (exchangeErr) {
+              if (mounted) setError(exchangeErr.message);
+              return;
+            }
+            if (session?.user) {
+              await performRoleBasedRedirect(session.user.id, navigate);
+              return;
+            }
+          }
+        }
+
         const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
         
         if (sessionErr) {
