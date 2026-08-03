@@ -57,10 +57,31 @@ const cookieStorage = {
   },
   setItem: (key: string, value: string) => {
     if (typeof document === "undefined") return;
+    
+    // Trim the session payload to keep it under 4KB (Google OAuth contains large metadata)
+    let cookieValue = value;
+    try {
+      const session = JSON.parse(value);
+      if (session && session.access_token) {
+        if (session.user) {
+          session.user = {
+            id: session.user.id,
+            email: session.user.email,
+            role: session.user.role,
+            user_metadata: {}, // Strip massive Google provider metadata
+            app_metadata: session.user.app_metadata || {},
+          };
+        }
+        cookieValue = JSON.stringify(session);
+      }
+    } catch (e) {
+      // Fallback
+    }
+
     const domain = getCookieDomain();
     const domainStr = domain ? `; domain=${domain}` : "";
     const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=31536000${domainStr}; SameSite=Lax${secureFlag}`;
+    document.cookie = `${key}=${encodeURIComponent(cookieValue)}; path=/; max-age=31536000${domainStr}; SameSite=Lax${secureFlag}`;
   },
   removeItem: (key: string) => {
     if (typeof document === "undefined") return;
