@@ -33,7 +33,10 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 function getCookieDomain() {
   if (typeof window === "undefined") return undefined;
   const host = window.location.hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host.includes("localhost")) return undefined;
+  
+  if (host === "localhost" || host === "127.0.0.1" || host.includes("localhost")) {
+    return ".localhost";
+  }
   
   if (host.endsWith("dev.ryzion.site")) {
     return ".dev.ryzion.site";
@@ -58,23 +61,22 @@ function getCookieDomain() {
 const cookieStorage = {
   getItem: (key: string) => {
     if (typeof document === "undefined") return null;
-    const value = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith(`${key}=`))
-      ?.split("=")[1];
-    return value ? decodeURIComponent(value) : null;
+    const match = document.cookie.match(new RegExp('(^|;\\s*)' + key + '=([^;]*)'));
+    return match ? decodeURIComponent(match[2]) : null;
   },
   setItem: (key: string, value: string) => {
     if (typeof document === "undefined") return;
     const domain = getCookieDomain();
     const domainStr = domain ? `; domain=${domain}` : "";
-    document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=31536000${domainStr}; SameSite=Lax; Secure`;
+    const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=31536000${domainStr}; SameSite=Lax${secureFlag}`;
   },
   removeItem: (key: string) => {
     if (typeof document === "undefined") return;
     const domain = getCookieDomain();
     const domainStr = domain ? `; domain=${domain}` : "";
-    document.cookie = `${key}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT${domainStr}; SameSite=Lax; Secure`;
+    const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${key}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT${domainStr}; SameSite=Lax${secureFlag}`;
   }
 };
 

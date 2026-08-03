@@ -34,9 +34,8 @@ function AuthCallbackPage() {
         if (session?.user) {
           await performRoleBasedRedirect(session.user.id, navigate);
         } else {
-          // If no session found immediately, wait for onAuthStateChange
           const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
-            if (event === "SIGNED_IN" && currentSession?.user) {
+            if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && currentSession?.user) {
               subscription.unsubscribe();
               await performRoleBasedRedirect(currentSession.user.id, navigate);
             }

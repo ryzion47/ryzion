@@ -25,7 +25,7 @@ function LogoutPage() {
       } catch (err) {
         console.error("Error signing out:", err);
       } finally {
-        const loginUrl = getDomainUrl("login");
+        const loginUrl = getDomainUrl("login", window.location.hostname);
         window.location.href = `${loginUrl}/login`;
       }
     }
