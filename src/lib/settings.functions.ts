@@ -94,18 +94,124 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: profile, error: pErr } = await supabase
       .from("profiles")
-      .select("current_organization_id")
+      .select("email, current_organization_id")
       .eq("id", userId)
       .single();
     if (pErr || !profile?.current_organization_id) {
       throw new Error("No organization found");
     }
+
+    const orgId = profile.current_organization_id;
+    const planUpper = data.plan.toUpperCase();
+
+    // 1. Update organization & studio tables
     const { error: uErr } = await supabase
       .from("organizations")
-      .update({ plan: data.plan })
-      .eq("id", profile.current_organization_id);
+      .update({ plan: planUpper })
+      .eq("id", orgId);
     if (uErr) {
-      throw new Error(`Failed to update plan: ${uErr.message}`);
+      throw new Error(`Failed to update organization plan: ${uErr.message}`);
     }
-    return { ok: true, plan: data.plan };
+
+    try {
+      await supabase
+        .from("studios")
+        .update({ plan: planUpper })
+        .eq("id", orgId);
+    } catch {
+      /* ignore */
+    }
+
+    // 2. Resolve plan pricing
+    const prices: Record<string, number> = {
+      CREATOR: 374,
+      STUDIO: 749,
+      GROWTH: 1499,
+      ENTERPRISE: 9999,
+    };
+    const finalPrice = prices[planUpper] ?? 0;
+
+    // 3. Upsert Active Subscription Record
+    const { data: existingSub } = await supabase
+      .from("subscriptions")
+      .select("id")
+      .eq("studio_id", orgId)
+      .maybeSingle();
+
+    const subPayload = {
+      studio_id: orgId,
+      plan: planUpper,
+      status: "Active",
+      renews_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      updated_at: new Date().toISOString(),
+      amount: finalPrice,
+      original_price: finalPrice,
+      discount: 0,
+      final_price: finalPrice,
+      founder_status: true,
+      subscription_date: new Date().toISOString(),
+    };
+
+    if (existingSub) {
+      await supabase.from("subscriptions").update(subPayload).eq("id", existingSub.id);
+    } else {
+      await supabase.from("subscriptions").insert(subPayload);
+    }
+
+    // 4. Sync selected_plan in invitation_accounts
+    try {
+      await supabase
+        .from("invitation_accounts")
+        .update({
+          selected_plan: planUpper === "CREATOR" ? "STANDARD" : "PREMIUM",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId);
+    } catch {
+      /* ignore */
+    }
+
+    // 5. Subscription History
+    try {
+      await supabase.from("subscription_history").insert({
+        studio_id: orgId,
+        user_id: userId,
+        new_plan: planUpper,
+        action: "upgrade",
+        reason: "Self-service online checkout",
+        performed_by: userId,
+      });
+    } catch {
+      /* ignore */
+    }
+
+    // 6. Billing Ledger
+    try {
+      await supabase.from("billing_ledgers").insert({
+        user_id: userId,
+        studio_id: orgId,
+        amount: finalPrice,
+        type: "debit",
+        description: `Plan Upgrade Checkout: ${planUpper} Tier`,
+      });
+    } catch {
+      /* ignore */
+    }
+
+    // 7. Audit Event
+    try {
+      await supabase.from("audit_events").insert({
+        user_id: userId,
+        event_type: "subscription_upgrade",
+        details: {
+          new_plan: planUpper,
+          reason: "Self-service online checkout",
+          performed_by: userId,
+        },
+      });
+    } catch {
+      /* ignore */
+    }
+
+    return { ok: true, plan: planUpper };
   });
