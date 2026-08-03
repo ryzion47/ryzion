@@ -32,9 +32,18 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 
 function getCookieDomain() {
   if (typeof window === "undefined") return undefined;
-  const host = window.location.hostname;
-  if (host === "localhost" || host === "127.0.0.1") return undefined;
+  const host = window.location.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1" || host.includes("localhost")) return undefined;
   
+  if (host.endsWith("dev.ryzion.site")) {
+    return ".dev.ryzion.site";
+  }
+  if (host.endsWith("test.ryzion.site")) {
+    return ".test.ryzion.site";
+  }
+  if (host.endsWith("testing.ryzion.site")) {
+    return ".testing.ryzion.site";
+  }
   if (host.endsWith("ryzion.site")) {
     return ".ryzion.site";
   }
