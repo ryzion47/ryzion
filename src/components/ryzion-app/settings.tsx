@@ -284,6 +284,7 @@ export function SettingsPage() {
               {/* Section-specific placeholders that clearly state they route elsewhere */}
               {active === 3 && (
                 <div className="space-y-6">
+                  {/* Studio Plan Banner */}
                   <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
                     <h2 className="text-base font-semibold text-white/90">Studio Plan</h2>
                     <p className="text-xs text-white/40 mt-1">
@@ -292,19 +293,19 @@ export function SettingsPage() {
                     
                     <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/5 bg-white/[0.01] p-4">
                       <div className="flex items-center gap-3">
-                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-semibold">
-                          {currentPlan.toUpperCase() === "FREE" ? "F" : currentPlan.toUpperCase() === "STUDIO" ? "P" : "M"}
+                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white font-semibold">
+                          {currentPlan.toUpperCase() === "FREE" ? "F" : currentPlan.toUpperCase() === "CREATOR" ? "C" : currentPlan.toUpperCase() === "STUDIO" ? "S" : currentPlan.toUpperCase() === "GROWTH" ? "G" : "E"}
                         </span>
                         <div>
                           <div className="text-sm font-semibold text-white/90">
-                            {currentPlan.toUpperCase() === "FREE" ? "Free Plan" : currentPlan.toUpperCase() === "STUDIO" ? "Plus Plan" : "Max Plan"}
+                            {currentPlan.toUpperCase() === "FREE" ? "Free Tier" : currentPlan.toUpperCase() === "CREATOR" ? "Creator Plan" : currentPlan.toUpperCase() === "STUDIO" ? "Studio Plan" : currentPlan.toUpperCase() === "GROWTH" ? "Growth Plan" : "Enterprise Plan"}
                           </div>
                           <div className="text-xs text-white/40 mt-0.5">
                             {currentPlan.toUpperCase() === "FREE" ? "Your studio is currently on the free version" : "Active billing cycle"}
                           </div>
                         </div>
                       </div>
-                      <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-400">
+                      <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-400 animate-pulse">
                         Active
                       </span>
                     </div>
@@ -315,118 +316,120 @@ export function SettingsPage() {
                     <h3 className="text-sm font-medium text-white/70">Compare Plans</h3>
                   </div>
 
-                  <div className="grid gap-6 md:grid-cols-3">
-                    {/* Free Plan Card */}
-                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all ${
-                      currentPlan.toUpperCase() === "FREE" ? "border-white/20 bg-white/[0.04]" : "border-white/5 bg-white/[0.01] hover:border-white/10"
+                  {/* Plan Cards Grid */}
+                  <div className="grid gap-6 grid-cols-1 md:grid-cols-2 xl:grid-cols-4">
+                    {/* Creator Plan */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
+                      currentPlan.toUpperCase() === "CREATOR" ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]" : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
                     }`}>
-                      {currentPlan.toUpperCase() === "FREE" && (
-                        <span className="absolute -top-3 left-6 rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-semibold text-white/90 uppercase tracking-wider">
-                          Current Plan
-                        </span>
-                      )}
-                      <h4 className="text-lg font-semibold text-white/90">Free</h4>
-                      <p className="text-xs text-white/40 mt-1">For new and starting photography studios</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-white/40">Best for Freelancers</span>
+                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">FOUNDER</span>
+                      </div>
+                      <h4 className="text-2xl font-bold text-white mt-3">Creator</h4>
+                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">Perfect for Freelancers and Solo Event Planners.</p>
                       
-                      <div className="mt-4 flex items-baseline gap-1">
-                        <span className="text-3xl font-bold text-white">₹0</span>
-                        <span className="text-xs text-white/40">/ month</span>
+                      <div className="mt-4 min-h-[56px]">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-3xl font-bold text-white">₹374</span>
+                          <span className="text-xs text-white/40 line-through">₹599</span>
+                          <span className="text-xs text-white/40">/ month</span>
+                        </div>
+                        <div className="text-[10px] text-emerald-400 mt-1 font-medium">Billed annually (₹4,499/yr) • Save 20%</div>
                       </div>
 
-                      <ul className="mt-6 space-y-2.5 text-xs text-white/70 flex-1">
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          1 Admin user
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          50 / month Leads
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          15 Wedding projects
-                        </li>
-                        <li className="flex items-center gap-2 opacity-40">
-                          <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
-                          CRM module (disabled)
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          10 GB standard storage
-                        </li>
+                      {/* Main Metrics */}
+                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
+                        <div className="flex justify-between"><span>Organizations:</span><span className="font-semibold text-white">1 Organization</span></div>
+                        <div className="flex justify-between"><span>Team Seats:</span><span className="font-semibold text-white">3 Team Members</span></div>
+                        <div className="flex justify-between"><span>Active Clients:</span><span className="font-semibold text-white">100 Clients</span></div>
+                        <div className="flex justify-between"><span>Active Events:</span><span className="font-semibold text-white">25 Active Events</span></div>
+                      </div>
+
+                      {/* Feature List */}
+                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> 1 Organization Workspace</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Up to 3 Team Seats</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Up to 100 Clients</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Up to 25 Active Events</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Universal Calendar</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Task Management</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Invoice Management</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Standard Email Support</li>
+                        <li className="text-white/30 text-[10px] italic">Storage: Bring Your Own Storage</li>
                       </ul>
 
                       <button
                         onClick={async () => {
-                          setUpdatingPlan("FREE");
+                          setUpdatingPlan("CREATOR");
                           try {
-                            await updateSub({ data: { plan: "FREE" } });
-                            setCurrentPlan("FREE");
-                            toast.success("Downgraded to Free Plan!");
+                            await updateSub({ data: { plan: "CREATOR" } });
+                            setCurrentPlan("CREATOR");
+                            toast.success("Successfully upgraded to Creator Plan!");
                           } catch (err: any) {
-                            toast.error("Failed to downgrade: " + err.message);
+                            toast.error("Failed to upgrade: " + err.message);
                           } finally {
                             setUpdatingPlan(null);
                           }
                         }}
-                        disabled={currentPlan.toUpperCase() === "FREE" || updatingPlan !== null}
-                        className={`mt-8 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
-                          currentPlan.toUpperCase() === "FREE"
+                        disabled={currentPlan.toUpperCase() === "CREATOR" || updatingPlan !== null}
+                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                          currentPlan.toUpperCase() === "CREATOR"
                             ? "bg-white/5 text-white/40 cursor-default"
                             : "bg-white/[0.08] hover:bg-white/15 text-white"
                         }`}
                       >
-                        {updatingPlan === "FREE" ? "Updating..." : currentPlan.toUpperCase() === "FREE" ? "Current Plan" : "Downgrade to Free"}
+                        {updatingPlan === "CREATOR" ? "Updating..." : currentPlan.toUpperCase() === "CREATOR" ? "Current Plan" : "Upgrade to Creator"}
                       </button>
                     </div>
 
-                    {/* Plus Plan Card */}
-                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all ${
-                      currentPlan.toUpperCase() === "STUDIO" ? "border-blue-500/50 bg-blue-500/[0.03]" : "border-white/5 bg-white/[0.01] hover:border-white/10"
+                    {/* Studio Plan */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
+                      currentPlan.toUpperCase() === "STUDIO" ? "border-purple-500 bg-purple-500/[0.03] shadow-[0_0_35px_-5px_rgba(168,85,247,0.15)]" : "border-purple-500/25 bg-white/[0.01] hover:border-purple-500/50 hover:bg-white/[0.02]"
                     }`}>
-                      {currentPlan.toUpperCase() === "STUDIO" && (
-                        <span className="absolute -top-3 left-6 rounded-full bg-blue-500/20 border border-blue-500/30 px-3 py-0.5 text-[10px] font-semibold text-blue-400 uppercase tracking-wider">
-                          Current Plan
-                        </span>
-                      )}
-                      <h4 className="text-lg font-semibold text-white/90">Plus</h4>
-                      <p className="text-xs text-white/40 mt-1">Perfect for growing individual studios</p>
+                      {/* Highlighted Banner */}
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-purple-600 px-3.5 py-0.5 text-[9px] font-bold text-white tracking-widest uppercase">
+                        STUDIO SELECTION
+                      </span>
                       
-                      <div className="mt-4 flex items-baseline gap-2">
-                        <span className="text-3xl font-bold text-white">₹399</span>
-                        <span className="text-xs text-white/40 line-through">₹799</span>
-                        <span className="text-xs text-white/40">/ month</span>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-purple-400">Most Popular</span>
+                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">FOUNDER</span>
+                      </div>
+                      <h4 className="text-2xl font-bold text-white mt-3">Studio</h4>
+                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">The suite for active planning and photography studios.</p>
+                      
+                      <div className="mt-4 min-h-[56px]">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-3xl font-bold text-white">₹749</span>
+                          <span className="text-xs text-white/40 line-through">₹1299</span>
+                          <span className="text-xs text-white/40">/ month</span>
+                        </div>
+                        <div className="text-[10px] text-emerald-400 mt-1 font-medium">Billed annually (₹8,999/yr) • Save 20%</div>
                       </div>
 
-                      <ul className="mt-6 space-y-2.5 text-xs text-white/70 flex-1">
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          2 Admin users
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          10 Team members
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Up to 3 team individual access
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          200 / month Leads
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          50 Wedding projects
-                        </li>
-                        <li className="flex items-center gap-2 font-medium text-emerald-400">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          CRM module unlocked
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Ryzion AI basic assistance
-                        </li>
+                      {/* Main Metrics */}
+                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
+                        <div className="flex justify-between"><span>Organizations:</span><span className="font-semibold text-white">1 Organization</span></div>
+                        <div className="flex justify-between"><span>Team Seats:</span><span className="font-semibold text-white">10 Team Members</span></div>
+                        <div className="flex justify-between"><span>Active Clients:</span><span className="font-semibold text-white">Unlimited Clients</span></div>
+                        <div className="flex justify-between"><span>Active Events:</span><span className="font-semibold text-white">Unlimited Events</span></div>
+                      </div>
+
+                      {/* Feature List */}
+                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
+                        <li className="flex items-center gap-2 font-medium text-purple-300"><span className="text-purple-400">✓</span> Everything in Creator</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Up to 10 Team Seats</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Unlimited Clients & Events</li>
+                        <li className="flex items-center gap-2 text-purple-200"><span className="text-purple-400">✓</span> Client CRM (Unlocked)</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Website Builder & Invites</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Guest Management & RSVPs</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Client Gallery Delivery</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Interactive Client Portal</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Staff Portals & Permissions</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Finance Dashboard & Reports</li>
+                        <li className="flex items-center gap-2 text-purple-200"><span className="text-purple-400">✓</span> Dedicated AI Assistant</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Priority Email Support</li>
                       </ul>
 
                       <button
@@ -435,7 +438,7 @@ export function SettingsPage() {
                           try {
                             await updateSub({ data: { plan: "STUDIO" } });
                             setCurrentPlan("STUDIO");
-                            toast.success("Successfully upgraded to Plus Plan!");
+                            toast.success("Successfully upgraded to Studio Plan!");
                           } catch (err: any) {
                             toast.error("Failed to upgrade: " + err.message);
                           } finally {
@@ -443,63 +446,56 @@ export function SettingsPage() {
                           }
                         }}
                         disabled={currentPlan.toUpperCase() === "STUDIO" || updatingPlan !== null}
-                        className={`mt-8 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
                           currentPlan.toUpperCase() === "STUDIO"
                             ? "bg-white/5 text-white/40 cursor-default"
-                            : "bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20"
+                            : "bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/20"
                         }`}
                       >
-                        {updatingPlan === "STUDIO" ? "Updating..." : currentPlan.toUpperCase() === "STUDIO" ? "Current Plan" : "Upgrade to Plus"}
+                        {updatingPlan === "STUDIO" ? "Updating..." : currentPlan.toUpperCase() === "STUDIO" ? "Current Plan" : "Upgrade to Studio"}
                       </button>
                     </div>
 
-                    {/* Max Plan Card */}
-                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all ${
-                      currentPlan.toUpperCase() === "GROWTH" ? "border-amber-500/50 bg-amber-500/[0.03]" : "border-white/5 bg-white/[0.01] hover:border-white/10"
+                    {/* Growth Plan */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
+                      currentPlan.toUpperCase() === "GROWTH" ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]" : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
                     }`}>
-                      {currentPlan.toUpperCase() === "GROWTH" && (
-                        <span className="absolute -top-3 left-6 rounded-full bg-amber-500/20 border border-amber-500/30 px-3 py-0.5 text-[10px] font-semibold text-amber-400 uppercase tracking-wider">
-                          Current Plan
-                        </span>
-                      )}
-                      <h4 className="text-lg font-semibold text-white/90">Max</h4>
-                      <p className="text-xs text-white/40 mt-1">Unlimited scale for top wedding studios</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-white/40">Advanced Scale</span>
+                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">FOUNDER</span>
+                      </div>
+                      <h4 className="text-2xl font-bold text-white mt-3">Growth</h4>
+                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">Payroll and workflow automation tools for scaling agencies.</p>
                       
-                      <div className="mt-4 flex items-baseline gap-2">
-                        <span className="text-3xl font-bold text-white">₹899</span>
-                        <span className="text-xs text-white/40 line-through">₹1,200</span>
-                        <span className="text-xs text-white/40">/ month</span>
+                      <div className="mt-4 min-h-[56px]">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-3xl font-bold text-white">₹1499</span>
+                          <span className="text-xs text-white/40 line-through">₹2499</span>
+                          <span className="text-xs text-white/40">/ month</span>
+                        </div>
+                        <div className="text-[10px] text-emerald-400 mt-1 font-medium">Billed annually (₹17,999/yr) • Save 20%</div>
                       </div>
 
-                      <ul className="mt-6 space-y-2.5 text-xs text-white/70 flex-1">
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          5 Admin users
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Unlimited Team members
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Up to 10 team individual access
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Unlimited Leads
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Unlimited Wedding projects
-                        </li>
-                        <li className="flex items-center gap-2 font-medium text-amber-400">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          CRM module unlocked
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Ryzion AI Pro (Copilot & forecasting)
-                        </li>
+                      {/* Main Metrics */}
+                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
+                        <div className="flex justify-between"><span>Organizations:</span><span className="font-semibold text-white">1 Organization</span></div>
+                        <div className="flex justify-between"><span>Team Seats:</span><span className="font-semibold text-white">30 Team Members</span></div>
+                        <div className="flex justify-between"><span>Active Clients:</span><span className="font-semibold text-white">Unlimited Clients</span></div>
+                        <div className="flex justify-between"><span>Active Events:</span><span className="font-semibold text-white">Unlimited Events</span></div>
+                      </div>
+
+                      {/* Feature List */}
+                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
+                        <li className="flex items-center gap-2 font-medium text-purple-300"><span className="text-purple-400">✓</span> Everything in Studio</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Up to 30 Team Seats</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Studio Payroll & Compensation</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Staff Attendance & HR Tracker</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Leave & Document Management</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Advanced Workflow Automation</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Developer API & Webhooks</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> WhatsApp & SMS Campaign</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Advanced Analytics Reports</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Priority Customer Support</li>
                       </ul>
 
                       <button
@@ -508,7 +504,7 @@ export function SettingsPage() {
                           try {
                             await updateSub({ data: { plan: "GROWTH" } });
                             setCurrentPlan("GROWTH");
-                            toast.success("Successfully upgraded to Max Plan!");
+                            toast.success("Successfully upgraded to Growth Plan!");
                           } catch (err: any) {
                             toast.error("Failed to upgrade: " + err.message);
                           } finally {
@@ -516,13 +512,73 @@ export function SettingsPage() {
                           }
                         }}
                         disabled={currentPlan.toUpperCase() === "GROWTH" || updatingPlan !== null}
-                        className={`mt-8 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
                           currentPlan.toUpperCase() === "GROWTH"
                             ? "bg-white/5 text-white/40 cursor-default"
-                            : "bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/20"
+                            : "bg-white/[0.08] hover:bg-white/15 text-white"
                         }`}
                       >
-                        {updatingPlan === "GROWTH" ? "Updating..." : currentPlan.toUpperCase() === "GROWTH" ? "Current Plan" : "Upgrade to Max"}
+                        {updatingPlan === "GROWTH" ? "Updating..." : currentPlan.toUpperCase() === "GROWTH" ? "Current Plan" : "Upgrade to Growth"}
+                      </button>
+                    </div>
+
+                    {/* Enterprise Plan */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
+                      currentPlan.toUpperCase() === "ENTERPRISE" ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]" : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
+                    }`}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-white/40">Enterprise Grade</span>
+                      </div>
+                      <h4 className="text-2xl font-bold text-white mt-3">Enterprise</h4>
+                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">Custom capabilities for high-volume groups and networks.</p>
+                      
+                      <div className="mt-4 min-h-[56px] flex flex-col justify-center">
+                        <span className="text-3xl font-bold text-white">Custom</span>
+                        <div className="text-[10px] text-white/40 mt-1 font-medium">Billed annually • Custom quotes</div>
+                      </div>
+
+                      {/* Main Metrics */}
+                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
+                        <div className="flex justify-between"><span>Organizations:</span><span className="font-semibold text-white">Unlimited Orgs</span></div>
+                        <div className="flex justify-between"><span>Team Seats:</span><span className="font-semibold text-white">Unlimited Seats</span></div>
+                        <div className="flex justify-between"><span>Active Clients:</span><span className="font-semibold text-white">Unlimited Clients</span></div>
+                        <div className="flex justify-between"><span>Active Events:</span><span className="font-semibold text-white">Unlimited Events</span></div>
+                      </div>
+
+                      {/* Feature List */}
+                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
+                        <li className="flex items-center gap-2 font-medium text-purple-300"><span className="text-purple-400">✓</span> Everything in Growth</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Unlimited Organizations & Users</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> White Label & Custom Branding</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> SSO & Directory Integration</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Dedicated Infrastructure & SLAs</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Dedicated Account Manager</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Staff Training & Workshops</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Unlimited Custom Storage</li>
+                        <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Custom Third-party Integrations</li>
+                      </ul>
+
+                      <button
+                        onClick={async () => {
+                          setUpdatingPlan("ENTERPRISE");
+                          try {
+                            await updateSub({ data: { plan: "ENTERPRISE" } });
+                            setCurrentPlan("ENTERPRISE");
+                            toast.success("Successfully upgraded to Enterprise Plan!");
+                          } catch (err: any) {
+                            toast.error("Failed to upgrade: " + err.message);
+                          } finally {
+                            setUpdatingPlan(null);
+                          }
+                        }}
+                        disabled={currentPlan.toUpperCase() === "ENTERPRISE" || updatingPlan !== null}
+                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                          currentPlan.toUpperCase() === "ENTERPRISE"
+                            ? "bg-white/5 text-white/40 cursor-default"
+                            : "bg-white/[0.08] hover:bg-white/15 text-white"
+                        }`}
+                      >
+                        {updatingPlan === "ENTERPRISE" ? "Updating..." : currentPlan.toUpperCase() === "ENTERPRISE" ? "Current Plan" : "Upgrade to Enterprise"}
                       </button>
                     </div>
                   </div>
