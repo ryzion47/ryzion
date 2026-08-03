@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
-import { detectDomainContext, getHostname, getDomainUrl } from "../../lib/domain";
+import { detectDomainContext, getHostname, getDomainUrl, isProductionDomain } from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -64,8 +64,7 @@ export function clearSessionUserCache() {
 export async function performSignOutRedirect(navigate: any) {
   clearSessionUserCache();
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-  const isLocal = host === "localhost" || host === "127.0.0.1";
-  if (!isLocal && !host.endsWith(".vercel.app")) {
+  if (isProductionDomain(host)) {
     window.location.href = `${getDomainUrl("login")}/logout`;
   } else {
     await supabase.auth.signOut();
@@ -386,8 +385,7 @@ export function Layout({
   useEffect(() => {
     const redirectToLogin = () => {
       const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-      const isLocal = host === "localhost" || host === "127.0.0.1";
-      if (!isLocal && !host.endsWith(".vercel.app")) {
+      if (isProductionDomain(host)) {
         const loginUrl = getDomainUrl("login");
         window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
       } else {
@@ -427,9 +425,7 @@ export function Layout({
     // Subdomain Role-Based Enforcement Redirects
     const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
     const context = detectDomainContext(host);
-    const isLocal = host === "localhost" || host === "127.0.0.1";
-
-    if (!isLocal && !host.endsWith(".vercel.app")) {
+    if (isProductionDomain(host)) {
       if (user.role === "superadmin") {
         if (context !== "app") {
           window.location.href = "https://app.ryzion.site/app/admin";

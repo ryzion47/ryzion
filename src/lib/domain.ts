@@ -43,6 +43,44 @@ export function detectDomainContext(host: string): DomainContext {
   return "marketing";
 }
 
+/**
+ * Checks if the host is a production domain (not local dev, staging, dev, test, or preview branches).
+ */
+export function isProductionDomain(host?: string): boolean {
+  const hostname = getHostname(host).toLowerCase();
+  
+  // Local host check
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname.includes("localhost") ||
+    hostname.endsWith(".local")
+  ) {
+    return false;
+  }
+  
+  // Vercel preview domains check
+  if (hostname.endsWith(".vercel.app")) {
+    return false;
+  }
+  
+  // Staging/Dev subdomains check (dev.*, test.*, testing.*)
+  if (
+    hostname.startsWith("dev.") ||
+    hostname.startsWith("test.") ||
+    hostname.startsWith("testing.")
+  ) {
+    return false;
+  }
+  
+  // Check if it's our apex or a production subdomain of ryzion.site
+  if (hostname === "ryzion.site" || hostname === "www.ryzion.site" || hostname.endsWith(".ryzion.site")) {
+    return true;
+  }
+  
+  return false;
+}
+
 // Subdomain Context Helpers
 export const isMarketing = (host?: string) => detectDomainContext(getHostname(host)) === "marketing";
 export const isLogin = (host?: string) => detectDomainContext(getHostname(host)) === "login";
@@ -140,9 +178,8 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
   const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-  const isLocal = host === "localhost" || host === "127.0.0.1";
 
-  if (!isLocal && !host.endsWith(".vercel.app")) {
+  if (isProductionDomain(host)) {
     if (isSuperadmin) {
       window.location.href = "https://app.ryzion.site/app/admin";
     } else if (profile?.user_type === "STUDIO") {

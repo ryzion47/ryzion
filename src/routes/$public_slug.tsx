@@ -6,14 +6,14 @@ import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
 import { WEBSITE_TEMPLATES, instantiateTemplate } from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
-import { getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
+import { getHostname, detectDomainContext, getDomainUrl, isProductionDomain } from "../lib/domain";
 
 export const Route = createFileRoute("/$public_slug")({
-  beforeLoad: ({ params }) => {
-    const host = getHostname();
-    const context = detectDomainContext(host);
+  beforeLoad: ({ params, context }) => {
+    const host = getHostname(context?.host);
+    const domainContext = detectDomainContext(host);
 
-    if (context === "marketing" && host !== "localhost" && host !== "127.0.0.1" && !host.endsWith(".vercel.app")) {
+    if (isProductionDomain(host) && domainContext === "marketing") {
       const eventUrl = getDomainUrl("event");
       if (typeof window !== "undefined") {
         window.location.href = `${eventUrl}/${params.public_slug}`;

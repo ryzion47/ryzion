@@ -4,15 +4,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { Mail, ArrowRight, Loader2, Sparkles, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
-import { getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
+import { getHostname, detectDomainContext, getDomainUrl, isProductionDomain } from "../lib/domain";
 
 export const Route = createFileRoute("/forgot-password")({
   beforeLoad: ({ context }) => {
     const host = getHostname(context?.host);
     const domainContext = detectDomainContext(host);
-    const isLocal = host === "localhost" || host === "127.0.0.1" || host.includes("localhost");
 
-    if (domainContext !== "login" && !isLocal && !host.endsWith(".vercel.app")) {
+    if (isProductionDomain(host) && domainContext !== "login") {
       const loginUrl = getDomainUrl("login");
       throw redirect({ href: `${loginUrl}/forgot-password` });
     }
