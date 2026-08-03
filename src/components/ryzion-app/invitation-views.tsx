@@ -33,6 +33,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import {
   getInvitationAccount,
   updateInvitationAccount,
@@ -44,6 +45,9 @@ import {
   updateInvitationSlug,
   selectInvitationTemplate,
   updateBuilderDocument,
+  getInvitationGuests,
+  addInvitationGuest,
+  deleteInvitationGuest,
 } from "@/lib/invitation.functions";
 import {
   WEBSITE_TEMPLATES,
@@ -614,61 +618,251 @@ export function InvitationGallery() {
    5. GUESTS VIEW
    ============================================================ */
 export function InvitationGuests() {
-  const [guests, setGuests] = useState<any[]>([
-    { id: 1, name: "Amit Sharma", email: "amit@gmail.com", side: "Bride", rsvpStatus: "Going" },
-    { id: 2, name: "Sneha Patel", email: "sneha@yahoo.com", side: "Groom", rsvpStatus: "Pending" },
-  ]);
+  const queryClient = useQueryClient();
+  const getGuests = useServerFn(getInvitationGuests);
+  const addGuest = useServerFn(addInvitationGuest);
+  const deleteGuest = useServerFn(deleteInvitationGuest);
+  const getAccount = useServerFn(getInvitationAccount);
+
+  const { data: guests, isLoading } = useQuery({
+    queryKey: ["invitation-guests"],
+    queryFn: () => getGuests(),
+  });
+
+  const { data: account } = useQuery({
+    queryKey: ["invitation-account"],
+    queryFn: () => getAccount(),
+  });
+
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [side, setSide] = useState<"Bride" | "Groom" | "Both">("Bride");
+  const [rsvpStatus, setRsvpStatus] = useState<"Pending" | "Going" | "Not Going" | "Maybe">("Pending");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleAddGuest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSubmitting(true);
+    try {
+      await addGuest({
+        data: {
+          name: name.trim(),
+          email: email.trim() || undefined,
+          side,
+          rsvpStatus,
+        },
+      });
+      toast.success("Guest added successfully!");
+      setIsAddModalOpen(false);
+      setName("");
+      setEmail("");
+      setSide("Bride");
+      setRsvpStatus("Pending");
+      queryClient.invalidateQueries({ queryKey: ["invitation-guests"] });
+    } catch (err: any) {
+      toast.error(err.message || "Failed to add guest");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm("Are you sure you want to remove this guest?")) return;
+    try {
+      await deleteGuest({ data: { id } });
+      toast.success("Guest removed.");
+      queryClient.invalidateQueries({ queryKey: ["invitation-guests"] });
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete guest");
+    }
+  }
+
+  function handleCopyLink(guestId: string) {
+    const base = window.location.origin;
+    const slugVal = account?.slug || "wedding-invitation";
+    const rsvpLink = `${base}/${slugVal}?g=${guestId}`;
+    navigator.clipboard.writeText(rsvpLink);
+    toast.success("RSVP link copied to clipboard!");
+  }
 
   return (
     <InvitationViewWrapper activeTab="guests" title="Wedding Guests">
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight">Guest List</h2>
+            <h2 className="text-2xl font-semibold tracking-tight text-white">Guest List</h2>
             <p className="text-sm text-white/50 mt-1">
               Manage attendees, family members, and invitation links.
             </p>
           </div>
-          <button className="rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold flex items-center gap-1 hover:bg-white/90">
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold flex items-center gap-1 hover:bg-white/90 transition shadow-lg"
+          >
             <Plus className="h-4 w-4" /> Add Guest
           </button>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.01] overflow-hidden">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-white/10 bg-white/[0.03] text-white/60 font-semibold">
-                <th className="p-4">Name</th>
-                <th className="p-4">Email</th>
-                <th className="p-4">Side</th>
-                <th className="p-4">RSVP</th>
-                <th className="p-4 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-white/80">
-              {guests.map((g) => (
-                <tr key={g.id}>
-                  <td className="p-4 font-medium">{g.name}</td>
-                  <td className="p-4">{g.email}</td>
-                  <td className="p-4">{g.side}</td>
-                  <td className="p-4 capitalize">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded text-[10px] ${g.rsvpStatus === "Going" ? "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" : "bg-yellow-500/10 text-yellow-300 border border-yellow-500/20"}`}
-                    >
-                      {g.rsvpStatus}
-                    </span>
-                  </td>
-                  <td className="p-4 text-right">
-                    <button className="text-red-400 hover:text-red-300 transition">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </td>
+        {isLoading ? (
+          <div className="flex justify-center p-12">
+            <Loader2 className="h-6 w-6 animate-spin opacity-50 text-rose-400" />
+          </div>
+        ) : !guests || guests.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.01] p-12 text-center text-xs text-white/40">
+            No guests added yet. Click "Add Guest" to build your wedding list.
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.01] overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-white/10 bg-white/[0.03] text-white/60 font-semibold">
+                  <th className="p-4">Name</th>
+                  <th className="p-4">Email</th>
+                  <th className="p-4">Side</th>
+                  <th className="p-4">RSVP</th>
+                  <th className="p-4 text-right">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-white/5 text-white/80">
+                {guests.map((g: any) => (
+                  <tr key={g.id} className="hover:bg-white/[0.01] transition">
+                    <td className="p-4 font-medium text-white">{g.name}</td>
+                    <td className="p-4 text-white/50">{g.email || "N/A"}</td>
+                    <td className="p-4">{g.side}</td>
+                    <td className="p-4 capitalize">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          g.rsvp_status === "Going"
+                            ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                            : g.rsvp_status === "Not Going"
+                              ? "bg-rose-500/10 text-rose-300 border-rose-500/20"
+                              : g.rsvp_status === "Maybe"
+                                ? "bg-amber-500/10 text-amber-300 border-amber-500/20"
+                                : "bg-white/5 text-white/40 border-white/10"
+                        }`}
+                      >
+                        {g.rsvp_status}
+                      </span>
+                    </td>
+                    <td className="p-4 text-right flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => handleCopyLink(g.id)}
+                        title="Copy Guest RSVP Link"
+                        className="text-white/40 hover:text-white transition p-1"
+                      >
+                        <LinkIcon className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(g.id)}
+                        className="text-red-400 hover:text-red-300 transition p-1"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
+
+      {/* Add Guest Modal */}
+      <AnimatePresence>
+        {isAddModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0d0d0f]/90 p-6 shadow-2xl text-xs space-y-4"
+            >
+              <div className="flex justify-between items-center">
+                <h3 className="text-lg font-bold text-white">Add Wedding Guest</h3>
+                <button
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="text-white/40 hover:text-white text-lg font-bold p-1"
+                >
+                  &times;
+                </button>
+              </div>
+
+              <form onSubmit={handleAddGuest} className="space-y-4">
+                <label className="block">
+                  <span className="text-[11px] text-white/50">Guest Full Name *</span>
+                  <input
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Enter full name"
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="text-[11px] text-white/50">Email Address (Optional)</span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter email address"
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <label className="block">
+                    <span className="text-[11px] text-white/50">Side Designation</span>
+                    <select
+                      value={side}
+                      onChange={(e: any) => setSide(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
+                    >
+                      <option value="Bride">Bride Side</option>
+                      <option value="Groom">Groom Side</option>
+                      <option value="Both">Both Sides</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[11px] text-white/50">RSVP Status</span>
+                    <select
+                      value={rsvpStatus}
+                      onChange={(e: any) => setRsvpStatus(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm text-white/80 outline-none focus:border-rose-500/50"
+                    >
+                      <option value="Pending">Pending</option>
+                      <option value="Going">Going (Attending)</option>
+                      <option value="Not Going">Not Going</option>
+                      <option value="Maybe">Maybe</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddModalOpen(false)}
+                    className="rounded-xl border border-white/10 px-4 py-2 hover:bg-white/5 text-white/80 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="rounded-xl bg-white text-black px-4 py-2 font-semibold hover:bg-white/90 flex items-center gap-1.5"
+                  >
+                    {submitting && <Loader2 className="h-3 w-3 animate-spin" />}
+                    Add Guest
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </InvitationViewWrapper>
   );
 }
@@ -677,19 +871,163 @@ export function InvitationGuests() {
    6. RSVP RESPONSES VIEW
    ============================================================ */
 export function InvitationRsvp() {
+  const getGuests = useServerFn(getInvitationGuests);
+  const { data: guests, isLoading } = useQuery({
+    queryKey: ["invitation-guests"],
+    queryFn: () => getGuests(),
+  });
+
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [sideFilter, setSideFilter] = useState<string>("ALL");
+
+  if (isLoading) {
+    return (
+      <InvitationViewWrapper activeTab="rsvp" title="RSVP Responses">
+        <div className="flex justify-center p-12">
+          <Loader2 className="h-6 w-6 animate-spin opacity-50 text-rose-400" />
+        </div>
+      </InvitationViewWrapper>
+    );
+  }
+
+  const list = guests || [];
+  
+  // Calculate summary metrics
+  const total = list.length;
+  const going = list.filter((g: any) => g.rsvp_status === "Going").length;
+  const declined = list.filter((g: any) => g.rsvp_status === "Not Going").length;
+  const maybe = list.filter((g: any) => g.rsvp_status === "Maybe").length;
+  const pending = list.filter((g: any) => g.rsvp_status === "Pending").length;
+
+  const filtered = list.filter((g: any) => {
+    const matchStatus = statusFilter === "ALL" || g.rsvp_status === statusFilter;
+    const matchSide = sideFilter === "ALL" || g.side === sideFilter;
+    return matchStatus && matchSide;
+  });
+
   return (
     <InvitationViewWrapper activeTab="rsvp" title="RSVP Responses">
-      <div className="mx-auto max-w-5xl space-y-6 pt-4">
+      <div className="mx-auto max-w-5xl space-y-6 pt-4 text-xs">
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight">RSVP Tracker</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-white">RSVP Tracker</h2>
           <p className="text-sm text-white/50 mt-1">
-            RSVP answers will update automatically as guests fill out your digital invite forms.
+            Track RSVP replies and custom details sent from guests on your digital invite website.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 p-12 text-center text-xs text-white/40">
-          No RSVP responses received yet. Share your wedding URL to collect details.
+        {/* Analytics Card Grid */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="p-4 rounded-2xl border border-white/10 bg-white/[0.02] text-center">
+            <span className="text-white/40 block text-[10px] uppercase font-bold tracking-wider">Total Invited</span>
+            <span className="text-2xl font-bold text-white mt-1 block">{total}</span>
+          </div>
+          <div className="p-4 rounded-2xl border border-emerald-500/10 bg-emerald-500/[0.02] text-center">
+            <span className="text-emerald-400/40 block text-[10px] uppercase font-bold tracking-wider">Attending</span>
+            <span className="text-2xl font-bold text-emerald-400 mt-1 block">{going}</span>
+          </div>
+          <div className="p-4 rounded-2xl border border-rose-500/10 bg-rose-500/[0.02] text-center">
+            <span className="text-rose-400/40 block text-[10px] uppercase font-bold tracking-wider">Declined</span>
+            <span className="text-2xl font-bold text-rose-400 mt-1 block">{declined}</span>
+          </div>
+          <div className="p-4 rounded-2xl border border-amber-500/10 bg-amber-500/[0.02] text-center">
+            <span className="text-amber-400/40 block text-[10px] uppercase font-bold tracking-wider">Maybe</span>
+            <span className="text-2xl font-bold text-amber-400 mt-1 block">{maybe}</span>
+          </div>
+          <div className="p-4 rounded-2xl border border-white/5 bg-white/[0.01] text-center col-span-2 md:col-span-1">
+            <span className="text-white/30 block text-[10px] uppercase font-bold tracking-wider">Awaiting Reply</span>
+            <span className="text-2xl font-bold text-white/60 mt-1 block">{pending}</span>
+          </div>
         </div>
+
+        {/* Filter controls */}
+        <div className="flex gap-4 items-center bg-white/[0.02] border border-white/10 p-3 rounded-2xl">
+          <label className="flex items-center gap-2">
+            <span className="text-[10px] text-white/50 uppercase font-bold">RSVP Status:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-[#0a0a0b] border border-white/10 rounded-lg p-1.5 text-xs text-white/80 outline-none"
+            >
+              <option value="ALL">All Responses</option>
+              <option value="Going">Attending (Going)</option>
+              <option value="Not Going">Declined (Not Going)</option>
+              <option value="Maybe">Maybe</option>
+              <option value="Pending">Awaiting Reply</option>
+            </select>
+          </label>
+
+          <label className="flex items-center gap-2">
+            <span className="text-[10px] text-white/50 uppercase font-bold">Side:</span>
+            <select
+              value={sideFilter}
+              onChange={(e) => setSideFilter(e.target.value)}
+              className="bg-[#0a0a0b] border border-white/10 rounded-lg p-1.5 text-xs text-white/80 outline-none"
+            >
+              <option value="ALL">All Sides</option>
+              <option value="Bride">Bride Side</option>
+              <option value="Groom">Groom Side</option>
+              <option value="Both">Both Sides</option>
+            </select>
+          </label>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 p-12 text-center text-white/40 bg-white/[0.01]">
+            No responses match the active filters.
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.01] overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-white/10 bg-white/[0.03] text-white/60 font-semibold">
+                  <th className="p-4">Guest</th>
+                  <th className="p-4">Designation</th>
+                  <th className="p-4">RSVP Response</th>
+                  <th className="p-4">Meal Preference</th>
+                  <th className="p-4">Guest Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 text-white/80">
+                {filtered.map((g: any) => (
+                  <tr key={g.id} className="hover:bg-white/[0.01] transition">
+                    <td className="p-4">
+                      <div className="font-semibold text-white">{g.name}</div>
+                      {g.email && <div className="text-[10px] text-white/40 mt-0.5">{g.email}</div>}
+                    </td>
+                    <td className="p-4">{g.side} Side</td>
+                    <td className="p-4">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          g.rsvp_status === "Going"
+                            ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                            : g.rsvp_status === "Not Going"
+                              ? "bg-rose-500/10 text-rose-300 border-rose-500/20"
+                              : g.rsvp_status === "Maybe"
+                                ? "bg-amber-500/10 text-amber-300 border-amber-500/20"
+                                : "bg-white/5 text-white/40 border-white/10"
+                        }`}
+                      >
+                        {g.rsvp_status === "Going" ? "Joyfully yes" : g.rsvp_status === "Not Going" ? "Can't come" : g.rsvp_status === "Maybe" ? "Maybe" : "Awaiting response"}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      {g.food_preference ? (
+                        <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/70 text-[10px] uppercase font-medium">
+                          {g.food_preference.replace("_", "-").toLowerCase()}
+                        </span>
+                      ) : (
+                        <span className="text-white/20">-</span>
+                      )}
+                    </td>
+                    <td className="p-4 text-white/60 italic max-w-xs truncate" title={g.notes}>
+                      {g.notes || <span className="text-white/20">No note left</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </InvitationViewWrapper>
   );

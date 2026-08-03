@@ -30,7 +30,7 @@ export default defineConfig({
     tailwindcss(),
     !isTest &&
     nitro({
-      defaultPreset: "cloudflare-module",
+      defaultPreset: process.env.VERCEL ? "vercel" : "cloudflare-module",
     }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ].filter(Boolean) as any[],

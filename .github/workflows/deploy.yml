@@ -1,0 +1,39 @@
+name: Ryzion CI/CD Validation
+
+on:
+  push:
+    branches: [ main, develop, testing ]
+  pull_request:
+    branches: [ main, develop, testing ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Lint Code
+        run: npm run lint
+
+      - name: TypeScript Compilation Check
+        run: npx tsc --noEmit
+
+      - name: Run Unit Tests
+        run: npm run test
+
+      - name: Build Application
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: "https://mock-project.supabase.co"
+          VITE_SUPABASE_ANON_KEY: "mock-anon-key"
+          VITE_APP_ENV: "production"

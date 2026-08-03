@@ -651,21 +651,30 @@ export const listClients = createServerFn({ method: "GET" })
     // Fetch leads details linked to clients
     const { data: leads } = await (supabaseAdmin as any)
       .from("crm_leads")
-      .select("id, client_user_id, wedding_date, is_features_unlocked, is_album_submitted")
+      .select("id, client_user_id, wedding_date, is_features_unlocked, is_album_submitted, couple_name")
       .eq("organization_id", orgId);
 
-    // Fetch album selections
-    const { data: selections } = await (supabaseAdmin as any)
-      .from("client_album_selections")
-      .select("client_user_id, is_selected")
+    // Fetch projects
+    const { data: projects } = await supabaseAdmin
+      .from("projects")
+      .select("id, name")
       .eq("organization_id", orgId);
+
+    // Fetch albums
+    const { data: albums } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("id, project_id");
+
+    const albumToProject = new Map<string, string>();
+    (albums ?? []).forEach((a: any) => {
+      albumToProject.set(a.id, a.project_id);
+    });
 
     // Fetch total images
-    const { count: totalImages } = await supabaseAdmin
+    const { data: allImages } = await supabaseAdmin
       .from("storage_assets")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", orgId)
-      .like("mime", "image/%");
+      .select("id, album_id, starred")
+      .eq("organization_id", orgId);
 
     const leadsMap = new Map<string, any>();
     (leads ?? []).forEach((l: any) => {
@@ -674,17 +683,29 @@ export const listClients = createServerFn({ method: "GET" })
       }
     });
 
-    const selectionCountMap = new Map<string, number>();
-    (selections ?? []).forEach((s: any) => {
-      if (s.is_selected && s.client_user_id) {
-        const curr = selectionCountMap.get(s.client_user_id) ?? 0;
-        selectionCountMap.set(s.client_user_id, curr + 1);
-      }
-    });
-
     return (members ?? []).map((m: any) => {
       const clientLead = leadsMap.get(m.user_id);
       const prof = profilesMap.get(m.user_id);
+
+      // Match project
+      const cName = clientLead?.couple_name || prof?.full_name || "";
+      const proj = (projects ?? []).find(
+        (p: any) =>
+          p.name.toLowerCase() === cName.toLowerCase() ||
+          p.name.toLowerCase().includes(cName.toLowerCase()) ||
+          cName.toLowerCase().includes(p.name.toLowerCase())
+      );
+
+      let albumSelectedCount = 0;
+      let albumTotalCount = 0;
+
+      if (proj) {
+        const projAlbums = (albums ?? []).filter((a: any) => a.project_id === proj.id).map((a: any) => a.id);
+        const projAssets = (allImages ?? []).filter((img: any) => img.album_id && projAlbums.includes(img.album_id));
+        albumSelectedCount = projAssets.filter((img: any) => img.starred).length;
+        albumTotalCount = projAssets.length;
+      }
+
       return {
         id: m.user_id,
         email: prof?.email,
@@ -694,8 +715,8 @@ export const listClients = createServerFn({ method: "GET" })
         weddingDate: clientLead?.wedding_date ?? null,
         isFeaturesUnlocked: clientLead?.is_features_unlocked ?? false,
         isAlbumSubmitted: clientLead?.is_album_submitted ?? false,
-        albumSelectedCount: selectionCountMap.get(m.user_id) ?? 0,
-        albumTotalCount: totalImages ?? 0,
+        albumSelectedCount,
+        albumTotalCount,
       };
     });
   });

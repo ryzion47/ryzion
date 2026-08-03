@@ -63,3 +63,6 @@ src/scripts/
 # Personal notes
 TODOS.md
 *.local
+
+# Vercel
+.vercel/

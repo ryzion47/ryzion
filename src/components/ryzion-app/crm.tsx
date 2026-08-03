@@ -835,6 +835,23 @@ function CreateLeadDialog({
     score: 60,
     stage_id: stages[0]?.id ?? "",
   });
+
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  const validateEmail = (val: string) => {
+    if (!val) {
+      setEmailError(null);
+      return true;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(val)) {
+      setEmailError("Invalid email format");
+      return false;
+    }
+    setEmailError(null);
+    return true;
+  };
+
   return (
     <>
       <motion.div
@@ -872,8 +889,12 @@ function CreateLeadDialog({
             <Field
               label="Email"
               value={form.contact_email}
-              onChange={(v) => setForm({ ...form, contact_email: v })}
+              onChange={(v) => {
+                setForm({ ...form, contact_email: v });
+                validateEmail(v);
+              }}
               placeholder="hello@example.com"
+              error={emailError}
             />
             <Field
               label="Phone"
@@ -922,8 +943,11 @@ function CreateLeadDialog({
             </div>
           </div>
           <button
-            disabled={!form.couple_name || submitting}
-            onClick={() =>
+            disabled={!form.couple_name || submitting || !!emailError}
+            onClick={() => {
+              if (form.contact_email && !validateEmail(form.contact_email)) {
+                return;
+              }
               onSubmit({
                 couple_name: form.couple_name,
                 contact_email: form.contact_email || null,
@@ -934,8 +958,8 @@ function CreateLeadDialog({
                 budget_amount: form.budget_amount ? Number(form.budget_amount) : null,
                 score: Number(form.score) || 60,
                 stage_id: form.stage_id || undefined,
-              })
-            }
+              });
+            }}
             className="mt-6 w-full h-10 rounded-xl bg-white text-black text-[13px] font-medium hover:bg-white/90 disabled:opacity-40"
           >
             {submitting ? "Creating…" : "Create lead"}
@@ -954,6 +978,7 @@ function Field({
   type = "text",
   wide,
   required,
+  error,
 }: {
   label: string;
   value: string | number;
@@ -962,18 +987,24 @@ function Field({
   type?: string;
   wide?: boolean;
   required?: boolean;
+  error?: string | null;
 }) {
   return (
     <div className={wide ? "col-span-2" : ""}>
-      <label className="text-[10.5px] uppercase tracking-widest text-white/40">
-        {label} {required && <span className="text-rose-400">*</span>}
-      </label>
+      <div className="flex justify-between items-center">
+        <label className="text-[10.5px] uppercase tracking-widest text-white/40">
+          {label} {required && <span className="text-rose-400">*</span>}
+        </label>
+        {error && <span className="text-[9.5px] text-rose-400 font-medium">{error}</span>}
+      </div>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="mt-1.5 w-full h-9 rounded-lg bg-white/[0.03] border border-[var(--op-line-strong)] text-[13px] px-2.5 outline-none placeholder:text-white/25 focus:border-white/25"
+        className={`mt-1.5 w-full h-9 rounded-lg bg-white/[0.03] border text-[13px] px-2.5 outline-none placeholder:text-white/25 focus:border-white/25 transition-colors ${
+          error ? "border-rose-500/50 focus:border-rose-500/80" : "border-[var(--op-line-strong)]"
+        }`}
       />
     </div>
   );

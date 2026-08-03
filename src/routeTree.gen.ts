@@ -40,6 +40,7 @@ import { Route as AppTasksRouteImport } from './routes/app.tasks'
 import { Route as AppTeamRouteImport } from './routes/app.team'
 import { Route as AppVendorRouteImport } from './routes/app.vendor'
 import { Route as AppWelcomeRouteImport } from './routes/app.welcome'
+import { Route as ClientProjectIdRouteImport } from './routes/client.$projectId'
 import { Route as InvitationsIndexRouteImport } from './routes/invitations.index'
 import { Route as InvitationsBillingRouteImport } from './routes/invitations.billing'
 import { Route as InvitationsBuilderRouteImport } from './routes/invitations.builder'
@@ -55,6 +56,8 @@ import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
 import { Route as ApiPublicReadyRouteImport } from './routes/api/public/ready'
 import { Route as ApiPublicSeedDemoRouteImport } from './routes/api/public/seed-demo'
 import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/seed-dev-admin'
+import { Route as AppProjectsIndexRouteImport } from './routes/app.projects.index'
+import { Route as AppProjectsProjectIdRouteImport } from './routes/app.projects.$projectId'
 import { Route as ApiPublicWebhooksRazorpayRouteImport } from './routes/api/public/webhooks.razorpay'
 import { Route as AppFinanceInvoicesInvoiceIdRouteImport } from './routes/app.finance.invoices.$invoiceId'
 
@@ -213,6 +216,11 @@ const AppWelcomeRoute = AppWelcomeRouteImport.update({
   path: '/app/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClientProjectIdRoute = ClientProjectIdRouteImport.update({
+  id: '/client/$projectId',
+  path: '/client/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InvitationsIndexRoute = InvitationsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -289,6 +297,16 @@ const ApiPublicSeedDevAdminRoute = ApiPublicSeedDevAdminRouteImport.update({
   path: '/api/public/seed-dev-admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppProjectsRoute,
+} as any)
+const AppProjectsProjectIdRoute = AppProjectsProjectIdRouteImport.update({
+  id: '/$projectId',
+  path: '/$projectId',
+  getParentRoute: () => AppProjectsRoute,
+} as any)
 const ApiPublicWebhooksRazorpayRoute =
   ApiPublicWebhooksRazorpayRouteImport.update({
     id: '/api/public/webhooks/razorpay',
@@ -325,7 +343,7 @@ export interface FileRoutesByFullPath {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
-  '/app/projects': typeof AppProjectsRoute
+  '/app/projects': typeof AppProjectsRouteWithChildren
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
@@ -333,6 +351,7 @@ export interface FileRoutesByFullPath {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -349,6 +368,8 @@ export interface FileRoutesByFullPath {
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
+  '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/app/projects/': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -374,7 +395,6 @@ export interface FileRoutesByTo {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
@@ -382,6 +402,7 @@ export interface FileRoutesByTo {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -398,6 +419,8 @@ export interface FileRoutesByTo {
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
+  '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/app/projects': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -425,7 +448,7 @@ export interface FileRoutesById {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
-  '/app/projects': typeof AppProjectsRoute
+  '/app/projects': typeof AppProjectsRouteWithChildren
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
@@ -433,6 +456,7 @@ export interface FileRoutesById {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -449,6 +473,8 @@ export interface FileRoutesById {
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
+  '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/app/projects/': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -485,6 +511,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -501,6 +528,8 @@ export interface FileRouteTypes {
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
+    | '/app/projects/$projectId'
+    | '/app/projects/'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   fileRoutesByTo: FileRoutesByTo
@@ -526,7 +555,6 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
-    | '/app/projects'
     | '/app/proposals'
     | '/app/settings'
     | '/app/storage'
@@ -534,6 +562,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -550,6 +579,8 @@ export interface FileRouteTypes {
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
+    | '/app/projects/$projectId'
+    | '/app/projects'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   id:
@@ -584,6 +615,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -600,6 +632,8 @@ export interface FileRouteTypes {
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
+    | '/app/projects/$projectId'
+    | '/app/projects/'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   fileRoutesById: FileRoutesById
@@ -627,7 +661,7 @@ export interface RootRouteChildren {
   AppInvitesRoute: typeof AppInvitesRoute
   AppMarketplaceRoute: typeof AppMarketplaceRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
-  AppProjectsRoute: typeof AppProjectsRoute
+  AppProjectsRoute: typeof AppProjectsRouteWithChildren
   AppProposalsRoute: typeof AppProposalsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStorageRoute: typeof AppStorageRoute
@@ -635,6 +669,7 @@ export interface RootRouteChildren {
   AppTeamRoute: typeof AppTeamRoute
   AppVendorRoute: typeof AppVendorRoute
   AppWelcomeRoute: typeof AppWelcomeRoute
+  ClientProjectIdRoute: typeof ClientProjectIdRoute
   AppIndexRoute: typeof AppIndexRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
@@ -864,6 +899,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/client/$projectId': {
+      id: '/client/$projectId'
+      path: '/client/$projectId'
+      fullPath: '/client/$projectId'
+      preLoaderRoute: typeof ClientProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invitations/': {
       id: '/invitations/'
       path: '/'
@@ -969,6 +1011,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicSeedDevAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/projects/': {
+      id: '/app/projects/'
+      path: '/'
+      fullPath: '/app/projects/'
+      preLoaderRoute: typeof AppProjectsIndexRouteImport
+      parentRoute: typeof AppProjectsRoute
+    }
+    '/app/projects/$projectId': {
+      id: '/app/projects/$projectId'
+      path: '/$projectId'
+      fullPath: '/app/projects/$projectId'
+      preLoaderRoute: typeof AppProjectsProjectIdRouteImport
+      parentRoute: typeof AppProjectsRoute
+    }
     '/api/public/webhooks/razorpay': {
       id: '/api/public/webhooks/razorpay'
       path: '/api/public/webhooks/razorpay'
@@ -1026,6 +1082,20 @@ const AppFinanceRouteWithChildren = AppFinanceRoute._addFileChildren(
   AppFinanceRouteChildren,
 )
 
+interface AppProjectsRouteChildren {
+  AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRoute
+  AppProjectsIndexRoute: typeof AppProjectsIndexRoute
+}
+
+const AppProjectsRouteChildren: AppProjectsRouteChildren = {
+  AppProjectsProjectIdRoute: AppProjectsProjectIdRoute,
+  AppProjectsIndexRoute: AppProjectsIndexRoute,
+}
+
+const AppProjectsRouteWithChildren = AppProjectsRoute._addFileChildren(
+  AppProjectsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Public_slugRoute: Public_slugRoute,
@@ -1049,7 +1119,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppInvitesRoute: AppInvitesRoute,
   AppMarketplaceRoute: AppMarketplaceRoute,
   AppOnboardingRoute: AppOnboardingRoute,
-  AppProjectsRoute: AppProjectsRoute,
+  AppProjectsRoute: AppProjectsRouteWithChildren,
   AppProposalsRoute: AppProposalsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStorageRoute: AppStorageRoute,
@@ -1057,6 +1127,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppTeamRoute: AppTeamRoute,
   AppVendorRoute: AppVendorRoute,
   AppWelcomeRoute: AppWelcomeRoute,
+  ClientProjectIdRoute: ClientProjectIdRoute,
   AppIndexRoute: AppIndexRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,

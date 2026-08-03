@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import type { BuilderSection, SectionStyle, WebsiteTheme } from "@/lib/builder-types";
 import { cn } from "@/lib/utils";
+import { useServerFn } from "@tanstack/react-start";
+import { submitWeddingRsvp, getWeddingGuestForRsvp } from "@/lib/invitation.functions";
 
 // Mock api client for client rsvp demo fallback
 async function api(path: string, options: { method?: string; body?: any } = {}) {
@@ -750,33 +752,56 @@ function VideosSection({ data, style, editing }: Ctx) {
 }
 
 function RsvpSection({ data, style, editing, slug }: Ctx) {
+  const fetchGuestInfo = useServerFn(getWeddingGuestForRsvp);
+  const submitRsvp = useServerFn(submitWeddingRsvp);
+
   const [status, setStatus] = React.useState<"ACCEPTED" | "DECLINED" | "MAYBE">("ACCEPTED");
   const [name, setName] = React.useState("");
   const [food, setFood] = React.useState("VEG");
   const [done, setDone] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [guestId, setGuestId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const gToken = new URLSearchParams(window.location.search).get("g");
+    if (gToken) {
+      setGuestId(gToken);
+      fetchGuestInfo({ data: { guestId: gToken } })
+        .then((res: any) => {
+          if (res?.name) {
+            setName(res.name);
+            if (res.rsvp_status === "Going") setStatus("ACCEPTED");
+            else if (res.rsvp_status === "Not Going") setStatus("DECLINED");
+            else if (res.rsvp_status === "Maybe") setStatus("MAYBE");
+            if (res.food_preference) setFood(res.food_preference);
+          }
+        })
+        .catch((e) => console.warn("Failed fetching guest RSVP:", e));
+    }
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (editing) return;
     setBusy(true);
     try {
-      const token = new URLSearchParams(window.location.search).get("g");
-      if (token) {
-        await api(`/public/rsvp/${token}`, {
-          method: "POST",
-          body: {
-            status,
-            foodPreference: data.collectFood ? food : undefined,
-            notes: name ? `From ${name}` : undefined,
-          },
-        });
-      }
-    } catch {
-      /* recorded locally in demo mode */
+      await submitRsvp({
+        data: {
+          slug: slug || "",
+          guestId: guestId || undefined,
+          name: name,
+          status: status,
+          foodPreference: data.collectFood ? food : undefined,
+          notes: name ? `Submitted by ${name}` : undefined,
+        },
+      });
+      setDone(true);
+    } catch (err) {
+      console.error("RSVP submission error:", err);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
-    setDone(true);
   }
 
   return (

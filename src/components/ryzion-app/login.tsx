@@ -15,6 +15,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
+import { performRoleBasedRedirect } from "../../lib/domain";
 
 const COUNTRIES = [
   { code: "IN", dialCode: "+91", name: "India" },
@@ -93,7 +94,12 @@ export function LoginPage() {
       window.dispatchEvent(new Event("ryzion:impersonation_changed"));
     }
 
-    navigate({ to: "/app" });
+    const { data: userDetails } = await supabase.auth.getUser();
+    if (userDetails.user) {
+      await performRoleBasedRedirect(userDetails.user.id, navigate);
+    } else {
+      navigate({ to: "/app" });
+    }
   }
 
   // Initiate Phone OTP login
@@ -140,7 +146,12 @@ export function LoginPage() {
 
     setLoading(false);
     if (verifyErr) return setError(verifyErr.message);
-    navigate({ to: "/app" });
+    const { data: userDetails } = await supabase.auth.getUser();
+    if (userDetails.user) {
+      await performRoleBasedRedirect(userDetails.user.id, navigate);
+    } else {
+      navigate({ to: "/app" });
+    }
   }
 
   // Forgot password flow
