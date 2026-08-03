@@ -14,6 +14,7 @@ import { reportError } from "../lib/error-reporting";
 import { EnvBanner } from "../components/env-banner";
 import { Toaster } from "../components/ui/sonner";
 import { getHostname, detectDomainContext } from "../lib/domain";
+import { getRequestHost } from "../lib/auth.functions";
 
 function NotFoundComponent() {
   return (
@@ -76,8 +77,13 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  beforeLoad: ({ request }) => {
-    const host = request?.headers.get("host") || (typeof window !== "undefined" ? window.location.host : "ryzion.site");
+  beforeLoad: async () => {
+    let host = "";
+    if (typeof window !== "undefined") {
+      host = window.location.host;
+    } else {
+      host = await getRequestHost();
+    }
     return {
       host: host.split(":")[0],
     };

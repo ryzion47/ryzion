@@ -886,3 +886,10 @@ export const createClientUser = createServerFn({ method: "POST" })
 
     return { id: newUid, email, fullName: data.fullName, tempPassword: data.password ? undefined : pwd };
   });
+
+export const getRequestHost = createServerFn({ method: "GET" }).handler(async () => {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const req = getRequest();
+  const hostHeader = req.headers.get("host") || "";
+  return hostHeader.split(":")[0];
+});
