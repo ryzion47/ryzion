@@ -177,7 +177,7 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
         window.location.href = getTargetUrl("invitation", "/invitations");
       }
     } else {
-      navigate({ to: "/app" });
+      window.location.href = getTargetUrl("app", "/app");
     }
   } else {
     // Vercel preview branch: route internally
