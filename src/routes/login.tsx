@@ -6,6 +6,8 @@ export const Route = createFileRoute("/login")({
   beforeLoad: ({ context }) => {
     const host = getHostname(context?.host);
     const domainContext = detectDomainContext(host);
+    
+    throw new Error(`DEBUG INFO: host='${host}' | isProd=${isProductionDomain(host)} | domainContext='${domainContext}'`);
 
     if (isProductionDomain(host) && domainContext !== "login") {
       const loginUrl = getDomainUrl("login");
