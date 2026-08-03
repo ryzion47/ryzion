@@ -63,7 +63,7 @@ export function LoginPage() {
     const params = new URLSearchParams(window.location.search);
     const targetRedirect = params.get("redirectTo") || "";
     
-    const callbackBase = `${getDomainUrl("login")}/auth/callback`;
+    const callbackBase = `${window.location.origin}/auth/callback`;
     const finalRedirectUrl = targetRedirect 
       ? `${callbackBase}?redirectTo=${encodeURIComponent(targetRedirect)}`
       : callbackBase;
