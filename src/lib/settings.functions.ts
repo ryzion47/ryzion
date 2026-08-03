@@ -63,3 +63,49 @@ export const updatePreferences = createServerFn({ method: "POST" })
     if (error) throw new Response(error.message, { status: 400 });
     return row;
   });
+
+export const getSubscriptionDetails = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const { data: profile, error: pErr } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    if (pErr || !profile?.current_organization_id) {
+      return { plan: "FREE" };
+    }
+    const { data: org, error: oErr } = await supabase
+      .from("organizations")
+      .select("plan")
+      .eq("id", profile.current_organization_id)
+      .single();
+    if (oErr || !org) {
+      return { plan: "FREE" };
+    }
+    return { plan: org.plan || "FREE" };
+  });
+
+export const updateSubscriptionPlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ plan: z.string() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: profile, error: pErr } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    if (pErr || !profile?.current_organization_id) {
+      throw new Error("No organization found");
+    }
+    const { error: uErr } = await supabase
+      .from("organizations")
+      .update({ plan: data.plan })
+      .eq("id", profile.current_organization_id);
+    if (uErr) {
+      throw new Error(`Failed to update plan: ${uErr.message}`);
+    }
+    return { ok: true, plan: data.plan };
+  });

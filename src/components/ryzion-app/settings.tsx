@@ -6,6 +6,8 @@ import {
   getStudioSettings,
   updateStudioSettings,
   updatePreferences,
+  getSubscriptionDetails,
+  updateSubscriptionPlan,
 } from "@/lib/settings.functions";
 import {
   User,
@@ -76,15 +78,24 @@ export function SettingsPage() {
   const saveStudio = useServerFn(updateStudioSettings);
   const savePrefs = useServerFn(updatePreferences);
 
+  const getSub = useServerFn(getSubscriptionDetails);
+  const updateSub = useServerFn(updateSubscriptionPlan);
+
   const [active, setActive] = useState(0);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
+  // Subscription plan states
+  const [currentPlan, setCurrentPlan] = useState("FREE");
+  const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
+
   useEffect(() => {
     (async () => {
       const p = (await load()) as unknown as Profile | null;
       setProfile(p);
+      const sub = await getSub();
+      setCurrentPlan(sub.plan || "FREE");
     })();
   }, []);
 
@@ -272,10 +283,250 @@ export function SettingsPage() {
 
               {/* Section-specific placeholders that clearly state they route elsewhere */}
               {active === 3 && (
-                <SectionCard
-                  title="Billing & plan"
-                  body="Manage your subscription from Studio → Finance → Subscription. Invoices are auto-linked to your GSTIN once set above."
-                />
+                <div className="space-y-6">
+                  <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
+                    <h2 className="text-base font-semibold text-white/90">Studio Plan</h2>
+                    <p className="text-xs text-white/40 mt-1">
+                      Current subscription status and plan boundaries.
+                    </p>
+                    
+                    <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/5 bg-white/[0.01] p-4">
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-semibold">
+                          {currentPlan.toUpperCase() === "FREE" ? "F" : currentPlan.toUpperCase() === "STUDIO" ? "P" : "M"}
+                        </span>
+                        <div>
+                          <div className="text-sm font-semibold text-white/90">
+                            {currentPlan.toUpperCase() === "FREE" ? "Free Plan" : currentPlan.toUpperCase() === "STUDIO" ? "Plus Plan" : "Max Plan"}
+                          </div>
+                          <div className="text-xs text-white/40 mt-0.5">
+                            {currentPlan.toUpperCase() === "FREE" ? "Your studio is currently on the free version" : "Active billing cycle"}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-400">
+                        Active
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Compare Plans Header */}
+                  <div>
+                    <h3 className="text-sm font-medium text-white/70">Compare Plans</h3>
+                  </div>
+
+                  <div className="grid gap-6 md:grid-cols-3">
+                    {/* Free Plan Card */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+                      currentPlan.toUpperCase() === "FREE" ? "border-white/20 bg-white/[0.04]" : "border-white/5 bg-white/[0.01] hover:border-white/10"
+                    }`}>
+                      {currentPlan.toUpperCase() === "FREE" && (
+                        <span className="absolute -top-3 left-6 rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-semibold text-white/90 uppercase tracking-wider">
+                          Current Plan
+                        </span>
+                      )}
+                      <h4 className="text-lg font-semibold text-white/90">Free</h4>
+                      <p className="text-xs text-white/40 mt-1">For new and starting photography studios</p>
+                      
+                      <div className="mt-4 flex items-baseline gap-1">
+                        <span className="text-3xl font-bold text-white">₹0</span>
+                        <span className="text-xs text-white/40">/ month</span>
+                      </div>
+
+                      <ul className="mt-6 space-y-2.5 text-xs text-white/70 flex-1">
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          1 Admin user
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          50 / month Leads
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          15 Wedding projects
+                        </li>
+                        <li className="flex items-center gap-2 opacity-40">
+                          <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
+                          CRM module (disabled)
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          10 GB standard storage
+                        </li>
+                      </ul>
+
+                      <button
+                        onClick={async () => {
+                          setUpdatingPlan("FREE");
+                          try {
+                            await updateSub({ data: { plan: "FREE" } });
+                            setCurrentPlan("FREE");
+                            toast.success("Downgraded to Free Plan!");
+                          } catch (err: any) {
+                            toast.error("Failed to downgrade: " + err.message);
+                          } finally {
+                            setUpdatingPlan(null);
+                          }
+                        }}
+                        disabled={currentPlan.toUpperCase() === "FREE" || updatingPlan !== null}
+                        className={`mt-8 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                          currentPlan.toUpperCase() === "FREE"
+                            ? "bg-white/5 text-white/40 cursor-default"
+                            : "bg-white/[0.08] hover:bg-white/15 text-white"
+                        }`}
+                      >
+                        {updatingPlan === "FREE" ? "Updating..." : currentPlan.toUpperCase() === "FREE" ? "Current Plan" : "Downgrade to Free"}
+                      </button>
+                    </div>
+
+                    {/* Plus Plan Card */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+                      currentPlan.toUpperCase() === "STUDIO" ? "border-blue-500/50 bg-blue-500/[0.03]" : "border-white/5 bg-white/[0.01] hover:border-white/10"
+                    }`}>
+                      {currentPlan.toUpperCase() === "STUDIO" && (
+                        <span className="absolute -top-3 left-6 rounded-full bg-blue-500/20 border border-blue-500/30 px-3 py-0.5 text-[10px] font-semibold text-blue-400 uppercase tracking-wider">
+                          Current Plan
+                        </span>
+                      )}
+                      <h4 className="text-lg font-semibold text-white/90">Plus</h4>
+                      <p className="text-xs text-white/40 mt-1">Perfect for growing individual studios</p>
+                      
+                      <div className="mt-4 flex items-baseline gap-2">
+                        <span className="text-3xl font-bold text-white">₹399</span>
+                        <span className="text-xs text-white/40 line-through">₹799</span>
+                        <span className="text-xs text-white/40">/ month</span>
+                      </div>
+
+                      <ul className="mt-6 space-y-2.5 text-xs text-white/70 flex-1">
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          2 Admin users
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          10 Team members
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Up to 3 team individual access
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          200 / month Leads
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          50 Wedding projects
+                        </li>
+                        <li className="flex items-center gap-2 font-medium text-emerald-400">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          CRM module unlocked
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Ryzion AI basic assistance
+                        </li>
+                      </ul>
+
+                      <button
+                        onClick={async () => {
+                          setUpdatingPlan("STUDIO");
+                          try {
+                            await updateSub({ data: { plan: "STUDIO" } });
+                            setCurrentPlan("STUDIO");
+                            toast.success("Successfully upgraded to Plus Plan!");
+                          } catch (err: any) {
+                            toast.error("Failed to upgrade: " + err.message);
+                          } finally {
+                            setUpdatingPlan(null);
+                          }
+                        }}
+                        disabled={currentPlan.toUpperCase() === "STUDIO" || updatingPlan !== null}
+                        className={`mt-8 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                          currentPlan.toUpperCase() === "STUDIO"
+                            ? "bg-white/5 text-white/40 cursor-default"
+                            : "bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20"
+                        }`}
+                      >
+                        {updatingPlan === "STUDIO" ? "Updating..." : currentPlan.toUpperCase() === "STUDIO" ? "Current Plan" : "Upgrade to Plus"}
+                      </button>
+                    </div>
+
+                    {/* Max Plan Card */}
+                    <div className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+                      currentPlan.toUpperCase() === "GROWTH" ? "border-amber-500/50 bg-amber-500/[0.03]" : "border-white/5 bg-white/[0.01] hover:border-white/10"
+                    }`}>
+                      {currentPlan.toUpperCase() === "GROWTH" && (
+                        <span className="absolute -top-3 left-6 rounded-full bg-amber-500/20 border border-amber-500/30 px-3 py-0.5 text-[10px] font-semibold text-amber-400 uppercase tracking-wider">
+                          Current Plan
+                        </span>
+                      )}
+                      <h4 className="text-lg font-semibold text-white/90">Max</h4>
+                      <p className="text-xs text-white/40 mt-1">Unlimited scale for top wedding studios</p>
+                      
+                      <div className="mt-4 flex items-baseline gap-2">
+                        <span className="text-3xl font-bold text-white">₹899</span>
+                        <span className="text-xs text-white/40 line-through">₹1,200</span>
+                        <span className="text-xs text-white/40">/ month</span>
+                      </div>
+
+                      <ul className="mt-6 space-y-2.5 text-xs text-white/70 flex-1">
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          5 Admin users
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Unlimited Team members
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Up to 10 team individual access
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Unlimited Leads
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Unlimited Wedding projects
+                        </li>
+                        <li className="flex items-center gap-2 font-medium text-amber-400">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          CRM module unlocked
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          Ryzion AI Pro (Copilot & forecasting)
+                        </li>
+                      </ul>
+
+                      <button
+                        onClick={async () => {
+                          setUpdatingPlan("GROWTH");
+                          try {
+                            await updateSub({ data: { plan: "GROWTH" } });
+                            setCurrentPlan("GROWTH");
+                            toast.success("Successfully upgraded to Max Plan!");
+                          } catch (err: any) {
+                            toast.error("Failed to upgrade: " + err.message);
+                          } finally {
+                            setUpdatingPlan(null);
+                          }
+                        }}
+                        disabled={currentPlan.toUpperCase() === "GROWTH" || updatingPlan !== null}
+                        className={`mt-8 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                          currentPlan.toUpperCase() === "GROWTH"
+                            ? "bg-white/5 text-white/40 cursor-default"
+                            : "bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/20"
+                        }`}
+                      >
+                        {updatingPlan === "GROWTH" ? "Updating..." : currentPlan.toUpperCase() === "GROWTH" ? "Current Plan" : "Upgrade to Max"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
               {active === 4 && (
                 <SectionCard
