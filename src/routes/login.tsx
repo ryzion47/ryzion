@@ -3,12 +3,12 @@ import { LoginPage } from "@/components/ryzion-app/login";
 import { getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
 
 export const Route = createFileRoute("/login")({
-  beforeLoad: () => {
-    const host = getHostname();
-    const context = detectDomainContext(host);
-    const isLocal = host === "localhost" || host === "127.0.0.1";
+  beforeLoad: ({ context }) => {
+    const host = getHostname(context?.host);
+    const domainContext = detectDomainContext(host);
+    const isLocal = host === "localhost" || host === "127.0.0.1" || host.includes("localhost");
 
-    if (context !== "login" && !isLocal && !host.endsWith(".vercel.app")) {
+    if (domainContext !== "login" && !isLocal && !host.endsWith(".vercel.app")) {
       const loginUrl = getDomainUrl("login");
       const redirectTo = typeof window !== "undefined" ? window.location.href : "";
       const redirectParam = redirectTo ? `?redirectTo=${encodeURIComponent(redirectTo)}` : "";
