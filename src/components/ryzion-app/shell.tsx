@@ -398,9 +398,9 @@ export function Layout({
       setAuthChecked(true);
       if (!data.session) redirectToLogin();
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setAuthed(!!session);
-      if (!session) redirectToLogin();
+      if (event === "SIGNED_OUT") redirectToLogin();
     });
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
