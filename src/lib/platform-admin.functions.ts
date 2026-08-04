@@ -174,7 +174,7 @@ export const adminListCustomers = createServerFn({ method: "GET" })
 
 export const adminGetCustomerDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => {
+  .validator((data: { userId: string }) => {
     if (!data?.userId) throw new Error("User ID required");
     return data;
   })
@@ -301,7 +301,7 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
 export const adminCustomerAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       userId: string;
       action:
@@ -354,7 +354,7 @@ export const adminCustomerAction = createServerFn({ method: "POST" })
 
 export const adminSubscriptionAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       userId: string;
       action:
@@ -545,7 +545,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
 export const adminGrantPurchase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       userId: string;
       itemType: PurchaseItem;
@@ -792,7 +792,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
 
 export const adminStartImpersonation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { targetUserId: string; reason: string }) => {
+  .validator((data: { targetUserId: string; reason: string }) => {
     if (!data?.targetUserId || !data?.reason) {
       throw new Error("Target User ID and Reason required for impersonation");
     }
@@ -877,7 +877,7 @@ export const adminExitImpersonation = createServerFn({ method: "POST" })
 
 export const adminUpdateUserModules = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string; disabledModules: string[] }) => {
+  .validator((data: { userId: string; disabledModules: string[] }) => {
     if (!data?.userId || !Array.isArray(data?.disabledModules)) {
       throw new Error("User ID and disabledModules array required");
     }
@@ -906,7 +906,7 @@ export const adminUpdateUserModules = createServerFn({ method: "POST" })
 
 export const adminUpdatePlanPricing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
+  .validator((data: {
     planCode: string;
     name?: string;
     priceMonthly?: number;
@@ -958,7 +958,7 @@ export const adminUpdatePlanPricing = createServerFn({ method: "POST" })
 
 export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
+  .validator((data: {
     code: string;
     bannerText?: string;
     discountPercent?: number;
@@ -1004,7 +1004,7 @@ export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
 
 export const adminUpdateStoragePack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
+  .validator((data: {
     code: string;
     name?: string;
     sizeGb?: number;
@@ -1035,7 +1035,7 @@ export const adminUpdateStoragePack = createServerFn({ method: "POST" })
 
 export const adminUpdatePricingCMS = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { key: string; payload: any }) => data)
+  .validator((data: { key: string; payload: any }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
@@ -1089,7 +1089,7 @@ const AdminCreateCustomerInput = z.object({
 
 export const adminCreateCustomer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => AdminCreateCustomerInput.parse(d))
+  .validator((d: unknown) => AdminCreateCustomerInput.parse(d))
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -1236,7 +1236,7 @@ export const adminListInvitationAccounts = createServerFn({ method: "GET" })
 
 export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       invitationAccountId?: string;
       userId?: string;
@@ -1345,7 +1345,7 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
 
 export const adminCreateInvitationUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       email: string;
       password: string;

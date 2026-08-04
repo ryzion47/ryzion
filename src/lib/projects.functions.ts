@@ -51,7 +51,7 @@ export const listProjects = createServerFn({ method: "GET" })
 
 export const createProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (i: {
       name: string;
       type?: string;
@@ -86,7 +86,7 @@ export const createProject = createServerFn({ method: "POST" })
 
 export const updateProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (i: {
       id: string;
       name?: string;
@@ -114,7 +114,7 @@ export const updateProject = createServerFn({ method: "POST" })
 
 export const deleteProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string }) => i)
+  .validator((i: { id: string }) => i)
   .handler(async ({ context, data }) => {
     const { error } = await context.supabase.from("projects").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -123,7 +123,7 @@ export const deleteProject = createServerFn({ method: "POST" })
 
 export const getProjectDetails = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { projectId: string }) => z.object({ projectId: z.string().uuid() }).parse(i))
+  .validator((i: { projectId: string }) => z.object({ projectId: z.string().uuid() }).parse(i))
   .handler(async ({ context, data }) => {
     const { supabase } = context;
     const [projRes, albumsRes, teamRes] = await Promise.all([
@@ -146,7 +146,7 @@ export const getProjectDetails = createServerFn({ method: "GET" })
 
 export const allocateTeamMemberToProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { projectId: string; memberId: string }) =>
+  .validator((i: { projectId: string; memberId: string }) =>
     z.object({ projectId: z.string().uuid(), memberId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ context, data }) => {
@@ -173,7 +173,7 @@ export const allocateTeamMemberToProject = createServerFn({ method: "POST" })
 
 export const deallocateTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { projectId: string; memberId: string }) =>
+  .validator((i: { projectId: string; memberId: string }) =>
     z.object({ projectId: z.string().uuid(), memberId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ context, data }) => {
@@ -200,7 +200,7 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
   });
 
 export const getClientProjectDetails = createServerFn({ method: "POST" })
-  .inputValidator((i: { projectId: string; pin?: string }) =>
+  .validator((i: { projectId: string; pin?: string }) =>
     z.object({ projectId: z.string().uuid(), pin: z.string().optional() }).parse(i),
   )
   .handler(async ({ data }) => {
@@ -260,7 +260,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
   });
 
 export const toggleClientPhotoStar = createServerFn({ method: "POST" })
-  .inputValidator((i: { assetId: string; starred: boolean }) =>
+  .validator((i: { assetId: string; starred: boolean }) =>
     z.object({ assetId: z.string().uuid(), starred: z.boolean() }).parse(i),
   )
   .handler(async ({ data }) => {

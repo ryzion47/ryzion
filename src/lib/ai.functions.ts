@@ -17,7 +17,7 @@ If the user asks something outside the wedding studio operations context, help b
 
 export const chatWithCopilot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         messages: z.array(MessageSchema).min(1).max(40),

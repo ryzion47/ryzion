@@ -188,7 +188,7 @@ export const listStorageOverview = createServerFn({ method: "GET" })
 
 export const requestUploadUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => uploadSchema.parse(d))
+  .validator((d) => uploadSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -312,7 +312,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
 
 export const finalizeUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -401,7 +401,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
 
 export const issueSignedUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -472,7 +472,7 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
 
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -509,7 +509,7 @@ export const deleteAsset = createServerFn({ method: "POST" })
 
 export const enqueuePipeline = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: jobs, error } = await supabase.rpc("enqueue_derivative_jobs", {
@@ -538,7 +538,7 @@ export const enqueuePipeline = createServerFn({ method: "POST" })
 
 export const retierAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z.object({ assetId: z.string().uuid(), toTier: z.enum(["hot", "warm", "cold"]) }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -645,7 +645,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
 
 export const togglePhotoSelection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         photoPath: z.string(),

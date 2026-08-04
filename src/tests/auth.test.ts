@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
       let validator: any = null;
       const builder = {
         middleware: vi.fn().mockImplementation(() => builder),
-        inputValidator: vi.fn().mockImplementation((val) => {
+        validator: vi.fn().mockImplementation((val) => {
           validator = val;
           return builder;
         }),

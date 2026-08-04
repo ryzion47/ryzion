@@ -34,7 +34,7 @@ export const listAlbums = createServerFn({ method: "GET" })
 
 export const createAlbum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         name: z.string().min(1),
@@ -61,7 +61,7 @@ export const createAlbum = createServerFn({ method: "POST" })
 
 export const deleteAlbum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("gallery_albums").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -70,7 +70,7 @@ export const deleteAlbum = createServerFn({ method: "POST" })
 
 export const listGalleryAssets = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         albumId: z.string().uuid().nullable().optional(),
@@ -96,7 +96,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
 
 export const toggleStar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("storage_assets")
@@ -108,7 +108,7 @@ export const toggleStar = createServerFn({ method: "POST" })
 
 export const registerUploadedAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         path: z.string().min(1),
@@ -141,7 +141,7 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
 
 export const signAssetUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         id: z.string().uuid(),
@@ -171,7 +171,7 @@ export const signAssetUrl = createServerFn({ method: "POST" })
 
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { data: asset } = await supabase

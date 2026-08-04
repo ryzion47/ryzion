@@ -114,7 +114,7 @@ export const getProposals = createServerFn({ method: "GET" })
 
 export const saveProposal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => proposalInput.parse(d))
+  .validator((d: unknown) => proposalInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -207,7 +207,7 @@ export const saveProposal = createServerFn({ method: "POST" })
 
 export const createProposalVersion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -262,7 +262,7 @@ export const createProposalVersion = createServerFn({ method: "POST" })
 
 export const deleteProposal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { error } = await (supabase as any)
@@ -274,7 +274,7 @@ export const deleteProposal = createServerFn({ method: "POST" })
   });
 
 export const getPublicProposal = createServerFn({ method: "GET" })
-  .inputValidator((d: unknown) => z.object({ token: z.string() }).parse(d))
+  .validator((d: unknown) => z.object({ token: z.string() }).parse(d))
   .handler(async ({ data }) => {
     const { token } = data;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -326,7 +326,7 @@ export const getPublicProposal = createServerFn({ method: "GET" })
   });
 
 export const addProposalComment = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     (d: unknown) =>
       z
         .object({
@@ -373,7 +373,7 @@ export const addProposalComment = createServerFn({ method: "POST" })
   });
 
 export const confirmProposalBooking = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     (d: unknown) =>
       z
         .object({
@@ -606,7 +606,7 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
 
 export const sendProposal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -655,7 +655,7 @@ export const sendProposal = createServerFn({ method: "POST" })
   });
 
 export const getClientPaymentDetails = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         leadId: z.string().uuid().optional().nullable(),
@@ -713,7 +713,7 @@ export const getClientPaymentDetails = createServerFn({ method: "POST" })
   });
 
 export const updateProposalMilestones = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         proposalId: z.string().uuid().optional().nullable(),

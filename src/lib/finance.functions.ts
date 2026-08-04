@@ -119,7 +119,7 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
 
 export const createInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (d: {
       client_name: string;
       amount: number;
@@ -158,7 +158,7 @@ export const createInvoice = createServerFn({ method: "POST" })
 
 export const updateInvoiceStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; status: Invoice["status"] }) => d)
+  .validator((d: { id: string; status: Invoice["status"] }) => d)
   .handler(async ({ data, context }) => {
     const patch =
       data.status === "paid"
@@ -175,7 +175,7 @@ export const updateInvoiceStatus = createServerFn({ method: "POST" })
 
 export const recordPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (d: {
       invoice_id?: string;
       amount: number;
@@ -232,7 +232,7 @@ export const recordPayment = createServerFn({ method: "POST" })
 
 export const getClientFinanceDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ leadId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ leadId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -267,7 +267,7 @@ export const getClientFinanceDetails = createServerFn({ method: "POST" })
 
 export const getInvoiceWithPayments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ invoiceId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ invoiceId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;

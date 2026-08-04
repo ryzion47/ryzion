@@ -244,7 +244,7 @@ export async function assertModuleAccess(
 
 export const getResolvedUserModules = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId?: string }) => data)
+  .validator((data: { userId?: string }) => data)
   .handler(async ({ data, context }) => {
     const targetUserId = data?.userId || context.userId;
     return resolveUserModuleAccess(targetUserId);
@@ -252,7 +252,7 @@ export const getResolvedUserModules = createServerFn({ method: "POST" })
 
 export const setManualModuleOverride = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       targetId: string;
       targetType: "user" | "studio";
@@ -343,7 +343,7 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
 
 export const setPlanModuleDefault = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { plan: string; moduleCode: string; state: ModuleState }) => {
+  .validator((data: { plan: string; moduleCode: string; state: ModuleState }) => {
     if (!data?.plan || !data?.moduleCode || !data?.state) {
       throw new Error("Plan, Module Code, and State required");
     }

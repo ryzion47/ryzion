@@ -63,7 +63,7 @@ export const getOnboardingStatus = createServerFn({ method: "GET" })
 
 export const completeOnboarding = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => completeInput.parse(d))
+  .validator((d: unknown) => completeInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 

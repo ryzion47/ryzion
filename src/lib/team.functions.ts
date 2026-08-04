@@ -14,7 +14,7 @@ export const listTeamMembers = createServerFn({ method: "GET" })
 
 export const createTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       full_name: string;
       role?: string;
@@ -46,7 +46,7 @@ export const createTeamMember = createServerFn({ method: "POST" })
 
 export const updateTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       id: string;
       full_name?: string;
@@ -76,7 +76,7 @@ export const updateTeamMember = createServerFn({ method: "POST" })
 
 export const deleteTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { id: string }) => data)
+  .validator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("team_members").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -85,7 +85,7 @@ export const deleteTeamMember = createServerFn({ method: "POST" })
 
 export const listAttendance = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { day?: string }) => data)
+  .validator((data: { day?: string }) => data)
   .handler(async ({ data, context }) => {
     const day = data.day ?? new Date().toISOString().slice(0, 10);
     const { data: rows, error } = await context.supabase
@@ -98,7 +98,7 @@ export const listAttendance = createServerFn({ method: "GET" })
 
 export const markAttendance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       member_id: string;
       day?: string;

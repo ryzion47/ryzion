@@ -13,7 +13,7 @@ const SignUpInput = z.object({
 });
 
 export const signUpUser = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => SignUpInput.parse(d))
+  .validator((d: unknown) => SignUpInput.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
@@ -86,7 +86,7 @@ const OnboardStudioInput = z.object({
 
 export const onboardStudio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => OnboardStudioInput.parse(d))
+  .validator((d: unknown) => OnboardStudioInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
@@ -172,7 +172,7 @@ const OnboardInvitationInput = z.object({
 
 export const onboardInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => OnboardInvitationInput.parse(d))
+  .validator((d: unknown) => OnboardInvitationInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
@@ -365,7 +365,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
 
 export const inviteEmployee = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ email: z.string().email(), role: z.string() }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -445,7 +445,7 @@ export const inviteEmployee = createServerFn({ method: "POST" })
   });
 
 export const acceptEmployeeInvite = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     z.object({
       token: z.string(),
       firstName: z.string().min(1),
@@ -576,7 +576,7 @@ export const listSessions = createServerFn({ method: "GET" })
 
 export const revokeSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ sessionId: z.string() }).parse)
+  .validator(z.object({ sessionId: z.string() }).parse)
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await supabase
@@ -743,7 +743,7 @@ export const listClients = createServerFn({ method: "GET" })
 
 export const setClientPaymentStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         clientId: z.string().uuid(),
@@ -792,7 +792,7 @@ export const setClientPaymentStatus = createServerFn({ method: "POST" })
 
 export const deleteClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .validator((d: { id: string }) => d)
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -830,7 +830,7 @@ export const deleteClient = createServerFn({ method: "POST" })
 
 export const createClientUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (d: { email: string; password?: string; fullName: string }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -925,7 +925,7 @@ const CreateStudioOrderInput = z.object({
 });
 
 export const createStudioSignupOrder = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => CreateStudioOrderInput.parse(d))
+  .validator((d: unknown) => CreateStudioOrderInput.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -1001,7 +1001,7 @@ const CompleteStudioSignupInput = z.object({
 });
 
 export const completeStudioSignup = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => CompleteStudioSignupInput.parse(d))
+  .validator((d: unknown) => CompleteStudioSignupInput.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
@@ -1134,8 +1134,8 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     const pricing = resolvePromotion(planId, billingPeriod);
     const amount = pricing.finalPrice;
 
-    // Create Subscription record
-    await supabaseAdmin.from("subscriptions").insert({
+    // Create Subscription record (defensive against pre-migration schema)
+    const fullSub = {
       studio_id: org.id,
       plan: signupData.plan.toUpperCase(),
       status: "Active",
@@ -1144,7 +1144,22 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       original_price: amount,
       final_price: amount,
       subscription_date: new Date().toISOString(),
-    });
+    };
+    const basicSub = {
+      studio_id: org.id,
+      plan: signupData.plan.toUpperCase(),
+      status: "Active",
+      renews_at: fullSub.renews_at,
+      amount: amount,
+    };
+    let subInsert = await supabaseAdmin.from("subscriptions").insert(fullSub);
+    if (subInsert.error && /column .* does not exist|Could not find the/i.test(subInsert.error.message)) {
+      console.warn("[signup subscriptions] promotion columns missing; falling back:", subInsert.error.message);
+      subInsert = await supabaseAdmin.from("subscriptions").insert(basicSub);
+    }
+    if (subInsert.error) {
+      console.error("[signup subscriptions] insert failed:", subInsert.error);
+    }
 
     // 10. Log signup audit events
     await supabaseAdmin.from("audit_events").insert({

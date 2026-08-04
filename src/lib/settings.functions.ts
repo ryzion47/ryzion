@@ -26,7 +26,7 @@ export const getStudioSettings = createServerFn({ method: "GET" })
 
 export const updateStudioSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         studio: z.string().max(120).optional(),
@@ -52,7 +52,7 @@ export const updateStudioSettings = createServerFn({ method: "POST" })
 
 export const updatePreferences = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ preferences: PreferencesSchema }).parse(d))
+  .validator((d) => z.object({ preferences: PreferencesSchema }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("profiles")
@@ -89,7 +89,7 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
 
 export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ plan: z.string(), billing: z.enum(["monthly", "yearly"]) }).parse(d))
+  .validator((d) => z.object({ plan: z.string(), billing: z.enum(["monthly", "yearly"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { userId } = context;
 
@@ -144,7 +144,7 @@ export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
 
 export const updateSubscriptionPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({
+  .validator((d) => z.object({
     plan: z.string(),
     billing: z.enum(["monthly", "yearly"]),
     orderId: z.string(),
@@ -223,7 +223,7 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       .eq("studio_id", orgId)
       .maybeSingle();
 
-    const subPayload = {
+    const fullSubPayload = {
       studio_id: orgId,
       plan: planUpper,
       status: "Active",
@@ -237,10 +237,32 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       subscription_date: new Date().toISOString(),
     };
 
-    if (existingSub) {
-      await supabase.from("subscriptions").update(subPayload).eq("id", existingSub.id);
-    } else {
-      await supabase.from("subscriptions").insert(subPayload);
+    // Fallback payload without promotion columns for environments where
+    // migration 20260722120000_promotions_and_billing.sql hasn't been applied yet.
+    const basicSubPayload = {
+      studio_id: orgId,
+      plan: planUpper,
+      status: "Active",
+      renews_at: fullSubPayload.renews_at,
+      updated_at: fullSubPayload.updated_at,
+      amount: finalPrice,
+    };
+
+    async function persistSub(payload: any) {
+      if (existingSub) {
+        return supabase.from("subscriptions").update(payload).eq("id", existingSub.id);
+      }
+      return supabase.from("subscriptions").insert(payload);
+    }
+
+    let subRes = await persistSub(fullSubPayload);
+    if (subRes.error && /column .* does not exist|Could not find the/i.test(subRes.error.message)) {
+      console.warn("[subscriptions] promotion columns missing; falling back to basic payload:", subRes.error.message);
+      subRes = await persistSub(basicSubPayload);
+    }
+    if (subRes.error) {
+      console.error("[subscriptions] insert/update failed:", subRes.error);
+      throw new Error(`Failed to persist subscription: ${subRes.error.message}`);
     }
 
     // 4. Sync selected_plan in invitation_accounts

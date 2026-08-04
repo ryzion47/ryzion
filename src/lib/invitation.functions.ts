@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const getInvitationAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => {
+  .validator((d: unknown) => {
     if (typeof d === "string") return d;
     if (d && typeof d === "object") {
       if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
@@ -160,7 +160,7 @@ const UpdateInvitationInput = z.object({
 
 export const updateInvitationAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => UpdateInvitationInput.parse(d))
+  .validator((d: unknown) => UpdateInvitationInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -219,7 +219,7 @@ const CreateOrderInput = z.object({
 
 export const createInvitationOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => CreateOrderInput.parse(d))
+  .validator((d: unknown) => CreateOrderInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -305,7 +305,7 @@ const VerifyPaymentInput = z.object({
 
 export const verifyInvitationPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => VerifyPaymentInput.parse(d))
+  .validator((d: unknown) => VerifyPaymentInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -492,7 +492,7 @@ const CheckSlugInput = z.object({ slug: z.string().min(1) });
 
 export const checkSlugAvailability = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => CheckSlugInput.parse(d))
+  .validator((d: unknown) => CheckSlugInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -574,7 +574,7 @@ const UpdateSlugInput = z.object({
 
 export const updateInvitationSlug = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => UpdateSlugInput.parse(d))
+  .validator((d: unknown) => UpdateSlugInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -651,7 +651,7 @@ export const updateInvitationSlug = createServerFn({ method: "POST" })
 const GetPublicInput = z.object({ slug: z.string().min(1) });
 
 export const getPublicInvitation = createServerFn({ method: "GET" })
-  .inputValidator((d: unknown) => GetPublicInput.parse(d))
+  .validator((d: unknown) => GetPublicInput.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -686,7 +686,7 @@ const SelectTemplateInput = z.object({
 
 export const selectInvitationTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => SelectTemplateInput.parse(d))
+  .validator((d: unknown) => SelectTemplateInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -722,7 +722,7 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
 
 export const getBuilderDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => {
+  .validator((d: unknown) => {
     if (typeof d === "string") return d;
     if (d && typeof d === "object") {
       if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
@@ -864,7 +864,7 @@ const UpdateBuilderDocumentInput = z.object({
 
 export const updateBuilderDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => UpdateBuilderDocumentInput.parse(d))
+  .validator((d: unknown) => UpdateBuilderDocumentInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -957,7 +957,7 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
 
 export const addInvitationGuest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       name: z.string(),
       email: z.string().optional(),
@@ -995,7 +995,7 @@ export const addInvitationGuest = createServerFn({ method: "POST" })
 
 export const deleteInvitationGuest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -1019,7 +1019,7 @@ export const deleteInvitationGuest = createServerFn({ method: "POST" })
   });
 
 export const getWeddingGuestForRsvp = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ guestId: z.string() }).parse(d))
+  .validator((d: unknown) => z.object({ guestId: z.string() }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: guest, error } = await supabaseAdmin
@@ -1035,7 +1035,7 @@ export const getWeddingGuestForRsvp = createServerFn({ method: "POST" })
   });
 
 export const submitWeddingRsvp = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       slug: z.string(),
       guestId: z.string().optional(),
