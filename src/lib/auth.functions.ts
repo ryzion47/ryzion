@@ -913,3 +913,255 @@ export const getRequestHost = createServerFn({ method: "GET" }).handler(async ()
   const hostHeader = req.headers.get("host") || "";
   return hostHeader.split(":")[0];
 });
+
+const CreateStudioOrderInput = z.object({
+  plan: z.enum(["CREATOR", "STUDIO"]),
+  billing: z.enum(["monthly", "yearly"]),
+  email: z.string().email(),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  studioName: z.string().min(1),
+  password: z.string().min(8),
+});
+
+export const createStudioSignupOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => CreateStudioOrderInput.parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Check if email already registered
+    const { data: extEmail } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("email", data.email.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extEmail) {
+      throw new Error("Email already registered");
+    }
+
+    // 2. Resolve pricing using the resolved price function
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    
+    const { resolvePromotion } = await import("./promotion");
+    // Get Founding Member price if active
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const amount = pricing.finalPrice;
+
+    // 3. Assert payment environment and get keys
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+
+    try {
+      const auth = typeof btoa !== "undefined"
+        ? btoa(`${keyId}:${keySecret}`)
+        : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100),
+          currency: "INR",
+          receipt: `reg_${Math.random().toString(36).substring(2, 10)}`,
+        }),
+      });
+      if (response.ok) {
+        const rzpOrder = await response.json();
+        if (rzpOrder?.id) {
+          razorpayOrderId = rzpOrder.id;
+        }
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay server order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
+      }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
+    }
+
+    return {
+      razorpayOrderId,
+      amount,
+      razorpayKeyId: keyId,
+    };
+  });
+
+const CompleteStudioSignupInput = z.object({
+  orderId: z.string(),
+  razorpayPaymentId: z.string(),
+  razorpaySignature: z.string().optional(),
+  signupData: CreateStudioOrderInput,
+});
+
+export const completeStudioSignup = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => CompleteStudioSignupInput.parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const req = getRequest();
+    const ip = clientIpFromRequest(req);
+    const { signupData } = data;
+
+    // 1. Verify Razorpay signature
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keySecret } = assertPaymentEnv();
+
+    const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
+
+    if (isProd || (data.razorpaySignature && data.razorpaySignature !== "signature_mock")) {
+      if (!data.razorpaySignature) {
+        throw new Error("Missing payment signature for verification");
+      }
+      const crypto = await import("crypto");
+      const expectedSignature = crypto
+        .createHmac("sha256", keySecret)
+        .update(data.orderId + "|" + data.razorpayPaymentId)
+        .digest("hex");
+      if (expectedSignature !== data.razorpaySignature) {
+        throw new Error("Payment signature verification failed");
+      }
+    }
+
+    // 2. Prevent duplicate signup race conditions
+    const { data: extEmail } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .eq("email", signupData.email.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extEmail) {
+      throw new Error("Email already registered during payment window");
+    }
+
+    // 3. Create auth user in Supabase
+    const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email: signupData.email.trim().toLowerCase(),
+      password: signupData.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: `${signupData.firstName} ${signupData.lastName}`,
+        country: "India",
+      },
+    });
+
+    if (authErr || !authUser.user) {
+      throw new Error(authErr?.message ?? "Failed to create user account");
+    }
+
+    const userId = authUser.user.id;
+
+    // 4. Create Profile
+    const { error: profErr } = await supabaseAdmin.from("profiles").upsert({
+      id: userId,
+      email: signupData.email.trim().toLowerCase(),
+      full_name: `${signupData.firstName} ${signupData.lastName}`,
+      user_type: "STUDIO",
+      studio: signupData.studioName.trim(),
+      company_type: "photography",
+      onboarded_at: new Date().toISOString(),
+    });
+
+    if (profErr) {
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      throw new Error(profErr.message);
+    }
+
+    // 5. Create Studio/Organization
+    const slug =
+      signupData.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    
+    const { data: org, error: orgErr } = await supabaseAdmin
+      .from("organizations")
+      .insert({
+        name: signupData.studioName.trim(),
+        slug,
+        company_type: "photography",
+        created_by: userId,
+        plan: signupData.plan.toUpperCase(),
+        settings: {
+          is_paid: true,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (orgErr || !org) {
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      throw new Error(orgErr?.message ?? "Failed to create studio workspace");
+    }
+
+    // Update profile with org link
+    await supabaseAdmin
+      .from("profiles")
+      .update({ current_organization_id: org.id })
+      .eq("id", userId);
+
+    // 6. Create Organization Member (Owner)
+    await supabaseAdmin.from("organization_members").insert({
+      organization_id: org.id,
+      user_id: userId,
+      role: "owner",
+      accepted_at: new Date().toISOString(),
+    });
+
+    // 7. Assign Owner Role in user_roles
+    await supabaseAdmin.from("user_roles").insert({
+      user_id: userId,
+      role: "admin" as any,
+    });
+
+    // 8. Populate public.studios
+    await supabaseAdmin.from("studios").insert({
+      id: org.id,
+      name: signupData.studioName.trim(),
+      owner_email: signupData.email.trim().toLowerCase(),
+      plan: signupData.plan.toUpperCase(),
+      status: "active",
+    });
+
+    // 9. Resolve pricing to create subscriptions entry
+    const planId = signupData.plan.toLowerCase();
+    const billingPeriod = signupData.billing;
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const amount = pricing.finalPrice;
+
+    // Create Subscription record
+    await supabaseAdmin.from("subscriptions").insert({
+      studio_id: org.id,
+      plan: signupData.plan.toUpperCase(),
+      status: "Active",
+      renews_at: new Date(Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000).toISOString(),
+      amount: amount,
+      original_price: amount,
+      final_price: amount,
+      subscription_date: new Date().toISOString(),
+    });
+
+    // 10. Log signup audit events
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "signup_completed",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { email: signupData.email, plan: signupData.plan },
+    });
+
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "onboard_studio_selected",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { studio_name: signupData.studioName },
+    });
+
+    return { ok: true };
+  });

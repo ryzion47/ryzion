@@ -529,7 +529,7 @@ export function Layout({
   const daysSinceCreation = createdAtTime ? (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24) : 0;
   const isTrialActive = createdAtTime ? daysSinceCreation < 15 : true;
   const daysRemaining = createdAtTime ? Math.max(0, Math.ceil(15 - daysSinceCreation)) : 15;
-  const isExpired = !isPaid && !isSuperadmin && !isTrialActive;
+  const isExpired = !isPaid && !isSuperadmin && !isTrialActive && !path.startsWith("/invitations");
 
   if (!authChecked || !authed || loading || !user || isRedirecting) {
     return (
@@ -630,7 +630,7 @@ export function Layout({
                     breadcrumb={breadcrumb}
                   />
                   <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">
-                    {!isPaid && !isSuperadmin && isTrialActive && (
+                    {!isPaid && !isSuperadmin && isTrialActive && !path.startsWith("/invitations") && (
                       <div className="mb-6 rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-xs flex items-center justify-between text-amber-200 gap-4">
                         <div className="flex items-center gap-2.5">
                           <Clock className="h-4 w-4 text-amber-400 shrink-0" />
