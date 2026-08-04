@@ -92,22 +92,28 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     .eq("id", userId)
     .maybeSingle();
 
-  let userPlan = "FREE";
-  let customStorageMb: number | null = null;
+  let isPaid = false;
+  let daysSinceCreation = 0;
 
   if (profile?.current_organization_id) {
     const { data: org } = await admin
       .from("organizations")
-      .select("plan, storage_gb, max_storage_mb")
+      .select("plan, storage_gb, max_storage_mb, created_at, settings")
       .eq("id", profile.current_organization_id)
       .maybeSingle();
-    if (org?.plan) {
-      userPlan = org.plan;
-    }
-    if (typeof org?.storage_gb === "number") {
-      customStorageMb = org.storage_gb * 1024;
-    } else if (typeof org?.max_storage_mb === "number") {
-      customStorageMb = org.max_storage_mb;
+    if (org) {
+      if (org.plan) {
+        userPlan = org.plan;
+      }
+      if (typeof org.storage_gb === "number") {
+        customStorageMb = org.storage_gb * 1024;
+      } else if (typeof org.max_storage_mb === "number") {
+        customStorageMb = org.max_storage_mb;
+      }
+
+      isPaid = org.settings?.is_paid === true;
+      const createdAtTime = org.created_at ? new Date(org.created_at).getTime() : Date.now();
+      daysSinceCreation = (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24);
     }
   }
 
@@ -135,8 +141,9 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
 
   const finalMaxStorageMb = customStorageMb ?? (dbPlan?.max_storage_mb ?? basePermissions.maxStorageMb);
 
+  let resolvedPermissions = basePermissions;
   if (dbPlan || customStorageMb !== null) {
-    return {
+    resolvedPermissions = {
       ...basePermissions,
       maxTeamMembers: dbPlan?.max_team_members ?? basePermissions.maxTeamMembers,
       maxClients: dbPlan?.max_clients ?? basePermissions.maxClients,
@@ -145,7 +152,41 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     };
   }
 
-  return basePermissions;
+  const isTrialActive = daysSinceCreation < 15;
+
+  // 15-day free trial logic with 5GB storage cap
+  if (!isPaid) {
+    if (isTrialActive) {
+      // Limit storage to 5GB (5120MB) during the trial
+      resolvedPermissions.maxStorageMb = 5120;
+    } else {
+      // Trial expired: reject all actions
+      return {
+        canUseCRM: false,
+        canUseWebsiteBuilder: false,
+        canUseInvitations: false,
+        canUseGallery: false,
+        canUseClientPortal: false,
+        canUseStaffPortal: false,
+        canUseFinance: false,
+        canUsePayroll: false,
+        canUseAttendance: false,
+        canUseAutomation: false,
+        canUseAPI: false,
+        canUseStorage: false,
+        maxOrganizations: 0,
+        maxTeamMembers: 0,
+        maxClients: 0,
+        maxEvents: 0,
+        maxStorageMb: 0,
+        maxInvitations: 0,
+        maxAutomationRuns: 0,
+        maxApiRequests: 0,
+      };
+    }
+  }
+
+  return resolvedPermissions;
 }
 
 export const getUserPermissionsFn = createServerFn({ method: "GET" })

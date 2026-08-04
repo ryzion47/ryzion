@@ -437,9 +437,30 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       if (newStd) {
         studioId = newStd.id;
       }
-    } else {
-      await admin.from("organizations").update({ plan: newPlan }).eq("id", studioId);
-      await admin.from("studios").update({ plan: newPlan }).eq("id", studioId);
+    }
+
+    if (studioId) {
+      const { data: orgData } = await admin
+        .from("organizations")
+        .select("settings")
+        .eq("id", studioId)
+        .maybeSingle();
+
+      const currentSettings = orgData?.settings || {};
+      const newSettings = {
+        ...currentSettings,
+        is_paid: data.action !== "expire" && data.action !== "cancel",
+      };
+
+      await admin.from("organizations").update({
+        plan: newPlan,
+        settings: newSettings,
+      }).eq("id", studioId);
+
+      await admin.from("studios").update({
+        plan: newPlan,
+        status: data.action === "expire" ? "Expired" : data.action === "cancel" ? "Cancelled" : "active",
+      }).eq("id", studioId);
     }
 
     // 1. Update/Insert Subscription Record
