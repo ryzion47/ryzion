@@ -19,6 +19,7 @@ import {
   adminUpdateStoragePack,
   getPublicPricingData,
   adminUpdatePricingCMS,
+  adminCreateCustomer,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
@@ -237,6 +238,16 @@ export function AdminPanel() {
   const [subReason, setSubReason] = useState("");
   const [selectedDefPlan, setSelectedDefPlan] = useState<string>("CREATOR");
 
+  // Create Customer Modal State
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createEmail, setCreateEmail] = useState("");
+  const [createPassword, setCreatePassword] = useState("");
+  const [createFullName, setCreateFullName] = useState("");
+  const [createStudioName, setCreateStudioName] = useState("");
+  const [createPlan, setCreatePlan] = useState<"creator" | "studio">("studio");
+  const [createIsPaid, setCreateIsPaid] = useState(true);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+
   // Server Fn Hooks
   const fetchStatsFn = useServerFn(adminGetDashboardStats);
   const fetchCustomersFn = useServerFn(adminListCustomers);
@@ -246,12 +257,52 @@ export function AdminPanel() {
   const grantPurchaseFn = useServerFn(adminGrantPurchase);
   const startImpersonateFn = useServerFn(adminStartImpersonation);
   const updateModulesFn = useServerFn(adminUpdateUserModules);
+  const createCustomerFn = useServerFn(adminCreateCustomer);
 
   const fetchPricingDataFn = useServerFn(getPublicPricingData);
   const updatePlanPricingFn = useServerFn(adminUpdatePlanPricing);
   const updatePricingOfferFn = useServerFn(adminUpdatePricingOffer);
   const updateStoragePackFn = useServerFn(adminUpdateStoragePack);
   const updatePricingCMSFn = useServerFn(adminUpdatePricingCMS);
+
+  const handleCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createEmail || !createPassword || !createFullName || !createStudioName) {
+      toast.error("Please fill in all fields");
+      return;
+    }
+    if (createPassword.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    setCreatingCustomer(true);
+    try {
+      await createCustomerFn({
+        data: {
+          email: createEmail,
+          password: createPassword,
+          fullName: createFullName,
+          studioName: createStudioName,
+          plan: createPlan,
+          isPaid: createIsPaid,
+        }
+      });
+      toast.success("Workspace and customer account created successfully!");
+      setShowCreateModal(false);
+      // Reset form
+      setCreateEmail("");
+      setCreatePassword("");
+      setCreateFullName("");
+      setCreateStudioName("");
+      // Refresh list
+      const updatedList = await fetchCustomersFn();
+      setCustomers(updatedList || []);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create customer workspace");
+    } finally {
+      setCreatingCustomer(false);
+    }
+  };
 
   const [pricingData, setPricingData] = useState<{ plans: any[]; storagePacks: any[]; offer: any; cms?: any }>({
     plans: [],
@@ -699,9 +750,18 @@ export function AdminPanel() {
                 />
               </div>
 
-              <div className="text-xs text-white/50">
-                Showing <strong className="text-white">{filteredCustomers.length}</strong>{" "}
-                registered accounts
+              <div className="flex items-center gap-4">
+                <div className="text-xs text-white/50">
+                  Showing <strong className="text-white">{filteredCustomers.length}</strong>{" "}
+                  registered accounts
+                </div>
+                <Btn
+                  variant="primary"
+                  onClick={() => setShowCreateModal(true)}
+                  className="rounded-xl px-4 py-2 flex items-center gap-1.5"
+                >
+                  <UserPlus className="h-4 w-4" /> Create User & Workspace
+                </Btn>
               </div>
             </div>
 
@@ -2278,6 +2338,152 @@ export function AdminPanel() {
                   </div>
                 )}
               </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* ───────────────────────────────────────────────────────────── CREATE CUSTOMER MODAL */}
+        <AnimatePresence>
+          {showCreateModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+              <motion.form
+                onSubmit={handleCreateCustomer}
+                initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                className="relative w-full max-w-lg rounded-3xl border border-white/10 bg-[#0f0f11] p-8 shadow-2xl space-y-6 text-white text-left"
+              >
+                <div>
+                  <h3 className="text-xl font-bold font-display text-white">Create Customer Workspace</h3>
+                  <p className="text-xs text-white/50 mt-1">
+                    Manually register a user account, organization workspace, and set up their active plan subscription.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  {/* Full Name */}
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Owner Full Name</span>
+                    <input
+                      type="text"
+                      required
+                      value={createFullName}
+                      onChange={(e) => setCreateFullName(e.target.value)}
+                      placeholder="e.g. Riyaz K"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                    />
+                  </label>
+
+                  {/* Email & Password */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Email Address</span>
+                      <input
+                        type="email"
+                        required
+                        value={createEmail}
+                        onChange={(e) => setCreateEmail(e.target.value)}
+                        placeholder="e.g. riyaz@gg.co"
+                        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Temporary Password</span>
+                      <input
+                        type="text"
+                        required
+                        value={createPassword}
+                        onChange={(e) => setCreatePassword(e.target.value)}
+                        placeholder="Min 8 chars"
+                        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Studio Name */}
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Studio / Business Name</span>
+                    <input
+                      type="text"
+                      required
+                      value={createStudioName}
+                      onChange={(e) => setCreateStudioName(e.target.value)}
+                      placeholder="e.g. Riyaz Studios"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                    />
+                  </label>
+
+                  {/* Select Plan & Status */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block mb-1.5">Workspace Plan</span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCreatePlan("creator")}
+                          className={`flex-1 rounded-xl py-2.5 text-xs font-bold border transition ${
+                            createPlan === "creator"
+                              ? "border-[#5B7FFF] bg-[#5B7FFF]/10 text-white"
+                              : "border-white/10 bg-white/5 text-white/50 hover:bg-white/10"
+                          }`}
+                        >
+                          Creator
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCreatePlan("studio")}
+                          className={`flex-1 rounded-xl py-2.5 text-xs font-bold border transition ${
+                            createPlan === "studio"
+                              ? "border-[#a855f7] bg-[#a855f7]/10 text-white"
+                              : "border-white/10 bg-white/5 text-white/50 hover:bg-white/10"
+                          }`}
+                        >
+                          Studio
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block mb-1.5">Billing Status</span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCreateIsPaid(true)}
+                          className={`flex-1 rounded-xl py-2.5 text-xs font-bold border transition ${
+                            createIsPaid
+                              ? "border-emerald-500 bg-emerald-500/10 text-white"
+                              : "border-white/10 bg-white/5 text-white/50 hover:bg-white/10"
+                          }`}
+                        >
+                          Paid Active
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCreateIsPaid(false)}
+                          className={`flex-1 rounded-xl py-2.5 text-xs font-bold border transition ${
+                            !createIsPaid
+                              ? "border-amber-500 bg-amber-500/10 text-white"
+                              : "border-white/10 bg-white/5 text-white/50 hover:bg-white/10"
+                          }`}
+                        >
+                          Free Trial
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-4 border-t border-white/5">
+                  <Btn onClick={() => setShowCreateModal(false)} className="flex-1 py-3 text-xs">Cancel</Btn>
+                  <button
+                    type="submit"
+                    disabled={creatingCustomer}
+                    className="flex-1 rounded-xl bg-white hover:bg-white/90 text-black py-3 text-xs font-bold disabled:opacity-60 transition flex items-center justify-center gap-1.5"
+                  >
+                    {creatingCustomer ? "Creating..." : "Create Account"}
+                  </button>
+                </div>
+              </motion.form>
             </div>
           )}
         </AnimatePresence>

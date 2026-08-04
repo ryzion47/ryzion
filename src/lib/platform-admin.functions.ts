@@ -1075,3 +1075,143 @@ export const getPublicPricingData = createServerFn({ method: "GET" }).handler(as
     cms: localSettings.cms,
   };
 });
+
+import { z } from "zod";
+
+const AdminCreateCustomerInput = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  fullName: z.string().min(2),
+  studioName: z.string().min(2),
+  plan: z.enum(["creator", "studio"]),
+  isPaid: z.boolean(),
+});
+
+export const adminCreateCustomer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => AdminCreateCustomerInput.parse(d))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    // 1. Check for duplicate email in profiles
+    const { data: extEmail } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("email", data.email.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extEmail) {
+      throw new Error("Email already registered");
+    }
+
+    // 2. Create Auth User
+    const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: data.fullName,
+      },
+    });
+
+    if (authErr || !authUser.user) {
+      throw new Error(authErr?.message ?? "Failed to create auth credentials");
+    }
+
+    const userId = authUser.user.id;
+
+    // 3. Create Profile
+    const { error: profErr } = await admin.from("profiles").insert({
+      id: userId,
+      email: data.email.trim().toLowerCase(),
+      full_name: data.fullName,
+      studio: data.studioName.trim(),
+    });
+
+    if (profErr) {
+      // Cleanup auth user on profile failure
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(profErr.message);
+    }
+
+    // 4. Create Organization Workspace
+    const slug = data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    const { data: org, error: orgErr } = await admin
+      .from("organizations")
+      .insert({
+        name: data.studioName.trim(),
+        slug,
+        company_type: "photography",
+        created_by: userId,
+        plan: data.plan,
+        settings: {
+          is_paid: data.isPaid,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (orgErr || !org) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(orgErr?.message ?? "Failed to create organization workspace");
+    }
+
+    // 5. Create Organization Member (Owner)
+    const { error: memErr } = await admin.from("organization_members").insert({
+      organization_id: org.id,
+      user_id: userId,
+      role: "owner",
+      accepted_at: new Date().toISOString(),
+    });
+
+    if (memErr) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(memErr.message);
+    }
+
+    // 6. Assign Owner Role in user_roles
+    await admin.from("user_roles").insert({
+      user_id: userId,
+      role: "admin", // admin maps to studio owner role
+    });
+
+    // 7. Update profile link to current organization
+    await admin
+      .from("profiles")
+      .update({
+        user_type: "STUDIO",
+        company_type: "photography",
+        current_organization_id: org.id,
+      })
+      .eq("id", userId);
+
+    // 8. Create studio subscription record if marked as paid
+    if (data.isPaid) {
+      try {
+        await admin.from("studios").insert({
+          id: org.id,
+          name: data.studioName.trim(),
+          owner_email: data.email.trim().toLowerCase(),
+          plan: data.plan.toUpperCase(),
+          status: "active",
+        });
+
+        await admin.from("subscriptions").insert({
+          studio_id: org.id,
+          plan: data.plan.toUpperCase(),
+          status: "Active",
+          renews_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+          amount: data.plan === "studio" ? 1299 : 599,
+          original_price: data.plan === "studio" ? 1299 : 599,
+          final_price: data.plan === "studio" ? 1299 : 599,
+          subscription_date: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.warn("Failed to create paid records in platforms admin:", err);
+      }
+    }
+
+    return { ok: true, userId, orgId: org.id };
+  });
