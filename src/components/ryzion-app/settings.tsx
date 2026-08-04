@@ -411,13 +411,16 @@ export function SettingsPage() {
                               handler: async function (response: any) {
                                 try {
                                   setUpdatingPlan("CREATOR");
+                                  if (!response.razorpay_payment_id || !response.razorpay_signature) {
+                                    throw new Error("Razorpay did not return a valid payment id / signature.");
+                                  }
                                   await updateSub({
                                     data: {
                                       plan: "CREATOR",
                                       billing: "yearly",
                                       orderId: order.razorpayOrderId,
-                                      razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
-                                      razorpaySignature: response.razorpay_signature || "signature_mock",
+                                      razorpayPaymentId: response.razorpay_payment_id,
+                                      razorpaySignature: response.razorpay_signature,
                                     },
                                   });
                                   setCurrentPlan("CREATOR");
@@ -431,6 +434,7 @@ export function SettingsPage() {
                               prefill: {
                                 name: profile?.full_name || "",
                                 email: profile?.email || "",
+                                contact: profile?.phone || "",
                               },
                               theme: {
                                 color: "#5B7FFF",
@@ -530,13 +534,16 @@ export function SettingsPage() {
                               handler: async function (response: any) {
                                 try {
                                   setUpdatingPlan("STUDIO");
+                                  if (!response.razorpay_payment_id || !response.razorpay_signature) {
+                                    throw new Error("Razorpay did not return a valid payment id / signature.");
+                                  }
                                   await updateSub({
                                     data: {
                                       plan: "STUDIO",
                                       billing: "yearly",
                                       orderId: order.razorpayOrderId,
-                                      razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
-                                      razorpaySignature: response.razorpay_signature || "signature_mock",
+                                      razorpayPaymentId: response.razorpay_payment_id,
+                                      razorpaySignature: response.razorpay_signature,
                                     },
                                   });
                                   setCurrentPlan("STUDIO");
@@ -550,6 +557,7 @@ export function SettingsPage() {
                               prefill: {
                                 name: profile?.full_name || "",
                                 email: profile?.email || "",
+                                contact: profile?.phone || "",
                               },
                               theme: {
                                 color: "#5B7FFF",

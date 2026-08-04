@@ -85,11 +85,14 @@ export function SignUpPage() {
         handler: async function (response: any) {
           try {
             setLoading(true);
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
             await completeSignup({
               data: {
                 orderId: order.razorpayOrderId,
-                razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
-                razorpaySignature: response.razorpay_signature || "signature_mock",
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
                 signupData: {
                   plan,
                   billing,
@@ -123,6 +126,7 @@ export function SignUpPage() {
         prefill: {
           name: `${firstName} ${lastName}`,
           email: email,
+          contact: "",
         },
         theme: {
           color: "#5B7FFF",

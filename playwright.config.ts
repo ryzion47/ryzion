@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: "./playwright",
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  retries: 1,
   workers: 1,
   reporter: "html",
   use: {
