@@ -519,7 +519,11 @@ export function Layout({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const isPaid = user?.org_settings?.is_paid === true;
+  const isInvitationPaid =
+    (user as any)?.invitation_account?.payment_status === "paid" ||
+    (user as any)?.payment_status === "paid" ||
+    (user as any)?.invitation_payment_status === "paid";
+  const isPaid = user?.org_settings?.is_paid === true || isInvitationPaid;
   const isSuperadmin = user?.role === "superadmin";
   const createdAtTime = user?.org_created_at ? new Date(user.org_created_at).getTime() : null;
   const daysSinceCreation = createdAtTime ? (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24) : 0;

@@ -312,11 +312,15 @@ export function AdminPanel() {
   };
 
   const handleGrantInvitationAccess = async () => {
-    if (!grantInviteModal.acc?.id) return;
+    if (!grantInviteModal.acc?.id && !grantInviteModal.acc?.user_id) {
+      toast.error("Invalid invitation account or user");
+      return;
+    }
     try {
       await grantInvAccessFn({
         data: {
-          invitationAccountId: grantInviteModal.acc.id,
+          invitationAccountId: grantInviteModal.acc.id || undefined,
+          userId: grantInviteModal.acc.user_id,
           plan: inviteGrantPlan,
           paymentStatus: inviteGrantPayStatus,
           status: inviteGrantStatus,
@@ -324,9 +328,9 @@ export function AdminPanel() {
           notes: inviteGrantNotes,
         },
       });
-      toast.success("Invitation access updated!");
+      toast.success("Invitation access granted and updated successfully!");
       setGrantInviteModal({ open: false, acc: null });
-      loadInvitationAccounts();
+      loadData();
     } catch (err: any) {
       toast.error(err.message || "Failed to grant invitation access");
     }
@@ -651,6 +655,7 @@ export function AdminPanel() {
           {[
             { id: "dashboard", label: "Dashboard", icon: LayoutGrid },
             { id: "customers", label: "Customers", icon: Users },
+            { id: "invitations", label: "Invitations", icon: Heart },
             { id: "commerce", label: "Commerce", icon: CreditCard },
             { id: "platform", label: "Platform", icon: Layers },
             { id: "operations", label: "Operations", icon: Server },
@@ -924,6 +929,21 @@ export function AdminPanel() {
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
+                            <Btn
+                              variant="primary"
+                              onClick={() => {
+                                const acc = invitationAccounts.find((a) => a.user_id === cust.id) || {
+                                  id: "",
+                                  user_id: cust.id,
+                                  bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
+                                  groom_name: cust.full_name?.split("&")[1]?.trim() || "Groom",
+                                  profiles: { email: cust.email },
+                                };
+                                setGrantInviteModal({ open: true, acc });
+                              }}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access
+                            </Btn>
                             <Btn onClick={() => openCustomerDetails(cust)}>Open Details</Btn>
                             <Btn
                               variant="amber"
@@ -2271,12 +2291,46 @@ export function AdminPanel() {
 
                     {customerSubTab === "invitations" && (
                       <div className="space-y-4 text-xs">
-                        <h4 className="text-sm font-bold text-white mb-2">
-                          Digital Invitation Portals
-                        </h4>
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-sm font-bold text-white">
+                            Digital Invitation Portals
+                          </h4>
+                          <Btn
+                            variant="primary"
+                            onClick={() => {
+                              const inv = (customerDetails?.invitations || [])[0] || {
+                                id: "",
+                                user_id: selectedUser.id,
+                                bride_name: selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
+                                groom_name: selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
+                                profiles: { email: selectedUser.email },
+                              };
+                              setSelectedUser(null);
+                              setGrantInviteModal({ open: true, acc: inv });
+                            }}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access & Mark Paid
+                          </Btn>
+                        </div>
                         {(customerDetails?.invitations || []).length === 0 ? (
-                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40">
-                            No invitation accounts associated with this user.
+                          <div className="p-6 rounded-2xl bg-white/5 text-center text-white/40 space-y-3">
+                            <p>No invitation account record found for this user yet.</p>
+                            <Btn
+                              variant="primary"
+                              onClick={() => {
+                                const acc = {
+                                  id: "",
+                                  user_id: selectedUser.id,
+                                  bride_name: selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
+                                  groom_name: selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
+                                  profiles: { email: selectedUser.email },
+                                };
+                                setSelectedUser(null);
+                                setGrantInviteModal({ open: true, acc });
+                              }}
+                            >
+                              Create & Grant Invitation Access
+                            </Btn>
                           </div>
                         ) : (
                           <div className="space-y-2">
@@ -2303,6 +2357,15 @@ export function AdminPanel() {
                                   <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 text-white/80 border border-white/20">
                                     {inv.payment_status === "paid" ? "Paid Account" : "Draft"}
                                   </span>
+                                  <Btn
+                                    variant="primary"
+                                    onClick={() => {
+                                      setSelectedUser(null);
+                                      setGrantInviteModal({ open: true, acc: { ...inv, profiles: { email: selectedUser.email } } });
+                                    }}
+                                  >
+                                    Grant / Edit
+                                  </Btn>
                                 </div>
                               </div>
                             ))}

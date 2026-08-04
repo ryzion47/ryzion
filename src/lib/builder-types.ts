@@ -823,3 +823,77 @@ export function applyTemplateToDocument(
     sections: updatedSections,
   };
 }
+
+export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): BuilderDocument {
+  if (!doc) return doc;
+  if (!acc) return doc;
+
+  const isPlaceholderName = (n?: string) =>
+    !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
+  const isPlaceholderDate = (d?: string) =>
+    !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
+  const isPlaceholderVenue = (v?: string) =>
+    !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
+
+  const updatedDoc = JSON.parse(JSON.stringify(doc));
+
+  const bride = acc.bride_name && acc.bride_name.trim() !== "" ? acc.bride_name.trim() : null;
+  const groom = acc.groom_name && acc.groom_name.trim() !== "" ? acc.groom_name.trim() : null;
+  const venue = acc.venue_address && acc.venue_address.trim() !== "" ? acc.venue_address.trim() : null;
+
+  updatedDoc.sections = (updatedDoc.sections || []).map((sec: any) => {
+    if (sec.type === "HERO") {
+      const curA = sec.data?.nameA;
+      const curB = sec.data?.nameB;
+
+      const dateVal =
+        isPlaceholderDate(sec.data?.dateLabel) && acc.event_date
+          ? acc.event_date.includes("-")
+            ? new Date(acc.event_date).toLocaleDateString(undefined, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })
+            : acc.event_date
+          : sec.data?.dateLabel;
+
+      const venueVal =
+        isPlaceholderVenue(sec.data?.venueLine) && venue
+          ? venue
+          : sec.data?.venueLine;
+
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          nameA: isPlaceholderName(curA) && bride ? bride : curA || bride || "Bride",
+          nameB: isPlaceholderName(curB) && groom ? groom : curB || groom || "Groom",
+          dateLabel: dateVal,
+          venueLine: venueVal,
+        },
+      };
+    }
+
+    if (sec.type === "COUPLE" && sec.data?.people) {
+      const finalBride = bride || "Bride";
+      const finalGroom = groom || "Groom";
+      const people = (sec.data.people || []).map((p: any, idx: number) => {
+        if (idx === 0 && (isPlaceholderName(p.name) || !p.name)) return { ...p, name: finalBride };
+        if (idx === 1 && (isPlaceholderName(p.name) || !p.name)) return { ...p, name: finalGroom };
+        return p;
+      });
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          people,
+        },
+      };
+    }
+
+    return sec;
+  });
+
+  return updatedDoc;
+}

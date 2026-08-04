@@ -1238,7 +1238,8 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     (data: {
-      invitationAccountId: string;
+      invitationAccountId?: string;
+      userId?: string;
       plan: "STANDARD" | "PREMIUM";
       paymentStatus: "paid" | "pending";
       status?: "draft" | "published";
@@ -1250,6 +1251,43 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
+
+    let targetAccountId = data.invitationAccountId;
+    let targetUserId = data.userId;
+
+    if (!targetAccountId && targetUserId) {
+      const { data: existing } = await admin
+        .from("invitation_accounts")
+        .select("id")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+
+      if (existing) {
+        targetAccountId = existing.id;
+      } else {
+        const { data: newAcc, error: createErr } = await admin
+          .from("invitation_accounts")
+          .insert({
+            user_id: targetUserId,
+            bride_name: "Bride",
+            groom_name: "Groom",
+            event_date: new Date().toISOString().slice(0, 10),
+            slug: `invitation-${Date.now().toString().slice(-4)}`,
+            payment_status: data.paymentStatus,
+            status: data.status || "published",
+            template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+          })
+          .select()
+          .single();
+
+        if (createErr) throw new Error(createErr.message);
+        targetAccountId = newAcc.id;
+      }
+    }
+
+    if (!targetAccountId) {
+      throw new Error("Invitation Account ID or User ID is required");
+    }
 
     const updatePayload: any = {
       payment_status: data.paymentStatus,
@@ -1264,7 +1302,7 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
     const { data: acc, error } = await admin
       .from("invitation_accounts")
       .update(updatePayload)
-      .eq("id", data.invitationAccountId)
+      .eq("id", targetAccountId)
       .select("*, profiles:user_id(email)")
       .single();
 
@@ -1275,6 +1313,22 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
         .from("crm_leads")
         .update({ is_features_unlocked: data.paymentStatus === "paid" })
         .eq("client_user_id", acc.user_id);
+
+      const { data: prof } = await admin
+        .from("profiles")
+        .select("current_organization_id")
+        .eq("id", acc.user_id)
+        .maybeSingle();
+
+      if (prof?.current_organization_id) {
+        await admin
+          .from("organizations")
+          .update({
+            settings: { is_paid: data.paymentStatus === "paid" },
+            plan: data.plan === "PREMIUM" ? "PREMIUM" : "CREATOR",
+          })
+          .eq("id", prof.current_organization_id);
+      }
     }
 
     await admin.from("purchases").insert({

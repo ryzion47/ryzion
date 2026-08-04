@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getPublicInvitation } from "@/lib/invitation.functions";
 import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
-import { WEBSITE_TEMPLATES, instantiateTemplate } from "@/lib/builder-types";
+import { WEBSITE_TEMPLATES, instantiateTemplate, syncDocumentWithAccount } from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
 import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
@@ -143,8 +143,11 @@ function PublicWeddingPage() {
   if (!doc || !doc.sections || doc.sections.length === 0) {
     const tplId = account.template_id || "classic";
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId) || WEBSITE_TEMPLATES[0];
-    doc = instantiateTemplate(tpl!);
+    doc = instantiateTemplate(tpl!, account);
   }
+
+  // Ensure user saved names (Bride, Groom, Event Date, Venue) are synced to doc HERO & COUPLE sections
+  doc = syncDocumentWithAccount(doc, account);
 
   return (
     <SiteShell document={doc} className="min-h-dvh">
