@@ -278,18 +278,22 @@ export function BuilderProvider({
                 if (sec.data) sec.data.nameB = account.groom_name || "Groom";
               }
               if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
-                const formattedDate = account.event_date
-                  ? new Date(account.event_date).toLocaleDateString(undefined, {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })
-                  : "Select Wedding Date";
+                let formattedDate = "Select Wedding Date";
+                if (account.event_date) {
+                  const parsed = new Date(account.event_date);
+                  formattedDate = !isNaN(parsed.getTime())
+                    ? parsed.toLocaleDateString(undefined, {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })
+                    : account.event_date;
+                }
                 if (sec.data) sec.data.dateLabel = formattedDate;
               }
               if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
-                if (sec.data) sec.data.venueLine = account.venue_address || "The Leela Palace, Bengaluru";
+                if (sec.data && account.venue_address) sec.data.venueLine = account.venue_address;
               }
             }
             if (sec.type === "COUNTDOWN") {
@@ -381,13 +385,13 @@ export function BuilderProvider({
 
     dispatch({ type: "save-start" });
     try {
-      await updateBuilderDocument({ data: { doc: docToSave } });
+      await updateBuilderDocument({ data: { doc: docToSave, invitationId } });
       dispatch({ type: "save-done", savedAt: new Date().toLocaleTimeString() });
     } catch (err) {
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, [useTemplate]);
+  }, [useTemplate, invitationId]);
 
   // Autosave when dirty
   React.useEffect(() => {

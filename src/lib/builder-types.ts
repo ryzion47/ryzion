@@ -720,12 +720,21 @@ export function applyTemplateToDocument(
     JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"]),
   );
 
-  // 1. Resolve names, date, and venue from either accContext OR existing HERO section in currentDoc
+  // 1. Resolve names, date, and venue from existing HERO section in currentDoc OR accContext
   const heroSec = currentDoc.sections?.find((s) => s.type === "HERO");
-  const bride = accContext?.bride_name || heroSec?.data?.nameA || "Bride";
-  const groom = accContext?.groom_name || heroSec?.data?.nameB || "Groom";
-  const dateVal = accContext?.event_date || heroSec?.data?.dateLabel || "Select Wedding Date";
-  const venue = accContext?.venue_address || heroSec?.data?.venueLine || "Enter Venue";
+  const heroNameA = heroSec?.data?.nameA;
+  const heroNameB = heroSec?.data?.nameB;
+  const heroDate = heroSec?.data?.dateLabel;
+  const heroVenue = heroSec?.data?.venueLine;
+
+  const isPlaceholderName = (n?: string) => !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
+  const isPlaceholderDate = (d?: string) => !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
+  const isPlaceholderVenue = (v?: string) => !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
+
+  const bride = !isPlaceholderName(heroNameA) ? heroNameA! : (accContext?.bride_name || heroNameA || "Bride");
+  const groom = !isPlaceholderName(heroNameB) ? heroNameB! : (accContext?.groom_name || heroNameB || "Groom");
+  const dateVal = !isPlaceholderDate(heroDate) ? heroDate! : (accContext?.event_date || heroDate || "Select Wedding Date");
+  const venue = !isPlaceholderVenue(heroVenue) ? heroVenue! : (accContext?.venue_address || heroVenue || "Enter Venue");
 
   // 2. Loop through sections, apply fonts AND enforce that they have the custom names/dates prefilled
   const updatedSections = (currentDoc.sections || []).map((sec) => {

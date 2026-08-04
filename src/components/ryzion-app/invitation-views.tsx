@@ -434,7 +434,7 @@ export function InvitationTemplates() {
       if (tpl) {
         const currentDoc = (account as any)?.builder_document || createDocumentForAccount(account);
         const doc = applyTemplateToDocument(currentDoc, tpl, account);
-        await updateBuilder({ data: { doc } });
+        await updateBuilder({ data: { doc, invitationId: account?.id } });
       }
       await selectTemplate({ data: { templateId } });
       queryClient.invalidateQueries({ queryKey: ["invitation-account"] });

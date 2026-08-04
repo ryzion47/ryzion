@@ -18,6 +18,14 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
     const uid = targetUserId || context.userId;
 
     try {
+      const { data: byId } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("*")
+        .eq("id", uid)
+        .maybeSingle();
+
+      if (byId) return byId;
+
       const { data } = await supabaseAdmin
         .from("invitation_accounts")
         .select("*")
@@ -25,6 +33,16 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
         .maybeSingle();
 
       if (data) return data;
+
+      if (context.userId && context.userId !== uid) {
+        const { data: byContext } = await supabaseAdmin
+          .from("invitation_accounts")
+          .select("*")
+          .eq("user_id", context.userId)
+          .maybeSingle();
+
+        if (byContext) return byContext;
+      }
 
       // Self-healing: if the user exists but is missing an invitation account, auto-create it
       const { data: profile } = await supabaseAdmin
@@ -839,6 +857,7 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
 
 const UpdateBuilderDocumentInput = z.object({
   doc: z.any(),
+  invitationId: z.string().optional(),
 });
 
 export const updateBuilderDocument = createServerFn({ method: "POST" })
@@ -859,15 +878,36 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     if (heroSec?.data?.venueLine)
       updatePayload.venue_address = String(heroSec.data.venueLine).trim();
 
-    try {
+    let updated = false;
+
+    if (data.invitationId) {
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update(updatePayload)
+        .eq("id", data.invitationId);
+      if (!error) updated = true;
+    }
+
+    if (!updated) {
       const { error } = await supabaseAdmin
         .from("invitation_accounts")
         .update(updatePayload)
         .eq("user_id", userId);
+      if (error) {
+        console.error("updateBuilderDocument failed for user_id:", error.message);
+      }
+    }
 
-      if (error) throw error;
+    try {
+      await supabaseAdmin
+        .from("wedding_invites")
+        .update({
+          couple_a: updatePayload.bride_name,
+          couple_b: updatePayload.groom_name,
+        })
+        .eq("owner_id", userId);
     } catch {
-      /* fallback if user_id match isn't found */
+      /* ignore */
     }
 
     return { ok: true };
