@@ -4,14 +4,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { Mail, ArrowRight, Loader2, Sparkles, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
-import { getHostname, detectDomainContext, getDomainUrl, isSubdomainEnvironment } from "../lib/domain";
+import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
 export const Route = createFileRoute("/forgot-password")({
   beforeLoad: ({ context }) => {
     const host = getHostname(context?.host);
     const domainContext = detectDomainContext(host);
 
-    if (isSubdomainEnvironment(host) && domainContext !== "login") {
+    if (shouldUseSubdomains(host) && domainContext !== "login") {
       const loginUrl = getDomainUrl("login", host);
       throw redirect({ href: `${loginUrl}/forgot-password` });
     }

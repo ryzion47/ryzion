@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
-import { detectDomainContext, getHostname, getDomainUrl, isSubdomainEnvironment } from "../../lib/domain";
+import { detectDomainContext, getHostname, getDomainUrl, isSubdomainEnvironment, shouldUseSubdomains } from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -64,7 +64,7 @@ export function clearSessionUserCache() {
 export async function performSignOutRedirect(navigate: any) {
   clearSessionUserCache();
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-  if (isSubdomainEnvironment(host)) {
+  if (shouldUseSubdomains(host)) {
     window.location.href = `${getDomainUrl("login", host)}/logout`;
   } else {
     await supabase.auth.signOut();
@@ -398,7 +398,7 @@ export function Layout({
   useEffect(() => {
     const redirectToLogin = () => {
       const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-      if (isSubdomainEnvironment(host)) {
+      if (shouldUseSubdomains(host)) {
         const loginUrl = getDomainUrl("login", host);
         window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
       } else {
@@ -438,7 +438,7 @@ export function Layout({
     // Subdomain Role-Based Enforcement Redirects
     const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
     const context = detectDomainContext(host);
-    if (isSubdomainEnvironment(host)) {
+    if (shouldUseSubdomains(host)) {
       if (user.role === "superadmin") {
         if (context !== "app") {
           window.location.href = `${getDomainUrl("app", host)}/app/admin`;

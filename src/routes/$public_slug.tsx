@@ -6,14 +6,14 @@ import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
 import { WEBSITE_TEMPLATES, instantiateTemplate } from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
-import { getHostname, detectDomainContext, getDomainUrl, isSubdomainEnvironment } from "../lib/domain";
+import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
 export const Route = createFileRoute("/$public_slug")({
   beforeLoad: ({ params, context }) => {
     const host = getHostname(context?.host);
     const domainContext = detectDomainContext(host);
 
-    if (isSubdomainEnvironment(host) && domainContext === "marketing") {
+    if (shouldUseSubdomains(host) && domainContext === "marketing") {
       const eventUrl = getDomainUrl("event", host);
       if (typeof window !== "undefined") {
         window.location.href = `${eventUrl}/${params.public_slug}`;

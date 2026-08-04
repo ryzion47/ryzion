@@ -126,8 +126,8 @@ export function SettingsPage() {
 
   async function signOut() {
     const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-    const { getDomainUrl, isSubdomainEnvironment } = await import("../../lib/domain");
-    if (isSubdomainEnvironment(host)) {
+    const { getDomainUrl, shouldUseSubdomains } = await import("../../lib/domain");
+    if (shouldUseSubdomains(host)) {
       window.location.href = `${getDomainUrl("login", host)}/logout`;
     } else {
       await supabase.auth.signOut();
