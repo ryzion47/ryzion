@@ -996,7 +996,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
 const CompleteStudioSignupInput = z.object({
   orderId: z.string(),
   razorpayPaymentId: z.string(),
-  razorpaySignature: z.string().optional(),
+  razorpaySignature: z.string(),
   signupData: CreateStudioOrderInput,
 });
 
@@ -1010,24 +1010,20 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     const ip = clientIpFromRequest(req);
     const { signupData } = data;
 
-    // 1. Verify Razorpay signature
+    // 1. Verify Razorpay signature — signature is ALWAYS required (no dev bypass)
     const { assertPaymentEnv } = await import("./payments-guard.server");
     const { keySecret } = assertPaymentEnv();
 
-    const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
-
-    if (isProd || (data.razorpaySignature && data.razorpaySignature !== "signature_mock")) {
-      if (!data.razorpaySignature) {
-        throw new Error("Missing payment signature for verification");
-      }
-      const crypto = await import("crypto");
-      const expectedSignature = crypto
-        .createHmac("sha256", keySecret)
-        .update(data.orderId + "|" + data.razorpayPaymentId)
-        .digest("hex");
-      if (expectedSignature !== data.razorpaySignature) {
-        throw new Error("Payment signature verification failed");
-      }
+    if (!data.razorpaySignature) {
+      throw new Error("Missing payment signature for verification");
+    }
+    const crypto = await import("crypto");
+    const expectedSignature = crypto
+      .createHmac("sha256", keySecret)
+      .update(data.orderId + "|" + data.razorpayPaymentId)
+      .digest("hex");
+    if (expectedSignature !== data.razorpaySignature) {
+      throw new Error("Payment signature verification failed");
     }
 
     // 2. Prevent duplicate signup race conditions
