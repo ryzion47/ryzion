@@ -753,7 +753,49 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
     }
 
     if (acc?.builder_document) {
-      return acc.builder_document as any;
+      const doc = JSON.parse(JSON.stringify(acc.builder_document));
+      if (doc && doc.sections) {
+        doc.sections = doc.sections.map((sec: any) => {
+          if (sec.type === "HERO") {
+            const nameA = String(sec.data?.nameA || "").trim();
+            const nameB = String(sec.data?.nameB || "").trim();
+            const dateLabel = String(sec.data?.dateLabel || "").trim();
+            const venueLine = String(sec.data?.venueLine || "").trim();
+
+            if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
+              if (sec.data) sec.data.nameA = acc.bride_name || "Bride";
+            }
+            if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
+              if (sec.data) sec.data.nameB = acc.groom_name || "Groom";
+            }
+            if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
+              const formattedDate = acc.event_date
+                ? new Date(acc.event_date).toLocaleDateString(undefined, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })
+                : "Select Wedding Date";
+              if (sec.data) sec.data.dateLabel = formattedDate;
+            }
+            if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
+              if (sec.data) sec.data.venueLine = acc.venue_address || "The Leela Palace, Bengaluru";
+            }
+          }
+          if (sec.type === "COUPLE") {
+            const people = sec.data?.people || [];
+            if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
+              people[0].name = acc.bride_name || "Bride";
+            }
+            if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
+              people[1].name = acc.groom_name || "Groom";
+            }
+          }
+          return sec;
+        });
+      }
+      return doc as any;
     }
 
     const brideName =
