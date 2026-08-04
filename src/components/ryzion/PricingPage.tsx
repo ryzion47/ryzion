@@ -610,125 +610,103 @@ export function PricingPage() {
         </span>
       </section>
 
-      {/* Personal Plans Section - Hidden as of Creator & Studio plans focus */}
-      {false && (
-        <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">
-          <div className="text-center md:text-left mb-12">
-            <span
-              className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}
-            >
-              One-time Event Licenses
-            </span>
-            <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
-              For Individuals & Couples
-            </h2>
-            <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
-              Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
-              fees.
-            </p>
-          </div>
+      {/* Personal Plans Section */}
+      <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">
+        <div className="text-center md:text-left mb-12">
+          <span
+            className={`text-[11px] font-bold uppercase tracking-widest ${isDark ? "text-white/40" : "text-black/40"}`}
+          >
+            One-time Event Licenses
+          </span>
+          <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
+            For Individuals & Couples
+          </h2>
+          <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
+            Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
+            fees.
+          </p>
+        </div>
 
-          <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-            {personalPlansCms.map((plan: any) => (
-              <div
-                key={plan.id}
-                onClick={() => handleSelectPlan(plan.id)}
-                className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
-                  selectedPlanId === plan.id
-                    ? plan.highlighted
-                      ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
-                      : isDark
-                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
-                        : "border-[#5B7FFF] bg-blue-50/30"
+        <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+          {personalPlansCms.map((plan: any) => (
+            <div
+              key={plan.id}
+              onClick={() => handleSelectPlan(plan.id)}
+              className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                selectedPlanId === plan.id
+                  ? plan.highlighted
+                    ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
                     : isDark
-                      ? "border-white/10 bg-white/[0.02] hover:border-white/20"
-                      : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
-                }`}
-              >
-                {plan.highlighted && (
-                  <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
-                    Recommended
-                  </div>
-                )}
+                      ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
+                      : "border-[#5B7FFF] bg-blue-50/30"
+                  : isDark
+                    ? "border-white/10 bg-white/[0.02] hover:border-white/20"
+                    : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
+              }`}
+            >
+              {plan.highlighted && (
+                <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
+                  Recommended
+                </div>
+              )}
 
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-xs uppercase tracking-wider font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
-                    >
-                      {plan.bestFor}
+              <div>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1">
+                    <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-[#5B7FFF]" : "text-blue-600"}`}>
+                      {plan.name}
                     </span>
-                    {(resolvePromotion(plan.id, "one-time", {}, isOfferLive).founderStatus || plan.badge) && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300">
-                        <Sparkles className="h-2 w-2" /> {plan.badge || "Founder"}
-                      </span>
-                    )}
-                    {selectedPlanId === plan.id && (
-                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                    )}
+                    <span className="text-lg font-bold tracking-tight">{plan.licenseType}</span>
                   </div>
-                  <h3 className="mt-3 text-2xl font-bold">{plan.name}</h3>
-                  <p
-                    className={`mt-2 text-xs leading-relaxed ${isDark ? "text-white/50" : "text-black/50"}`}
-                  >
-                    {plan.description}
-                  </p>
+                  {selectedPlanId === plan.id && (
+                    <span className="h-2 w-2 rounded-full bg-[#5B7FFF] animate-pulse" />
+                  )}
+                </div>
 
-                  {(() => {
-                    const pricing = resolvePromotion(plan.id, "one-time", {}, isOfferLive);
-                    const finalPrice = plan.price !== undefined ? plan.price : pricing.finalPrice;
-                    const originalPrice = plan.originalPrice !== undefined ? plan.originalPrice : pricing.originalPrice;
-                    return (
-                      <div className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-                        <span className="text-4xl font-bold tracking-tight font-mono">₹{finalPrice}</span>
-                        {originalPrice > finalPrice && (
-                          <span className={`text-sm line-through font-mono ${isDark ? "text-white/30" : "text-black/30"}`}>
-                            ₹{originalPrice}
-                          </span>
-                        )}
-                        <span
-                          className={`text-xs font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
-                        >
-                          one-time per event
-                        </span>
+                <p className={`mt-3 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
+                  {plan.description}
+                </p>
+
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="text-3xl font-bold tracking-tight">₹{plan.price}</span>
+                  <span className={`text-xs ${isDark ? "text-white/40" : "text-black/40"}`}>
+                    / event website
+                  </span>
+                </div>
+
+                <ul className="mt-6 space-y-3.5 border-t border-white/5 pt-5 text-xs text-left">
+                  {plan.features.map((feat: string) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
+                        <Check className="h-3 w-3 text-[#5B7FFF]" />
                       </div>
-                    );
-                  })()}
-
-                  <ul className="mt-8 space-y-3.5 text-xs">
-                    {plan.features.map((feat: string) => (
-                      <li key={feat} className="flex items-start gap-2.5">
-                        <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
-                          <Check className="h-3 w-3 text-[#5B7FFF]" />
-                        </div>
-                        <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-8">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
-                    }}
-                    className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
-                      selectedPlanId === plan.id
-                        ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
-                        : isDark
-                          ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
-                          : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
-                    }`}
-                  >
-                    {plan.cta}
-                  </button>
-                </div>
+                      <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+
+              <div className="mt-8">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
+                  }}
+                  className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
+                    selectedPlanId === plan.id
+                      ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                      : isDark
+                        ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                        : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                  }`}
+                >
+                  {plan.cta}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Business Plans Section */}
       <section className="py-16 max-w-7xl mx-auto px-6 relative z-10">

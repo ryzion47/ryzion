@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 export function SignUpPage() {
   const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const selectedPlan = searchParams.get("plan");
+  const isInvitation = searchParams.get("type") === "invitation";
 
   return (
     <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12">
@@ -44,7 +45,9 @@ export function SignUpPage() {
                 <div>
                   <span className="font-bold text-white uppercase tracking-wider">{selectedPlan} PLAN REQUEST</span>
                   <p className="text-white/60 text-[11px] mt-0.5">
-                    Requesting a Creator or Studio workspace plan.
+                    {isInvitation
+                      ? "Requesting a one-time event invitation website license."
+                      : "Requesting a Creator or Studio workspace plan."}
                   </p>
                 </div>
               </div>
@@ -61,27 +64,49 @@ export function SignUpPage() {
           <div className="space-y-2">
             <h2 className="text-3xl font-semibold tracking-tight text-white font-display">Account Creation is Invitation-Only</h2>
             <p className="text-sm text-white/50 leading-relaxed max-w-md mx-auto">
-              To guarantee performance and support SLAs, Ryzion accounts are currently created manually by our administration. Please email us with your business details to receive your access credentials.
+              To guarantee performance and support SLAs, Ryzion accounts are currently created manually by our administration. Please email us with your details to receive your access credentials.
             </p>
           </div>
 
-          <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4 text-xs text-left">
-            <h3 className="font-semibold text-white">Please include in your request:</h3>
-            <ul className="space-y-2 text-white/60 list-disc list-inside">
-              <li>Your Business / Studio Name</li>
-              <li>Preferred Plan (Creator or Studio)</li>
-              <li>Primary Email Address for Workspace Owner</li>
-              <li>Expected Monthly Event Volume</li>
-            </ul>
-          </div>
+          {isInvitation ? (
+            <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4 text-xs text-left">
+              <h3 className="font-semibold text-white">Please include in your request:</h3>
+              <ul className="space-y-2 text-white/60 list-disc list-inside">
+                <li>Bride & Groom Name / Event Name</li>
+                <li>Event Date</li>
+                <li>Preferred Domain / Slug URL (e.g. riyaz-wed)</li>
+                <li>Primary Email Address for Workspace Owner</li>
+                <li>Selected Plan (Individual Standard or Premium)</li>
+              </ul>
+            </div>
+          ) : (
+            <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-4 text-xs text-left">
+              <h3 className="font-semibold text-white">Please include in your request:</h3>
+              <ul className="space-y-2 text-white/60 list-disc list-inside">
+                <li>Your Business / Studio Name</li>
+                <li>Preferred Plan (Creator or Studio)</li>
+                <li>Primary Email Address for Workspace Owner</li>
+                <li>Expected Monthly Event Volume</li>
+              </ul>
+            </div>
+          )}
 
           <div className="flex flex-col gap-3 pt-2">
-            <a
-              href={`mailto:sales@ryzion.site?subject=Request Ryzion Workspace - ${selectedPlan ? selectedPlan + ' Plan' : 'Business OS'}&body=Hello Ryzion team,%0A%0AI would like to request account registration for my event studio/business.%0A%0AStudio Name: %0AEmail Address: %0APreferred Plan: ${selectedPlan || 'Creator / Studio'}%0AExpected Event Volume: `}
-              className="w-full rounded-xl bg-white hover:bg-white/90 text-black py-3.5 text-xs font-bold shadow-lg transition-all"
-            >
-              Email Registration Details
-            </a>
+            {isInvitation ? (
+              <a
+                href={`mailto:sales@ryzion.site?subject=Request Ryzion Event Invitation - ${selectedPlan ? selectedPlan + ' Plan' : 'Individual Website'}&body=Hello Ryzion team,%0A%0AI would like to request registration for a one-time event invitation website.%0A%0AEvent / Couple Name: %0AEvent Date: %0APreferred Domain / Slug: %0AEmail Address: %0APreferred Plan: ${selectedPlan || 'Premium'}`}
+                className="w-full rounded-xl bg-white hover:bg-white/90 text-black py-3.5 text-xs font-bold shadow-lg transition-all"
+              >
+                Email Registration Details
+              </a>
+            ) : (
+              <a
+                href={`mailto:sales@ryzion.site?subject=Request Ryzion Workspace - ${selectedPlan ? selectedPlan + ' Plan' : 'Business OS'}&body=Hello Ryzion team,%0A%0AI would like to request account registration for my event studio/business.%0A%0AStudio Name: %0AEmail Address: %0APreferred Plan: ${selectedPlan || 'Creator / Studio'}%0AExpected Event Volume: `}
+                className="w-full rounded-xl bg-white hover:bg-white/90 text-black py-3.5 text-xs font-bold shadow-lg transition-all"
+              >
+                Email Registration Details
+              </a>
+            )}
             
             <Link
               to="/login"
