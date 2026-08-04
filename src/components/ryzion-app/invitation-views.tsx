@@ -1222,6 +1222,20 @@ export function InvitationPublish() {
                   <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
                 </button>
               </div>
+
+              <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-rose-300 font-semibold">
+                  <CreditCard className="h-4 w-4 text-rose-400" />
+                  <span>Direct Payment & Manual Admin Activation</span>
+                </div>
+                <p className="text-white/60 leading-relaxed">
+                  Transferred payment directly via UPI / Cash / Bank Transfer? Superadmin can verify your payment and grant instant access manually from the Superadmin Panel.
+                </p>
+                <div className="pt-1 flex items-center justify-between text-[11px] text-white/40 border-t border-white/5">
+                  <span>Direct UPI: <strong className="text-white/80">ryzion@upi</strong></span>
+                  <span className="text-rose-400 font-medium">Instant Activation Available</span>
+                </div>
+              </div>
             </div>
           ) : !isPublished ? (
             <button

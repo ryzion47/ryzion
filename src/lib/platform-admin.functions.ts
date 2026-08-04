@@ -1215,3 +1215,178 @@ export const adminCreateCustomer = createServerFn({ method: "POST" })
 
     return { ok: true, userId, orgId: org.id };
   });
+
+/* ───────────────────────────────────────────────────────────── 16. Invitation Accounts Management */
+
+export const adminListInvitationAccounts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { data: accounts, error } = await admin
+      .from("invitation_accounts")
+      .select("*, profiles:user_id(email, full_name)")
+      .order("created_at", { ascending: false });
+
+    if (error) throw new Error(error.message);
+    return accounts || [];
+  });
+
+export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      invitationAccountId: string;
+      plan: "STANDARD" | "PREMIUM";
+      paymentStatus: "paid" | "pending";
+      status?: "draft" | "published";
+      paymentMethod?: PaymentMethod;
+      notes?: string;
+    }) => data,
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const updatePayload: any = {
+      payment_status: data.paymentStatus,
+      template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+      updated_at: new Date().toISOString(),
+    };
+
+    if (data.status) {
+      updatePayload.status = data.status;
+    }
+
+    const { data: acc, error } = await admin
+      .from("invitation_accounts")
+      .update(updatePayload)
+      .eq("id", data.invitationAccountId)
+      .select("*, profiles:user_id(email)")
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    if (acc?.user_id) {
+      await admin
+        .from("crm_leads")
+        .update({ is_features_unlocked: data.paymentStatus === "paid" })
+        .eq("client_user_id", acc.user_id);
+    }
+
+    await admin.from("purchases").insert({
+      user_id: acc.user_id,
+      item_name: data.plan === "PREMIUM" ? "Premium Invitation" : "Publish Invitation",
+      amount: data.plan === "PREMIUM" ? 899 : 499,
+      payment_method: data.paymentMethod || "Manual",
+      payment_reference: data.notes || "Granted by Superadmin",
+      status: "Completed",
+    });
+
+    return { ok: true, account: acc };
+  });
+
+export const adminCreateInvitationUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      email: string;
+      password: string;
+      brideName: string;
+      groomName: string;
+      eventDate?: string;
+      plan: "STANDARD" | "PREMIUM";
+      paymentStatus: "paid" | "pending";
+      status?: "draft" | "published";
+    }) => {
+      if (!data.email || !data.password || !data.brideName) {
+        throw new Error("Email, password, and Bride Name required");
+      }
+      return data;
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const email = data.email.trim().toLowerCase();
+
+    const { data: authUser, error: createErr } = await admin.auth.admin.createUser({
+      email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: `${data.brideName} & ${data.groomName || "Groom"}`,
+      },
+    });
+
+    if (createErr || !authUser.user) {
+      throw new Error(createErr?.message ?? "Failed to create user account");
+    }
+
+    const userId = authUser.user.id;
+
+    await admin.from("profiles").upsert({
+      id: userId,
+      email,
+      full_name: `${data.brideName} & ${data.groomName || "Groom"}`,
+      user_type: "INVITATION",
+      onboarded_at: new Date().toISOString(),
+    });
+
+    const orgSlug = `wedding-${data.brideName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${userId.slice(0, 6)}`;
+    const { data: org } = await admin
+      .from("organizations")
+      .insert({
+        name: `${data.brideName} & ${data.groomName || "Groom"}'s Wedding`,
+        slug: orgSlug,
+        company_type: "invitation",
+        plan: "FREE",
+        created_by: userId,
+      })
+      .select("id")
+      .single();
+
+    if (org) {
+      await admin.from("organization_members").insert({
+        organization_id: org.id,
+        user_id: userId,
+        role: "client",
+        accepted_at: new Date().toISOString(),
+      });
+      await admin.from("profiles").update({ current_organization_id: org.id }).eq("id", userId);
+    }
+
+    await admin.from("user_roles").insert({
+      user_id: userId,
+      role: "client",
+    });
+
+    const cleanBride = data.brideName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const cleanGroom = (data.groomName || "groom").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const slug = `${cleanBride}-${cleanGroom}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const { data: acc, error: accErr } = await admin
+      .from("invitation_accounts")
+      .insert({
+        user_id: userId,
+        bride_name: data.brideName.trim(),
+        groom_name: (data.groomName || "").trim(),
+        event_date: data.eventDate || new Date().toISOString().slice(0, 10),
+        slug,
+        status: data.status || "draft",
+        payment_status: data.paymentStatus,
+        template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+        organization_id: org?.id,
+      })
+      .select()
+      .single();
+
+    if (accErr) throw new Error(accErr.message);
+
+    return { ok: true, userId, invitationAccountId: acc.id };
+  });

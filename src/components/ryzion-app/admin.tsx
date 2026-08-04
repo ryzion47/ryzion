@@ -20,6 +20,9 @@ import {
   getPublicPricingData,
   adminUpdatePricingCMS,
   adminCreateCustomer,
+  adminListInvitationAccounts,
+  adminGrantInvitationAccess,
+  adminCreateInvitationUser,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
@@ -73,6 +76,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   UserCheck,
+  Heart,
 } from "lucide-react";
 
 /* ───────────────────────────────────────────────────────────── Types & Constants */
@@ -80,6 +84,7 @@ import {
 type PrimaryTab =
   | "dashboard"
   | "customers"
+  | "invitations"
   | "commerce"
   | "platform"
   | "operations"
@@ -248,6 +253,31 @@ export function AdminPanel() {
   const [createIsPaid, setCreateIsPaid] = useState(true);
   const [creatingCustomer, setCreatingCustomer] = useState(false);
 
+  // Invitation Accounts State
+  const [invitationAccounts, setInvitationAccounts] = useState<any[]>([]);
+  const [loadingInvitations, setLoadingInvitations] = useState(false);
+  const [showCreateInviteUserModal, setShowCreateInviteUserModal] = useState(false);
+  const [grantInviteModal, setGrantInviteModal] = useState<{ open: boolean; acc: any }>({
+    open: false,
+    acc: null,
+  });
+  const [inviteGrantPlan, setInviteGrantPlan] = useState<"STANDARD" | "PREMIUM">("STANDARD");
+  const [inviteGrantPayStatus, setInviteGrantPayStatus] = useState<"paid" | "pending">("paid");
+  const [inviteGrantStatus, setInviteGrantStatus] = useState<"draft" | "published">("published");
+  const [inviteGrantMethod, setInviteGrantMethod] = useState<PaymentMethod>("UPI");
+  const [inviteGrantNotes, setInviteGrantNotes] = useState("");
+
+  // Create Invitation User Form State
+  const [cInvEmail, setCInvEmail] = useState("");
+  const [cInvPassword, setCInvPassword] = useState("");
+  const [cInvBride, setCInvBride] = useState("");
+  const [cInvGroom, setCInvGroom] = useState("");
+  const [cInvDate, setCInvDate] = useState("");
+  const [cInvPlan, setCInvPlan] = useState<"STANDARD" | "PREMIUM">("STANDARD");
+  const [cInvPayStatus, setCInvPayStatus] = useState<"paid" | "pending">("paid");
+  const [cInvStatus, setCInvStatus] = useState<"draft" | "published">("published");
+  const [creatingInviteUser, setCreatingInviteUser] = useState(false);
+
   // Server Fn Hooks
   const fetchStatsFn = useServerFn(adminGetDashboardStats);
   const fetchCustomersFn = useServerFn(adminListCustomers);
@@ -259,11 +289,83 @@ export function AdminPanel() {
   const updateModulesFn = useServerFn(adminUpdateUserModules);
   const createCustomerFn = useServerFn(adminCreateCustomer);
 
+  const fetchInvAccountsFn = useServerFn(adminListInvitationAccounts);
+  const grantInvAccessFn = useServerFn(adminGrantInvitationAccess);
+  const createInvUserFn = useServerFn(adminCreateInvitationUser);
+
   const fetchPricingDataFn = useServerFn(getPublicPricingData);
   const updatePlanPricingFn = useServerFn(adminUpdatePlanPricing);
   const updatePricingOfferFn = useServerFn(adminUpdatePricingOffer);
   const updateStoragePackFn = useServerFn(adminUpdateStoragePack);
   const updatePricingCMSFn = useServerFn(adminUpdatePricingCMS);
+
+  const loadInvitationAccounts = async () => {
+    setLoadingInvitations(true);
+    try {
+      const list = await fetchInvAccountsFn();
+      setInvitationAccounts(list || []);
+    } catch (err: any) {
+      console.error("Failed to load invitation accounts:", err);
+    } finally {
+      setLoadingInvitations(false);
+    }
+  };
+
+  const handleGrantInvitationAccess = async () => {
+    if (!grantInviteModal.acc?.id) return;
+    try {
+      await grantInvAccessFn({
+        data: {
+          invitationAccountId: grantInviteModal.acc.id,
+          plan: inviteGrantPlan,
+          paymentStatus: inviteGrantPayStatus,
+          status: inviteGrantStatus,
+          paymentMethod: inviteGrantMethod,
+          notes: inviteGrantNotes,
+        },
+      });
+      toast.success("Invitation access updated!");
+      setGrantInviteModal({ open: false, acc: null });
+      loadInvitationAccounts();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to grant invitation access");
+    }
+  };
+
+  const handleCreateInvitationUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cInvEmail || !cInvPassword || !cInvBride) {
+      toast.error("Email, password, and Bride Name are required");
+      return;
+    }
+    setCreatingInviteUser(true);
+    try {
+      await createInvUserFn({
+        data: {
+          email: cInvEmail,
+          password: cInvPassword,
+          brideName: cInvBride,
+          groomName: cInvGroom,
+          eventDate: cInvDate,
+          plan: cInvPlan,
+          paymentStatus: cInvPayStatus,
+          status: cInvStatus,
+        },
+      });
+      toast.success("Invitation user account created successfully!");
+      setShowCreateInviteUserModal(false);
+      setCInvEmail("");
+      setCInvPassword("");
+      setCInvBride("");
+      setCInvGroom("");
+      setCInvDate("");
+      loadInvitationAccounts();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create invitation user");
+    } finally {
+      setCreatingInviteUser(false);
+    }
+  };
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -289,12 +391,10 @@ export function AdminPanel() {
       });
       toast.success("Workspace and customer account created successfully!");
       setShowCreateModal(false);
-      // Reset form
       setCreateEmail("");
       setCreatePassword("");
       setCreateFullName("");
       setCreateStudioName("");
-      // Refresh list
       const updatedList = await fetchCustomersFn();
       setCustomers(updatedList || []);
     } catch (err: any) {
@@ -332,6 +432,7 @@ export function AdminPanel() {
       setStats(sRes);
       setCustomers(cRes);
       loadPricing();
+      loadInvitationAccounts();
     } catch (err: any) {
       toast.error(err.message || "Failed to load admin data");
     } finally {
@@ -838,6 +939,142 @@ export function AdminPanel() {
                 </table>
               </div>
             </Card>
+          </div>
+        )}
+
+        {/* ── TAB: INVITATIONS ── */}
+        {tab === "invitations" && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+              <div>
+                <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                  <Heart className="h-5 w-5 text-rose-400" /> Digital Invitation Accounts & Permissions
+                </h2>
+                <p className="text-xs text-white/50 mt-1">
+                  Grant access, verify direct offline payments, publish websites, and register offline invitation users.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Btn onClick={loadInvitationAccounts} variant="ghost">
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingInvitations ? "animate-spin" : ""}`} /> Refresh
+                </Btn>
+                <Btn
+                  variant="primary"
+                  onClick={() => setShowCreateInviteUserModal(true)}
+                  className="flex items-center gap-1.5"
+                >
+                  <UserPlus className="h-4 w-4" /> Create Invitation User
+                </Btn>
+              </div>
+            </div>
+
+            {loadingInvitations ? (
+              <div className="p-12 text-center text-xs text-white/40">
+                <RefreshCw className="h-5 w-5 animate-spin mx-auto text-rose-400 mb-2" />
+                Loading invitation accounts…
+              </div>
+            ) : invitationAccounts.length === 0 ? (
+              <Card className="p-12 text-center text-xs text-white/40">
+                No invitation accounts found. Click "+ Create Invitation User" to register an offline client.
+              </Card>
+            ) : (
+              <Card className="p-0 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-white/80">
+                    <thead className="border-b border-white/10 bg-white/5 text-white/40 text-[10px] uppercase font-mono">
+                      <tr>
+                        <th className="px-6 py-4">Couple / Client</th>
+                        <th className="px-6 py-4">Event Date</th>
+                        <th className="px-6 py-4">URL Slug</th>
+                        <th className="px-6 py-4">Plan / Tier</th>
+                        <th className="px-6 py-4">Payment Status</th>
+                        <th className="px-6 py-4">Website Status</th>
+                        <th className="px-6 py-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {invitationAccounts.map((acc: any) => {
+                        const isPaid = acc.payment_status === "paid";
+                        const isPub = acc.status === "published";
+                        const isPrem = acc.template_id?.includes("premium");
+                        return (
+                          <tr key={acc.id} className="hover:bg-white/[0.02] transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="font-bold text-white">{acc.bride_name} & {acc.groom_name}</div>
+                              <div className="text-[11px] text-white/40">{acc.profiles?.email || acc.user_id}</div>
+                            </td>
+                            <td className="px-6 py-4 font-mono text-white/60">{acc.event_date || "N/A"}</td>
+                            <td className="px-6 py-4">
+                              <a
+                                href={`/${acc.public_slug || acc.slug}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-xs text-rose-300 hover:underline flex items-center gap-1"
+                              >
+                                /{acc.public_slug || acc.slug}
+                              </a>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className="px-2 py-0.5 rounded-lg border border-white/10 bg-white/5 text-[11px] font-mono text-purple-300">
+                                {isPrem ? "PREMIUM (₹899)" : "STARTER (₹499)"}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${
+                                  isPaid
+                                    ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                                    : "bg-yellow-500/10 text-yellow-300 border-yellow-500/20"
+                                }`}
+                              >
+                                {acc.payment_status || "pending"}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${
+                                  isPub
+                                    ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                                    : "bg-white/5 text-white/40 border-white/10"
+                                }`}
+                              >
+                                {acc.status || "draft"}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right space-x-2">
+                              <Btn
+                                variant="primary"
+                                onClick={() => {
+                                  setGrantInviteModal({ open: true, acc });
+                                  setInviteGrantPlan(isPrem ? "PREMIUM" : "STANDARD");
+                                  setInviteGrantPayStatus(acc.payment_status === "paid" ? "paid" : "paid");
+                                  setInviteGrantStatus(acc.status === "published" ? "published" : "published");
+                                }}
+                                title="Grant / Manage Access"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access
+                              </Btn>
+                              <Btn
+                                onClick={() => {
+                                  setImpersonateModal({
+                                    open: true,
+                                    user: { id: acc.user_id, email: acc.profiles?.email, user_type: "INVITATION", role: "client" },
+                                  });
+                                }}
+                                title="Impersonate User"
+                              >
+                                <Eye className="h-3.5 w-3.5" /> Impersonate
+                              </Btn>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
           </div>
         )}
 
@@ -2738,6 +2975,233 @@ export function AdminPanel() {
                     Confirm Subscription Change
                   </Btn>
                 </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* ── GRANT INVITATION ACCESS MODAL ── */}
+        <AnimatePresence>
+          {grantInviteModal.open && grantInviteModal.acc && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="w-full max-w-md bg-[#0f0f11] border border-rose-500/40 rounded-3xl p-6 text-white space-y-4 shadow-2xl"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-2xl bg-rose-500/20 flex items-center justify-center text-rose-400">
+                    <Heart className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">Grant Invitation Access</h3>
+                    <p className="text-xs text-rose-300">
+                      Client: {grantInviteModal.acc.bride_name} & {grantInviteModal.acc.groom_name} ({grantInviteModal.acc.profiles?.email})
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="text-white/60 font-semibold block mb-1">Invitation Plan</label>
+                    <select
+                      value={inviteGrantPlan}
+                      onChange={(e) => setInviteGrantPlan(e.target.value as any)}
+                      className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                    >
+                      <option value="STANDARD" className="bg-black">Starter (₹499)</option>
+                      <option value="PREMIUM" className="bg-black">Premium (₹899)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-white/60 font-semibold block mb-1">Payment Status</label>
+                    <select
+                      value={inviteGrantPayStatus}
+                      onChange={(e) => setInviteGrantPayStatus(e.target.value as any)}
+                      className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                    >
+                      <option value="paid" className="bg-black">Paid (Unlock Features & Website)</option>
+                      <option value="pending" className="bg-black">Pending (Unpaid)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-white/60 font-semibold block mb-1">Website Status</label>
+                    <select
+                      value={inviteGrantStatus}
+                      onChange={(e) => setInviteGrantStatus(e.target.value as any)}
+                      className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                    >
+                      <option value="published" className="bg-black">Published (Live to public)</option>
+                      <option value="draft" className="bg-black">Draft</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-white/60 font-semibold block mb-1">Payment Method</label>
+                    <select
+                      value={inviteGrantMethod}
+                      onChange={(e) => setInviteGrantMethod(e.target.value as any)}
+                      className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                    >
+                      {PAYMENT_METHODS.map((m) => (
+                        <option key={m} value={m} className="bg-black">{m}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-white/60 font-semibold block mb-1">Audit Notes / Ref</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Received via UPI ryzion@upi"
+                      value={inviteGrantNotes}
+                      onChange={(e) => setInviteGrantNotes(e.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <Btn onClick={() => setGrantInviteModal({ open: false, acc: null })}>Cancel</Btn>
+                  <Btn variant="primary" onClick={handleGrantInvitationAccess}>
+                    Confirm Grant & Save
+                  </Btn>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* ── CREATE INVITATION USER MODAL ── */}
+        <AnimatePresence>
+          {showCreateInviteUserModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="w-full max-w-lg bg-[#0f0f11] border border-rose-500/40 rounded-3xl p-6 text-white space-y-4 shadow-2xl overflow-y-auto max-h-[90vh]"
+              >
+                <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+                  <div className="h-10 w-10 rounded-2xl bg-rose-500/20 flex items-center justify-center text-rose-400">
+                    <UserPlus className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">Create Offline Invitation User</h3>
+                    <p className="text-xs text-white/50">
+                      Register a client manually without requiring online signup or Google auth.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleCreateInvitationUser} className="space-y-4 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Email Address *</label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="client@gmail.com"
+                        value={cInvEmail}
+                        onChange={(e) => setCInvEmail(e.target.value)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Password *</label>
+                      <input
+                        type="password"
+                        required
+                        placeholder="Min 8 characters"
+                        value={cInvPassword}
+                        onChange={(e) => setCInvPassword(e.target.value)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Bride Name *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Charani"
+                        value={cInvBride}
+                        onChange={(e) => setCInvBride(e.target.value)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Groom Name</label>
+                      <input
+                        type="text"
+                        placeholder="Saran"
+                        value={cInvGroom}
+                        onChange={(e) => setCInvGroom(e.target.value)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Event Date</label>
+                      <input
+                        type="date"
+                        value={cInvDate}
+                        onChange={(e) => setCInvDate(e.target.value)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Plan Tier</label>
+                      <select
+                        value={cInvPlan}
+                        onChange={(e) => setCInvPlan(e.target.value as any)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      >
+                        <option value="STANDARD" className="bg-black">Starter (₹499)</option>
+                        <option value="PREMIUM" className="bg-black">Premium (₹899)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Payment Status</label>
+                      <select
+                        value={cInvPayStatus}
+                        onChange={(e) => setCInvPayStatus(e.target.value as any)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      >
+                        <option value="paid" className="bg-black">Paid (Active & Unlocked)</option>
+                        <option value="pending" className="bg-black">Pending</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-white/60 font-semibold block mb-1">Website Status</label>
+                      <select
+                        value={cInvStatus}
+                        onChange={(e) => setCInvStatus(e.target.value as any)}
+                        className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
+                      >
+                        <option value="published" className="bg-black">Published</option>
+                        <option value="draft" className="bg-black">Draft</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+                    <Btn onClick={() => setShowCreateInviteUserModal(false)}>Cancel</Btn>
+                    <Btn type="submit" variant="primary" disabled={creatingInviteUser}>
+                      {creatingInviteUser ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : "Create & Save User"}
+                    </Btn>
+                  </div>
+                </form>
               </motion.div>
             </div>
           )}
