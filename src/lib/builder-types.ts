@@ -682,6 +682,15 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
         },
       };
     }
+    if (sec.type === "COUNTDOWN") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          target: acc.event_date || "",
+        },
+      };
+    }
     if (sec.type === "FOOTER") {
       return {
         ...sec,
@@ -751,6 +760,14 @@ export function applyTemplateToDocument(
       };
     }
 
+    // If it's a COUNTDOWN section, ensure target is set to the event_date
+    if (updatedSec.type === "COUNTDOWN") {
+      updatedSec.data = {
+        ...updatedSec.data,
+        target: dateVal || "",
+      };
+    }
+
     // If it's a FOOTER section, ensure hashtag is set
     if (updatedSec.type === "FOOTER") {
       const cleanBride = String(bride).replace(/\s+/g, "");
@@ -774,6 +791,9 @@ export function applyTemplateToDocument(
         newSec.data.nameB = groom;
         newSec.data.dateLabel = dateVal;
         newSec.data.venueLine = venue;
+      }
+      if (type === "COUNTDOWN") {
+        newSec.data.target = dateVal || "";
       }
       if (type === "COUPLE") {
         if (newSec.data.people?.[0]) newSec.data.people[0].name = bride;

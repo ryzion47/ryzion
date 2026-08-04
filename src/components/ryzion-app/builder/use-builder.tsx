@@ -250,6 +250,7 @@ export function BuilderProvider({
     getBuilderDocument({ data: invitationId })
       .then((res) => {
         if (cancelled) return;
+        console.log("React-Start Server Fn RESOLVED res:", res);
         let baseDoc = (res || defaultDocument()) as BuilderDocument;
 
         // Check for previewTemplate parameter in URL
@@ -258,7 +259,9 @@ export function BuilderProvider({
         if (pTplId) {
           const tpl = WEBSITE_TEMPLATES.find((t) => t.id === pTplId);
           if (tpl) {
+            console.log("Applying preview template:", tpl.id, "to baseDoc:", baseDoc);
             baseDoc = applyTemplateToDocument(baseDoc, tpl);
+            console.log("baseDoc after applyTemplateToDocument:", baseDoc);
           }
         }
 

@@ -752,6 +752,30 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       console.error("Error in getBuilderDocument lookup:", e);
     }
 
+    try {
+      const fs = await import("fs");
+      const path = await import("path");
+      fs.writeFileSync(
+        path.join(process.cwd(), "debug-builder-log.json"),
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          uid,
+          contextUserId: context.userId,
+          targetUserId,
+          accFound: acc ? {
+            id: acc.id,
+            user_id: acc.user_id,
+            bride_name: acc.bride_name,
+            groom_name: acc.groom_name,
+            event_date: acc.event_date,
+            hasDoc: !!acc.builder_document,
+          } : null,
+        }, null, 2)
+      );
+    } catch (err) {
+      console.error("Debug write failed:", err);
+    }
+
     if (acc?.builder_document) {
       const doc = JSON.parse(JSON.stringify(acc.builder_document));
       if (doc && doc.sections) {
