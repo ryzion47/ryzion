@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { useSearch } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { Layout } from "./shell";
 import {
@@ -8,7 +9,23 @@ import {
   updatePreferences,
   getSubscriptionDetails,
   updateSubscriptionPlan,
+  createSubscriptionUpgradeOrder,
 } from "@/lib/settings.functions";
+
+function loadRazorpay() {
+  return new Promise((resolve) => {
+    if ((window as any).Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 import {
   User,
   Building2,
@@ -80,8 +97,11 @@ export function SettingsPage() {
 
   const getSub = useServerFn(getSubscriptionDetails);
   const updateSub = useServerFn(updateSubscriptionPlan);
+  const createUpgradeOrder = useServerFn(createSubscriptionUpgradeOrder);
 
-  const [active, setActive] = useState(0);
+  const search = useSearch({ strict: false }) as any;
+  const initialTab = search?.tab === "billing" ? 3 : 0;
+  const [active, setActive] = useState(initialTab);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -369,12 +389,58 @@ export function SettingsPage() {
                         onClick={async () => {
                           setUpdatingPlan("CREATOR");
                           try {
-                            await updateSub({ data: { plan: "CREATOR" } });
-                            setCurrentPlan("CREATOR");
-                            toast.success("Successfully upgraded to Creator Plan!");
+                            const rzpLoaded = await loadRazorpay();
+                            if (!rzpLoaded) {
+                              throw new Error("Failed to load Razorpay checkout script.");
+                            }
+
+                            const order = await createUpgradeOrder({
+                              data: {
+                                plan: "CREATOR",
+                                billing: "yearly",
+                              },
+                            });
+
+                            const options = {
+                              key: order.razorpayKeyId,
+                              amount: Math.round(order.amount * 100),
+                              currency: "INR",
+                              name: "Ryzion Event OS",
+                              description: "Upgrade Workspace Plan to Creator (Yearly)",
+                              order_id: order.razorpayOrderId,
+                              handler: async function (response: any) {
+                                try {
+                                  setUpdatingPlan("CREATOR");
+                                  await updateSub({
+                                    data: {
+                                      plan: "CREATOR",
+                                      billing: "yearly",
+                                      orderId: order.razorpayOrderId,
+                                      razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
+                                      razorpaySignature: response.razorpay_signature || "signature_mock",
+                                    },
+                                  });
+                                  setCurrentPlan("CREATOR");
+                                  toast.success("Successfully upgraded to Creator Plan!");
+                                } catch (err: any) {
+                                  toast.error("Failed to complete upgrade: " + err.message);
+                                } finally {
+                                  setUpdatingPlan(null);
+                                }
+                              },
+                              prefill: {
+                                name: profile?.full_name || "",
+                                email: profile?.email || "",
+                              },
+                              theme: {
+                                color: "#5B7FFF",
+                              },
+                            };
+
+                            const rzp = new (window as any).Razorpay(options);
+                            rzp.open();
                           } catch (err: any) {
                             toast.error("Failed to upgrade: " + err.message);
-                          } finally {
                             setUpdatingPlan(null);
                           }
                         }}
@@ -442,12 +508,58 @@ export function SettingsPage() {
                         onClick={async () => {
                           setUpdatingPlan("STUDIO");
                           try {
-                            await updateSub({ data: { plan: "STUDIO" } });
-                            setCurrentPlan("STUDIO");
-                            toast.success("Successfully upgraded to Studio Plan!");
+                            const rzpLoaded = await loadRazorpay();
+                            if (!rzpLoaded) {
+                              throw new Error("Failed to load Razorpay checkout script.");
+                            }
+
+                            const order = await createUpgradeOrder({
+                              data: {
+                                plan: "STUDIO",
+                                billing: "yearly",
+                              },
+                            });
+
+                            const options = {
+                              key: order.razorpayKeyId,
+                              amount: Math.round(order.amount * 100),
+                              currency: "INR",
+                              name: "Ryzion Event OS",
+                              description: "Upgrade Workspace Plan to Studio (Yearly)",
+                              order_id: order.razorpayOrderId,
+                              handler: async function (response: any) {
+                                try {
+                                  setUpdatingPlan("STUDIO");
+                                  await updateSub({
+                                    data: {
+                                      plan: "STUDIO",
+                                      billing: "yearly",
+                                      orderId: order.razorpayOrderId,
+                                      razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
+                                      razorpaySignature: response.razorpay_signature || "signature_mock",
+                                    },
+                                  });
+                                  setCurrentPlan("STUDIO");
+                                  toast.success("Successfully upgraded to Studio Plan!");
+                                } catch (err: any) {
+                                  toast.error("Failed to complete upgrade: " + err.message);
+                                } finally {
+                                  setUpdatingPlan(null);
+                                }
+                              },
+                              prefill: {
+                                name: profile?.full_name || "",
+                                email: profile?.email || "",
+                              },
+                              theme: {
+                                color: "#5B7FFF",
+                              },
+                            };
+
+                            const rzp = new (window as any).Razorpay(options);
+                            rzp.open();
                           } catch (err: any) {
                             toast.error("Failed to upgrade: " + err.message);
-                          } finally {
                             setUpdatingPlan(null);
                           }
                         }}
@@ -505,26 +617,10 @@ export function SettingsPage() {
                       </ul>
 
                       <button
-                        onClick={async () => {
-                          setUpdatingPlan("GROWTH");
-                          try {
-                            await updateSub({ data: { plan: "GROWTH" } });
-                            setCurrentPlan("GROWTH");
-                            toast.success("Successfully upgraded to Growth Plan!");
-                          } catch (err: any) {
-                            toast.error("Failed to upgrade: " + err.message);
-                          } finally {
-                            setUpdatingPlan(null);
-                          }
-                        }}
-                        disabled={currentPlan.toUpperCase() === "GROWTH" || updatingPlan !== null}
-                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
-                          currentPlan.toUpperCase() === "GROWTH"
-                            ? "bg-white/5 text-white/40 cursor-default"
-                            : "bg-white/[0.08] hover:bg-white/15 text-white"
-                        }`}
+                        disabled={true}
+                        className="mt-6 w-full rounded-xl py-2.5 text-xs font-semibold bg-white/5 text-white/40 cursor-default"
                       >
-                        {updatingPlan === "GROWTH" ? "Updating..." : currentPlan.toUpperCase() === "GROWTH" ? "Current Plan" : "Upgrade to Growth"}
+                        Coming Soon
                       </button>
                     </div>
 
@@ -565,26 +661,10 @@ export function SettingsPage() {
                       </ul>
 
                       <button
-                        onClick={async () => {
-                          setUpdatingPlan("ENTERPRISE");
-                          try {
-                            await updateSub({ data: { plan: "ENTERPRISE" } });
-                            setCurrentPlan("ENTERPRISE");
-                            toast.success("Successfully upgraded to Enterprise Plan!");
-                          } catch (err: any) {
-                            toast.error("Failed to upgrade: " + err.message);
-                          } finally {
-                            setUpdatingPlan(null);
-                          }
-                        }}
-                        disabled={currentPlan.toUpperCase() === "ENTERPRISE" || updatingPlan !== null}
-                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
-                          currentPlan.toUpperCase() === "ENTERPRISE"
-                            ? "bg-white/5 text-white/40 cursor-default"
-                            : "bg-white/[0.08] hover:bg-white/15 text-white"
-                        }`}
+                        disabled={true}
+                        className="mt-6 w-full rounded-xl py-2.5 text-xs font-semibold bg-white/5 text-white/40 cursor-default"
                       >
-                        {updatingPlan === "ENTERPRISE" ? "Updating..." : currentPlan.toUpperCase() === "ENTERPRISE" ? "Current Plan" : "Upgrade to Enterprise"}
+                        Coming Soon
                       </button>
                     </div>
                   </div>

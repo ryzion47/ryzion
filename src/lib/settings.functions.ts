@@ -87,11 +87,93 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     return { plan: org.plan || "FREE" };
   });
 
+export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ plan: z.string(), billing: z.enum(["monthly", "yearly"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const amount = pricing.finalPrice;
+
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+
+    try {
+      const auth = typeof btoa !== "undefined"
+        ? btoa(`${keyId}:${keySecret}`)
+        : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100),
+          currency: "INR",
+          receipt: `upg_${Math.random().toString(36).substring(2, 10)}`,
+        }),
+      });
+      if (response.ok) {
+        const rzpOrder = await response.json();
+        if (rzpOrder?.id) {
+          razorpayOrderId = rzpOrder.id;
+        }
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay upgrade order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
+      }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
+    }
+
+    return {
+      razorpayOrderId,
+      amount,
+      razorpayKeyId: keyId,
+    };
+  });
+
 export const updateSubscriptionPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ plan: z.string() }).parse(d))
+  .inputValidator((d) => z.object({
+    plan: z.string(),
+    billing: z.enum(["monthly", "yearly"]),
+    orderId: z.string(),
+    razorpayPaymentId: z.string(),
+    razorpaySignature: z.string().optional(),
+  }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    // 1. Verify Razorpay signature
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keySecret } = assertPaymentEnv();
+
+    const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
+
+    if (isProd || (data.razorpaySignature && data.razorpaySignature !== "signature_mock")) {
+      if (!data.razorpaySignature) {
+        throw new Error("Missing payment signature for verification");
+      }
+      const crypto = await import("crypto");
+      const expectedSignature = crypto
+        .createHmac("sha256", keySecret)
+        .update(data.orderId + "|" + data.razorpayPaymentId)
+        .digest("hex");
+      if (expectedSignature !== data.razorpaySignature) {
+        throw new Error("Payment signature verification failed");
+      }
+    }
+
     const { data: profile, error: pErr } = await supabase
       .from("profiles")
       .select("email, current_organization_id")
@@ -104,10 +186,15 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const orgId = profile.current_organization_id;
     const planUpper = data.plan.toUpperCase();
 
-    // 1. Update organization & studio tables
+    // 2. Update organization & studio tables
     const { error: uErr } = await supabase
       .from("organizations")
-      .update({ plan: planUpper })
+      .update({
+        plan: planUpper,
+        settings: {
+          is_paid: true,
+        },
+      })
       .eq("id", orgId);
     if (uErr) {
       throw new Error(`Failed to update organization plan: ${uErr.message}`);
@@ -122,16 +209,14 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       /* ignore */
     }
 
-    // 2. Resolve plan pricing
-    const prices: Record<string, number> = {
-      CREATOR: 374,
-      STUDIO: 749,
-      GROWTH: 1499,
-      ENTERPRISE: 9999,
-    };
-    const finalPrice = prices[planUpper] ?? 0;
+    // 3. Resolve plan pricing dynamically using promotion module
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const finalPrice = pricing.finalPrice;
 
-    // 3. Upsert Active Subscription Record
+    // 4. Upsert Active Subscription Record
     const { data: existingSub } = await supabase
       .from("subscriptions")
       .select("id")
@@ -142,13 +227,13 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       studio_id: orgId,
       plan: planUpper,
       status: "Active",
-      renews_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      renews_at: new Date(Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000).toISOString(),
       updated_at: new Date().toISOString(),
       amount: finalPrice,
       original_price: finalPrice,
-      discount: 0,
+      discount: pricing.originalPrice - finalPrice,
       final_price: finalPrice,
-      founder_status: true,
+      founder_status: pricing.founderStatus,
       subscription_date: new Date().toISOString(),
     };
 

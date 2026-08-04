@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef, Component, type ReactNode } from 
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
+import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
 import { OperatorThemeScope, useOperatorTheme } from "@/components/ryzion-app/theme-scope";
 import {
   ModuleRegistryProvider,
@@ -608,6 +609,31 @@ export function Layout({
     );
   }
 
+  const ROUTE_PERMISSION_MAP: Record<string, keyof UserPermissions> = {
+    "/app/crm": "canUseCRM",
+    "/app/proposals": "canUseCRM",
+    "/app/builder": "canUseWebsiteBuilder",
+    "/app/gallery": "canUseGallery",
+    "/app/clients": "canUseClientPortal",
+    "/app/client-portal": "canUseClientPortal",
+    "/app/team": "canUseStaffPortal",
+    "/app/staff-portal": "canUseStaffPortal",
+    "/app/finance": "canUseFinance",
+    "/app/payroll": "canUsePayroll",
+    "/app/attendance": "canUseAttendance",
+    "/app/automation": "canUseAutomation",
+    "/app/ai": "canUseCRM",
+  };
+
+  const planPerms = getPermissionsForPlan(user?.plan || "FREE");
+  const targetPrefix = Object.keys(ROUTE_PERMISSION_MAP).find(
+    (prefix) => path.startsWith(prefix)
+  );
+
+  const isFeatureLocked = targetPrefix
+    ? !planPerms[ROUTE_PERMISSION_MAP[targetPrefix]]
+    : false;
+
   return (
     <ErrorBoundary>
       <OperatorThemeScope>
@@ -648,7 +674,38 @@ export function Layout({
                         </a>
                       </div>
                     )}
-                    {children}
+                    {isFeatureLocked ? (
+                      <div className="relative min-h-[500px] flex items-center justify-center">
+                        <div className="absolute inset-0 blur-md pointer-events-none select-none opacity-20">
+                          {children}
+                        </div>
+                        <div className="relative z-10 max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
+                          <div className="mx-auto h-14 w-14 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400 animate-pulse">
+                            <Lock className="h-6 w-6" />
+                          </div>
+                          <div className="space-y-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">
+                              <Sparkles className="h-3 w-3" /> Upgrade Required
+                            </span>
+                            <h3 className="text-2xl font-bold tracking-tight text-white">
+                              Feature Locked
+                            </h3>
+                            <p className="text-xs text-white/50 leading-relaxed">
+                              This module is not available on your current plan. Upgrade to the <strong>Studio</strong> plan to unlock premium features like CRM, website building, client galleries, and staff portals.
+                            </p>
+                          </div>
+                          <Link
+                            to="/app/settings"
+                            search={{ tab: "billing" }}
+                            className="block w-full rounded-xl bg-purple-600 hover:bg-purple-500 text-white py-3 text-xs font-bold shadow-lg transition-all text-center"
+                          >
+                            Upgrade Subscription
+                          </Link>
+                        </div>
+                      </div>
+                    ) : (
+                      children
+                    )}
                   </main>
                 </div>
               </div>
