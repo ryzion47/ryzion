@@ -12,7 +12,8 @@ import {
   applyTemplateToDocument,
   WEBSITE_TEMPLATES,
 } from "@/lib/builder-types";
-import { getBuilderDocument, updateBuilderDocument } from "@/lib/invitation.functions";
+import { useQuery } from "@tanstack/react-query";
+import { getBuilderDocument, updateBuilderDocument, getInvitationAccount } from "@/lib/invitation.functions";
 
 export type Device = "desktop" | "tablet" | "mobile";
 
@@ -244,14 +245,70 @@ export function BuilderProvider({
     future: [],
   });
 
+  const getAccount = useServerFn(getInvitationAccount);
+  const { data: account, isLoading: accountLoading } = useQuery({
+    queryKey: ["invitation-account-builder", invitationId],
+    queryFn: () => getAccount({ data: invitationId }),
+  });
+
   // Initial load
   React.useEffect(() => {
+    if (accountLoading) return;
+
     let cancelled = false;
     getBuilderDocument({ data: invitationId })
       .then((res) => {
         if (cancelled) return;
-        console.log("React-Start Server Fn RESOLVED res:", res);
         let baseDoc = (res || defaultDocument()) as BuilderDocument;
+
+        // Heal baseDoc on the client-side using account columns
+        if (account) {
+          baseDoc.sections = (baseDoc.sections || []).map((sec: any) => {
+            if (sec.type === "HERO") {
+              const nameA = String(sec.data?.nameA || "").trim();
+              const nameB = String(sec.data?.nameB || "").trim();
+              const dateLabel = String(sec.data?.dateLabel || "").trim();
+              const venueLine = String(sec.data?.venueLine || "").trim();
+
+              if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
+                if (sec.data) sec.data.nameA = account.bride_name || "Bride";
+              }
+              if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
+                if (sec.data) sec.data.nameB = account.groom_name || "Groom";
+              }
+              if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
+                const formattedDate = account.event_date
+                  ? new Date(account.event_date).toLocaleDateString(undefined, {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    })
+                  : "Select Wedding Date";
+                if (sec.data) sec.data.dateLabel = formattedDate;
+              }
+              if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
+                if (sec.data) sec.data.venueLine = account.venue_address || "The Leela Palace, Bengaluru";
+              }
+            }
+            if (sec.type === "COUNTDOWN") {
+              const target = String(sec.data?.target || "").trim();
+              if (!target && account.event_date) {
+                if (sec.data) sec.data.target = account.event_date;
+              }
+            }
+            if (sec.type === "COUPLE") {
+              const people = sec.data?.people || [];
+              if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
+                people[0].name = account.bride_name || "Bride";
+              }
+              if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
+                people[1].name = account.groom_name || "Groom";
+              }
+            }
+            return sec;
+          });
+        }
 
         // Check for previewTemplate parameter in URL
         const params = new URLSearchParams(window.location.search);
@@ -259,9 +316,7 @@ export function BuilderProvider({
         if (pTplId) {
           const tpl = WEBSITE_TEMPLATES.find((t) => t.id === pTplId);
           if (tpl) {
-            console.log("Applying preview template:", tpl.id, "to baseDoc:", baseDoc);
-            baseDoc = applyTemplateToDocument(baseDoc, tpl);
-            console.log("baseDoc after applyTemplateToDocument:", baseDoc);
+            baseDoc = applyTemplateToDocument(baseDoc, tpl, account);
           }
         }
 
@@ -276,18 +331,23 @@ export function BuilderProvider({
       .catch((err) => {
         console.error("Error loading builder document, using fallback:", err);
         if (cancelled) return;
+        
+        let baseDoc = defaultDocument();
+        if (account) {
+          baseDoc = applyTemplateToDocument(baseDoc, WEBSITE_TEMPLATES[0]!, account);
+        }
         dispatch({
           type: "loaded",
           payload: {
             websiteId: invitationId,
-            doc: defaultDocument(),
+            doc: baseDoc,
           },
         });
       });
     return () => {
       cancelled = true;
     };
-  }, [invitationId]);
+  }, [invitationId, account, accountLoading]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
