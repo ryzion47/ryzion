@@ -92,6 +92,8 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     .eq("id", userId)
     .maybeSingle();
 
+  let userPlan = "FREE";
+  let customStorageMb: number | null = null;
   let isPaid = false;
   let daysSinceCreation = 0;
 
