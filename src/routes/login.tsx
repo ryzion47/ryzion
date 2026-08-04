@@ -1,13 +1,13 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { LoginPage } from "@/components/ryzion-app/login";
-import { getHostname, detectDomainContext, getDomainUrl, isSubdomainEnvironment } from "../lib/domain";
+import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
 export const Route = createFileRoute("/login")({
   beforeLoad: ({ context }) => {
     const host = getHostname(context?.host);
     const domainContext = detectDomainContext(host);
 
-    if (isSubdomainEnvironment(host) && domainContext !== "login") {
+    if (shouldUseSubdomains(host) && domainContext !== "login") {
       const loginUrl = getDomainUrl("login", host);
       const redirectTo = typeof window !== "undefined" ? window.location.href : "";
       const redirectParam = redirectTo ? `?redirectTo=${encodeURIComponent(redirectTo)}` : "";
