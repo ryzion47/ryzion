@@ -353,24 +353,41 @@ export function BuilderProvider({
   const stateRef = React.useRef(state);
   stateRef.current = state;
 
+  const useTemplate = React.useCallback(async (templateId: string) => {
+    const s = stateRef.current;
+    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+    if (tpl) {
+      const doc = applyTemplateToDocument(s.doc, tpl, account);
+      dispatch({ type: "replace-doc", doc, keepHistory: true });
+      return doc;
+    }
+    return null;
+  }, [account]);
+
   const saveNow = React.useCallback(async () => {
     const s = stateRef.current;
     if (s.status !== "ready" || s.saving) return;
 
-    // Block autosave if in preview mode (URL search parameter present)
-    if (typeof window !== "undefined" && window.location.search.includes("previewTemplate")) {
-      return;
+    let docToSave = s.doc;
+
+    // Auto-confirm/use template if in preview mode when saving
+    const params = new URLSearchParams(window.location.search);
+    const pTplId = params.get("previewTemplate");
+    if (pTplId) {
+      const newDoc = await useTemplate(pTplId);
+      if (newDoc) docToSave = newDoc;
+      window.history.replaceState({}, "", window.location.pathname);
     }
 
     dispatch({ type: "save-start" });
     try {
-      await updateBuilderDocument({ data: { doc: s.doc } });
+      await updateBuilderDocument({ data: { doc: docToSave } });
       dispatch({ type: "save-done", savedAt: new Date().toLocaleTimeString() });
     } catch (err) {
-      console.error("Autosave failed:", err);
-      dispatch({ type: "save-done", savedAt: "Autosave failed" });
+      console.error("Save failed:", err);
+      dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, []);
+  }, [useTemplate]);
 
   // Autosave when dirty
   React.useEffect(() => {
@@ -381,15 +398,6 @@ export function BuilderProvider({
     }, AUTOSAVE_MS);
     return () => clearInterval(id);
   }, [saveNow]);
-
-  const useTemplate = React.useCallback(async (templateId: string) => {
-    const s = stateRef.current;
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
-    if (tpl) {
-      const doc = applyTemplateToDocument(s.doc, tpl);
-      dispatch({ type: "replace-doc", doc, keepHistory: true });
-    }
-  }, []);
 
   // Keyboard shortcuts
   React.useEffect(() => {
