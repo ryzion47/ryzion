@@ -1,61 +1,54 @@
 # Ryzion Event OS — PRD & Progress
 
 ## Problem Statement
-Ryzion is a multi-tenant TanStack Start + Supabase + Razorpay platform for event/wedding studios and clients.
+Ryzion is a multi-tenant TanStack Start + Supabase + Razorpay platform for event/wedding studios and clients. Studios manage their business workspace; INVITATION user_type builds wedding websites & RSVPs.
 
 ## Architecture
 - **Framework**: TanStack Start (React 19 + Vite + SSR + Nitro), monolithic server on port 3000
-- **DB**: Supabase Postgres project `bdjulmenjmdsngmqnwnn` with RLS via `public.current_org()`
-- **Payments**: Razorpay test key `rzp_test_TLktRDYKFuXU4X`; HMAC-SHA256 signature verified server-side (**no dev bypass anywhere**)
+- **DB**: Supabase Postgres project `bdjulmenjmdsngmqnwnn` (RLS via `public.current_org()`)
+- **Payments**: Razorpay test `rzp_test_TLktRDYKFuXU4X`; HMAC-SHA256 verified server-side (**no bypass anywhere**)
 - **Storage**: Backblaze B2 (`ryzion-media-dev`)
-- **Runtime**: Node 22, `/app/.env` gitignored, supervisor wraps `yarn dev` from `/app`
+- **Runtime**: Node 22, `/app/.env` gitignored, supervisor wraps `yarn dev` on `/app`
+- **Promotions**: DB-backed `promotions` table (23 columns); "Founding Member Launch" seeded
 
-## Sessions
+## Sessions Summary
 
-### Session 1 — Health check
-- Booted env, upgraded Node → 22, seeded 4 test users
-- Fixed missing `Lock` icon import in shell.tsx (blocking)
-- Fixed subdomain redirect on `.emergentagent.com` (blocking)
-- Fixed Creator sidebar exposing Team link
-- 7/8 E2E + 50/50 vitest
+### Session 1 — Health & Section 7 verification
+Bootstrapped env, upgraded Node 22, seeded 4 test users, fixed 3 blocking bugs (Lock icon import, subdomain redirect on preview, Creator sidebar Team leak). 7/8 E2E + 50/50 vitest.
 
 ### Session 2 — Four next-action items
-1. **Invitations Route Fix** — seeded `invitation-test@ryzion.dev`, `/invitations` loads directly with Wedding Portal sidebar
-2. **Razorpay Payment Cycle Test** — `/app/src/scripts/test-razorpay-payment-cycle.js` exercises real Razorpay orders + HMAC signature + DB writes, 3/3 pass
-3. **Playwright Smoke Suite** — `/app/playwright/section7.spec.ts` 13/13 pass covering all Section 7 items + bonus
-4. **Server FN Migration** — `.inputValidator(` → `.validator(` across 23 source files (128 occurrences) + 8 test-file mocks, 50/50 vitest still pass
-5. **Discovered + patched** subscriptions schema-lag bug (defensive fallback added)
+Invitations route, Razorpay payment-cycle Node integration test, Playwright Section 7 suite (13 tests), inputValidator→validator migration (128 sites). Discovered + patched subscriptions schema-lag bug.
 
-### Session 3 — Four more items
-1. **Migration Applied** — `20260722120000_promotions_and_billing.sql` pushed to live Supabase via Management API. Fixed SQL syntax (`ALL USING` → `FOR ALL USING`), added `DROP POLICY IF EXISTS` for idempotency. `subscriptions` table now has all 7 new columns; `promotions` table (23 columns) created.
-2. **Signature Bypass Removed** — the `isProd || (razorpaySignature !== "signature_mock")` conditional stripped from **all 3 payment surfaces**:
-   - `src/lib/auth.functions.ts` (studio signup)
-   - `src/lib/settings.functions.ts` (subscription upgrade)
-   - `src/lib/invitation.functions.ts` (wedding-website checkout)
-   - Client fail-fast added in signup.tsx, settings.tsx, invitation-views.tsx (throws instead of sending `pay_mock_123`/`signature_mock`).
-   - Zod schemas updated: `razorpaySignature: z.string()` (required, not optional) in all 3 payment inputs.
-   - `grep -rn "signature_mock\|pay_mock" src/` = 0 matches.
-3. **Playwright Retries** — `retries: 1` in `/app/playwright.config.ts`
-4. **Real Razorpay UPI/Card Automation** — attempted but SKIPPED per user request. `playwright/razorpay-real-checkout.spec.ts` marked `test.describe.skip` with documentation of why. Node integration test remains the definitive proof of the payment cycle.
+### Session 3 — Migration + Security hardening
+Applied `20260722120000_promotions_and_billing.sql` to live DB (Management API, syntax fixed). **Signature bypass removed from all 3 payment surfaces** (auth/settings/invitation) — zod schemas made required, client throws instead of sending mock strings. Playwright retries=1. Real Razorpay UPI/Card automation attempted then SKIPPED per user (documented `test.describe.skip`).
 
-### Testing Subagent Verification (iteration_4.json — final)
-- `grep signature_mock|pay_mock`: **0 matches** ✅
-- Node payment-cycle: **3/3 PASS** ✅ (upgrade + tamper detection + fresh signup)
-- Playwright section7: **13/13 PASS** ✅
+### Session 4 — Polish, promo launch
+1. **Retry Backoff** — `createRazorpayOrder` in test-razorpay-payment-cycle.js wraps its fetch with `maxAttempts=2`, 3s backoff. Retries only on 401/429/5xx.
+2. **Legacy Specs** — `auth.spec.ts` (2 tests) updated to relative URLs + current signup UI. `staff-workflow.spec.ts` and `studio-owner-flow.spec.ts` marked `test.describe.skip` with inline doc comments (they cover the removed `/welcome` two-step flow).
+3. **Health Endpoint Fix** — `/api/public/health` now uses `SUPABASE_SERVICE_ROLE_KEY` for the DB round-trip (previous anon key was blocked by RLS on `organizations` and `rate_limits`). Now returns `status: healthy` with all 5 checks `ok:true`.
+4. **Founder Rate Promo Live** — `founding-member` row seeded in `promotions` table: `custom_price {starter:399, premium:699, creator:499, studio:999, growth:1999}`, `founder_limit=100`, `annual_discount=25%`, `price_lock_months=12`, 90-day window. Added follow-up migration `20260804200000_promotions_grants.sql` to grant service_role write + anon/authenticated SELECT (missed by original migration).
+
+## Testing Subagent Verification (iteration_5.json — final)
+- Retry backoff: **PASS**
+- Playwright: **15 passed + 3 documented skips + 0 failed**
+- /api/public/health: **status=healthy, all 5 checks ok** ✅
+- Founder promo row: **PASS** (all 5 plans populated correctly)
 - Vitest: **50/50 PASS** ✅
-- Migration in DB: **promotions (23 cols) + subscriptions.promotion_id FK verified** ✅
+- Node payment cycle: **3/3 PASS** ✅
+- Section 7 suite: **13/13 PASS** ✅
+- signature_mock/pay_mock in src/: **0 matches** ✅
 
 ## Prioritized Backlog
 
 ### P1
-- Add retry-with-backoff inside `test-razorpay-payment-cycle.js` to absorb the transient Razorpay 401 on cold-start
-- Fix the 4 legacy Playwright specs (auth/staff-workflow/studio-owner-flow) — they still hardcode `localhost:8080`
-- Investigate `/api/public/health` — `database.ok=false, rate_limits.ok=false` (informational health check reporting)
+- Rewrite `staff-workflow.spec.ts` + `studio-owner-flow.spec.ts` for the current payment-first signup UX (currently skipped)
+- Real Razorpay UI automation Playwright test (skipped due to iframe flakiness — Node integration test covers same code path)
+- Track founder-promo `current_claims` counter increment on every studio signup so the 100-seat cap is enforced
 
 ### P2
-- Consolidate subscription upsert helper (used in 2 places with defensive fallback duplicated)
-- Update the legacy specs' baseURL from 8080 → 3000 and mark them out-of-scope until owned
-- Remove the `if (!data.razorpaySignature)` guard in verify handlers (redundant with zod requirement) — cosmetic
+- Consolidate subscription upsert into a shared helper (used in 2 places with defensive fallback duplicated)
+- Migrate hardcoded `ACTIVE_PROMOTIONS` array in `src/lib/promotion.ts` to load from DB
+- Remove the `if (!data.razorpaySignature)` server-side guards (redundant with zod required schema)
 
 ## Test Users (all password `Ryzion@Test123!`)
 | Email                          | Plan     | Purpose                            |
@@ -64,16 +57,19 @@ Ryzion is a multi-tenant TanStack Start + Supabase + Razorpay platform for event
 | free-test@ryzion.dev           | FREE     | Trial banner testing               |
 | creator-test@ryzion.dev        | CREATOR  | Feature-Locked overlay testing     |
 | studio-test@ryzion.dev         | STUDIO   | Full-access testing                |
-| invitation-test@ryzion.dev     | (INVITATION user_type) | Wedding Portal testing |
+| invitation-test@ryzion.dev     | INVITATION | Wedding Portal testing         |
 
-Re-seed: `node /app/src/scripts/seed-test-users.js`
+Re-seed users: `node /app/src/scripts/seed-test-users.js`
+Re-seed founder promo: `node /app/src/scripts/seed-founder-promotion.js`
 Payment cycle: `node /app/src/scripts/test-razorpay-payment-cycle.js`
-Playwright section7: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright test playwright/section7.spec.ts`
+Playwright: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright test --reporter=list`
 Vitest: `yarn test`
 
-## Notable Files (this session)
-- `/app/supabase/migrations/20260722120000_promotions_and_billing.sql` (syntax fixed, applied to live DB)
-- `/app/src/lib/{auth,settings,invitation}.functions.ts` (signature bypass removed)
-- `/app/src/components/ryzion-app/{signup,settings,invitation-views}.tsx` (fail-fast on missing payment response)
-- `/app/playwright.config.ts` (retries: 1)
-- `/app/playwright/razorpay-real-checkout.spec.ts` (test.describe.skip + doc note)
+## Files Touched (Session 4)
+- `/app/src/scripts/test-razorpay-payment-cycle.js` (retry with backoff)
+- `/app/src/routes/api/public/health.ts` (service_role key for DB probe)
+- `/app/playwright/auth.spec.ts` (baseURL relative + current UI)
+- `/app/playwright/staff-workflow.spec.ts` (test.describe.skip + doc)
+- `/app/playwright/studio-owner-flow.spec.ts` (test.describe.skip + doc)
+- `/app/src/scripts/seed-founder-promotion.js` (new — idempotent seed)
+- `/app/supabase/migrations/20260804200000_promotions_grants.sql` (new — GRANT fixes)
