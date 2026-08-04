@@ -15,9 +15,12 @@ import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as InvitationsRouteImport } from './routes/invitations'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as VerifyPhoneRouteImport } from './routes/verify-phone'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAiRouteImport } from './routes/app.ai'
@@ -40,6 +43,7 @@ import { Route as AppTasksRouteImport } from './routes/app.tasks'
 import { Route as AppTeamRouteImport } from './routes/app.team'
 import { Route as AppVendorRouteImport } from './routes/app.vendor'
 import { Route as AppWelcomeRouteImport } from './routes/app.welcome'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ClientProjectIdRouteImport } from './routes/client.$projectId'
 import { Route as InvitationsIndexRouteImport } from './routes/invitations.index'
 import { Route as InvitationsBillingRouteImport } from './routes/invitations.billing'
@@ -91,6 +95,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LogoutRoute = LogoutRouteImport.update({
+  id: '/logout',
+  path: '/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
@@ -104,6 +113,16 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyPhoneRoute = VerifyPhoneRouteImport.update({
+  id: '/verify-phone',
+  path: '/verify-phone',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -214,6 +233,11 @@ const AppVendorRoute = AppVendorRouteImport.update({
 const AppWelcomeRoute = AppWelcomeRouteImport.update({
   id: '/app/welcome',
   path: '/app/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientProjectIdRoute = ClientProjectIdRouteImport.update({
@@ -327,9 +351,12 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/verify-phone': typeof VerifyPhoneRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ai': typeof AppAiRoute
   '/app/analytics': typeof AppAnalyticsRoute
@@ -351,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
@@ -379,9 +407,12 @@ export interface FileRoutesByTo {
   '/accept-invite': typeof AcceptInviteRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/verify-phone': typeof VerifyPhoneRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ai': typeof AppAiRoute
   '/app/analytics': typeof AppAnalyticsRoute
@@ -402,6 +433,7 @@ export interface FileRoutesByTo {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
@@ -432,9 +464,12 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/verify-phone': typeof VerifyPhoneRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ai': typeof AppAiRoute
   '/app/analytics': typeof AppAnalyticsRoute
@@ -456,6 +491,7 @@ export interface FileRoutesById {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
@@ -487,9 +523,12 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/invitations'
     | '/login'
+    | '/logout'
     | '/pricing'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
+    | '/verify-phone'
     | '/app/admin'
     | '/app/ai'
     | '/app/analytics'
@@ -511,6 +550,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/auth/callback'
     | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
@@ -539,9 +579,12 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/forgot-password'
     | '/login'
+    | '/logout'
     | '/pricing'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
+    | '/verify-phone'
     | '/app/admin'
     | '/app/ai'
     | '/app/analytics'
@@ -562,6 +605,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/auth/callback'
     | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
@@ -591,9 +635,12 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/invitations'
     | '/login'
+    | '/logout'
     | '/pricing'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
+    | '/verify-phone'
     | '/app/admin'
     | '/app/ai'
     | '/app/analytics'
@@ -615,6 +662,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/auth/callback'
     | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
@@ -645,9 +693,12 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   InvitationsRoute: typeof InvitationsRouteWithChildren
   LoginRoute: typeof LoginRoute
+  LogoutRoute: typeof LogoutRoute
   PricingRoute: typeof PricingRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
+  VerifyPhoneRoute: typeof VerifyPhoneRoute
   AppAdminRoute: typeof AppAdminRoute
   AppAiRoute: typeof AppAiRoute
   AppAnalyticsRoute: typeof AppAnalyticsRoute
@@ -669,6 +720,7 @@ export interface RootRouteChildren {
   AppTeamRoute: typeof AppTeamRoute
   AppVendorRoute: typeof AppVendorRoute
   AppWelcomeRoute: typeof AppWelcomeRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   ClientProjectIdRoute: typeof ClientProjectIdRoute
   AppIndexRoute: typeof AppIndexRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
@@ -724,6 +776,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/logout': {
+      id: '/logout'
+      path: '/logout'
+      fullPath: '/logout'
+      preLoaderRoute: typeof LogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
@@ -743,6 +802,20 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-phone': {
+      id: '/verify-phone'
+      path: '/verify-phone'
+      fullPath: '/verify-phone'
+      preLoaderRoute: typeof VerifyPhoneRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -897,6 +970,13 @@ declare module '@tanstack/react-router' {
       path: '/app/welcome'
       fullPath: '/app/welcome'
       preLoaderRoute: typeof AppWelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/client/$projectId': {
@@ -1103,9 +1183,12 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   InvitationsRoute: InvitationsRouteWithChildren,
   LoginRoute: LoginRoute,
+  LogoutRoute: LogoutRoute,
   PricingRoute: PricingRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  VerifyEmailRoute: VerifyEmailRoute,
+  VerifyPhoneRoute: VerifyPhoneRoute,
   AppAdminRoute: AppAdminRoute,
   AppAiRoute: AppAiRoute,
   AppAnalyticsRoute: AppAnalyticsRoute,
@@ -1127,6 +1210,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppTeamRoute: AppTeamRoute,
   AppVendorRoute: AppVendorRoute,
   AppWelcomeRoute: AppWelcomeRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   ClientProjectIdRoute: ClientProjectIdRoute,
   AppIndexRoute: AppIndexRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,

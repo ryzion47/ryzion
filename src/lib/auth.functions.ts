@@ -167,7 +167,7 @@ const OnboardInvitationInput = z.object({
   brideName: z.string().min(1).max(100),
   groomName: z.string().min(1).max(100),
   eventDate: z.string().min(5),
-  slug: z.string().min(2).max(100),
+  slug: z.string().max(100).optional().nullable(),
 });
 
 export const onboardInvitation = createServerFn({ method: "POST" })
@@ -181,15 +181,35 @@ export const onboardInvitation = createServerFn({ method: "POST" })
     const ip = clientIpFromRequest(req);
     const { userId } = context;
 
-    // Check slug uniqueness
-    const { data: extSlug } = await supabaseAdmin
-      .from("invitation_accounts")
-      .select("id")
-      .eq("slug", data.slug.trim().toLowerCase())
-      .maybeSingle();
+    // Resolve target slug (auto-generate if optional/blank)
+    let targetSlug = data.slug ? data.slug.trim().toLowerCase() : "";
+    if (!targetSlug) {
+      const cleanBride = data.brideName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const cleanGroom = data.groomName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      targetSlug = `${cleanBride}-${cleanGroom}`;
+    }
 
-    if (extSlug) {
-      throw new Error("This wedding URL slug is already taken. Try another name.");
+    let isSlugTaken = true;
+    let attempts = 0;
+    let finalSlug = targetSlug;
+
+    while (isSlugTaken && attempts < 10) {
+      const { data: extSlug } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id")
+        .eq("slug", finalSlug)
+        .maybeSingle();
+
+      if (!extSlug) {
+        isSlugTaken = false;
+      } else {
+        if (data.slug && data.slug.trim().length > 0) {
+          throw new Error("This wedding URL slug is already taken. Try another name.");
+        } else {
+          attempts++;
+          finalSlug = `${targetSlug}-${Math.floor(100 + Math.random() * 900)}`;
+        }
+      }
     }
 
     // 1. Create or update invitation account
@@ -208,7 +228,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
           bride_name: data.brideName.trim(),
           groom_name: data.groomName.trim(),
           event_date: data.eventDate,
-          slug: data.slug.trim().toLowerCase(),
+          slug: finalSlug,
         })
         .eq("id", existing.id);
 
@@ -223,7 +243,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
           bride_name: data.brideName.trim(),
           groom_name: data.groomName.trim(),
           event_date: data.eventDate,
-          slug: data.slug.trim().toLowerCase(),
+          slug: finalSlug,
           status: "draft",
           payment_status: "pending",
         })
@@ -886,3 +906,10 @@ export const createClientUser = createServerFn({ method: "POST" })
 
     return { id: newUid, email, fullName: data.fullName, tempPassword: data.password ? undefined : pwd };
   });
+
+export const getRequestHost = createServerFn({ method: "GET" }).handler(async () => {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const req = getRequest();
+  const hostHeader = req.headers.get("host") || "";
+  return hostHeader.split(":")[0];
+});

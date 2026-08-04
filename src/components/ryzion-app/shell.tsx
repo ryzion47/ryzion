@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
-import { detectDomainContext, getHostname } from "../../lib/domain";
+import { detectDomainContext, getHostname, getDomainUrl, isSubdomainEnvironment, shouldUseSubdomains } from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -59,6 +59,17 @@ export function clearSessionUserCache() {
   cachedLoading = true;
   isFetchingSession = false;
   cacheCallbacks.forEach((cb) => cb({ user: null, loading: true }));
+}
+
+export async function performSignOutRedirect(navigate: any) {
+  clearSessionUserCache();
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+  if (shouldUseSubdomains(host)) {
+    window.location.href = `${getDomainUrl("login", host)}/logout`;
+  } else {
+    await supabase.auth.signOut();
+    navigate({ to: "/login" });
+  }
 }
 
 export function useSessionUser() {
@@ -141,14 +152,18 @@ export function useSessionUser() {
 
             let impPlan = "FREE";
             let impOrgName = null;
+            let impOrgCreatedAt = null;
+            let impOrgSettings = null;
             if (impProfile.current_organization_id) {
               const { data: org } = await supabase
                 .from("organizations")
-                .select("name, plan")
+                .select("name, plan, created_at, settings")
                 .eq("id", impProfile.current_organization_id)
                 .maybeSingle();
               if (org?.plan) impPlan = org.plan;
               if (org?.name) impOrgName = org.name;
+              if (org?.created_at) impOrgCreatedAt = org.created_at;
+              if (org?.settings) impOrgSettings = org.settings;
             }
 
             cachedUser = {
@@ -165,6 +180,8 @@ export function useSessionUser() {
               studio: impProfile.studio || null,
               plan: impPlan,
               organization_name: impOrgName,
+              org_created_at: impOrgCreatedAt,
+              org_settings: impOrgSettings,
             };
             cachedLoading = false;
             cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -183,14 +200,18 @@ export function useSessionUser() {
 
         let userPlan = "FREE";
         let userOrgName = null;
+        let userOrgCreatedAt = null;
+        let userOrgSettings = null;
         if (profile?.current_organization_id) {
           const { data: org } = await supabase
             .from("organizations")
-            .select("name, plan")
+            .select("name, plan, created_at, settings")
             .eq("id", profile.current_organization_id)
             .maybeSingle();
           if (org?.plan) userPlan = org.plan;
           if (org?.name) userOrgName = org.name;
+          if (org?.created_at) userOrgCreatedAt = org.created_at;
+          if (org?.settings) userOrgSettings = org.settings;
         }
 
         cachedUser = {
@@ -207,6 +228,8 @@ export function useSessionUser() {
           studio: profile?.studio || null,
           plan: userPlan,
           organization_name: userOrgName,
+          org_created_at: userOrgCreatedAt,
+          org_settings: userOrgSettings,
         };
         cachedLoading = false;
         cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -274,7 +297,8 @@ function TopBanner() {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("ryzion.impersonating_user");
       window.dispatchEvent(new Event("ryzion:impersonation_changed"));
-      window.location.href = "/app/admin";
+      const host = window.location.hostname;
+      window.location.href = `${getDomainUrl("app", host)}/app/admin`;
     }
   };
 
@@ -372,14 +396,24 @@ export function Layout({
   const navigate = useNavigate();
 
   useEffect(() => {
+    const redirectToLogin = () => {
+      const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+      if (shouldUseSubdomains(host)) {
+        const loginUrl = getDomainUrl("login", host);
+        window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
+      } else {
+        navigate({ to: "/login" });
+      }
+    };
+
     supabase.auth.getSession().then(({ data }) => {
       setAuthed(!!data.session);
       setAuthChecked(true);
-      if (!data.session) navigate({ to: "/login" });
+      if (!data.session) redirectToLogin();
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setAuthed(!!session);
-      if (!session) navigate({ to: "/login" });
+      if (event === "SIGNED_OUT") redirectToLogin();
     });
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
@@ -404,17 +438,15 @@ export function Layout({
     // Subdomain Role-Based Enforcement Redirects
     const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
     const context = detectDomainContext(host);
-    const isLocal = host === "localhost" || host === "127.0.0.1";
-
-    if (!isLocal && !host.endsWith(".vercel.app")) {
+    if (shouldUseSubdomains(host)) {
       if (user.role === "superadmin") {
         if (context !== "app") {
-          window.location.href = "https://app.ryzion.site/app/admin";
+          window.location.href = `${getDomainUrl("app", host)}/app/admin`;
           return;
         }
       } else if (user.user_type === "STUDIO") {
         if (context !== "studio") {
-          window.location.href = "https://studio.ryzion.site/app";
+          window.location.href = `${getDomainUrl("studio", host)}/app`;
           return;
         }
       } else if (user.user_type === "INVITATION") {
@@ -423,11 +455,11 @@ export function Layout({
           const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
           if (isClientRole) {
             if (context !== "client") {
-              window.location.href = "https://client.ryzion.site/invitations";
+              window.location.href = `${getDomainUrl("client", host)}/invitations`;
             }
           } else {
             if (context !== "invitation") {
-              window.location.href = "https://invitation.ryzion.site/invitations";
+              window.location.href = `${getDomainUrl("invitation", host)}/invitations`;
             }
           }
         })();
@@ -487,6 +519,14 @@ export function Layout({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const isPaid = user?.org_settings?.is_paid === true;
+  const isSuperadmin = user?.role === "superadmin";
+  const createdAtTime = user?.org_created_at ? new Date(user.org_created_at).getTime() : null;
+  const daysSinceCreation = createdAtTime ? (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24) : 0;
+  const isTrialActive = createdAtTime ? daysSinceCreation < 15 : true;
+  const daysRemaining = createdAtTime ? Math.max(0, Math.ceil(15 - daysSinceCreation)) : 15;
+  const isExpired = !isPaid && !isSuperadmin && !isTrialActive;
+
   if (!authChecked || !authed || loading || !user || isRedirecting) {
     return (
       <div className="min-h-screen grid place-items-center bg-[var(--op-bg)] text-white/40 text-sm">
@@ -505,6 +545,57 @@ export function Layout({
             <div className={dark ? "dark" : ""}>
               <div className="min-h-screen bg-[#0a0a0b] text-[var(--op-fg)] antialiased">
                 <main className="h-screen w-screen overflow-hidden">{children}</main>
+              </div>
+            </div>
+          </ModuleRegistryProvider>
+        </OperatorThemeScope>
+      </ErrorBoundary>
+    );
+  }
+
+  if (isExpired) {
+    return (
+      <ErrorBoundary>
+        <OperatorThemeScope>
+          <ModuleRegistryProvider user={user}>
+            <div className={dark ? "dark" : ""}>
+              <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased flex">
+                <Sidebar activePath={activePath} />
+                <div className="flex-1 min-h-screen grid place-items-center bg-[#0a0a0b]/90 p-8 backdrop-blur-3xl">
+                  <div className="max-w-md w-full text-center space-y-6">
+                    <div className="mx-auto h-16 w-16 rounded-full bg-rose-500/10 flex items-center justify-center border border-rose-500/20 text-rose-400">
+                      <Clock className="h-8 w-8 animate-pulse" />
+                    </div>
+                    <div className="space-y-2">
+                      <span className="text-[10px] font-bold tracking-widest text-rose-400 uppercase">
+                        Trial Limit Reached
+                      </span>
+                      <h2 className="text-3xl font-semibold tracking-tight text-white font-display">
+                        Workspace Suspended
+                      </h2>
+                      <p className="text-sm text-white/50 leading-relaxed">
+                        Your 15-day free trial has expired. To activate your workspace and continue using Ryzion, please request a Creator or Studio subscription plan.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <a
+                        href={`mailto:sales@ryzion.site?subject=Activate Ryzion Workspace - ${user?.email}&body=Hello Ryzion team,%0A%0AMy 15-day free trial has expired and I would like to request plan activation.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})%0APreferred Plan: Creator / Studio (please specify)`}
+                        className="w-full rounded-xl bg-rose-500 hover:bg-rose-400 text-black py-3.5 text-xs font-bold shadow-lg transition-all"
+                      >
+                        Request Plan Activation
+                      </a>
+                      <button
+                        onClick={async () => {
+                          await performSignOutRedirect(navigate);
+                        }}
+                        className="w-full rounded-xl border border-white/10 hover:bg-white/5 py-3.5 text-xs font-bold text-white transition-all"
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </ModuleRegistryProvider>
@@ -534,7 +625,27 @@ export function Layout({
                     setDark={setDark}
                     breadcrumb={breadcrumb}
                   />
-                  <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">{children}</main>
+                  <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">
+                    {!isPaid && !isSuperadmin && isTrialActive && (
+                      <div className="mb-6 rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-xs flex items-center justify-between text-amber-200 gap-4">
+                        <div className="flex items-center gap-2.5">
+                          <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+                          <span>
+                            <strong>Trial Mode:</strong> You have{" "}
+                            <strong className="text-amber-300">{daysRemaining} days</strong> remaining on your free trial
+                            (5GB storage cap).
+                          </span>
+                        </div>
+                        <a
+                          href={`mailto:sales@ryzion.site?subject=Upgrade Ryzion Workspace - ${user?.email}&body=Requesting Creator/Studio plan activation.`}
+                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition shrink-0"
+                        >
+                          Upgrade Plan
+                        </a>
+                      </div>
+                    )}
+                    {children}
+                  </main>
                 </div>
               </div>
 
@@ -692,9 +803,7 @@ function Sidebar({ activePath }: { activePath: string }) {
         <div className="border-t border-white/10 pt-4">
           <button
             onClick={async () => {
-              clearSessionUserCache();
-              await supabase.auth.signOut();
-              navigate({ to: "/login" });
+              await performSignOutRedirect(navigate);
             }}
             className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/60 hover:bg-white/[0.04] hover:text-white transition"
           >
@@ -979,7 +1088,7 @@ function Topbar({
   const isInvitation = user.user_type === "INVITATION";
 
   const displayBreadcrumb = isInvitation
-    ? ["Bride ❤️ Groom", ...breadcrumb.filter((b) => b !== "Studio")]
+    ? breadcrumb.filter((b) => b !== "Studio")
     : breadcrumb;
 
   return (
@@ -1190,9 +1299,7 @@ function UserChip() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
-    clearSessionUserCache();
-    await supabase.auth.signOut();
-    navigate({ to: "/login" });
+    await performSignOutRedirect(navigate);
   }
   if (loading || !user) return null;
   return (

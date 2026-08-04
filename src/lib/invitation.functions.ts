@@ -720,22 +720,106 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
     let prof: any = null;
 
     try {
-      const [{ data: accRes }, { data: profRes }] = await Promise.all([
-        supabaseAdmin
+      const { data: byInviteId } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id, bride_name, groom_name, event_date, venue_address, builder_document")
+        .eq("id", uid)
+        .maybeSingle();
+
+      if (byInviteId) {
+        acc = byInviteId;
+        const { data: profRes } = await supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", byInviteId.user_id)
+          .maybeSingle();
+        prof = profRes;
+      } else {
+        const { data: byUserId } = await supabaseAdmin
           .from("invitation_accounts")
-          .select("id, bride_name, groom_name, event_date, venue_address, builder_document")
+          .select("id, user_id, bride_name, groom_name, event_date, venue_address, builder_document")
           .eq("user_id", uid)
-          .maybeSingle(),
-        supabaseAdmin.from("profiles").select("full_name, email").eq("id", uid).maybeSingle(),
-      ]);
-      acc = accRes;
-      prof = profRes;
-    } catch {
-      /* ignore error */
+          .maybeSingle();
+        acc = byUserId;
+        const { data: profRes } = await supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", uid)
+          .maybeSingle();
+        prof = profRes;
+      }
+    } catch (e) {
+      console.error("Error in getBuilderDocument lookup:", e);
+    }
+
+    try {
+      const fs = await import("fs");
+      const path = await import("path");
+      fs.writeFileSync(
+        path.join(process.cwd(), "debug-builder-log.json"),
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          uid,
+          contextUserId: context.userId,
+          targetUserId,
+          accFound: acc ? {
+            id: acc.id,
+            user_id: acc.user_id,
+            bride_name: acc.bride_name,
+            groom_name: acc.groom_name,
+            event_date: acc.event_date,
+            hasDoc: !!acc.builder_document,
+          } : null,
+        }, null, 2)
+      );
+    } catch (err) {
+      console.error("Debug write failed:", err);
     }
 
     if (acc?.builder_document) {
-      return acc.builder_document as any;
+      const doc = JSON.parse(JSON.stringify(acc.builder_document));
+      if (doc && doc.sections) {
+        doc.sections = doc.sections.map((sec: any) => {
+          if (sec.type === "HERO") {
+            const nameA = String(sec.data?.nameA || "").trim();
+            const nameB = String(sec.data?.nameB || "").trim();
+            const dateLabel = String(sec.data?.dateLabel || "").trim();
+            const venueLine = String(sec.data?.venueLine || "").trim();
+
+            if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
+              if (sec.data) sec.data.nameA = acc.bride_name || "Bride";
+            }
+            if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
+              if (sec.data) sec.data.nameB = acc.groom_name || "Groom";
+            }
+            if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
+              const formattedDate = acc.event_date
+                ? new Date(acc.event_date).toLocaleDateString(undefined, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })
+                : "Select Wedding Date";
+              if (sec.data) sec.data.dateLabel = formattedDate;
+            }
+            if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
+              if (sec.data) sec.data.venueLine = acc.venue_address || "The Leela Palace, Bengaluru";
+            }
+          }
+          if (sec.type === "COUPLE") {
+            const people = sec.data?.people || [];
+            if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
+              people[0].name = acc.bride_name || "Bride";
+            }
+            if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
+              people[1].name = acc.groom_name || "Groom";
+            }
+          }
+          return sec;
+        });
+      }
+      return doc as any;
     }
 
     const brideName =

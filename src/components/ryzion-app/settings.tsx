@@ -125,8 +125,14 @@ export function SettingsPage() {
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
-    window.location.href = "/auth";
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const { getDomainUrl, shouldUseSubdomains } = await import("../../lib/domain");
+    if (shouldUseSubdomains(host)) {
+      window.location.href = `${getDomainUrl("login", host)}/logout`;
+    } else {
+      await supabase.auth.signOut();
+      window.location.href = "/login";
+    }
   }
 
   const initials = (profile?.studio || profile?.full_name || profile?.email || "R")

@@ -1,5 +1,6 @@
 export type DomainContext =
   | "marketing"
+  | "login"
   | "app"
   | "studio"
   | "client"
@@ -28,6 +29,7 @@ export function getHostname(hostFromContext?: string): string {
 export function detectDomainContext(host: string): DomainContext {
   const h = host.toLowerCase();
   
+  if (h.startsWith("login.")) return "login";
   if (h.startsWith("app.")) return "app";
   if (h.startsWith("studio.")) return "studio";
   if (h.startsWith("client.")) return "client";
@@ -41,8 +43,68 @@ export function detectDomainContext(host: string): DomainContext {
   return "marketing";
 }
 
+/**
+ * Resolves the base domain name (e.g., dev.ryzion.site, test.ryzion.site, or ryzion.site) for multi-environment subdomains.
+ */
+export function getBaseDomain(host?: string): string {
+  const h = getHostname(host).toLowerCase();
+  
+  if (h === "localhost" || h === "127.0.0.1" || h.includes("localhost") || h.endsWith(".local")) {
+    return "localhost";
+  }
+  
+  if (h.endsWith(".vercel.app")) {
+    return h;
+  }
+  
+  if (h.endsWith("ryzion.site")) {
+    if (h.endsWith("dev.ryzion.site")) return "dev.ryzion.site";
+    if (h.endsWith("test.ryzion.site")) return "test.ryzion.site";
+    if (h.endsWith("testing.ryzion.site")) return "testing.ryzion.site";
+    return "ryzion.site";
+  }
+  
+  return "ryzion.site";
+}
+
+/**
+ * Checks if the current host environment supports wildcard subdomains (all domains except Vercel preview branches).
+ */
+export function isSubdomainEnvironment(host?: string): boolean {
+  const h = getHostname(host).toLowerCase();
+  return !h.endsWith(".vercel.app");
+}
+
+/**
+ * Centrally determines whether the application should enforce subdomain routing in the active host context.
+ * Bypasses redirects on localhost, vercel.app, and staging domains that aren't configured with wildcards.
+ */
+export function shouldUseSubdomains(host?: string): boolean {
+  const h = getHostname(host).toLowerCase();
+  
+  if (h.includes("localhost") || h.endsWith(".vercel.app")) {
+    return false;
+  }
+  
+  if (typeof process !== "undefined" && process.env.VITE_ENABLE_SUBDOMAINS === "false") {
+    return false;
+  }
+  if (typeof window !== "undefined" && (window as any).__ENV__?.VITE_ENABLE_SUBDOMAINS === "false") {
+    return false;
+  }
+
+  // If on dev/staging environment, only enforce subdomains if we are already visiting a subdomain host (e.g. login.dev.ryzion.site)
+  if (h.endsWith("dev.ryzion.site") || h.endsWith("test.ryzion.site") || h.endsWith("testing.ryzion.site")) {
+    const parts = h.split(".");
+    return parts.length > 3; // e.g. dev.ryzion.site is length 3, login.dev.ryzion.site is length 4
+  }
+  
+  return true;
+}
+
 // Subdomain Context Helpers
 export const isMarketing = (host?: string) => detectDomainContext(getHostname(host)) === "marketing";
+export const isLogin = (host?: string) => detectDomainContext(getHostname(host)) === "login";
 export const isCRM = (host?: string) => detectDomainContext(getHostname(host)) === "app";
 export const isStudio = (host?: string) => detectDomainContext(getHostname(host)) === "studio";
 export const isClient = (host?: string) => detectDomainContext(getHostname(host)) === "client";
@@ -50,49 +112,45 @@ export const isInvitation = (host?: string) => detectDomainContext(getHostname(h
 export const isEvent = (host?: string) => detectDomainContext(getHostname(host)) === "event";
 
 /**
- * Returns the absolute URL for a given context and target environment.
+ * Returns the absolute URL for a given context and target environment, resolved dynamically based on active domain.
  */
 export function getDomainUrl(
   context: DomainContext,
-  env?: "development" | "staging" | "production"
+  currentHost?: string
 ): string {
-  const currentEnv =
-    env ||
-    (import.meta.env?.VITE_APP_ENV as any) ||
-    process.env?.VITE_APP_ENV ||
-    "development";
+  const host = getHostname(currentHost);
+  const base = getBaseDomain(host);
 
-  if (currentEnv === "development") {
+  // If subdomains are disabled in this environment (e.g. single domain staging test), route to the current base domain
+  if (!shouldUseSubdomains(host)) {
+    const port = typeof window !== "undefined" ? window.location.port : "";
+    const portSuffix = port ? `:${port}` : "";
+    const protocol = base === "localhost" ? "http" : "https";
+    return `${protocol}://${base}${portSuffix}`;
+  }
+
+  // 1. Localhost
+  if (base === "localhost") {
     const port = typeof window !== "undefined" ? window.location.port : "8080";
     const portSuffix = port ? `:${port}` : "";
     if (context === "marketing") return `http://localhost${portSuffix}`;
     return `http://${context}.localhost${portSuffix}`;
   }
 
-  // Production and Staging URLs map to standard domain configuration
-  switch (context) {
-    case "app":
-      return import.meta.env?.VITE_APP_URL || "https://app.ryzion.site";
-    case "studio":
-      return import.meta.env?.VITE_STUDIO_URL || "https://studio.ryzion.site";
-    case "client":
-      return import.meta.env?.VITE_CLIENT_URL || "https://client.ryzion.site";
-    case "invitation":
-      return import.meta.env?.VITE_INVITATION_URL || "https://invitation.ryzion.site";
-    case "event":
-      return import.meta.env?.VITE_EVENT_URL || "https://event.ryzion.site";
-    case "api":
-      return import.meta.env?.VITE_API_URL || "https://api.ryzion.site";
-    case "docs":
-      return import.meta.env?.VITE_DOCS_URL || "https://docs.ryzion.site";
-    case "status":
-      return import.meta.env?.VITE_STATUS_URL || "https://status.ryzion.site";
-    case "cdn":
-      return "https://cdn.ryzion.site";
-    case "marketing":
-    default:
-      return "https://ryzion.site";
+  // 2. Vercel deployment preview domain
+  if (base.endsWith(".vercel.app")) {
+    return `https://${base}`;
   }
+
+  // 3. Staging & Production domains (e.g. dev.ryzion.site, test.ryzion.site, testing.ryzion.site, ryzion.site)
+  if (base === "ryzion.site") {
+    if (context === "marketing") return "https://ryzion.site";
+    return `https://${context}.ryzion.site`;
+  }
+
+  // Staging environments (e.g. dev.ryzion.site, test.ryzion.site, testing.ryzion.site)
+  if (context === "marketing") return `https://${base}`;
+  return `https://${context}.${base}`;
 }
 
 /**
@@ -100,6 +158,33 @@ export function getDomainUrl(
  */
 export async function performRoleBasedRedirect(uid: string, navigate: any) {
   const { supabase } = await import("../integrations/supabase/client");
+  
+  // 1. Check for custom redirectTo parameter first
+  let redirectTo = "";
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    redirectTo = params.get("redirectTo") || "";
+  }
+
+  const isValidRedirect = (url: string) => {
+    if (!url) return false;
+    if (url.startsWith("/")) return true;
+    try {
+      const parsed = new URL(url);
+      return parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith("ryzion.site");
+    } catch {
+      return false;
+    }
+  };
+
+  if (redirectTo && isValidRedirect(redirectTo)) {
+    if (typeof window !== "undefined") {
+      window.location.href = redirectTo;
+      return;
+    }
+  }
+
+  // 2. Fallback to default subdomain routing based on profile and roles
   const [{ data: profile }, { data: roles }] = await Promise.all([
     supabase.from("profiles").select("user_type").eq("id", uid).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", uid),
@@ -108,26 +193,29 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
   const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-  const isLocal = host === "localhost" || host === "127.0.0.1";
 
-  if (!isLocal && !host.endsWith(".vercel.app")) {
+  if (shouldUseSubdomains(host)) {
+    const getTargetUrl = (context: DomainContext, path: string) => {
+      return getDomainUrl(context, host) + path;
+    };
+
     if (isSuperadmin) {
-      window.location.href = "https://app.ryzion.site/app/admin";
+      window.location.href = getTargetUrl("app", "/app/admin");
     } else if (profile?.user_type === "STUDIO") {
-      window.location.href = "https://studio.ryzion.site/app";
+      window.location.href = getTargetUrl("studio", "/app");
     } else if (profile?.user_type === "INVITATION") {
       const { data: orgs } = await supabase.from("organization_members").select("role").eq("user_id", uid);
       const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
       if (isClientRole) {
-        window.location.href = "https://client.ryzion.site/invitations";
+        window.location.href = getTargetUrl("client", "/invitations");
       } else {
-        window.location.href = "https://invitation.ryzion.site/invitations";
+        window.location.href = getTargetUrl("invitation", "/invitations");
       }
     } else {
-      navigate({ to: "/app" });
+      window.location.href = getTargetUrl("app", "/app");
     }
   } else {
-    // Localhost or Vercel preview branch: route internally
+    // Vercel preview branch or staging single domain mode: route internally
     if (isSuperadmin) {
       navigate({ to: "/app/admin" });
     } else if (profile?.user_type === "INVITATION") {

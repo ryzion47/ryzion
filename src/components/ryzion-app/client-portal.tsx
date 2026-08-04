@@ -260,8 +260,14 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const total = milestones.length || 1;
 
   async function handleSignOut() {
-    await supabase.auth.signOut();
-    navigate({ to: "/login" });
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const { getDomainUrl, shouldUseSubdomains } = await import("../../lib/domain");
+    if (shouldUseSubdomains(host)) {
+      window.location.href = `${getDomainUrl("login", host)}/logout`;
+    } else {
+      await supabase.auth.signOut();
+      navigate({ to: "/login" });
+    }
   }
 
   // Photo Selection statistics
