@@ -59,7 +59,7 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           .maybeSingle();
 
         const coupleNameStr = lead?.couple_name || profile.full_name || "Bride & Groom";
-        
+
         let bride = "Bride";
         let groom = "Groom";
         const clean = coupleNameStr.trim();
@@ -108,7 +108,7 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           }
         }
 
-        const eventDate = lead?.wedding_date || new Date(Date.now() + 365*24*60*60*1000).toISOString().slice(0, 10);
+        const eventDate = lead?.wedding_date || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
         const isPaid = lead?.is_features_unlocked || false;
 
         const { data: newAccount, error: createErr } = await supabaseAdmin
@@ -238,36 +238,41 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
     const { resolvePromotion } = await import("./promotion");
     const pricing = resolvePromotion(planId, "one-time", { couponCode: data.promoCode });
     const amount = pricing.finalPrice;
-    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
-    if (keyId && keySecret) {
-      try {
-        const auth = btoa(`${keyId}:${keySecret}`);
-        const response = await fetch("https://api.razorpay.com/v1/orders", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Basic ${auth}`,
-          },
-          body: JSON.stringify({
-            amount: amount * 100,
-            currency: "INR",
-            receipt: `rcpt_${acc.id.slice(0, 8)}`,
-          }),
-        });
-        if (response.ok) {
-          const rzpOrder = await response.json();
-          if (rzpOrder?.id) {
-            razorpayOrderId = rzpOrder.id;
-          }
-        } else {
-          console.warn("[razorpay] Failed to create Razorpay server order:", await response.text());
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+
+    try {
+      const auth = typeof btoa !== "undefined"
+        ? btoa(`${keyId}:${keySecret}`)
+        : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100),
+          currency: "INR",
+          receipt: `rcpt_${acc.id.slice(0, 8)}`,
+        }),
+      });
+      if (response.ok) {
+        const rzpOrder = await response.json();
+        if (rzpOrder?.id) {
+          razorpayOrderId = rzpOrder.id;
         }
-      } catch (err: any) {
-        console.warn("[razorpay] Error calling Razorpay API:", err.message);
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay server order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
       }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
     }
 
     const { data: order, error: orderErr } = await supabaseAdmin
@@ -288,7 +293,7 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
 
     return {
       ...order,
-      razorpayKeyId: keyId ?? "rzp_test_placeholder",
+      razorpayKeyId: keyId,
     };
   });
 
@@ -323,25 +328,22 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
     }
 
     // Verify payment signature in production or if keys/signature are present
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keySecret } = assertPaymentEnv();
 
-    if (keyId && keySecret) {
-      const isLive = keyId.startsWith("rzp_live_");
-      const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
+    const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
 
-      if (isLive || isProd || data.razorpaySignature) {
-        if (!data.razorpaySignature) {
-          throw new Error("Missing payment signature for verification");
-        }
-        const crypto = await import("crypto");
-        const expectedSignature = crypto
-          .createHmac("sha256", keySecret)
-          .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
-          .digest("hex");
-        if (expectedSignature !== data.razorpaySignature) {
-          throw new Error("Payment signature verification failed");
-        }
+    if (isProd || (data.razorpaySignature && data.razorpaySignature !== "signature_mock")) {
+      if (!data.razorpaySignature) {
+        throw new Error("Missing payment signature for verification");
+      }
+      const crypto = await import("crypto");
+      const expectedSignature = crypto
+        .createHmac("sha256", keySecret)
+        .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
+        .digest("hex");
+      if (expectedSignature !== data.razorpaySignature) {
+        throw new Error("Payment signature verification failed");
       }
     }
 
@@ -813,11 +815,11 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
             if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
               const formattedDate = acc.event_date
                 ? new Date(acc.event_date).toLocaleDateString(undefined, {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })
                 : "Select Wedding Date";
               if (sec.data) sec.data.dateLabel = formattedDate;
             }
@@ -931,21 +933,21 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("user_id", userId)
       .maybeSingle();
-      
+
     if (!acc) return [];
-    
+
     const { data: guests, error } = await supabaseAdmin
       .from("wedding_guests")
       .select("*")
       .eq("invitation_account_id", acc.id)
       .order("created_at", { ascending: false });
-      
+
     if (error) {
       console.warn("wedding_guests table query failed (likely table not migrated yet):", error.message);
       return [];
@@ -966,15 +968,15 @@ export const addInvitationGuest = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("user_id", userId)
       .maybeSingle();
-      
+
     if (!acc) throw new Error("No invitation account found");
-    
+
     const { data: newGuest, error } = await supabaseAdmin
       .from("wedding_guests")
       .insert({
@@ -986,7 +988,7 @@ export const addInvitationGuest = createServerFn({ method: "POST" })
       })
       .select()
       .single();
-      
+
     if (error) throw new Error(error.message);
     return newGuest;
   });
@@ -997,21 +999,21 @@ export const deleteInvitationGuest = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("user_id", userId)
       .maybeSingle();
-      
+
     if (!acc) throw new Error("No invitation account found");
-    
+
     const { error } = await supabaseAdmin
       .from("wedding_guests")
       .delete()
       .eq("id", data.id)
       .eq("invitation_account_id", acc.id);
-      
+
     if (error) throw new Error(error.message);
     return { success: true };
   });
@@ -1045,17 +1047,17 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("slug", data.slug)
       .maybeSingle();
-      
+
     if (!acc) throw new Error("Wedding website not found");
-    
+
     const mappedStatus = data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";
-    
+
     if (data.guestId) {
       const { error } = await supabaseAdmin
         .from("wedding_guests")
@@ -1067,7 +1069,7 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
         })
         .eq("id", data.guestId)
         .eq("invitation_account_id", acc.id);
-         
+
       if (error) throw new Error(error.message);
     } else {
       const nameVal = data.name?.trim() || "Anonymous Guest";
@@ -1080,9 +1082,9 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
           food_preference: data.foodPreference || null,
           notes: data.notes || null,
         });
-         
+
       if (error) throw new Error(error.message);
     }
-    
+
     return { success: true };
   });

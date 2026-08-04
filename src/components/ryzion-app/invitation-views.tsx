@@ -1069,7 +1069,7 @@ export function InvitationPublish() {
 
       const options = {
         key: (order as any).razorpayKeyId || "rzp_test_placeholder",
-        amount: order.amount * 100,
+        amount: Math.round(order.amount * 100),
         currency: "INR",
         name: "Ryzion Event OS",
         description: `Wedding Website - ${planSelected} Plan`,
