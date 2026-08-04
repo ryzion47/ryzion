@@ -1076,11 +1076,14 @@ export function InvitationPublish() {
         order_id: order.razorpay_order_id,
         handler: async function (response: any) {
           try {
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
             await verifyPayment({
               data: {
                 orderId: order.id,
-                razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
-                razorpaySignature: response.razorpay_signature || "signature_mock",
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
               },
             });
             setSuccess("Payment successful! You can now publish your wedding website.");

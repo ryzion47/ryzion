@@ -300,7 +300,7 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
 const VerifyPaymentInput = z.object({
   orderId: z.string(),
   razorpayPaymentId: z.string(),
-  razorpaySignature: z.string().optional(),
+  razorpaySignature: z.string(),
 });
 
 export const verifyInvitationPayment = createServerFn({ method: "POST" })
@@ -327,24 +327,20 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
       throw new Error("Access denied: Order ownership mismatch");
     }
 
-    // Verify payment signature in production or if keys/signature are present
+    // Verify payment signature — signature is ALWAYS required (no dev bypass)
     const { assertPaymentEnv } = await import("./payments-guard.server");
     const { keySecret } = assertPaymentEnv();
 
-    const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
-
-    if (isProd || (data.razorpaySignature && data.razorpaySignature !== "signature_mock")) {
-      if (!data.razorpaySignature) {
-        throw new Error("Missing payment signature for verification");
-      }
-      const crypto = await import("crypto");
-      const expectedSignature = crypto
-        .createHmac("sha256", keySecret)
-        .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
-        .digest("hex");
-      if (expectedSignature !== data.razorpaySignature) {
-        throw new Error("Payment signature verification failed");
-      }
+    if (!data.razorpaySignature) {
+      throw new Error("Missing payment signature for verification");
+    }
+    const crypto = await import("crypto");
+    const expectedSignature = crypto
+      .createHmac("sha256", keySecret)
+      .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
+      .digest("hex");
+    if (expectedSignature !== data.razorpaySignature) {
+      throw new Error("Payment signature verification failed");
     }
 
     // Update order
