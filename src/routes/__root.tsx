@@ -12,6 +12,9 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportError } from "../lib/error-reporting";
 import { EnvBanner } from "../components/env-banner";
+import { Toaster } from "../components/ui/sonner";
+import { getHostname, detectDomainContext } from "../lib/domain";
+import { getRequestHost } from "../lib/auth.functions";
 
 function NotFoundComponent() {
   return (
@@ -44,13 +47,20 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+      <div className="max-w-xl text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
+        
+        {/* Debug details for troubleshooting */}
+        <div className="mt-4 text-left bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-rose-400 overflow-auto max-h-60">
+          <p className="font-bold mb-1">Error: {error?.message || "Unknown error"}</p>
+          <pre className="text-[10px] text-zinc-400 whitespace-pre-wrap">{error?.stack}</pre>
+        </div>
+
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -74,38 +84,74 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Ryzion — The Operating System for the Wedding Industry" },
-      {
-        name: "description",
-        content:
-          "Ryzion is the AI-powered operating system for photography studios, wedding planners, venues, decorators, and every wedding business — all in one platform.",
-      },
-      { name: "author", content: "Ryzion" },
-      { property: "og:title", content: "Ryzion — The Operating System for the Wedding Industry" },
-      {
-        property: "og:description",
-        content:
-          "One intelligent platform for photography studios, planners, venues, decorators, caterers, freelancers and couples.",
-      },
-      { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "Ryzion" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap",
-      },
-    ],
-  }),
+  beforeLoad: async () => {
+    let host = "";
+    if (typeof window !== "undefined") {
+      host = window.location.host;
+    } else {
+      host = await getRequestHost();
+    }
+    return {
+      host: host.split(":")[0],
+    };
+  },
+  head: (match: any) => {
+    const context = match.context;
+    const host = context?.host || getHostname();
+    const domainContext = detectDomainContext(host);
+
+    let title = "Ryzion — AI-powered CRM & Event Management Platform";
+    let description = "Ryzion is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
+
+    if (context === "app") {
+      title = "CRM Workspace · Ryzion";
+      description = "Access your Ryzion CRM workspace to manage leads, invoices, calendars, and clients.";
+    } else if (context === "studio") {
+      title = "Studio Dashboard · Ryzion";
+      description = "Manage your photography or design studio with Ryzion's AI-powered dashboard.";
+    } else if (context === "client") {
+      title = "Client Portal · Ryzion";
+      description = "Access your studio client portal to view galleries, download photos/videos, sign contracts, and pay invoices.";
+    } else if (context === "invitation") {
+      title = "Invitation Builder · Ryzion";
+      description = "Design, build, and publish your custom digital event invitations and wedding websites.";
+    } else if (context === "docs") {
+      title = "Documentation · Ryzion";
+      description = "Read guide docs and developer API references for Ryzion.";
+    } else if (context === "status") {
+      title = "System Status · Ryzion";
+      description = "Check real-time uptime status and system response statistics for Ryzion.";
+    } else if (context === "event") {
+      title = "Event Portal · Ryzion";
+      description = "View custom event websites, RSVP details, guest directories, and seating layouts.";
+    }
+
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { title },
+        { name: "description", content: description },
+        { name: "author", content: "Ryzion" },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+        { property: "og:site_name", content: "Ryzion" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      links: [
+        { rel: "stylesheet", href: appCss },
+        { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+        { rel: "manifest", href: "/manifest.json" },
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap",
+        },
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -132,6 +178,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <EnvBanner />
+      <Toaster position="bottom-right" theme="dark" />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>

@@ -1,7 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ProjectsPage } from "@/components/ryzion-app/projects";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/app/projects")({
-  head: () => ({ meta: [{ title: "Projects · Ryzion Studio" }] }),
-  component: ProjectsPage,
+  component: () => <Outlet />,
 });

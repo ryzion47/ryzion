@@ -651,50 +651,30 @@ export function PricingPage() {
               )}
 
               <div>
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`text-xs uppercase tracking-wider font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
-                  >
-                    {plan.bestFor}
-                  </span>
-                  {(resolvePromotion(plan.id, "one-time", {}, isOfferLive).founderStatus || plan.badge) && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300">
-                      <Sparkles className="h-2 w-2" /> {plan.badge || "Founder"}
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1">
+                    <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-[#5B7FFF]" : "text-blue-600"}`}>
+                      {plan.name}
                     </span>
-                  )}
+                    <span className="text-lg font-bold tracking-tight">{plan.licenseType}</span>
+                  </div>
                   {selectedPlanId === plan.id && (
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="h-2 w-2 rounded-full bg-[#5B7FFF] animate-pulse" />
                   )}
                 </div>
-                <h3 className="mt-3 text-2xl font-bold">{plan.name}</h3>
-                <p
-                  className={`mt-2 text-xs leading-relaxed ${isDark ? "text-white/50" : "text-black/50"}`}
-                >
+
+                <p className={`mt-3 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
                   {plan.description}
                 </p>
 
-                {(() => {
-                  const pricing = resolvePromotion(plan.id, "one-time", {}, isOfferLive);
-                  const finalPrice = plan.price !== undefined ? plan.price : pricing.finalPrice;
-                  const originalPrice = plan.originalPrice !== undefined ? plan.originalPrice : pricing.originalPrice;
-                  return (
-                    <div className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-                      <span className="text-4xl font-bold tracking-tight font-mono">₹{finalPrice}</span>
-                      {originalPrice > finalPrice && (
-                        <span className={`text-sm line-through font-mono ${isDark ? "text-white/30" : "text-black/30"}`}>
-                          ₹{originalPrice}
-                        </span>
-                      )}
-                      <span
-                        className={`text-xs font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
-                      >
-                        one-time per event
-                      </span>
-                    </div>
-                  );
-                })()}
+                <div className="mt-5 flex items-baseline gap-1.5">
+                  <span className="text-3xl font-bold tracking-tight">₹{plan.price}</span>
+                  <span className={`text-xs ${isDark ? "text-white/40" : "text-black/40"}`}>
+                    / event website
+                  </span>
+                </div>
 
-                <ul className="mt-8 space-y-3.5 text-xs">
+                <ul className="mt-6 space-y-3.5 border-t border-white/5 pt-5 text-xs text-left">
                   {plan.features.map((feat: string) => (
                     <li key={feat} className="flex items-start gap-2.5">
                       <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
@@ -748,28 +728,31 @@ export function PricingPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 items-stretch">
           {dynamicBusinessPlans.map((plan) => {
             const isStudio = plan.id === "studio";
+            const isComingSoon = plan.id === "growth" || plan.id === "enterprise";
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
-            const originalPriceVal = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
+            const price = !isComingSoon && plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
+            const originalPriceVal = !isComingSoon && plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
 
             return (
               <div
                 key={plan.id}
-                onClick={() => handleSelectPlan(plan.id)}
-                className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
-                  selectedPlanId === plan.id
-                    ? isStudio
-                      ? "border-[#a855f7] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(168,85,247,0.45)] ring-2 ring-[#a855f7]/30"
-                      : isDark
-                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
-                        : "border-[#5B7FFF] bg-blue-50/30 text-black"
-                    : isStudio
-                      ? "border-[#a855f7]/30 bg-black text-white hover:border-[#a855f7]/60 hover:shadow-lg shadow-sm"
-                      : isDark
-                        ? "border-white/10 bg-white/[0.02] hover:border-white/20"
-                        : "border-black/10 bg-white hover:border-black/20 hover:shadow-md text-black"
+                onClick={() => !isComingSoon && handleSelectPlan(plan.id)}
+                className={`relative rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                  isComingSoon
+                    ? "opacity-50 cursor-not-allowed border-dashed border-white/15 bg-white/[0.01]"
+                    : selectedPlanId === plan.id
+                      ? isStudio
+                        ? "border-[#a855f7] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(168,85,247,0.45)] ring-2 ring-[#a855f7]/30 cursor-pointer"
+                        : isDark
+                          ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)] cursor-pointer"
+                          : "border-[#5B7FFF] bg-blue-50/30 text-black cursor-pointer"
+                      : isStudio
+                        ? "border-[#a855f7]/30 bg-black text-white hover:border-[#a855f7]/60 hover:shadow-lg shadow-sm cursor-pointer"
+                        : isDark
+                          ? "border-white/10 bg-white/[0.02] hover:border-white/20 cursor-pointer"
+                          : "border-black/10 bg-white hover:border-black/20 hover:shadow-md text-black cursor-pointer"
                 }`}
               >
                 {/* Purple soft glow for Studio */}
@@ -798,12 +781,12 @@ export function PricingPage() {
                             ? "Advanced Scale"
                             : "Enterprise Grade"}
                     </span>
-                    {pricing.founderStatus && (
+                    {!isComingSoon && pricing.founderStatus && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300 shrink-0">
                         <Sparkles className="h-2.5 w-2.5" /> Founder
                       </span>
                     )}
-                    {selectedPlanId === plan.id && (
+                    {selectedPlanId === plan.id && !isComingSoon && (
                       <span className="h-2 w-2 rounded-full bg-[#a855f7] animate-pulse shrink-0" />
                     )}
                   </div>
@@ -819,7 +802,9 @@ export function PricingPage() {
 
                   <div className="mt-6 flex flex-col gap-0.5">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
-                      {price !== null ? (
+                      {isComingSoon ? (
+                        <span className="text-3xl font-bold tracking-tight text-white/40">Coming Soon</span>
+                      ) : price !== null ? (
                         <>
                           <span className="text-4xl font-bold tracking-tight">₹{price}</span>
                           {originalPriceVal !== null && originalPriceVal > price && (
@@ -839,7 +824,7 @@ export function PricingPage() {
                         <span className="text-4xl font-bold tracking-tight">Custom</span>
                       )}
                     </div>
-                    {price !== null && isYearly && (
+                    {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
                         Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
                       </span>
@@ -909,23 +894,27 @@ export function PricingPage() {
                   </div>
 
                   <button
+                    disabled={isComingSoon}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (isComingSoon) return;
                       window.location.href = `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
-                      selectedPlanId === plan.id
-                        ? isStudio
-                          ? "bg-white text-black hover:bg-white/90"
-                          : "bg-black text-white dark:bg-white dark:text-black"
-                        : isStudio
-                          ? "bg-purple-600 text-white hover:bg-purple-700"
-                          : isDark
-                            ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
-                            : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                      isComingSoon
+                        ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
+                        : selectedPlanId === plan.id
+                          ? isStudio
+                            ? "bg-white text-black hover:bg-white/90"
+                            : "bg-black text-white dark:bg-white dark:text-black"
+                          : isStudio
+                            ? "bg-purple-600 text-white hover:bg-purple-700"
+                            : isDark
+                              ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                              : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
                     }`}
                   >
-                    {plan.cta}
+                    {isComingSoon ? "Coming Soon" : plan.cta}
                   </button>
                 </div>
               </div>

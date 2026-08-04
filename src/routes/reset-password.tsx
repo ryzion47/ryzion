@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
+import { performRoleBasedRedirect, getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
 export const Route = createFileRoute("/reset-password")({
+  beforeLoad: ({ context }) => {
+    const host = getHostname(context?.host);
+    const domainContext = detectDomainContext(host);
+
+    if (shouldUseSubdomains(host) && domainContext !== "login") {
+      const loginUrl = getDomainUrl("login", host);
+      throw redirect({ href: `${loginUrl}/reset-password` });
+    }
+  },
   head: () => ({
     meta: [{ title: "Reset password — Ryzion" }, { name: "robots", content: "noindex" }],
   }),
@@ -52,7 +62,14 @@ function ResetPasswordPage() {
     setBusy(false);
     if (error) return setErr(error.message);
     setOk(true);
-    setTimeout(() => navigate({ to: "/app" }), 1200);
+    const { data: userDetails } = await supabase.auth.getUser();
+    setTimeout(async () => {
+      if (userDetails.user) {
+        await performRoleBasedRedirect(userDetails.user.id, navigate);
+      } else {
+        navigate({ to: "/app" });
+      }
+    }, 1200);
   }
 
   return (

@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { Layout } from "./shell";
+import { Link } from "@tanstack/react-router";
 import {
   Calendar,
   Users,
@@ -210,14 +211,18 @@ export function ProjectsPage() {
               {projects.map((p) => (
                 <tr key={p.id} className="border-t border-white/5 transition hover:bg-white/[0.03]">
                   <td className="px-5 py-3">
-                    <div className="flex items-center gap-2">
+                    <Link
+                      to="/app/projects/$projectId"
+                      params={{ projectId: p.id }}
+                      className="flex items-center gap-2 hover:underline"
+                    >
                       <span
                         className={`inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${p.accent}`}
                       >
                         <Heart className="h-3.5 w-3.5 text-black/70" />
                       </span>
                       <span className="font-medium">{p.name}</span>
-                    </div>
+                    </Link>
                   </td>
                   <td className="px-5 py-3 text-white/60">{p.type}</td>
                   <td className="px-5 py-3 text-white/60">{fmtDate(p.event_date)}</td>
@@ -327,7 +332,11 @@ function ProjectCard({
       />
       <div className="relative">
         <div className="flex items-start justify-between">
-          <div className="flex items-center gap-2">
+          <Link
+            to="/app/projects/$projectId"
+            params={{ projectId: p.id }}
+            className="flex items-center gap-2 hover:underline"
+          >
             <span
               className={`inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${p.accent} text-black/70`}
             >
@@ -337,7 +346,7 @@ function ProjectCard({
               <div className="text-sm font-medium">{p.name}</div>
               <div className="text-[11px] text-white/40">{p.type}</div>
             </div>
-          </div>
+          </Link>
           <div className="relative">
             <button
               className="text-white/40 hover:text-white/70"

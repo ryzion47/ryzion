@@ -17,6 +17,17 @@ const leadInput = z.object({
   stage_id: z.string().uuid().optional(),
 });
 
+function cleanWeddingDate(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null;
+  const cleaned = String(dateStr).trim();
+  const match = cleaned.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (match) {
+    const [, day, month, year] = match;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  return cleaned;
+}
+
 const DEFAULT_STAGES = [
   { name: "New Enquiry", color: "#5B7FFF", position: 0 },
   { name: "Qualified", color: "#8B5CF6", position: 1 },
@@ -208,6 +219,7 @@ export const createLead = createServerFn({ method: "POST" })
       .from("crm_leads")
       .insert({
         ...data,
+        wedding_date: cleanWeddingDate(data.wedding_date),
         stage_id: stageId,
         pipeline_id: pipelineId,
         owner_id: userId,
@@ -300,6 +312,10 @@ export const updateLead = createServerFn({ method: "POST" })
       if (lead?.is_converted && patch.stage_id !== lead.stage_id) {
         throw new Error("Converted clients cannot be moved to other stages.");
       }
+    }
+
+    if (patch.wedding_date !== undefined) {
+      patch.wedding_date = cleanWeddingDate(patch.wedding_date);
     }
 
     const { error } = await supabaseAdmin
@@ -403,7 +419,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
     // 2. Verify lead exists and belongs to caller's org
     const { data: lead, error: leadErr } = await supabaseAdmin
       .from("crm_leads")
-      .select("id, owner_id, pipeline_id, couple_name, wedding_date")
+      .select("id, owner_id, pipeline_id, couple_name, wedding_date, event_type, budget_amount")
       .eq("id", data.leadId)
       .eq("organization_id", callerOrgId)
       .single();
@@ -560,6 +576,25 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
 
     if (updateErr) {
       throw new Error(`Failed to update lead: ${updateErr.message}`);
+    }
+
+    // 8. Auto-create project
+    const { error: projectErr } = await supabaseAdmin
+      .from("projects")
+      .insert({
+        owner_id: userId,
+        name: lead.couple_name || data.fullName,
+        type: lead.event_type || "Wedding",
+        event_date: lead.wedding_date || null,
+        budget_inr: lead.budget_amount || 0,
+        status: "Planning",
+        progress: 0,
+        team_size: 1,
+        accent: "from-rose-400 to-orange-300",
+      });
+
+    if (projectErr) {
+      console.error("Auto-create project failed during conversion:", projectErr.message);
     }
 
     return { email: emailLower, tempPassword: data.password ? undefined : pwd };

@@ -183,8 +183,27 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    const { data: profile, error: pErr } = await admin
+      .from("profiles")
+      .select("*")
+      .eq("id", data.userId)
+      .maybeSingle();
+
+    if (pErr) throw new Error(`Profile not found: ${pErr.message}`);
+
+    let studioId = profile?.current_organization_id;
+    if (profile && !studioId) {
+      const { data: std } = await admin
+        .from("studios")
+        .select("id")
+        .eq("owner_email", profile.email)
+        .maybeSingle();
+      if (std) {
+        studioId = std.id;
+      }
+    }
+
     const [
-      { data: profile },
       { data: roles },
       { data: subscriptions },
       { data: purchases },
@@ -194,13 +213,14 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
       { data: audits },
       { data: notifications },
     ] = await Promise.all([
-      admin.from("profiles").select("*").eq("id", data.userId).maybeSingle(),
       admin.from("user_roles").select("*").eq("user_id", data.userId),
-      admin
-        .from("subscriptions")
-        .select("*")
-        .eq("user_id", data.userId)
-        .order("created_at", { ascending: false }),
+      studioId
+        ? admin
+            .from("subscriptions")
+            .select("*")
+            .eq("studio_id", studioId)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
       admin
         .from("purchases")
         .select("*")
@@ -233,9 +253,25 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
     const { data: authUser } = await admin.auth.admin.getUserById(data.userId);
 
-    const invAccount = (invitations || [])[0];
-    const allocMb = invAccount?.storage_limit_mb || 10240;
-    const usedMb = invAccount?.storage_used_mb || 0;
+    const { data: assets } = await admin
+      .from("storage_assets")
+      .select("bytes")
+      .or(`organization_id.eq.${studioId || "none"},owner_id.eq.${data.userId}`);
+
+    const usedBytes = (assets || []).reduce((acc: number, curr: any) => acc + (Number(curr.bytes) || 0), 0);
+    const usedGbValue = usedBytes / (1024 * 1024 * 1024);
+
+    let allocatedGbValue = 10;
+    if (studioId) {
+      const { data: std } = await admin
+        .from("studios")
+        .select("storage_gb")
+        .eq("id", studioId)
+        .maybeSingle();
+      if (std && typeof std.storage_gb === "number") {
+        allocatedGbValue = std.storage_gb;
+      }
+    }
 
     return {
       profile: {
@@ -251,8 +287,8 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
       invitations: invitations || [],
       billing: ledgers || [],
       storage: {
-        allocatedGb: Number((allocMb / 1024).toFixed(1)),
-        usedGb: Number((usedMb / 1024).toFixed(1)),
+        allocatedGb: Number(allocatedGbValue.toFixed(1)),
+        usedGb: Number(usedGbValue.toFixed(1)),
       },
       sessions: sessions || [],
       audit: audits || [],
@@ -368,28 +404,96 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       console.warn("Could not resolve promotion in adminSubscriptionAction:", e);
     }
 
-    // 1. Update/Insert Subscription Record
-    await admin.from("subscriptions").upsert(
-      {
-        user_id: data.userId,
+    // Resolve studioId from profile
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("email, current_organization_id")
+      .eq("id", data.userId)
+      .single();
+      
+    let studioId = profile?.current_organization_id;
+    if (profile && !studioId) {
+      const { data: std } = await admin
+        .from("studios")
+        .select("id")
+        .eq("owner_email", profile.email)
+        .maybeSingle();
+      if (std) {
+        studioId = std.id;
+      }
+    }
+
+    if (!studioId) {
+      const { data: newStd } = await admin
+        .from("studios")
+        .insert({
+          name: profile?.email ? profile.email.split("@")[0] + "'s Studio" : "Studio",
+          owner_email: profile?.email || "",
+          plan: newPlan,
+          status: "active",
+        })
+        .select()
+        .single();
+      if (newStd) {
+        studioId = newStd.id;
+      }
+    }
+
+    if (studioId) {
+      const { data: orgData } = await admin
+        .from("organizations")
+        .select("settings")
+        .eq("id", studioId)
+        .maybeSingle();
+
+      const currentSettings = orgData?.settings || {};
+      const newSettings = {
+        ...currentSettings,
+        is_paid: data.action !== "expire" && data.action !== "cancel",
+      };
+
+      await admin.from("organizations").update({
         plan: newPlan,
-        status:
-          data.action === "pause" ? "Paused" : data.action === "cancel" ? "Cancelled" : "Active",
-        renews_at: data.extendDays
-          ? new Date(Date.now() + data.extendDays * 86400000).toISOString()
-          : new Date(Date.now() + 30 * 86400000).toISOString(),
-        updated_at: new Date().toISOString(),
-        amount: finalPrice,
-        promotion_id: promoId,
-        original_price: originalPrice,
-        discount: discount,
-        final_price: finalPrice,
-        founder_status: isFounder,
-        subscription_date: new Date().toISOString(),
-        price_lock_expiry: expiry,
-      },
-      { onConflict: "user_id" },
-    );
+        settings: newSettings,
+      }).eq("id", studioId);
+
+      await admin.from("studios").update({
+        plan: newPlan,
+        status: data.action === "expire" ? "Expired" : data.action === "cancel" ? "Cancelled" : "active",
+      }).eq("id", studioId);
+    }
+
+    // 1. Update/Insert Subscription Record
+    const { data: existingSub } = await admin
+      .from("subscriptions")
+      .select("id")
+      .eq("studio_id", studioId)
+      .maybeSingle();
+
+    const subPayload = {
+      studio_id: studioId,
+      plan: newPlan,
+      status:
+        data.action === "pause" ? "Paused" : data.action === "cancel" ? "Cancelled" : "Active",
+      renews_at: data.extendDays
+        ? new Date(Date.now() + data.extendDays * 86400000).toISOString()
+        : new Date(Date.now() + 30 * 86400000).toISOString(),
+      updated_at: new Date().toISOString(),
+      amount: finalPrice,
+      promotion_id: promoId,
+      original_price: originalPrice,
+      discount: discount,
+      final_price: finalPrice,
+      founder_status: isFounder,
+      subscription_date: new Date().toISOString(),
+      price_lock_expiry: expiry,
+    };
+
+    if (existingSub) {
+      await admin.from("subscriptions").update(subPayload).eq("id", existingSub.id);
+    } else {
+      await admin.from("subscriptions").insert(subPayload);
+    }
 
     // 1b. Sync selected_plan in invitation_accounts
     try {
@@ -406,6 +510,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
     // 2. Subscription History
     await admin.from("subscription_history").insert({
+      studio_id: studioId,
       user_id: data.userId,
       new_plan: newPlan,
       action: data.action,
@@ -462,6 +567,41 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
 
     const invoiceId = `INV-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`;
     const refNum = data.referenceNumber?.trim() || `REF-${invoiceId}`;
+
+    // Resolve studioId from profile
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("email, current_organization_id")
+      .eq("id", data.userId)
+      .single();
+      
+    let studioId = profile?.current_organization_id;
+    if (profile && !studioId) {
+      const { data: std } = await admin
+        .from("studios")
+        .select("id")
+        .eq("owner_email", profile.email)
+        .maybeSingle();
+      if (std) {
+        studioId = std.id;
+      }
+    }
+
+    if (!studioId) {
+      const { data: newStd } = await admin
+        .from("studios")
+        .insert({
+          name: profile?.email ? profile.email.split("@")[0] + "'s Studio" : "Studio",
+          owner_email: profile?.email || "",
+          plan: "FREE",
+          status: "active",
+        })
+        .select()
+        .single();
+      if (newStd) {
+        studioId = newStd.id;
+      }
+    }
 
     // 1. Core Production Account Activation & Upgrade
     const isPublishGrant =
@@ -529,24 +669,33 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
         }
 
         // Upsert active subscription record
-        await admin.from("subscriptions").upsert(
-          {
-            user_id: data.userId,
-            plan: targetPlan,
-            status: "Active",
-            renews_at: new Date(Date.now() + 365 * 86400000).toISOString(),
-            updated_at: new Date().toISOString(),
-            amount: finalPrice,
-            promotion_id: promoId,
-            original_price: originalPrice,
-            discount: discount,
-            final_price: finalPrice,
-            founder_status: isFounder,
-            subscription_date: new Date().toISOString(),
-            price_lock_expiry: expiry,
-          },
-          { onConflict: "user_id" },
-        );
+        const { data: existingSub } = await admin
+          .from("subscriptions")
+          .select("id")
+          .eq("studio_id", studioId)
+          .maybeSingle();
+
+        const subPayload = {
+          studio_id: studioId,
+          plan: targetPlan,
+          status: "Active",
+          renews_at: new Date(Date.now() + 365 * 86400000).toISOString(),
+          updated_at: new Date().toISOString(),
+          amount: finalPrice,
+          promotion_id: promoId,
+          original_price: originalPrice,
+          discount: discount,
+          final_price: finalPrice,
+          founder_status: isFounder,
+          subscription_date: new Date().toISOString(),
+          price_lock_expiry: expiry,
+        };
+
+        if (existingSub) {
+          await admin.from("subscriptions").update(subPayload).eq("id", existingSub.id);
+        } else {
+          await admin.from("subscriptions").insert(subPayload);
+        }
       } else if (isStorageGrant) {
         const { data: inv } = await admin
           .from("invitation_accounts")
@@ -573,6 +722,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
         .from("purchases")
         .insert({
           user_id: data.userId,
+          studio_id: studioId,
           item_type: data.itemType,
           amount: data.amount,
           payment_method: data.paymentMethod,
@@ -594,6 +744,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
     try {
       await admin.from("billing_ledgers").insert({
         user_id: data.userId,
+        studio_id: studioId,
         purchase_id: purchaseId,
         amount: data.amount,
         type: "debit",
@@ -924,3 +1075,143 @@ export const getPublicPricingData = createServerFn({ method: "GET" }).handler(as
     cms: localSettings.cms,
   };
 });
+
+import { z } from "zod";
+
+const AdminCreateCustomerInput = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  fullName: z.string().min(2),
+  studioName: z.string().min(2),
+  plan: z.enum(["creator", "studio"]),
+  isPaid: z.boolean(),
+});
+
+export const adminCreateCustomer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => AdminCreateCustomerInput.parse(d))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    // 1. Check for duplicate email in profiles
+    const { data: extEmail } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("email", data.email.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extEmail) {
+      throw new Error("Email already registered");
+    }
+
+    // 2. Create Auth User
+    const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: data.fullName,
+      },
+    });
+
+    if (authErr || !authUser.user) {
+      throw new Error(authErr?.message ?? "Failed to create auth credentials");
+    }
+
+    const userId = authUser.user.id;
+
+    // 3. Create Profile
+    const { error: profErr } = await admin.from("profiles").insert({
+      id: userId,
+      email: data.email.trim().toLowerCase(),
+      full_name: data.fullName,
+      studio: data.studioName.trim(),
+    });
+
+    if (profErr) {
+      // Cleanup auth user on profile failure
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(profErr.message);
+    }
+
+    // 4. Create Organization Workspace
+    const slug = data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    const { data: org, error: orgErr } = await admin
+      .from("organizations")
+      .insert({
+        name: data.studioName.trim(),
+        slug,
+        company_type: "photography",
+        created_by: userId,
+        plan: data.plan,
+        settings: {
+          is_paid: data.isPaid,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (orgErr || !org) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(orgErr?.message ?? "Failed to create organization workspace");
+    }
+
+    // 5. Create Organization Member (Owner)
+    const { error: memErr } = await admin.from("organization_members").insert({
+      organization_id: org.id,
+      user_id: userId,
+      role: "owner",
+      accepted_at: new Date().toISOString(),
+    });
+
+    if (memErr) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(memErr.message);
+    }
+
+    // 6. Assign Owner Role in user_roles
+    await admin.from("user_roles").insert({
+      user_id: userId,
+      role: "admin", // admin maps to studio owner role
+    });
+
+    // 7. Update profile link to current organization
+    await admin
+      .from("profiles")
+      .update({
+        user_type: "STUDIO",
+        company_type: "photography",
+        current_organization_id: org.id,
+      })
+      .eq("id", userId);
+
+    // 8. Create studio subscription record if marked as paid
+    if (data.isPaid) {
+      try {
+        await admin.from("studios").insert({
+          id: org.id,
+          name: data.studioName.trim(),
+          owner_email: data.email.trim().toLowerCase(),
+          plan: data.plan.toUpperCase(),
+          status: "active",
+        });
+
+        await admin.from("subscriptions").insert({
+          studio_id: org.id,
+          plan: data.plan.toUpperCase(),
+          status: "Active",
+          renews_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+          amount: data.plan === "studio" ? 1299 : 599,
+          original_price: data.plan === "studio" ? 1299 : 599,
+          final_price: data.plan === "studio" ? 1299 : 599,
+          subscription_date: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.warn("Failed to create paid records in platforms admin:", err);
+      }
+    }
+
+    return { ok: true, userId, orgId: org.id };
+  });

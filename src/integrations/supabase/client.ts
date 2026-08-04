@@ -30,6 +30,68 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+function getCookieDomain() {
+  if (typeof window === "undefined") return undefined;
+  const host = window.location.hostname.toLowerCase();
+  
+  if (host === "localhost" || host === "127.0.0.1" || host.includes("localhost")) {
+    return ".localhost";
+  }
+  
+  if (host.endsWith("ryzion.site")) {
+    return ".ryzion.site";
+  }
+  
+  const parts = host.split(".");
+  if (parts.length > 2) {
+    return "." + parts.slice(-2).join(".");
+  }
+  return undefined;
+}
+
+const cookieStorage = {
+  getItem: (key: string) => {
+    if (typeof document === "undefined") return null;
+    const match = document.cookie.match(new RegExp('(^|;\\s*)' + key + '=([^;]*)'));
+    return match ? decodeURIComponent(match[2]) : null;
+  },
+  setItem: (key: string, value: string) => {
+    if (typeof document === "undefined") return;
+    
+    // Trim the session payload to keep it under 4KB (Google OAuth contains large metadata)
+    let cookieValue = value;
+    try {
+      const session = JSON.parse(value);
+      if (session && session.access_token) {
+        if (session.user) {
+          session.user = {
+            id: session.user.id,
+            email: session.user.email,
+            role: session.user.role,
+            user_metadata: {}, // Strip massive Google provider metadata
+            app_metadata: session.user.app_metadata || {},
+          };
+        }
+        cookieValue = JSON.stringify(session);
+      }
+    } catch (e) {
+      // Fallback
+    }
+
+    const domain = getCookieDomain();
+    const domainStr = domain ? `; domain=${domain}` : "";
+    const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${key}=${encodeURIComponent(cookieValue)}; path=/; max-age=31536000${domainStr}; SameSite=Lax${secureFlag}`;
+  },
+  removeItem: (key: string) => {
+    if (typeof document === "undefined") return;
+    const domain = getCookieDomain();
+    const domainStr = domain ? `; domain=${domain}` : "";
+    const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${key}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT${domainStr}; SameSite=Lax${secureFlag}`;
+  }
+};
+
 function createSupabaseClient() {
   const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
   const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -49,20 +111,13 @@ function createSupabaseClient() {
       fetch: createSupabaseFetch(SUPABASE_ANON_KEY),
     },
     auth: {
-      storage: typeof window !== "undefined" ? localStorage : undefined,
+      storage: cookieStorage,
       persistSession: true,
       autoRefreshToken: true,
+      detectSessionInUrl: true,
     },
   });
 }
 
-let _supabase: ReturnType<typeof createSupabaseClient> | undefined;
-
-// Import the supabase client like this:
-// import { supabase } from "@/integrations/supabase/client";
-export const supabase = new Proxy({} as ReturnType<typeof createSupabaseClient>, {
-  get(_, prop, receiver) {
-    if (!_supabase) _supabase = createSupabaseClient();
-    return Reflect.get(_supabase, prop, receiver);
-  },
-});
+// Eagerly instantiate to capture OAuth hash fragments before client routers boot
+export const supabase = createSupabaseClient();

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { motion, useScroll, useSpring } from "motion/react";
 import { Nav } from "@/components/ryzion/nav";
 import { Hero } from "@/components/ryzion/hero";
@@ -11,8 +11,26 @@ import {
   Integrations,
 } from "@/components/ryzion/sections";
 import { Analytics, Pricing, Testimonials, FAQ, FinalCTA, Footer } from "@/components/ryzion/rest";
+import { getHostname, detectDomainContext } from "../lib/domain";
 
 export const Route = createFileRoute("/")({
+  beforeLoad: () => {
+    const host = getHostname();
+    const context = detectDomainContext(host);
+
+    if (context === "app") {
+      throw redirect({ to: "/app" });
+    }
+    if (context === "studio") {
+      throw redirect({ to: "/app" });
+    }
+    if (context === "client") {
+      throw redirect({ to: "/invitations" });
+    }
+    if (context === "invitation") {
+      throw redirect({ to: "/invitations" });
+    }
+  },
   component: RyzionLanding,
 });
 

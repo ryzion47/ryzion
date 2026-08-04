@@ -682,6 +682,15 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
         },
       };
     }
+    if (sec.type === "COUNTDOWN") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          target: acc.event_date || "",
+        },
+      };
+    }
     if (sec.type === "FOOTER") {
       return {
         ...sec,
@@ -711,23 +720,89 @@ export function applyTemplateToDocument(
     JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"]),
   );
 
-  const updatedSections = (currentDoc.sections || []).map((sec) => ({
-    ...sec,
-    style: {
-      ...sec.style,
-      headingFont: newTheme.fonts.display,
-      bodyFont: newTheme.fonts.body,
-    },
-  }));
+  // 1. Resolve names, date, and venue from either accContext OR existing HERO section in currentDoc
+  const heroSec = currentDoc.sections?.find((s) => s.type === "HERO");
+  const bride = accContext?.bride_name || heroSec?.data?.nameA || "Bride";
+  const groom = accContext?.groom_name || heroSec?.data?.nameB || "Groom";
+  const dateVal = accContext?.event_date || heroSec?.data?.dateLabel || "Select Wedding Date";
+  const venue = accContext?.venue_address || heroSec?.data?.venueLine || "Enter Venue";
 
+  // 2. Loop through sections, apply fonts AND enforce that they have the custom names/dates prefilled
+  const updatedSections = (currentDoc.sections || []).map((sec) => {
+    const updatedSec = {
+      ...sec,
+      style: {
+        ...sec.style,
+        headingFont: newTheme.fonts.display,
+        bodyFont: newTheme.fonts.body,
+      },
+    };
+
+    // If it's a HERO section, ensure names/date are populated
+    if (updatedSec.type === "HERO") {
+      updatedSec.data = {
+        ...updatedSec.data,
+        nameA: bride,
+        nameB: groom,
+        dateLabel: dateVal,
+        venueLine: venue,
+      };
+    }
+
+    // If it's a COUPLE section, ensure bio/names are populated
+    if (updatedSec.type === "COUPLE") {
+      const people = updatedSec.data?.people || [];
+      if (people[0]) people[0].name = bride;
+      if (people[1]) people[1].name = groom;
+      updatedSec.data = {
+        ...updatedSec.data,
+        people,
+      };
+    }
+
+    // If it's a COUNTDOWN section, ensure target is set to the event_date
+    if (updatedSec.type === "COUNTDOWN") {
+      updatedSec.data = {
+        ...updatedSec.data,
+        target: dateVal || "",
+      };
+    }
+
+    // If it's a FOOTER section, ensure hashtag is set
+    if (updatedSec.type === "FOOTER") {
+      const cleanBride = String(bride).replace(/\s+/g, "");
+      const cleanGroom = String(groom).replace(/\s+/g, "");
+      updatedSec.data = {
+        ...updatedSec.data,
+        hashtag: `#${cleanBride}And${cleanGroom}`,
+      };
+    }
+
+    return updatedSec;
+  });
+
+  // 3. For any missing sections in the template, instantiate them with the resolved names/dates
   const existingTypes = new Set(updatedSections.map((s) => s.type));
   for (const type of tpl.sectionTypes) {
     if (!existingTypes.has(type)) {
       const newSec = createSection(type);
-      if (type === "HERO" && accContext) {
-        if (accContext.bride_name) newSec.data.nameA = accContext.bride_name;
-        if (accContext.groom_name) newSec.data.nameB = accContext.groom_name;
-        if (accContext.venue_address) newSec.data.venueLine = accContext.venue_address;
+      if (type === "HERO") {
+        newSec.data.nameA = bride;
+        newSec.data.nameB = groom;
+        newSec.data.dateLabel = dateVal;
+        newSec.data.venueLine = venue;
+      }
+      if (type === "COUNTDOWN") {
+        newSec.data.target = dateVal || "";
+      }
+      if (type === "COUPLE") {
+        if (newSec.data.people?.[0]) newSec.data.people[0].name = bride;
+        if (newSec.data.people?.[1]) newSec.data.people[1].name = groom;
+      }
+      if (type === "FOOTER") {
+        const cleanBride = String(bride).replace(/\s+/g, "");
+        const cleanGroom = String(groom).replace(/\s+/g, "");
+        newSec.data.hashtag = `#${cleanBride}And${cleanGroom}`;
       }
       updatedSections.push(newSec as any);
     }
