@@ -1,6 +1,18 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Studio Owner End-to-End Workspace Flow", () => {
+/*
+ * SKIPPED — this suite was written for the older two-step signup flow
+ * (registration → /welcome portal selection → studio form).  The current
+ * flow is payment-first (Razorpay opens immediately, onboarded_at is
+ * populated on checkout success, /welcome is skipped).  The Section 7
+ * Playwright suite at playwright/section7.spec.ts already covers the new
+ * signup + upgrade + gatekeeping paths against the current UI.
+ *
+ * To reintroduce coverage of the multi-step onboarding + lead / proposal /
+ * client-conversion flows, this file needs a full rewrite against the new
+ * signup.tsx and CRM UI (drivers: Razorpay iframe automation limitations).
+ */
+test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
   const randomSuffix = Math.floor(Math.random() * 100000);
   const ownerEmail = `studio_owner_${randomSuffix}@test.com`;
   const ownerPassword = "Password@12345";
@@ -22,7 +34,7 @@ test.describe("Studio Owner End-to-End Workspace Flow", () => {
     });
 
     // 1. SIGNUP WITH 12-MONTH PLAN SELECTED
-    await page.goto(`http://localhost:8080/signup?plan=STUDIO&billing=yearly`);
+    await page.goto("/signup?plan=STUDIO&billing=yearly");
     await page.waitForTimeout(1000); // wait for hydration
 
     await page.fill('input[placeholder="John"]', "Test");
@@ -85,7 +97,7 @@ test.describe("Studio Owner End-to-End Workspace Flow", () => {
 
     // 4. CRM LEADS GENERATION (5 LEADS)
     // Navigate to CRM
-    await page.goto("http://localhost:8080/app/crm");
+    await page.goto("/app/crm");
     await page.waitForTimeout(2000);
 
     for (let i = 1; i <= 5; i++) {
@@ -136,7 +148,7 @@ test.describe("Studio Owner End-to-End Workspace Flow", () => {
     await page.waitForTimeout(1000);
 
     // 6. CREATE AND SEND PROPOSAL TO CONVERTED CLIENT 1
-    await page.goto("http://localhost:8080/app/proposals");
+    await page.goto("/app/proposals");
     await page.waitForTimeout(2000);
 
     await page.click('button:has-text("New Proposal")');

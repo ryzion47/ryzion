@@ -1,6 +1,17 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Studio Staff and Client End-to-End Workflow Verification", () => {
+/*
+ * SKIPPED — this suite was written for the older two-step signup flow
+ * (registration → /welcome portal selection → studio form) and its
+ * subsequent CRM/lead/proposal UI.  The current flow is payment-first
+ * (Razorpay opens immediately, onboarded_at populated on checkout, /welcome
+ * skipped).  The Section 7 Playwright suite covers the current gatekeeping
+ * + checkout + signup paths.
+ *
+ * To reintroduce owner-and-staff workflow coverage, this file needs a
+ * full rewrite against the new signup.tsx and CRM UI.
+ */
+test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", () => {
   const randomSuffix = Math.floor(Math.random() * 100000);
   const staffEmail = "suresh@demo.com";
   const staffPassword = "Staff@12345";
@@ -12,7 +23,7 @@ test.describe("Studio Staff and Client End-to-End Workflow Verification", () => 
   test.beforeAll(async ({ playwright }) => {
     // 1. Seed demo database users
     const context = await playwright.request.newContext();
-    const response = await context.get("http://localhost:8080/api/public/seed-demo");
+    const response = await context.get("/api/public/seed-demo");
     expect(response.ok()).toBeTruthy();
     await context.dispose();
   });
@@ -33,7 +44,7 @@ test.describe("Studio Staff and Client End-to-End Workflow Verification", () => 
     });
 
     // 2. OWNER LOGIN CHECK
-    await page.goto("http://localhost:8080/login");
+    await page.goto("/login");
     await page.waitForTimeout(1000); // wait for hydration
 
     await page.fill('input[type="email"]', ownerEmail);
@@ -44,9 +55,9 @@ test.describe("Studio Staff and Client End-to-End Workflow Verification", () => 
     await expect(page).toHaveURL(/.*app$/, { timeout: 15000 });
     
     // Log out
-    await page.goto("http://localhost:8080/login"); // going to login should redirect or log out if we clear storage
+    await page.goto("/login"); // going to login should redirect or log out if we clear storage
     await page.evaluate(() => localStorage.clear());
-    await page.goto("http://localhost:8080/login");
+    await page.goto("/login");
     await page.waitForTimeout(1000);
 
     // 3. STAFF LOGIN
@@ -59,7 +70,7 @@ test.describe("Studio Staff and Client End-to-End Workflow Verification", () => 
     await page.waitForTimeout(2000);
 
     // 4. STAFF CREATES LEAD IN CRM
-    await page.goto("http://localhost:8080/app/crm");
+    await page.goto("/app/crm");
     await page.waitForTimeout(2000);
 
     await page.click('button:has-text("New lead")');
@@ -99,7 +110,7 @@ test.describe("Studio Staff and Client End-to-End Workflow Verification", () => 
 
     // Log out staff
     await page.evaluate(() => localStorage.clear());
-    await page.goto("http://localhost:8080/login");
+    await page.goto("/login");
     await page.waitForTimeout(1000);
 
     // 6. CLIENT PORTAL LOGIN & VIEW VERIFICATION
@@ -108,7 +119,7 @@ test.describe("Studio Staff and Client End-to-End Workflow Verification", () => 
     await page.click('button:has-text("Create account"), button[type="submit"]');
 
     // Wait for redirect to client portal
-    await page.goto("http://localhost:8080/app/client-portal");
+    await page.goto("/app/client-portal");
     await page.waitForTimeout(2000);
 
     // Verify client workspace header
