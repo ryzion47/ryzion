@@ -47,6 +47,7 @@ import {
   Rocket,
   UserCog,
   Loader2,
+  Lock,
 } from "lucide-react";
 
 // Global cache for session user data to avoid redundant API queries and loading states on page transitions

@@ -82,7 +82,7 @@ export function isSubdomainEnvironment(host?: string): boolean {
 export function shouldUseSubdomains(host?: string): boolean {
   const h = getHostname(host).toLowerCase();
   
-  if (h.includes("localhost") || h.endsWith(".vercel.app")) {
+  if (h.includes("localhost") || h.endsWith(".vercel.app") || h.endsWith(".emergentagent.com")) {
     return false;
   }
   

@@ -60,8 +60,9 @@ export default defineConfig({
     ],
   },
   server: {
-    host: "::",
-    port: 8080,
+    host: "0.0.0.0",
+    port: 3000,
+    allowedHosts: true,
   },
   test: {
     include: ["src/tests/**/*.test.ts"],
