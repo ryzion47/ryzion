@@ -11,6 +11,7 @@ import {
   THEME_PRESETS,
   instantiateTemplate,
   applyTemplateToDocument,
+  syncDocumentWithAccount,
   WEBSITE_TEMPLATES,
 } from "@/lib/builder-types";
 import { useQuery } from "@tanstack/react-query";
@@ -264,55 +265,7 @@ export function BuilderProvider({
 
         // Heal baseDoc on the client-side using account columns
         if (account) {
-          baseDoc.sections = (baseDoc.sections || []).map((sec: any) => {
-            if (sec.type === "HERO") {
-              const nameA = String(sec.data?.nameA || "").trim();
-              const nameB = String(sec.data?.nameB || "").trim();
-              const dateLabel = String(sec.data?.dateLabel || "").trim();
-              const venueLine = String(sec.data?.venueLine || "").trim();
-
-              if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
-                if (sec.data) sec.data.nameA = account.bride_name || "Bride";
-              }
-              if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
-                if (sec.data) sec.data.nameB = account.groom_name || "Groom";
-              }
-              if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
-                let formattedDate = "Select Wedding Date";
-                if (account.event_date) {
-                  const parsed = new Date(account.event_date);
-                  formattedDate = !isNaN(parsed.getTime())
-                    ? parsed.toLocaleDateString(undefined, {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      })
-                    : account.event_date;
-                }
-                if (sec.data) sec.data.dateLabel = formattedDate;
-              }
-              if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
-                if (sec.data && account.venue_address) sec.data.venueLine = account.venue_address;
-              }
-            }
-            if (sec.type === "COUNTDOWN") {
-              const target = String(sec.data?.target || "").trim();
-              if (!target && account.event_date) {
-                if (sec.data) sec.data.target = account.event_date;
-              }
-            }
-            if (sec.type === "COUPLE") {
-              const people = sec.data?.people || [];
-              if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
-                people[0].name = account.bride_name || "Bride";
-              }
-              if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
-                people[1].name = account.groom_name || "Groom";
-              }
-            }
-            return sec;
-          });
+          baseDoc = syncDocumentWithAccount(baseDoc, account);
         }
 
         // Check for previewTemplate parameter in URL

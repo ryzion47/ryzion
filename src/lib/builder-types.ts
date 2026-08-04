@@ -833,13 +833,31 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
   const isPlaceholderDate = (d?: string) =>
     !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
   const isPlaceholderVenue = (v?: string) =>
-    !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
+    !v || v === "Enter Venue";
 
   const updatedDoc = JSON.parse(JSON.stringify(doc));
 
   const bride = acc.bride_name && acc.bride_name.trim() !== "" ? acc.bride_name.trim() : null;
   const groom = acc.groom_name && acc.groom_name.trim() !== "" ? acc.groom_name.trim() : null;
   const venue = acc.venue_address && acc.venue_address.trim() !== "" ? acc.venue_address.trim() : null;
+  const eventDate = acc.event_date && acc.event_date.trim() !== "" ? acc.event_date.trim() : null;
+
+  let formattedDateLabel = "";
+  if (eventDate) {
+    if (eventDate.includes("-")) {
+      const parsed = new Date(eventDate);
+      formattedDateLabel = !isNaN(parsed.getTime())
+        ? parsed.toLocaleDateString(undefined, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : eventDate;
+    } else {
+      formattedDateLabel = eventDate;
+    }
+  }
 
   updatedDoc.sections = (updatedDoc.sections || []).map((sec: any) => {
     if (sec.type === "HERO") {
@@ -847,21 +865,14 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
       const curB = sec.data?.nameB;
 
       const dateVal =
-        isPlaceholderDate(sec.data?.dateLabel) && acc.event_date
-          ? acc.event_date.includes("-")
-            ? new Date(acc.event_date).toLocaleDateString(undefined, {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })
-            : acc.event_date
-          : sec.data?.dateLabel;
+        isPlaceholderDate(sec.data?.dateLabel) && formattedDateLabel
+          ? formattedDateLabel
+          : sec.data?.dateLabel || formattedDateLabel;
 
       const venueVal =
         isPlaceholderVenue(sec.data?.venueLine) && venue
           ? venue
-          : sec.data?.venueLine;
+          : sec.data?.venueLine || venue;
 
       return {
         ...sec,
@@ -871,6 +882,28 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
           nameB: isPlaceholderName(curB) && groom ? groom : curB || groom || "Groom",
           dateLabel: dateVal,
           venueLine: venueVal,
+        },
+      };
+    }
+
+    if (sec.type === "COUNTDOWN") {
+      const curTarget = sec.data?.target;
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          target: eventDate || curTarget || "2026-12-25",
+        },
+      };
+    }
+
+    if (sec.type === "VENUE") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          venueName: isPlaceholderVenue(sec.data?.venueName) && venue ? venue : sec.data?.venueName || venue,
+          address: isPlaceholderVenue(sec.data?.address) && venue ? venue : sec.data?.address || venue,
         },
       };
     }

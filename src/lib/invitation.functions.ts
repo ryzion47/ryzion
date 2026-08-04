@@ -868,6 +868,8 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     const { userId } = context;
 
     const heroSec = data.doc?.sections?.find((s: any) => s.type === "HERO");
+    const countSec = data.doc?.sections?.find((s: any) => s.type === "COUNTDOWN");
+
     const updatePayload: any = {
       builder_document: data.doc,
       updated_at: new Date().toISOString(),
@@ -875,8 +877,17 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
 
     if (heroSec?.data?.nameA) updatePayload.bride_name = String(heroSec.data.nameA).trim();
     if (heroSec?.data?.nameB) updatePayload.groom_name = String(heroSec.data.nameB).trim();
-    if (heroSec?.data?.venueLine)
-      updatePayload.venue_address = String(heroSec.data.venueLine).trim();
+    if (heroSec?.data?.venueLine) updatePayload.venue_address = String(heroSec.data.venueLine).trim();
+
+    if (countSec?.data?.target) {
+      updatePayload.event_date = String(countSec.data.target).trim();
+    } else if (heroSec?.data?.dateLabel) {
+      const rawDateStr = String(heroSec.data.dateLabel).trim();
+      const parsedDate = new Date(rawDateStr);
+      if (!isNaN(parsedDate.getTime())) {
+        updatePayload.event_date = parsedDate.toISOString().slice(0, 10);
+      }
+    }
 
     let updated = false;
 
