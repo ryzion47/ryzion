@@ -720,18 +720,36 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
     let prof: any = null;
 
     try {
-      const [{ data: accRes }, { data: profRes }] = await Promise.all([
-        supabaseAdmin
+      const { data: byInviteId } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id, bride_name, groom_name, event_date, venue_address, builder_document")
+        .eq("id", uid)
+        .maybeSingle();
+
+      if (byInviteId) {
+        acc = byInviteId;
+        const { data: profRes } = await supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", byInviteId.user_id)
+          .maybeSingle();
+        prof = profRes;
+      } else {
+        const { data: byUserId } = await supabaseAdmin
           .from("invitation_accounts")
-          .select("id, bride_name, groom_name, event_date, venue_address, builder_document")
+          .select("id, user_id, bride_name, groom_name, event_date, venue_address, builder_document")
           .eq("user_id", uid)
-          .maybeSingle(),
-        supabaseAdmin.from("profiles").select("full_name, email").eq("id", uid).maybeSingle(),
-      ]);
-      acc = accRes;
-      prof = profRes;
-    } catch {
-      /* ignore error */
+          .maybeSingle();
+        acc = byUserId;
+        const { data: profRes } = await supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", uid)
+          .maybeSingle();
+        prof = profRes;
+      }
+    } catch (e) {
+      console.error("Error in getBuilderDocument lookup:", e);
     }
 
     if (acc?.builder_document) {

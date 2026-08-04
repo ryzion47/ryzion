@@ -95,7 +95,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       host: host.split(":")[0],
     };
   },
-  head: ({ context }) => {
+  head: (match: any) => {
+    const context = match.context;
     const host = context?.host || getHostname();
     const domainContext = detectDomainContext(host);
 

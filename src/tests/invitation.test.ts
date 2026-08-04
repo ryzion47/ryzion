@@ -224,7 +224,7 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
 
     test("getWeddingGuestForRsvp fetches guest info successfully", async () => {
       const res = await getWeddingGuestForRsvp({ data: { guestId: "guest-123" } });
-      expect(res.name).toBe("mock-id");
+      expect(res?.name).toBe("mock-id");
     });
 
     test("submitWeddingRsvp records public guest RSVP response successfully", async () => {

@@ -125,10 +125,22 @@ export function WelcomeSelectionPage() {
     }
   }
 
+  // Onboarding Form state changes
+  useEffect(() => {
+    if (brideName || groomName) {
+      const cleanB = brideName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+      const cleanG = groomName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+      const joiner = cleanB && cleanG ? "-" : "";
+      setSlug(`${cleanB}${joiner}${cleanG}`);
+    } else {
+      setSlug("");
+    }
+  }, [brideName, groomName]);
+
   async function handleInvitationSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!brideName || !groomName || !eventDate || !slug) {
-      return setError("All fields are required");
+    if (!brideName || !groomName || !eventDate) {
+      return setError("Bride, Groom and Event Date are required");
     }
     setSubmitting(true);
     setError(null);
@@ -138,7 +150,7 @@ export function WelcomeSelectionPage() {
           brideName,
           groomName,
           eventDate,
-          slug,
+          slug: slug || null,
         },
       });
       navigate({ to: "/invitations" });
@@ -147,6 +159,9 @@ export function WelcomeSelectionPage() {
       setError(err?.message || "Failed to create invitation");
     }
   }
+
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+  const displayHost = host.replace("app.", "").replace("login.", "");
 
   if (loadingProfile) {
     return (
@@ -347,9 +362,9 @@ export function WelcomeSelectionPage() {
               </label>
 
               <label className="block">
-                <span className="text-[11px] text-white/50">Choose Wedding Website URL</span>
+                <span className="text-[11px] text-white/50">Choose Wedding Website URL (Optional)</span>
                 <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
-                  <span className="text-xs text-white/30 font-medium">ryzion.app/i/</span>
+                  <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
                   <input
                     value={slug}
                     onChange={(e) =>

@@ -1088,7 +1088,7 @@ function Topbar({
   const isInvitation = user.user_type === "INVITATION";
 
   const displayBreadcrumb = isInvitation
-    ? ["Bride ❤️ Groom", ...breadcrumb.filter((b) => b !== "Studio")]
+    ? breadcrumb.filter((b) => b !== "Studio")
     : breadcrumb;
 
   return (
