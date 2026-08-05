@@ -29,8 +29,20 @@ export function SignUpPage() {
   const billingCycle = searchParams.get("billing") || "yearly";
   const storageTierId = searchParams.get("storage") || "";
 
-  const plan = (selectedPlan.toUpperCase() === "CREATOR" ? "CREATOR" : "STUDIO") as "CREATOR" | "STUDIO";
+  const selectedPlanUpper = selectedPlan.toUpperCase();
+  const plan = (
+    selectedPlanUpper === "CREATOR"
+      ? "CREATOR"
+      : selectedPlanUpper === "STARTER" || selectedPlanUpper === "STANDARD"
+        ? "STARTER"
+        : selectedPlanUpper === "PREMIUM"
+          ? "PREMIUM"
+          : "STUDIO"
+  ) as "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
   const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as "monthly" | "yearly";
+
+  const isOneTime = plan === "STARTER" || plan === "PREMIUM";
+  const planIdForPromo = plan === "STARTER" ? "starter" : plan === "PREMIUM" ? "premium" : plan.toLowerCase();
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -45,12 +57,12 @@ export function SignUpPage() {
   const navigate = useNavigate();
 
   // Resolve Pricing using dynamic Promotion engine
-  const pricing = resolvePromotion(plan.toLowerCase(), billing);
+  const pricing = resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
   
   // Resolve storage addon price
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
   let storagePrice = 0;
-  if (storageOpt && storageOpt.priceMonthly > 0) {
+  if (!isOneTime && storageOpt && storageOpt.priceMonthly > 0) {
     if (billing === "yearly") {
       storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
     } else {
@@ -91,6 +103,50 @@ export function SignUpPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+
+    if (isOneTime) {
+      if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim()) {
+        setLoading(false);
+        return setError("All fields are required.");
+      }
+      try {
+        const { data: authUser, error: authErr } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password: password,
+          options: {
+            data: {
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
+              full_name: `${firstName} ${lastName}`,
+              country: "India",
+            },
+          },
+        });
+
+        if (authErr || !authUser.user) {
+          throw new Error(authErr?.message ?? "Failed to create account");
+        }
+
+        // Create public.profiles row
+        const { error: profErr } = await supabase.from("profiles").upsert({
+          id: authUser.user.id,
+          email: email.trim().toLowerCase(),
+          full_name: `${firstName} ${lastName}`,
+          user_type: "INVITATION",
+        });
+
+        if (profErr) {
+          throw new Error(profErr.message);
+        }
+
+        toast.success("Account created successfully! Welcome to Ryzion.");
+        window.location.href = "/app/welcome";
+      } catch (err: any) {
+        setError(err.message || "Registration failed.");
+        setLoading(false);
+      }
+      return;
+    }
 
     if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim() || !studioName.trim()) {
       setLoading(false);
@@ -185,7 +241,7 @@ export function SignUpPage() {
     }
   }
 
-  const features = plan === "STUDIO" 
+  const features = plan === "STUDIO"
     ? [
         "Up to 10 team seats",
         "Unlimited clients & events",
@@ -196,14 +252,30 @@ export function SignUpPage() {
         "Staff Roles & Permissions",
         "Dedicated AI Assistant",
       ]
-    : [
-        "Up to 3 team seats",
-        "Up to 100 clients & 25 events",
-        "Standard Client Portals",
-        "Basic Wedding Website templates",
-        "Universal Planning Calendar",
-        "Standard invoicing",
-      ];
+    : plan === "CREATOR"
+      ? [
+          "Up to 3 team seats",
+          "Up to 100 clients & 25 events",
+          "Standard Client Portals",
+          "Basic Wedding Website templates",
+          "Universal Planning Calendar",
+          "Standard invoicing",
+        ]
+      : plan === "PREMIUM"
+        ? [
+            "Everything in Starter",
+            "Access to Premium Themes",
+            "Separate Bride & Groom Websites",
+            "Separate Subdomains (bride.ryzion, groom.ryzion)",
+            "Unlimited Editing & Changes",
+            "Priority Support",
+          ]
+        : [
+            "1 Event Invitation Website",
+            "Single Invitation Website (Bride OR Groom)",
+            "Basic Theme Preset",
+            "Digital RSVP Collection",
+          ];
 
   return (
     <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12 relative overflow-hidden flex items-center justify-center">
@@ -248,10 +320,10 @@ export function SignUpPage() {
               <div className="border-t border-white/5 pt-6 space-y-4">
                 <div className="flex justify-between items-baseline text-xs text-white/60">
                   <span>Base Plan ({plan.toLowerCase()}):</span>
-                  <span>₹{pricing.finalPrice} /{billing === "yearly" ? "year" : "mo"}</span>
+                  <span>₹{pricing.finalPrice} {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}</span>
                 </div>
 
-                {storageOpt && (
+                {storageOpt && !isOneTime && (
                   <div className="flex justify-between items-baseline text-xs text-white/60">
                     <span>Extra Storage ({storageOpt.size}):</span>
                     <span>₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}</span>
@@ -263,11 +335,11 @@ export function SignUpPage() {
                   <div className="text-right">
                     {pricing.discountAmount > 0 && (
                       <span className="text-xs text-white/30 line-through mr-2">
-                        ₹{pricing.originalPrice + (storageOpt ? (billing === "yearly" ? storageOpt.priceMonthly * 12 : storageOpt.priceMonthly) : 0)}
+                        ₹{pricing.originalPrice + (storageOpt && !isOneTime ? (billing === "yearly" ? storageOpt.priceMonthly * 12 : storageOpt.priceMonthly) : 0)}
                       </span>
                     )}
                     <span className="text-2xl font-bold text-white">₹{amount}</span>
-                    <span className="text-xs text-white/40">/{billing === "yearly" ? "year" : "mo"}</span>
+                    <span className="text-xs text-white/40"> {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}</span>
                   </div>
                 </div>
                 {pricing.discountAmount > 0 && (
@@ -378,20 +450,22 @@ export function SignUpPage() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="block text-[10px] font-bold uppercase text-white/40">Studio / Business Name</label>
-                <div className="relative">
-                  <Briefcase className="absolute left-3 top-3 h-4 w-4 text-white/30" />
-                  <input
-                    type="text"
-                    value={studioName}
-                    onChange={(e) => setStudioName(e.target.value)}
-                    placeholder="Epic Frames Photography"
-                    disabled={loading}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
-                  />
+              {!isOneTime && (
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase text-white/40">Studio / Business Name</label>
+                  <div className="relative">
+                    <Briefcase className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                    <input
+                      type="text"
+                      value={studioName}
+                      onChange={(e) => setStudioName(e.target.value)}
+                      placeholder="Epic Frames Photography"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="space-y-1">
                 <label className="block text-[10px] font-bold uppercase text-white/40">Email Address</label>
@@ -437,7 +511,7 @@ export function SignUpPage() {
                 {loading ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 ) : (
-                  <>Pay ₹{amount} & Launch Workspace</>
+                  <>{isOneTime ? "Create Free Account & Design" : `Pay ₹${amount} & Launch Workspace`}</>
                 )}
               </button>
             </form>
