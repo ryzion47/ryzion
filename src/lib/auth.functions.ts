@@ -922,6 +922,7 @@ const CreateStudioOrderInput = z.object({
   lastName: z.string().min(1),
   studioName: z.string().min(1),
   password: z.string().min(8),
+  storage: z.string().optional(),
 });
 
 export const createStudioSignupOrder = createServerFn({ method: "POST" })
@@ -947,7 +948,20 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     const { resolvePromotion } = await import("./promotion");
     // Get Founding Member price if active
     const pricing = resolvePromotion(planId, billingPeriod);
-    const amount = pricing.finalPrice;
+    let amount = pricing.finalPrice;
+
+    // Resolve extra storage price
+    if (data.storage) {
+      const { STORAGE_TIERS } = await import("./pricing.config");
+      const storageOpt = STORAGE_TIERS.find((s) => s.id === data.storage);
+      if (storageOpt && storageOpt.priceMonthly > 0) {
+        if (billingPeriod === "yearly") {
+          amount += Math.round(storageOpt.priceMonthly * 12 * 0.75);
+        } else {
+          amount += storageOpt.priceMonthly;
+        }
+      }
+    }
 
     // 3. Assert payment environment and get keys
     const { assertPaymentEnv } = await import("./payments-guard.server");
@@ -1062,7 +1076,6 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       user_type: "STUDIO",
       studio: signupData.studioName.trim(),
       company_type: "photography",
-      onboarded_at: new Date().toISOString(),
     });
 
     if (profErr) {
@@ -1114,6 +1127,23 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       role: "admin" as any,
     });
 
+    let totalStorageGb = 500;
+    let storagePrice = 0;
+    if (signupData.storage) {
+      const { STORAGE_TIERS } = await import("./pricing.config");
+      const storageOpt = STORAGE_TIERS.find((s) => s.id === signupData.storage);
+      if (storageOpt) {
+        totalStorageGb += storageOpt.sizeGb;
+        if (storageOpt.priceMonthly > 0) {
+          if (billingPeriod === "yearly") {
+            storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75);
+          } else {
+            storagePrice = storageOpt.priceMonthly;
+          }
+        }
+      }
+    }
+
     // 8. Populate public.studios
     await supabaseAdmin.from("studios").insert({
       id: org.id,
@@ -1121,6 +1151,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       owner_email: signupData.email.trim().toLowerCase(),
       plan: signupData.plan.toUpperCase(),
       status: "active",
+      storage_gb: totalStorageGb,
     });
 
     // 9. Resolve pricing to create subscriptions entry
@@ -1128,7 +1159,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     const billingPeriod = signupData.billing;
     const { resolvePromotion } = await import("./promotion");
     const pricing = resolvePromotion(planId, billingPeriod);
-    const amount = pricing.finalPrice;
+    const amount = pricing.finalPrice + storagePrice;
 
     // Create Subscription record (defensive against pre-migration schema)
     const fullSub = {
@@ -1172,6 +1203,266 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       ip_address: ip,
       user_agent: req.headers.get("user-agent"),
       details: { studio_name: signupData.studioName },
+    });
+
+    return { ok: true };
+  });
+
+const CreateGoogleStudioOnboardingOrderInput = z.object({
+  plan: z.enum(["CREATOR", "STUDIO"]),
+  billing: z.enum(["monthly", "yearly"]),
+  studioName: z.string().min(1),
+  storage: z.string().optional(),
+});
+
+export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => CreateGoogleStudioOnboardingOrderInput.parse(d))
+  .handler(async ({ data, context }) => {
+    // 1. Resolve pricing using the resolved price function
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    let amount = pricing.finalPrice;
+
+    // Resolve extra storage price
+    if (data.storage) {
+      const { STORAGE_TIERS } = await import("./pricing.config");
+      const storageOpt = STORAGE_TIERS.find((s) => s.id === data.storage);
+      if (storageOpt && storageOpt.priceMonthly > 0) {
+        if (billingPeriod === "yearly") {
+          amount += Math.round(storageOpt.priceMonthly * 12 * 0.75);
+        } else {
+          amount += storageOpt.priceMonthly;
+        }
+      }
+    }
+
+    // 2. Assert payment environment and get keys
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    // 3. Call Razorpay API to create Order
+    const authString = Buffer.from(keyId + ":" + keySecret).toString("base64");
+    
+    let razorpayOrderId = "";
+    try {
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${authString}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100), // in paise
+          currency: "INR",
+          receipt: `google-onboard-${context.userId.slice(0, 8)}`,
+        }),
+      });
+
+      if (response.ok) {
+        const orderData = await response.json();
+        razorpayOrderId = orderData.id;
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay Google Onboard server order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
+      }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
+    }
+
+    return {
+      razorpayOrderId,
+      amount,
+      razorpayKeyId: keyId,
+    };
+  });
+
+const CompleteGoogleStudioOnboardingInput = z.object({
+  orderId: z.string(),
+  razorpayPaymentId: z.string(),
+  razorpaySignature: z.string(),
+  onboardingData: z.object({
+    plan: z.enum(["CREATOR", "STUDIO"]),
+    billing: z.enum(["monthly", "yearly"]),
+    studioName: z.string().min(1),
+    storage: z.string().optional(),
+  }),
+});
+
+export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => CompleteGoogleStudioOnboardingInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const req = getRequest();
+    const ip = clientIpFromRequest(req);
+    const { userId } = context;
+    const { onboardingData } = data;
+
+    // 1. Verify Razorpay signature
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keySecret } = assertPaymentEnv();
+
+    if (!data.razorpaySignature) {
+      throw new Error("Missing payment signature for verification");
+    }
+    const crypto = await import("crypto");
+    const expectedSignature = crypto
+      .createHmac("sha256", keySecret)
+      .update(data.orderId + "|" + data.razorpayPaymentId)
+      .digest("hex");
+    if (expectedSignature !== data.razorpaySignature) {
+      throw new Error("Payment signature verification failed");
+    }
+
+    // 2. Fetch User Profile
+    const { data: profile, error: profFetchErr } = await supabaseAdmin
+      .from("profiles")
+      .select("email, full_name")
+      .eq("id", userId)
+      .single();
+
+    if (profFetchErr || !profile) {
+      throw new Error("User profile not found");
+    }
+
+    // 3. Update Profile to STUDIO user_type
+    const { error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .update({
+        user_type: "STUDIO",
+        studio: onboardingData.studioName.trim(),
+        company_type: "photography",
+      })
+      .eq("id", userId);
+
+    if (profErr) {
+      throw new Error(profErr.message);
+    }
+
+    // 4. Create Studio/Organization
+    const slug =
+      onboardingData.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    
+    const { data: org, error: orgErr } = await supabaseAdmin
+      .from("organizations")
+      .insert({
+        name: onboardingData.studioName.trim(),
+        slug,
+        company_type: "photography",
+        created_by: userId,
+        plan: onboardingData.plan.toUpperCase(),
+        settings: {
+          is_paid: true,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (orgErr || !org) {
+      throw new Error(orgErr?.message ?? "Failed to create studio workspace");
+    }
+
+    // Update profile with org link
+    await supabaseAdmin
+      .from("profiles")
+      .update({ current_organization_id: org.id })
+      .eq("id", userId);
+
+    // 5. Create Organization Member (Owner)
+    await supabaseAdmin.from("organization_members").insert({
+      organization_id: org.id,
+      user_id: userId,
+      role: "owner",
+      accepted_at: new Date().toISOString(),
+    });
+
+    // 6. Assign Owner Role in user_roles
+    await supabaseAdmin.from("user_roles").insert({
+      user_id: userId,
+      role: "admin" as any,
+    });
+
+    // 7. Resolve storage size
+    let totalStorageGb = 500;
+    let storagePrice = 0;
+    if (onboardingData.storage) {
+      const { STORAGE_TIERS } = await import("./pricing.config");
+      const storageOpt = STORAGE_TIERS.find((s) => s.id === onboardingData.storage);
+      if (storageOpt) {
+        totalStorageGb += storageOpt.sizeGb;
+        if (storageOpt.priceMonthly > 0) {
+          if (onboardingData.billing === "yearly") {
+            storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75);
+          } else {
+            storagePrice = storageOpt.priceMonthly;
+          }
+        }
+      }
+    }
+
+    // 8. Populate public.studios
+    await supabaseAdmin.from("studios").insert({
+      id: org.id,
+      name: onboardingData.studioName.trim(),
+      owner_email: profile.email.trim().toLowerCase(),
+      plan: onboardingData.plan.toUpperCase(),
+      status: "active",
+      storage_gb: totalStorageGb,
+    });
+
+    // 9. Resolve pricing to create subscriptions entry
+    const planId = onboardingData.plan.toLowerCase();
+    const billingPeriod = onboardingData.billing;
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const amount = pricing.finalPrice + storagePrice;
+
+    // Create Subscription record
+    const fullSub = {
+      studio_id: org.id,
+      plan: onboardingData.plan.toUpperCase(),
+      status: "Active",
+      renews_at: new Date(Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000).toISOString(),
+      amount: amount,
+      original_price: amount,
+      final_price: amount,
+      subscription_date: new Date().toISOString(),
+    };
+    const basicSub = {
+      studio_id: org.id,
+      plan: onboardingData.plan.toUpperCase(),
+      status: "Active",
+      renews_at: fullSub.renews_at,
+      amount: amount,
+    };
+    let subInsert = await supabaseAdmin.from("subscriptions").insert(fullSub);
+    if (subInsert.error && /column .* does not exist|Could not find the/i.test(subInsert.error.message)) {
+      subInsert = await supabaseAdmin.from("subscriptions").insert(basicSub);
+    }
+
+    // 10. Log audit events
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "signup_completed",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { email: profile.email, plan: onboardingData.plan },
+    });
+
+    await supabaseAdmin.from("audit_events").insert({
+      user_id: userId,
+      event_type: "onboard_studio_selected",
+      ip_address: ip,
+      user_agent: req.headers.get("user-agent"),
+      details: { studio_name: onboardingData.studioName },
     });
 
     return { ok: true };

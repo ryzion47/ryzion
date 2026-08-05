@@ -6,6 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
+import { STORAGE_TIERS } from "@/lib/pricing.config";
 import { createStudioSignupOrder, completeStudioSignup } from "@/lib/auth.functions";
 
 function loadRazorpay() {
@@ -26,6 +27,7 @@ export function SignUpPage() {
   const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const selectedPlan = searchParams.get("plan") || "STUDIO";
   const billingCycle = searchParams.get("billing") || "yearly";
+  const storageTierId = searchParams.get("storage") || "";
 
   const plan = (selectedPlan.toUpperCase() === "CREATOR" ? "CREATOR" : "STUDIO") as "CREATOR" | "STUDIO";
   const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as "monthly" | "yearly";
@@ -44,7 +46,46 @@ export function SignUpPage() {
 
   // Resolve Pricing using dynamic Promotion engine
   const pricing = resolvePromotion(plan.toLowerCase(), billing);
-  const amount = pricing.finalPrice;
+  
+  // Resolve storage addon price
+  const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
+  let storagePrice = 0;
+  if (storageOpt && storageOpt.priceMonthly > 0) {
+    if (billing === "yearly") {
+      storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
+    } else {
+      storagePrice = storageOpt.priceMonthly;
+    }
+  }
+
+  const amount = pricing.finalPrice + storagePrice;
+
+  async function handleGoogleSignUp() {
+    setError(null);
+    setLoading(true);
+    
+    // Save selected checkout config to sessionStorage so we can restore it on welcome/onboarding
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem("ryzion.pending_signup_plan", plan);
+      window.sessionStorage.setItem("ryzion.pending_signup_billing", billing);
+      if (storageTierId) {
+        window.sessionStorage.setItem("ryzion.pending_signup_storage", storageTierId);
+      }
+      if (studioName.trim()) {
+        window.sessionStorage.setItem("ryzion.pending_signup_studio", studioName.trim());
+      }
+    }
+
+    const callbackBase = `${window.location.origin}/auth/callback`;
+    const { error: googleErr } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: callbackBase,
+      },
+    });
+    setLoading(false);
+    if (googleErr) setError(googleErr.message);
+  }
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -72,6 +113,7 @@ export function SignUpPage() {
           lastName: lastName.trim(),
           studioName: studioName.trim(),
           password,
+          storage: storageTierId || undefined,
         },
       });
 
@@ -101,6 +143,7 @@ export function SignUpPage() {
                   lastName: lastName.trim(),
                   studioName: studioName.trim(),
                   password,
+                  storage: storageTierId || undefined,
                 },
               },
             });
@@ -203,12 +246,24 @@ export function SignUpPage() {
               </div>
 
               <div className="border-t border-white/5 pt-6 space-y-4">
-                <div className="flex justify-between items-baseline">
-                  <span className="text-white/40 text-sm">Price:</span>
+                <div className="flex justify-between items-baseline text-xs text-white/60">
+                  <span>Base Plan ({plan.toLowerCase()}):</span>
+                  <span>₹{pricing.finalPrice} /{billing === "yearly" ? "year" : "mo"}</span>
+                </div>
+
+                {storageOpt && (
+                  <div className="flex justify-between items-baseline text-xs text-white/60">
+                    <span>Extra Storage ({storageOpt.size}):</span>
+                    <span>₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-baseline border-t border-white/5 pt-3">
+                  <span className="text-white/40 text-sm font-semibold">Total Price:</span>
                   <div className="text-right">
                     {pricing.discountAmount > 0 && (
                       <span className="text-xs text-white/30 line-through mr-2">
-                        ₹{pricing.originalPrice}
+                        ₹{pricing.originalPrice + (storageOpt ? (billing === "yearly" ? storageOpt.priceMonthly * 12 : storageOpt.priceMonthly) : 0)}
                       </span>
                     )}
                     <span className="text-2xl font-bold text-white">₹{amount}</span>
@@ -217,7 +272,7 @@ export function SignUpPage() {
                 </div>
                 {pricing.discountAmount > 0 && (
                   <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 text-xs text-emerald-400 font-semibold flex items-center justify-between">
-                    <span>Discount Applied:</span>
+                    <span>Founder Discount Applied:</span>
                     <span>- ₹{pricing.discountAmount}</span>
                   </div>
                 )}
@@ -255,6 +310,39 @@ export function SignUpPage() {
               <Link to="/login" className="text-xs text-[#5B7FFF] hover:underline">
                 Sign in instead →
               </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleSignUp}
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-white/5 py-3 text-xs font-bold text-white hover:bg-white/10 transition disabled:opacity-50"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24">
+                <path
+                  fill="currentColor"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                />
+                <path
+                  fill="currentColor"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                />
+              </svg>
+              <span>Sign up with Google</span>
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-white/10" />
+              <span className="text-[10px] uppercase font-bold text-white/30">or create with email</span>
+              <div className="h-px flex-1 bg-white/10" />
             </div>
 
             <form onSubmit={handleRegister} className="space-y-4">

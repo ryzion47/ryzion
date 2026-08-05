@@ -11,9 +11,27 @@ import {
   Calendar,
   Globe,
   User,
+  ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { onboardStudio, onboardInvitation } from "@/lib/auth.functions";
+import { onboardStudio, onboardInvitation, createGoogleStudioOnboardingOrder, completeGoogleStudioOnboarding } from "@/lib/auth.functions";
+import { resolvePromotion } from "@/lib/promotion";
+import { STORAGE_TIERS } from "@/lib/pricing.config";
+
+function loadRazorpay() {
+  return new Promise((resolve) => {
+    if ((window as any).Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 const BUSINESS_TYPES = [
   { id: "photography", label: "Photography Studio" },
@@ -29,6 +47,8 @@ export function WelcomeSelectionPage() {
   const navigate = useNavigate();
   const executeOnboardStudio = useServerFn(onboardStudio);
   const executeOnboardInvitation = useServerFn(onboardInvitation);
+  const createOrder = useServerFn(createGoogleStudioOnboardingOrder);
+  const completeGoogleOnboarding = useServerFn(completeGoogleStudioOnboarding);
 
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -40,6 +60,41 @@ export function WelcomeSelectionPage() {
   // Studio Form States
   const [studioName, setStudioName] = useState("");
   const [businessType, setBusinessType] = useState("photography");
+
+  // Pending plan/billing/storage from sign-up configuration
+  const [pendingPlan, setPendingPlan] = useState<"CREATOR" | "STUDIO">("STUDIO");
+  const [pendingBilling, setPendingBilling] = useState<"monthly" | "yearly">("yearly");
+  const [pendingStorage, setPendingStorage] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const planVal = searchParams.get("plan") || window.sessionStorage.getItem("ryzion.pending_signup_plan");
+      const billingVal = searchParams.get("billing") || window.sessionStorage.getItem("ryzion.pending_signup_billing");
+      const storageVal = searchParams.get("storage") || window.sessionStorage.getItem("ryzion.pending_signup_storage");
+      const studioVal = searchParams.get("studio") || window.sessionStorage.getItem("ryzion.pending_signup_studio");
+
+      if (planVal?.toUpperCase() === "CREATOR") setPendingPlan("CREATOR");
+      else if (planVal?.toUpperCase() === "STUDIO") setPendingPlan("STUDIO");
+
+      if (billingVal === "monthly" || billingVal === "yearly") setPendingBilling(billingVal);
+      if (storageVal) setPendingStorage(storageVal);
+      if (studioVal) setStudioName(studioVal);
+    }
+  }, []);
+
+  // Resolve Pricing details for summary card
+  const pricing = resolvePromotion(pendingPlan.toLowerCase(), pendingBilling);
+  const storageOpt = STORAGE_TIERS.find((s) => s.id === pendingStorage);
+  let storagePrice = 0;
+  if (storageOpt && storageOpt.priceMonthly > 0) {
+    if (pendingBilling === "yearly") {
+      storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
+    } else {
+      storagePrice = storageOpt.priceMonthly;
+    }
+  }
+  const amount = pricing.finalPrice + storagePrice;
 
   // Invitation Form States
   const [brideName, setBrideName] = useState("");
@@ -111,14 +166,76 @@ export function WelcomeSelectionPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await executeOnboardStudio({
+      const rzpLoaded = await loadRazorpay();
+      if (!rzpLoaded) {
+        setSubmitting(false);
+        return setError("Failed to load Razorpay checkout script.");
+      }
+
+      const order = await createOrder({
         data: {
-          studioName,
-          businessType,
+          plan: pendingPlan,
+          billing: pendingBilling,
+          studioName: studioName.trim(),
+          storage: pendingStorage || undefined,
         },
       });
-      // Redirect to the existing Studio Wizard to complete team size, modules, plans
-      navigate({ to: "/app/onboarding" });
+
+      const options = {
+        key: order.razorpayKeyId,
+        amount: Math.round(order.amount * 100),
+        currency: "INR",
+        name: "Ryzion Event OS",
+        description: `${pendingPlan} Workspace Google Registration - ${pendingBilling}`,
+        order_id: order.razorpayOrderId,
+        handler: async function (response: any) {
+          try {
+            setSubmitting(true);
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
+            await completeGoogleOnboarding({
+              data: {
+                orderId: order.razorpayOrderId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+                onboardingData: {
+                  plan: pendingPlan,
+                  billing: pendingBilling,
+                  studioName: studioName.trim(),
+                  storage: pendingStorage || undefined,
+                },
+              },
+            });
+
+            // Clear sessionStorage pending items
+            if (typeof window !== "undefined") {
+              window.sessionStorage.removeItem("ryzion.pending_signup_plan");
+              window.sessionStorage.removeItem("ryzion.pending_signup_billing");
+              window.sessionStorage.removeItem("ryzion.pending_signup_storage");
+              window.sessionStorage.removeItem("ryzion.pending_signup_studio");
+            }
+
+            toast.success("Workspace created successfully! Welcome to Ryzion.");
+            window.location.href = "/app/onboarding";
+          } catch (err: any) {
+            setError(err.message || "Failed to complete onboarding payment.");
+            setSubmitting(false);
+          }
+        },
+        prefill: {
+          name: "",
+          email: "",
+          contact: "",
+        },
+        theme: {
+          color: "#5B7FFF",
+        },
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
+      setSubmitting(false);
     } catch (err: any) {
       setSubmitting(false);
       setError(err?.message || "Failed to onboard studio");
@@ -283,6 +400,30 @@ export function WelcomeSelectionPage() {
                 </div>
               </label>
 
+              {/* Payment Summary Box */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-xs space-y-3.5">
+                <div className="flex items-center gap-1.5 text-purple-400 font-bold uppercase tracking-wider text-[10px]">
+                  <Sparkles className="h-3.5 w-3.5" /> Plan Configuration & Onboarding
+                </div>
+                
+                <div className="flex justify-between items-baseline text-white/60">
+                  <span className="capitalize">{pendingPlan.toLowerCase()} Plan ({pendingBilling}):</span>
+                  <span className="font-semibold text-white">₹{pricing.finalPrice}</span>
+                </div>
+
+                {storageOpt && (
+                  <div className="flex justify-between items-baseline text-white/60">
+                    <span>Extra Storage ({storageOpt.size}):</span>
+                    <span className="font-semibold text-white">+ ₹{storagePrice}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-baseline border-t border-white/5 pt-3 font-bold text-white text-sm">
+                  <span>Total Amount Due:</span>
+                  <span>₹{amount}</span>
+                </div>
+              </div>
+
               {error && (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
                   {error}
@@ -300,9 +441,13 @@ export function WelcomeSelectionPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#5B7FFF] py-2.5 text-sm font-bold text-white transition hover:bg-[#4669eb] disabled:opacity-60"
                 >
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>Pay ₹{amount} & Onboard</>
+                  )}
                 </button>
               </div>
             </motion.form>

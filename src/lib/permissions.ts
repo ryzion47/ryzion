@@ -50,7 +50,7 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
   const maxTeamMembers = plan === "CREATOR" ? 3 : plan === "STUDIO" ? 10 : plan === "GROWTH" ? 30 : plan === "ENTERPRISE" ? 99999 : 1;
   const maxClients = plan === "CREATOR" ? 100 : 99999;
   const maxEvents = plan === "CREATOR" ? 25 : 99999;
-  const maxStorageMb = plan === "ENTERPRISE" ? 99999 * 1024 : 10240; // 10 GB default
+  const maxStorageMb = plan === "ENTERPRISE" ? 99999 * 1024 : 500 * 1024; // 500 GB default
   const maxInvitations = plan === "STARTER" ? 1 : 99999;
   const maxAutomationRuns = plan === "GROWTH" ? 1000 : plan === "ENTERPRISE" ? 99999 : 0;
   const maxApiRequests = plan === "GROWTH" ? 10000 : plan === "ENTERPRISE" ? 99999 : 0;
@@ -100,17 +100,22 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
   if (profile?.current_organization_id) {
     const { data: org } = await admin
       .from("organizations")
-      .select("plan, storage_gb, max_storage_mb, created_at, settings")
+      .select("plan, created_at, settings")
       .eq("id", profile.current_organization_id)
       .maybeSingle();
     if (org) {
       if (org.plan) {
         userPlan = org.plan;
       }
-      if (typeof org.storage_gb === "number") {
-        customStorageMb = org.storage_gb * 1024;
-      } else if (typeof org.max_storage_mb === "number") {
-        customStorageMb = org.max_storage_mb;
+      
+      const { data: studio } = await admin
+        .from("studios")
+        .select("storage_gb")
+        .eq("id", profile.current_organization_id)
+        .maybeSingle();
+
+      if (studio && typeof studio.storage_gb === "number") {
+        customStorageMb = studio.storage_gb * 1024;
       }
 
       isPaid = org.settings?.is_paid === true;

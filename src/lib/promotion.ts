@@ -64,8 +64,8 @@ export const ACTIVE_PROMOTIONS: Promotion[] = [
     custom_price: {
       starter: 399,
       premium: 699,
-      creator: 499,
-      studio: 999,
+      creator: 998,
+      studio: 1498,
       growth: 1999,
     },
     annual_discount: 25, // 25% for Founding Members

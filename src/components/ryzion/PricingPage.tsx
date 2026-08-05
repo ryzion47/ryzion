@@ -21,6 +21,7 @@ import { Footer } from "./rest";
 
 import { useServerFn } from "@tanstack/react-start";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
+import { supabase } from "@/integrations/supabase/client";
 
 import {
   PERSONAL_PLANS,
@@ -79,11 +80,16 @@ export function PricingPage() {
   // Fetch public pricing data dynamically from SuperAdmin settings
   const fetchPricingFn = useServerFn(getPublicPricingData);
   const [dbPricing, setDbPricing] = useState<any>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
     fetchPricingFn()
       .then((data) => setDbPricing(data))
       .catch((err) => console.error("Failed to load DB pricing:", err));
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setIsLoggedIn(!!session);
+    });
   }, []);
 
   // Countdown timer — driven by real end date from SuperAdmin settings
@@ -411,6 +417,15 @@ export function PricingPage() {
     } else {
       setSelectedAddons((prev) => ({ ...prev, team_member: false }));
     }
+  const buildCheckoutUrl = () => {
+    if (selectedPlanId === "enterprise") return "/book-demo";
+    const params = new URLSearchParams();
+    params.set("plan", selectedPlanId.toUpperCase());
+    params.set("billing", isYearly ? "yearly" : "monthly");
+    if (extraStorageId) params.set("storage", extraStorageId);
+    const activeAddons = Object.keys(selectedAddons).filter((k) => selectedAddons[k]);
+    if (activeAddons.length > 0) params.set("addons", activeAddons.join(","));
+    return `/signup?${params.toString()}`;
   };
 
   return (
@@ -824,6 +839,12 @@ export function PricingPage() {
                         <span className="text-4xl font-bold tracking-tight">Custom</span>
                       )}
                     </div>
+                    {!isComingSoon && price !== null && (
+                      <div className="text-[10px] font-semibold opacity-70 mt-0.5">
+                        {plan.id === "creator" && (isYearly ? "₹374 plan + ₹375 storage equivalent" : "₹499 plan + ₹499 storage")}
+                        {plan.id === "studio" && (isYearly ? "₹749 plan + ₹375 storage equivalent" : "₹999 plan + ₹499 storage")}
+                      </div>
+                    )}
                     {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
                         Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
@@ -898,7 +919,9 @@ export function PricingPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isComingSoon) return;
-                      window.location.href = `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
+                      window.location.href = isLoggedIn
+                        ? `/app/settings?tab=billing&plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`
+                        : `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
                       isComingSoon
@@ -1199,7 +1222,9 @@ export function PricingPage() {
                     href={
                       selectedPlanId === "enterprise"
                         ? "/book-demo"
-                        : `/signup?plan=${selectedPlanId}`
+                        : isLoggedIn
+                          ? `/app/settings?tab=billing&plan=${selectedPlanId.toUpperCase()}&billing=${isYearly ? "yearly" : "monthly"}${extraStorageId ? "&storage=" + extraStorageId : ""}`
+                          : buildCheckoutUrl()
                     }
                     className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(91,127,255,0.4)] transition-all"
                   >
