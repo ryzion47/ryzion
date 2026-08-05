@@ -417,6 +417,8 @@ export function PricingPage() {
     } else {
       setSelectedAddons((prev) => ({ ...prev, team_member: false }));
     }
+  };
+
   const buildCheckoutUrl = () => {
     if (selectedPlanId === "enterprise") return "/book-demo";
     const params = new URLSearchParams();
