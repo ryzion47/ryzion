@@ -813,7 +813,6 @@ function Sidebar({ activePath }: { activePath: string }) {
       { id: "dashboard", label: "Dashboard", href: "/invitations", icon: Sparkles },
       { id: "templates", label: "Templates", href: "/invitations/templates", icon: Palette },
       { id: "builder", label: "Builder", href: "/invitations/builder", icon: Briefcase },
-      { id: "gallery", label: "Gallery", href: "/invitations/gallery", icon: ImageIcon },
       { id: "guests", label: "Guests", href: "/invitations/guests", icon: Users },
       { id: "rsvp", label: "RSVP", href: "/invitations/rsvp", icon: Mail },
       { id: "publish", label: "Publish", href: "/invitations/publish", icon: Rocket },

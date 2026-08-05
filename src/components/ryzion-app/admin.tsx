@@ -1399,7 +1399,7 @@ export function AdminPanel() {
                         {
                           id: "starter",
                           dbKey: "STANDARD",
-                          name: "Starter",
+                          name: "Invitation",
                           bestFor: "SINGLE EVENT",
                           price: 399,
                           originalPrice: 499,
@@ -1411,14 +1411,14 @@ export function AdminPanel() {
                         {
                           id: "premium",
                           dbKey: "PREMIUM",
-                          name: "Premium",
+                          name: "Invitation Pro",
                           bestFor: "RECOMMENDED",
                           price: 699,
                           originalPrice: 899,
                           description: "Perfect for premium weddings requiring separate invitation websites.",
                           cta: "Go Premium",
                           badge: "RECOMMENDED",
-                          features: ["Everything in Starter", "Access to Premium Themes", "Separate Bride Website", "Separate Groom Website", "Separate URLs (bride.yourdomain, groom.yourdomain)", "Unlimited Editing", "Priority Customer Support"]
+                          features: ["Everything in Starter", "Access to Premium Themes", "Separate Bride Website", "Separate Groom Website", "Separate URLs (bride.yourdomain, groom.yourdomain)", "Unlimited Website Editing", "Priority Customer Support"]
                         }
                       ];
 

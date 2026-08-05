@@ -497,14 +497,13 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
     const v = validateSlug(slug);
     if (!v.ok) return { available: false, slug, error: v.error, suggestions: [] };
 
-    // Check if slug is taken by another user (defensive query)
     let existing = null;
     let queryField = "public_slug";
     try {
       const { data: res, error } = await supabaseAdmin
         .from("invitation_accounts")
         .select("id, user_id")
-        .eq("public_slug", slug)
+        .or(`public_slug.eq.${slug},slug.eq.${slug},builder_document->>bride_slug.eq.${slug},builder_document->>groom_slug.eq.${slug}`)
         .maybeSingle();
       if (!error) {
         existing = res;
@@ -651,13 +650,13 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Try public_slug first (defensively), then fall back to legacy slug field
+    // Try public_slug and JSON paths first (defensively), then fall back to legacy slug field
     let result = { data: null, error: null };
     try {
       const res = await supabaseAdmin
         .from("invitation_accounts")
         .select("*")
-        .eq("public_slug", data.slug)
+        .or(`public_slug.eq.${data.slug},slug.eq.${data.slug},builder_document->>bride_slug.eq.${data.slug},builder_document->>groom_slug.eq.${data.slug}`)
         .maybeSingle();
       result = res as any;
     } catch {

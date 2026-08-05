@@ -1175,6 +1175,7 @@ export function SectionList({
   device,
   slug,
   whiteLabelEnabled,
+  viewType,
 }: {
   sections: BuilderSection[];
   theme: WebsiteTheme;
@@ -1182,10 +1183,36 @@ export function SectionList({
   device?: Device;
   slug?: string;
   whiteLabelEnabled?: boolean;
+  viewType?: "bride" | "groom" | "combined";
 }) {
+  const personalizedSections = sections.map((sec) => {
+    if (sec.type === "HERO" && sec.data) {
+      if (viewType === "groom" && sec.data.nameB) {
+        return {
+          ...sec,
+          data: {
+            ...sec.data,
+            nameA: sec.data.nameB,
+            nameB: sec.data.nameA,
+            title: `Welcome to ${sec.data.nameB}'s Wedding Website`,
+          },
+        };
+      } else if (viewType === "bride" && sec.data.nameA) {
+        return {
+          ...sec,
+          data: {
+            ...sec.data,
+            title: `Welcome to ${sec.data.nameA}'s Wedding Website`,
+          },
+        };
+      }
+    }
+    return sec;
+  });
+
   return (
     <>
-      {sections
+      {personalizedSections
         .filter((s) => editing || s.isVisible)
         .map((s) => (
           <SectionView

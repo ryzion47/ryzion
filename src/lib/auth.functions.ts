@@ -168,6 +168,12 @@ const OnboardInvitationInput = z.object({
   groomName: z.string().min(1).max(100),
   eventDate: z.string().min(5),
   slug: z.string().max(100).optional().nullable(),
+  plan: z.enum(["STARTER", "PREMIUM"]).optional(),
+  brideSlug: z.string().max(100).optional().nullable(),
+  groomSlug: z.string().max(100).optional().nullable(),
+  razorpayPaymentId: z.string().optional().nullable(),
+  razorpaySignature: z.string().optional().nullable(),
+  razorpayOrderId: z.string().optional().nullable(),
 });
 
 export const onboardInvitation = createServerFn({ method: "POST" })
@@ -180,6 +186,24 @@ export const onboardInvitation = createServerFn({ method: "POST" })
     const req = getRequest();
     const ip = clientIpFromRequest(req);
     const { userId } = context;
+
+    // Verify payment if PREMIUM plan
+    if (data.plan === "PREMIUM") {
+      const { assertPaymentEnv } = await import("./payments-guard.server");
+      const { keySecret } = assertPaymentEnv();
+
+      if (!data.razorpaySignature || !data.razorpayOrderId || !data.razorpayPaymentId) {
+        throw new Error("Missing payment details for verification");
+      }
+      const crypto = await import("crypto");
+      const expectedSignature = crypto
+        .createHmac("sha256", keySecret)
+        .update(data.razorpayOrderId + "|" + data.razorpayPaymentId)
+        .digest("hex");
+      if (expectedSignature !== data.razorpaySignature) {
+        throw new Error("Payment signature verification failed");
+      }
+    }
 
     // Resolve target slug (auto-generate if optional/blank)
     let targetSlug = data.slug ? data.slug.trim().toLowerCase() : "";
@@ -229,6 +253,9 @@ export const onboardInvitation = createServerFn({ method: "POST" })
           groom_name: data.groomName.trim(),
           event_date: data.eventDate,
           slug: finalSlug,
+          selected_plan: data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD",
+          payment_status: data.plan === "PREMIUM" ? "paid" : "pending",
+          builder_document: data.plan === "PREMIUM" ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug } : {},
         })
         .eq("id", existing.id);
 
@@ -245,7 +272,9 @@ export const onboardInvitation = createServerFn({ method: "POST" })
           event_date: data.eventDate,
           slug: finalSlug,
           status: "draft",
-          payment_status: "pending",
+          selected_plan: data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD",
+          payment_status: data.plan === "PREMIUM" ? "paid" : "pending",
+          builder_document: data.plan === "PREMIUM" ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug } : {},
         })
         .select("id")
         .single();
@@ -1281,6 +1310,63 @@ export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST"
       razorpayKeyId: keyId,
     };
   });
+
+const CreateGoogleInvitationOnboardingOrderInput = z.object({
+  plan: z.enum(["STARTER", "PREMIUM"]),
+});
+
+export const createGoogleInvitationOnboardingOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => CreateGoogleInvitationOnboardingOrderInput.parse(d))
+  .handler(async ({ data, context }) => {
+    // 1. Resolve pricing
+    const planId = data.plan === "STARTER" ? "starter" : "premium";
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, "one-time");
+    const amount = pricing.finalPrice;
+
+    // 2. Assert payment environment and get keys
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    // 3. Call Razorpay API to create Order
+    const authString = Buffer.from(keyId + ":" + keySecret).toString("base64");
+    
+    let razorpayOrderId = "";
+    try {
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${authString}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100), // in paise
+          currency: "INR",
+          receipt: `google-invite-onboard-${context.userId.slice(0, 8)}`,
+        }),
+      });
+
+      if (response.ok) {
+        const orderData = await response.json();
+        razorpayOrderId = orderData.id;
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay Google Invite Onboard server order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
+      }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
+    }
+
+    return {
+      razorpayOrderId,
+      amount,
+      razorpayKeyId: keyId,
+    };
+  });
+
 
 const CompleteGoogleStudioOnboardingInput = z.object({
   orderId: z.string(),
