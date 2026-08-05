@@ -143,7 +143,7 @@ function PublicWeddingPage() {
   if (!doc || !doc.sections || doc.sections.length === 0) {
     const tplId = account.template_id || "classic";
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId) || WEBSITE_TEMPLATES[0];
-    doc = instantiateTemplate(tpl!, account);
+    doc = instantiateTemplate(tpl!);
   }
 
   // Ensure user saved names (Bride, Groom, Event Date, Venue) are synced to doc HERO & COUPLE sections

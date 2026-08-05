@@ -841,12 +841,6 @@ export function PricingPage() {
                         <span className="text-4xl font-bold tracking-tight">Custom</span>
                       )}
                     </div>
-                    {!isComingSoon && price !== null && (
-                      <div className="text-[10px] font-semibold opacity-70 mt-0.5">
-                        {plan.id === "creator" && (isYearly ? "₹374 plan + ₹375 storage equivalent" : "₹499 plan + ₹499 storage")}
-                        {plan.id === "studio" && (isYearly ? "₹749 plan + ₹375 storage equivalent" : "₹999 plan + ₹499 storage")}
-                      </div>
-                    )}
                     {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
                         Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
