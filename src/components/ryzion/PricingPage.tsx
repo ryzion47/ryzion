@@ -636,7 +636,7 @@ export function PricingPage() {
             One-time Event Licenses
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
-            For Individuals & Couples
+            Individuals & Couples (Invitation Pro)
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
             Perfect for hosting single milestones, portfolios, or wedding websites. No recurring

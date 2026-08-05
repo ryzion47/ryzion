@@ -72,6 +72,10 @@ export function SignUpPage() {
 
   const amount = pricing.finalPrice + storagePrice;
 
+  const resolvedPlanName = isOneTime
+    ? (plan === "STARTER" ? "Invitation" : "Invitation Pro")
+    : (plan === "CREATOR" ? "Creator" : "Studio");
+
   async function handleGoogleSignUp() {
     setError(null);
     setLoading(true);
@@ -267,7 +271,7 @@ export function SignUpPage() {
             "Access to Premium Themes",
             "Separate Bride & Groom Websites",
             "Separate Subdomains (bride.ryzion, groom.ryzion)",
-            "Unlimited Editing & Changes",
+            "Unlimited Website Editing",
             "Priority Support",
           ]
         : [
@@ -310,7 +314,7 @@ export function SignUpPage() {
                   <Sparkles className="h-3 w-3" /> Selected Workspace Plan
                 </div>
                 <h2 className="text-4xl font-extrabold text-white tracking-tight capitalize">
-                  {plan.toLowerCase()} Plan
+                  {resolvedPlanName} Plan
                 </h2>
                 <p className="text-white/50 text-sm">
                   Complete checkout to instant-onboard and unlock your studio workspace dashboard.
@@ -319,7 +323,7 @@ export function SignUpPage() {
 
               <div className="border-t border-white/5 pt-6 space-y-4">
                 <div className="flex justify-between items-baseline text-xs text-white/60">
-                  <span>Base Plan ({plan.toLowerCase()}):</span>
+                  <span>Base Plan ({resolvedPlanName}):</span>
                   <span>₹{pricing.finalPrice} {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}</span>
                 </div>
 

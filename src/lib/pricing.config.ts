@@ -60,7 +60,7 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
   {
     id: "starter",
     dbKey: "STANDARD",
-    name: "Starter",
+    name: "Invitation",
     price: 499,
     type: "one-time",
     bestFor: "Single Event",
@@ -77,7 +77,7 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
   {
     id: "premium",
     dbKey: "PREMIUM",
-    name: "Premium",
+    name: "Invitation Pro",
     price: 899,
     type: "one-time",
     bestFor: "Recommended",
@@ -91,7 +91,7 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
       "Separate Bride Website",
       "Separate Groom Website",
       "Separate URLs (bride.yourdomain, groom.yourdomain)",
-      "Unlimited Editing",
+      "Unlimited Website Editing",
       "Priority Customer Support",
     ],
   },

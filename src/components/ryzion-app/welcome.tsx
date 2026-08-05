@@ -62,7 +62,7 @@ export function WelcomeSelectionPage() {
   const [businessType, setBusinessType] = useState("photography");
 
   // Pending plan/billing/storage from sign-up configuration
-  const [pendingPlan, setPendingPlan] = useState<"CREATOR" | "STUDIO">("STUDIO");
+  const [pendingPlan, setPendingPlan] = useState<"CREATOR" | "STUDIO" | "STARTER" | "PREMIUM">("STUDIO");
   const [pendingBilling, setPendingBilling] = useState<"monthly" | "yearly">("yearly");
   const [pendingStorage, setPendingStorage] = useState<string>("");
 
@@ -74,8 +74,17 @@ export function WelcomeSelectionPage() {
       const storageVal = searchParams.get("storage") || window.sessionStorage.getItem("ryzion.pending_signup_storage");
       const studioVal = searchParams.get("studio") || window.sessionStorage.getItem("ryzion.pending_signup_studio");
 
-      if (planVal?.toUpperCase() === "CREATOR") setPendingPlan("CREATOR");
-      else if (planVal?.toUpperCase() === "STUDIO") setPendingPlan("STUDIO");
+      if (planVal) {
+        const planUpper = planVal.toUpperCase();
+        if (planUpper === "CREATOR" || planUpper === "STUDIO") {
+          setPendingPlan(planUpper);
+          setFlow("studio_form");
+        } else if (planUpper === "STARTER" || planUpper === "STANDARD" || planUpper === "PREMIUM") {
+          const normPlan = (planUpper === "PREMIUM" ? "PREMIUM" : "STARTER") as "STARTER" | "PREMIUM";
+          setPendingPlan(normPlan);
+          setFlow("invitation_form");
+        }
+      }
 
       if (billingVal === "monthly" || billingVal === "yearly") setPendingBilling(billingVal);
       if (storageVal) setPendingStorage(storageVal);
@@ -340,7 +349,7 @@ export function WelcomeSelectionPage() {
                   <div className="h-12 w-12 rounded-2xl bg-rose-500/10 flex items-center justify-center text-rose-400 mb-6">
                     <Heart className="h-6 w-6 fill-rose-400/20" />
                   </div>
-                  <h3 className="text-xl font-bold tracking-tight text-white">Bride & Groom</h3>
+                  <h3 className="text-xl font-bold tracking-tight text-white">Bride & Groom Invitation</h3>
                   <p className="mt-3 text-sm text-white/50 leading-relaxed">
                     Create a beautiful, personalized wedding invitation website, track RSVPs, maps,
                     and schedules.
