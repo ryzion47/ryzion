@@ -12,8 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "validate:migrations": "node src/scripts/validate_migrations.mjs",
-    "dev:activate-plan": "node src/scripts/dev-activate-plan.js"
+    "validate:migrations": "node src/scripts/validate_migrations.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.11",

@@ -35,7 +35,7 @@ const DEVICES: Array<{ id: Device; icon: any; label: string }> = [
 ];
 
 export function Topbar() {
-  const { state, dispatch, saveNow, useTemplate } = useBuilder();
+  const { state, dispatch, saveNow, applyTemplate } = useBuilder();
   const [publishing, setPublishing] = React.useState(false);
   const [justPublished, setJustPublished] = React.useState(false);
   const navigate = useNavigate();
@@ -79,7 +79,7 @@ export function Topbar() {
             <button
               onClick={async () => {
                 if (previewTplId) {
-                  await useTemplate(previewTplId);
+                  await applyTemplate(previewTplId);
                   window.history.replaceState({}, "", window.location.pathname);
                   void saveNow();
                 }

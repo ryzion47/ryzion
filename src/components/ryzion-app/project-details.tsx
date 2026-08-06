@@ -62,7 +62,9 @@ function parseProjectNotes(notesStr: string | null) {
     if (parsed && typeof parsed === "object" && ("schedule" in parsed || "quote_url" in parsed)) {
       return parsed;
     }
-  } catch {}
+  } catch {
+    // notes is free-form text; unparseable content just means "no structured notes"
+  }
   return null;
 }
 

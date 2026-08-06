@@ -266,7 +266,6 @@ export function MediaControl({
         />
       </div>
       {value && accept.startsWith("image") && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={value} alt="" className="mt-2 h-20 w-full rounded-lg object-cover" />
       )}
       {error && <p className="mt-1 text-[11px] text-destructive">{error}</p>}

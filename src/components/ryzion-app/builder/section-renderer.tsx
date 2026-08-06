@@ -376,7 +376,6 @@ function CoupleSection({ data, style }: Ctx) {
         {(data.people ?? []).map((p: D, i: number) => (
           <Surface key={i} className="text-center">
             {p.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={p.image}
                 alt={p.name}
@@ -594,7 +593,6 @@ function VenueSection({ data, style }: Ctx) {
             )}
           </div>
           {data.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={data.image}
               alt={data.name}
@@ -698,7 +696,6 @@ function GallerySection({ data, style }: Ctx) {
       >
         {cells.map((src, i) =>
           src ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               key={i}
               src={src}
@@ -938,7 +935,6 @@ function UpiQrSection({ data, style }: Ctx) {
       <Heading text={data.heading} style={style} />
       <Surface className="mt-8 text-center">
         {data.qrImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={data.qrImage}
             alt={`UPI QR for ${data.upiId}`}

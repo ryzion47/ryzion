@@ -218,7 +218,7 @@ interface BuilderApi {
   selected: BuilderSection | null;
   saveNow: () => Promise<void>;
   /** Resolves to the newly built document, or `null` if `templateId` is unknown. */
-  useTemplate: (templateId: string) => Promise<BuilderDocument | null>;
+  applyTemplate: (templateId: string) => Promise<BuilderDocument | null>;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
@@ -315,7 +315,7 @@ export function BuilderProvider({
   const stateRef = React.useRef(state);
   stateRef.current = state;
 
-  const useTemplate = React.useCallback(
+  const applyTemplate = React.useCallback(
     async (templateId: string) => {
       const s = stateRef.current;
       const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
@@ -339,7 +339,7 @@ export function BuilderProvider({
     const params = new URLSearchParams(window.location.search);
     const pTplId = params.get("previewTemplate");
     if (pTplId) {
-      const newDoc = await useTemplate(pTplId);
+      const newDoc = await applyTemplate(pTplId);
       if (newDoc) docToSave = newDoc;
       window.history.replaceState({}, "", window.location.pathname);
     }
@@ -352,7 +352,7 @@ export function BuilderProvider({
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, [useTemplate, invitationId]);
+  }, [applyTemplate, invitationId]);
 
   // Autosave when dirty
   React.useEffect(() => {
@@ -387,8 +387,8 @@ export function BuilderProvider({
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
 
   const value = React.useMemo<BuilderApi>(
-    () => ({ state, dispatch, selected, saveNow, useTemplate }),
-    [state, selected, saveNow, useTemplate],
+    () => ({ state, dispatch, selected, saveNow, applyTemplate }),
+    [state, selected, saveNow, applyTemplate],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;
