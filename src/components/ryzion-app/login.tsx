@@ -84,30 +84,41 @@ export function LoginPage() {
     setError(null);
     setLoading(true);
 
-    const gate = await preflightAuthRateLimit({ data: { action: "login", email } });
-    if (!gate.allowed) {
+    // Everything runs inside try/finally so the button always comes back.
+    // preflightAuthRateLimit is a server function and THROWS on failure rather
+    // than returning an error, so a transient server or network fault used to
+    // escape this handler with `loading` still true: the submit button stayed
+    // disabled and empty, no message was shown, and the only way out was a page
+    // reload. signInWithPassword returns its error instead of throwing, which is
+    // why a plain wrong password always recovered correctly and hid this.
+    try {
+      const gate = await preflightAuthRateLimit({ data: { action: "login", email } });
+      if (!gate.allowed) {
+        return setError(gate.message ?? "Too many attempts.");
+      }
+
+      const { error: signErr } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (signErr) return setError(signErr.message);
+
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("ryzion.impersonating_user");
+        window.dispatchEvent(new Event("ryzion:impersonation_changed"));
+      }
+
+      const { data: userDetails } = await supabase.auth.getUser();
+      if (userDetails.user) {
+        await performRoleBasedRedirect(userDetails.user.id, navigate);
+      } else {
+        navigate({ to: "/app" });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
+    } finally {
       setLoading(false);
-      return setError(gate.message ?? "Too many attempts.");
-    }
-
-    const { error: signErr } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    setLoading(false);
-    if (signErr) return setError(signErr.message);
-
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem("ryzion.impersonating_user");
-      window.dispatchEvent(new Event("ryzion:impersonation_changed"));
-    }
-
-    const { data: userDetails } = await supabase.auth.getUser();
-    if (userDetails.user) {
-      await performRoleBasedRedirect(userDetails.user.id, navigate);
-    } else {
-      navigate({ to: "/app" });
     }
   }
 
