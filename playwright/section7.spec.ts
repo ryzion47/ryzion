@@ -47,7 +47,13 @@ test.describe("Section 7.1 — Permissions Lock (Creator plan)", () => {
     expect(page.url()).toContain("/app");
   });
 
-  const lockedRoutes = ["/app/crm", "/app/builder", "/app/gallery", "/app/team", "/app/client-portal"];
+  const lockedRoutes = [
+    "/app/crm",
+    "/app/builder",
+    "/app/gallery",
+    "/app/team",
+    "/app/client-portal",
+  ];
 
   for (const route of lockedRoutes) {
     test(`shows Feature Locked overlay at ${route}`, async ({ page }) => {
@@ -108,7 +114,9 @@ test.describe("Section 7.2 — Settings Checkout", () => {
     await expect(page.getByText(/Creator/i).first()).toBeVisible();
     await expect(page.getByText(/Studio/i).first()).toBeVisible();
     // Should show either the current plan indicator or the upgrade button
-    await expect(page.getByRole("button", { name: /Upgrade to Studio|Current Plan/i }).first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Upgrade to Studio|Current Plan/i }).first(),
+    ).toBeVisible();
   });
 
   test("Clicking Upgrade to Studio opens Razorpay checkout", async ({ page }) => {
@@ -143,10 +151,14 @@ test.describe("Section 7.3 — Signup Flow", () => {
     // Fill signup form
     await page.locator('input[placeholder="Jane"]').fill("Test");
     await page.locator('input[placeholder="Doe"]').fill("Signup");
-    await page.locator('input[placeholder="jane@example.com"]').fill(`signup-test-${uniq}@ryzion.dev`);
+    await page
+      .locator('input[placeholder="jane@example.com"]')
+      .fill(`signup-test-${uniq}@ryzion.dev`);
     await page.locator('input[type="password"]').first().fill(PASSWORD);
     // Studio name
-    await page.locator('input[placeholder="Epic Frames Photography"]').fill(`Signup Test Studio ${uniq}`);
+    await page
+      .locator('input[placeholder="Epic Frames Photography"]')
+      .fill(`Signup Test Studio ${uniq}`);
 
     // Submit
     const submitBtn = page.getByRole("button", { name: /Pay|Launch|Register|Create/i }).first();

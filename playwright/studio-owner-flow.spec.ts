@@ -18,8 +18,10 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
   const ownerPassword = "Password@12345";
   const studioName = `Testing Studio ${randomSuffix}`;
 
-  test("should register, onboard, manage leads, convert clients, and send proposals", async ({ page }) => {
-    page.on('console', msg => console.log('BROWSER LOG:', msg.type(), msg.text()));
+  test("should register, onboard, manage leads, convert clients, and send proposals", async ({
+    page,
+  }) => {
+    page.on("console", (msg) => console.log("BROWSER LOG:", msg.type(), msg.text()));
 
     // Disable animations for E2E stability and execution speed
     await page.addStyleTag({
@@ -30,7 +32,7 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
           transition-delay: 0s !important;
           animation-delay: 0s !important;
         }
-      `
+      `,
     });
 
     // 1. SIGNUP WITH 12-MONTH PLAN SELECTED
@@ -43,10 +45,10 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
     await page.locator('input[type="password"]').first().fill(ownerPassword);
     await page.locator('input[type="password"]').last().fill(ownerPassword);
     await page.locator('input[type="checkbox"]').first().check();
-    
+
     // Submit Signup
     await page.click('button:has-text("Create account")');
-    
+
     // Wait for redirect to welcome portal selection page
     await expect(page).toHaveURL(/.*welcome/, { timeout: 15000 });
     await page.waitForTimeout(2000); // wait for hydration
@@ -103,13 +105,16 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
     for (let i = 1; i <= 5; i++) {
       await page.click('button:has-text("New lead")');
       await page.waitForSelector('input[placeholder="Priya × Arjun"]');
-      
+
       await page.fill('input[placeholder="Priya × Arjun"]', `Couple Lead ${i}`);
-      await page.fill('input[placeholder="hello@example.com"]', `couple_lead_${i}_${randomSuffix}@test.com`);
+      await page.fill(
+        'input[placeholder="hello@example.com"]',
+        `couple_lead_${i}_${randomSuffix}@test.com`,
+      );
       await page.fill('input[placeholder="+91…"]', `+91999999999${i}`);
       await page.fill('input[placeholder="Bangalore"]', `Test City ${i}`);
       await page.fill('input[placeholder="250000"]', "150000");
-      
+
       await page.click('button:has-text("Create lead")');
       // Wait for dialog to close completely
       await page.waitForSelector('h3:has-text("New lead")', { state: "detached" });
@@ -117,15 +122,15 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
     }
 
     // Verify 5 leads exist
-    await expect(page.locator('text=Couple Lead 1')).toBeVisible();
-    await expect(page.locator('text=Couple Lead 2')).toBeVisible();
-    await expect(page.locator('text=Couple Lead 3')).toBeVisible();
-    await expect(page.locator('text=Couple Lead 4')).toBeVisible();
-    await expect(page.locator('text=Couple Lead 5')).toBeVisible();
+    await expect(page.locator("text=Couple Lead 1")).toBeVisible();
+    await expect(page.locator("text=Couple Lead 2")).toBeVisible();
+    await expect(page.locator("text=Couple Lead 3")).toBeVisible();
+    await expect(page.locator("text=Couple Lead 4")).toBeVisible();
+    await expect(page.locator("text=Couple Lead 5")).toBeVisible();
 
     // 5. CONVERT 2 LEADS TO CLIENTS
     // Convert Lead 1
-    await page.click('text=Couple Lead 1');
+    await page.click("text=Couple Lead 1");
     await page.waitForSelector('button:has-text("Convert to client")');
     await page.click('button:has-text("Convert to client")');
     await page.waitForSelector('button:has-text("Create Login")');
@@ -137,7 +142,7 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
     await page.waitForTimeout(1000);
 
     // Convert Lead 2
-    await page.click('text=Couple Lead 2');
+    await page.click("text=Couple Lead 2");
     await page.waitForSelector('button:has-text("Convert to client")');
     await page.click('button:has-text("Convert to client")');
     await page.waitForSelector('button:has-text("Create Login")');
@@ -152,25 +157,28 @@ test.describe.skip("Studio Owner End-to-End Workspace Flow", () => {
     await page.waitForTimeout(2000);
 
     await page.click('button:has-text("New Proposal")');
-    await page.waitForSelector('select');
+    await page.waitForSelector("select");
 
     // Select linked lead
-    await page.selectOption('select', { label: `Couple Lead 1 (Test City 1)` });
-    
+    await page.selectOption("select", { label: `Couple Lead 1 (Test City 1)` });
+
     // Fill description and rate
-    await page.fill('input[placeholder="Traditional Video, Drone shots…"]', "Full photography and videography wedding package");
+    await page.fill(
+      'input[placeholder="Traditional Video, Drone shots…"]',
+      "Full photography and videography wedding package",
+    );
     await page.fill('input[placeholder="250000"]', "150000");
 
     // Save
     await page.click('button:has-text("Save Proposal")');
-    
+
     // Wait for it to be saved and redirected to list view
     await page.waitForSelector('button:has-text("New Proposal")');
     await page.waitForTimeout(1000);
 
     // Click "Send Quote" button to client
     await page.click('button:has-text("Send Quote")');
-    
+
     // Verify status badge changed to SENT
     await expect(page.locator('span:has-text("sent")').first()).toBeVisible({ timeout: 10000 });
   });

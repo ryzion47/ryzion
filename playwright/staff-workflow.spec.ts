@@ -29,7 +29,7 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
   });
 
   test("should allow owner, staff, and converted client to log in and work", async ({ page }) => {
-    page.on('console', msg => console.log('BROWSER LOG:', msg.type(), msg.text()));
+    page.on("console", (msg) => console.log("BROWSER LOG:", msg.type(), msg.text()));
 
     // Disable animations for E2E stability and execution speed
     await page.addStyleTag({
@@ -40,7 +40,7 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
           transition-delay: 0s !important;
           animation-delay: 0s !important;
         }
-      `
+      `,
     });
 
     // 2. OWNER LOGIN CHECK
@@ -53,7 +53,7 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
 
     // Wait for redirect to Dashboard
     await expect(page).toHaveURL(/.*app$/, { timeout: 15000 });
-    
+
     // Log out
     await page.goto("/login"); // going to login should redirect or log out if we clear storage
     await page.evaluate(() => localStorage.clear());
@@ -75,14 +75,14 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
 
     await page.click('button:has-text("New lead")');
     await page.waitForSelector('input[placeholder="Priya × Arjun"]');
-    
+
     const leadName = `Staff Lead ${randomSuffix}`;
     await page.fill('input[placeholder="Priya × Arjun"]', leadName);
     await page.fill('input[placeholder="hello@example.com"]', clientEmail);
     await page.fill('input[placeholder="+91…"]', "+919876543210");
     await page.fill('input[placeholder="Bangalore"]', "Bangalore");
     await page.fill('input[placeholder="250000"]', "180000");
-    
+
     await page.click('button:has-text("Create lead")');
     // Wait for the dialog to close completely
     await page.waitForSelector('h3:has-text("New lead")', { state: "detached" });
@@ -95,7 +95,7 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
     await page.click(`text=${leadName}`);
     await page.waitForSelector('button:has-text("Convert to client")');
     await page.click('button:has-text("Convert to client")');
-    
+
     // Fill client login credentials info
     await page.fill('input[placeholder="Auto-generated if empty"]', clientPassword);
     await page.waitForSelector('button:has-text("Create Login")');
@@ -103,10 +103,10 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
 
     // Wait for credentials block and success copy button
     await page.waitForSelector('button:has-text("Copy credentials")', { timeout: 15000 });
-    
+
     // Close Drawer
     await page.keyboard.press("Escape");
-    await page.waitForSelector('aside', { state: "detached" });
+    await page.waitForSelector("aside", { state: "detached" });
 
     // Log out staff
     await page.evaluate(() => localStorage.clear());
@@ -123,6 +123,8 @@ test.describe.skip("Studio Staff and Client End-to-End Workflow Verification", (
     await page.waitForTimeout(2000);
 
     // Verify client workspace header
-    await expect(page.locator('text=Ryzion Client Workspace').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Ryzion Client Workspace").first()).toBeVisible({
+      timeout: 10000,
+    });
   });
 });

@@ -33,7 +33,13 @@ function loadEnv() {
       .filter((l) => l.trim() && !l.trim().startsWith("#") && l.includes("="))
       .map((l) => {
         const [k, ...rest] = l.split("=");
-        return [k.trim(), rest.join("=").trim().replace(/^"(.*)"$/, "$1")];
+        return [
+          k.trim(),
+          rest
+            .join("=")
+            .trim()
+            .replace(/^"(.*)"$/, "$1"),
+        ];
       }),
   );
 }
@@ -64,11 +70,13 @@ async function resetToCreator() {
     .eq("email", "creator-test@ryzion.dev")
     .maybeSingle();
   if (profile?.current_organization_id) {
-    await admin.from("organizations")
+    await admin
+      .from("organizations")
       .update({ plan: "CREATOR", settings: { is_paid: true } })
       .eq("id", profile.current_organization_id);
     // Clean up any Active STUDIO subscriptions
-    await admin.from("subscriptions")
+    await admin
+      .from("subscriptions")
       .delete()
       .eq("studio_id", profile.current_organization_id)
       .eq("plan", "STUDIO");
@@ -129,7 +137,9 @@ test.describe.skip("Razorpay Real Checkout — UPI/Card success flow (SKIPPED)",
     // 5. Contact-details step — set mobile via native input event dispatch.
     // We use evaluate() because Razorpay's iframe input has custom validation
     // that only triggers on native events (not Playwright's synthetic ones).
-    const mobileInput = rzp.locator('input[type="tel"], input[name*="mobile" i], input[placeholder*="mobile" i]').first();
+    const mobileInput = rzp
+      .locator('input[type="tel"], input[name*="mobile" i], input[placeholder*="mobile" i]')
+      .first();
     await mobileInput.waitFor({ state: "visible", timeout: 15000 });
     await page.waitForTimeout(1500);
 
@@ -163,13 +173,19 @@ test.describe.skip("Razorpay Real Checkout — UPI/Card success flow (SKIPPED)",
     await page.waitForTimeout(3000);
 
     // 7. Fill card details
-    const cardNumberInput = rzp.locator('input[name="card.number"], input[placeholder*="card number" i]').first();
+    const cardNumberInput = rzp
+      .locator('input[name="card.number"], input[placeholder*="card number" i]')
+      .first();
     await cardNumberInput.waitFor({ state: "visible", timeout: 10000 });
     await cardNumberInput.focus();
     await page.keyboard.type("4111111111111111", { delay: 30 });
     await page.waitForTimeout(500);
 
-    const expiryInput = rzp.locator('input[name="card.expiry"], input[placeholder*="MM" i], input[placeholder*="expiry" i]').first();
+    const expiryInput = rzp
+      .locator(
+        'input[name="card.expiry"], input[placeholder*="MM" i], input[placeholder*="expiry" i]',
+      )
+      .first();
     await expiryInput.focus();
     await page.keyboard.type("1230", { delay: 30 });
     await page.waitForTimeout(500);
@@ -198,19 +214,34 @@ test.describe.skip("Razorpay Real Checkout — UPI/Card success flow (SKIPPED)",
     // 7b. If a 3D-Secure OTP prompt appears, submit it (Razorpay test 3DS = any value or "1234")
     for (let attempt = 0; attempt < 3; attempt++) {
       // Look for OTP input
-      const otpInput = page.locator('iframe').first().contentFrame().locator('input[name*="otp" i], input[placeholder*="otp" i]').first();
+      const otpInput = page
+        .locator("iframe")
+        .first()
+        .contentFrame()
+        .locator('input[name*="otp" i], input[placeholder*="otp" i]')
+        .first();
       const hasOtp = await otpInput.isVisible({ timeout: 2500 }).catch(() => false);
       if (!hasOtp) break;
       await otpInput.focus();
       await page.keyboard.type("1234", { delay: 50 });
-      const submitOtp = page.locator('iframe').first().contentFrame().getByRole("button", { name: /submit|verify|proceed/i }).first();
+      const submitOtp = page
+        .locator("iframe")
+        .first()
+        .contentFrame()
+        .getByRole("button", { name: /submit|verify|proceed/i })
+        .first();
       await submitOtp.click({ force: true }).catch(() => {});
       await page.waitForTimeout(4000);
     }
 
     // Some test flows show a "Simulate Success" or "Success" bank page — click any success button
     for (let attempt = 0; attempt < 5; attempt++) {
-      const successBtn = page.locator('iframe').first().contentFrame().getByRole("button", { name: /success|approve|allow/i }).first();
+      const successBtn = page
+        .locator("iframe")
+        .first()
+        .contentFrame()
+        .getByRole("button", { name: /success|approve|allow/i })
+        .first();
       const has = await successBtn.isVisible({ timeout: 2500 }).catch(() => false);
       if (!has) break;
       await successBtn.click({ force: true }).catch(() => {});
