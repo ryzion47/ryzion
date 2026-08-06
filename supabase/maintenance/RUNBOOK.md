@@ -48,6 +48,36 @@ Then apply `01-FIX-anon-column-scope.sql`.
 
 Skip steps 1–3 below.
 
+### Path C — rebuild from scratch (fastest, if the data is expendable)
+
+If the environment holds nothing worth keeping, do not untangle it. Run
+`05-REBUILD-from-scratch.sql` in the SQL editor: it drops `public`, replays all 55
+migrations, applies both grant fixes, re-seeds the superadmin and fills in CLI
+history — one transaction, all or nothing.
+
+Use this when a project is on Path B but empty, which is faster and leaves a
+schema provably identical to the repo rather than merely reconciled with it.
+
+It needs no CLI link and no database password, so it is the only option for an
+environment in a Supabase account this machine cannot reach.
+
+**`auth.users` survives** — it is a different schema. Logins keep working. The
+_authority_ does not: `has_role()` reads `public.user_roles`, so without section 4
+you can sign in and still get `Forbidden — Platform Administration access
+required` everywhere. Section 4 grants superadmin to every surviving auth user,
+which is right for a single-account project and wrong for any other; read it
+before running.
+
+The file is generated. Do not hand-edit:
+
+```bash
+node src/scripts/build_rebuild_sql.mjs
+```
+
+The generator refuses to write unless every chunk parses and the output holds
+exactly one `BEGIN`/`COMMIT` — an embedded `COMMIT` from one of the fix scripts
+would close the outer transaction and silently forfeit rollback.
+
 ### Path B — partially migrated (base tables exist, some items PENDING)
 
 This is dev's situation. Follow steps 1–3 in order. **Do not run `supabase db push`** —
