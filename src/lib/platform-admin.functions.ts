@@ -1262,13 +1262,34 @@ export const adminListInvitationAccounts = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    // No PostgREST embed here: invitation_accounts.user_id references
+    // auth.users(id), not public.profiles(id), so there is no FK for PostgREST to
+    // follow and `profiles:user_id(...)` fails with "Could not find a relationship
+    // ... in the schema cache" on every call. Fetch and join in JS, the same shape
+    // adminListUsers uses. The `profiles` key is preserved because the console
+    // reads acc.profiles?.email.
     const { data: accounts, error } = await admin
       .from("invitation_accounts")
-      .select("*, profiles:user_id(email, full_name)")
+      .select("*")
       .order("created_at", { ascending: false });
 
     if (error) throw new Error(error.message);
-    return accounts || [];
+    if (!accounts?.length) return [];
+
+    const userIds = [...new Set(accounts.map((a: any) => a.user_id).filter(Boolean))];
+    const { data: profiles } = userIds.length
+      ? await admin.from("profiles").select("id, email, full_name").in("id", userIds)
+      : { data: [] };
+
+    const profileMap = new Map<string, { email: string | null; full_name: string | null }>();
+    (profiles ?? []).forEach((p: any) =>
+      profileMap.set(p.id, { email: p.email ?? null, full_name: p.full_name ?? null }),
+    );
+
+    return accounts.map((a: any) => ({
+      ...a,
+      profiles: profileMap.get(a.user_id) ?? null,
+    }));
   });
 
 export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
