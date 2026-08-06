@@ -25,6 +25,7 @@ import {
 import { resolvePromotion } from "@/lib/promotion";
 import { STORAGE_TIERS } from "@/lib/pricing.config";
 import { checkSlugAvailability } from "@/lib/invitation.functions";
+import { toast } from "sonner";
 
 function loadRazorpay() {
   return new Promise((resolve) => {

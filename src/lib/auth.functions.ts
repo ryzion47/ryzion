@@ -1175,6 +1175,12 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       role: "admin" as any,
     });
 
+    // Declared here rather than below: the storage block reads it, and leaving the
+    // declaration further down put line ~1186 in the temporal dead zone, throwing
+    // "Cannot access 'billingPeriod' before initialization" — after the customer
+    // had already paid.
+    const billingPeriod = signupData.billing;
+
     let totalStorageGb = 500;
     let storagePrice = 0;
     if (signupData.storage) {
@@ -1204,7 +1210,6 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
 
     // 9. Resolve pricing to create subscriptions entry
     const planId = signupData.plan.toLowerCase();
-    const billingPeriod = signupData.billing;
     const { resolvePromotion } = await import("./promotion");
     const pricing = resolvePromotion(planId, billingPeriod);
     const amount = pricing.finalPrice + storagePrice;
