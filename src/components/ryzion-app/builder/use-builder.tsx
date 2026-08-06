@@ -11,10 +11,15 @@ import {
   THEME_PRESETS,
   instantiateTemplate,
   applyTemplateToDocument,
+  syncDocumentWithAccount,
   WEBSITE_TEMPLATES,
 } from "@/lib/builder-types";
 import { useQuery } from "@tanstack/react-query";
-import { getBuilderDocument, updateBuilderDocument, getInvitationAccount } from "@/lib/invitation.functions";
+import {
+  getBuilderDocument,
+  updateBuilderDocument,
+  getInvitationAccount,
+} from "@/lib/invitation.functions";
 
 export type Device = "desktop" | "tablet" | "mobile";
 
@@ -212,7 +217,8 @@ interface BuilderApi {
   dispatch: React.Dispatch<Action>;
   selected: BuilderSection | null;
   saveNow: () => Promise<void>;
-  useTemplate: (templateId: string) => Promise<void>;
+  /** Resolves to the newly built document, or `null` if `templateId` is unknown. */
+  applyTemplate: (templateId: string) => Promise<BuilderDocument | null>;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
@@ -264,51 +270,7 @@ export function BuilderProvider({
 
         // Heal baseDoc on the client-side using account columns
         if (account) {
-          baseDoc.sections = (baseDoc.sections || []).map((sec: any) => {
-            if (sec.type === "HERO") {
-              const nameA = String(sec.data?.nameA || "").trim();
-              const nameB = String(sec.data?.nameB || "").trim();
-              const dateLabel = String(sec.data?.dateLabel || "").trim();
-              const venueLine = String(sec.data?.venueLine || "").trim();
-
-              if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
-                if (sec.data) sec.data.nameA = account.bride_name || "Bride";
-              }
-              if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
-                if (sec.data) sec.data.nameB = account.groom_name || "Groom";
-              }
-              if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
-                const formattedDate = account.event_date
-                  ? new Date(account.event_date).toLocaleDateString(undefined, {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })
-                  : "Select Wedding Date";
-                if (sec.data) sec.data.dateLabel = formattedDate;
-              }
-              if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
-                if (sec.data) sec.data.venueLine = account.venue_address || "The Leela Palace, Bengaluru";
-              }
-            }
-            if (sec.type === "COUNTDOWN") {
-              const target = String(sec.data?.target || "").trim();
-              if (!target && account.event_date) {
-                if (sec.data) sec.data.target = account.event_date;
-              }
-            }
-            if (sec.type === "COUPLE") {
-              const people = sec.data?.people || [];
-              if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
-                people[0].name = account.bride_name || "Bride";
-              }
-              if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
-                people[1].name = account.groom_name || "Groom";
-              }
-            }
-            return sec;
-          });
+          baseDoc = syncDocumentWithAccount(baseDoc, account);
         }
 
         // Check for previewTemplate parameter in URL
@@ -332,7 +294,7 @@ export function BuilderProvider({
       .catch((err) => {
         console.error("Error loading builder document, using fallback:", err);
         if (cancelled) return;
-        
+
         let baseDoc = defaultDocument();
         if (account) {
           baseDoc = applyTemplateToDocument(baseDoc, WEBSITE_TEMPLATES[0]!, account);
@@ -353,16 +315,19 @@ export function BuilderProvider({
   const stateRef = React.useRef(state);
   stateRef.current = state;
 
-  const useTemplate = React.useCallback(async (templateId: string) => {
-    const s = stateRef.current;
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
-    if (tpl) {
-      const doc = applyTemplateToDocument(s.doc, tpl, account);
-      dispatch({ type: "replace-doc", doc, keepHistory: true });
-      return doc;
-    }
-    return null;
-  }, [account]);
+  const applyTemplate = React.useCallback(
+    async (templateId: string) => {
+      const s = stateRef.current;
+      const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+      if (tpl) {
+        const doc = applyTemplateToDocument(s.doc, tpl, account);
+        dispatch({ type: "replace-doc", doc, keepHistory: true });
+        return doc;
+      }
+      return null;
+    },
+    [account],
+  );
 
   const saveNow = React.useCallback(async () => {
     const s = stateRef.current;
@@ -374,20 +339,20 @@ export function BuilderProvider({
     const params = new URLSearchParams(window.location.search);
     const pTplId = params.get("previewTemplate");
     if (pTplId) {
-      const newDoc = await useTemplate(pTplId);
+      const newDoc = await applyTemplate(pTplId);
       if (newDoc) docToSave = newDoc;
       window.history.replaceState({}, "", window.location.pathname);
     }
 
     dispatch({ type: "save-start" });
     try {
-      await updateBuilderDocument({ data: { doc: docToSave } });
+      await updateBuilderDocument({ data: { doc: docToSave, invitationId } });
       dispatch({ type: "save-done", savedAt: new Date().toLocaleTimeString() });
     } catch (err) {
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, [useTemplate]);
+  }, [applyTemplate, invitationId]);
 
   // Autosave when dirty
   React.useEffect(() => {
@@ -422,8 +387,8 @@ export function BuilderProvider({
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
 
   const value = React.useMemo<BuilderApi>(
-    () => ({ state, dispatch, selected, saveNow, useTemplate }),
-    [state, selected, saveNow, useTemplate],
+    () => ({ state, dispatch, selected, saveNow, applyTemplate }),
+    [state, selected, saveNow, applyTemplate],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;

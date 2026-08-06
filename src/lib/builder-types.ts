@@ -706,6 +706,54 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
   return doc;
 }
 
+/**
+ * A person entry inside a COUPLE or CONTACT section's `people` array.
+ * Every field is optional — sections are user-edited and may be partially filled.
+ */
+export type SectionPerson = {
+  name?: string;
+  role?: string;
+  bio?: string;
+  image?: string;
+  phone?: string;
+};
+
+/**
+ * `BuilderSection.data` is an open `Record<string, unknown>`, so every read has to
+ * narrow. These two readers are the only sanctioned way to pull typed values out of
+ * it — they return the declared type or a safe empty value, never a cast.
+ */
+function readString(data: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = data?.[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function readPeople(data: Record<string, unknown> | undefined): SectionPerson[] {
+  const value = data?.people;
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is SectionPerson => typeof entry === "object" && entry !== null,
+  );
+}
+
+/**
+ * A real (non-placeholder) hero value always wins. Otherwise fall back to the account
+ * column, then to whatever the hero held, then to the seed default.
+ *
+ * `isPlaceholder` returns true for empty input, so the first branch can only be taken
+ * when `heroValue` is a genuine string — the `heroValue &&` guard is what lets the
+ * compiler see that, and never changes the outcome.
+ */
+function resolveHeroValue(
+  heroValue: string | undefined,
+  accValue: string | null | undefined,
+  isPlaceholder: (value: string | undefined) => boolean,
+  fallback: string,
+): string {
+  if (heroValue && !isPlaceholder(heroValue)) return heroValue;
+  return accValue || heroValue || fallback;
+}
+
 export function applyTemplateToDocument(
   currentDoc: BuilderDocument,
   tpl: WebsiteTemplateDef,
@@ -716,19 +764,41 @@ export function applyTemplateToDocument(
     venue_address?: string | null;
   },
 ): BuilderDocument {
-  const newTheme = JSON.parse(
+  const newTheme: WebsiteTheme = JSON.parse(
     JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"]),
   );
 
-  // 1. Resolve names, date, and venue from either accContext OR existing HERO section in currentDoc
+  // 1. Resolve names, date, and venue from existing HERO section in currentDoc OR accContext
   const heroSec = currentDoc.sections?.find((s) => s.type === "HERO");
-  const bride = accContext?.bride_name || heroSec?.data?.nameA || "Bride";
-  const groom = accContext?.groom_name || heroSec?.data?.nameB || "Groom";
-  const dateVal = accContext?.event_date || heroSec?.data?.dateLabel || "Select Wedding Date";
-  const venue = accContext?.venue_address || heroSec?.data?.venueLine || "Enter Venue";
+  const heroNameA = readString(heroSec?.data, "nameA");
+  const heroNameB = readString(heroSec?.data, "nameB");
+  const heroDate = readString(heroSec?.data, "dateLabel");
+  const heroVenue = readString(heroSec?.data, "venueLine");
+
+  const isPlaceholderName = (n?: string) =>
+    !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
+  const isPlaceholderDate = (d?: string) =>
+    !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
+  const isPlaceholderVenue = (v?: string) =>
+    !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
+
+  const bride = resolveHeroValue(heroNameA, accContext?.bride_name, isPlaceholderName, "Bride");
+  const groom = resolveHeroValue(heroNameB, accContext?.groom_name, isPlaceholderName, "Groom");
+  const dateVal = resolveHeroValue(
+    heroDate,
+    accContext?.event_date,
+    isPlaceholderDate,
+    "Select Wedding Date",
+  );
+  const venue = resolveHeroValue(
+    heroVenue,
+    accContext?.venue_address,
+    isPlaceholderVenue,
+    "Enter Venue",
+  );
 
   // 2. Loop through sections, apply fonts AND enforce that they have the custom names/dates prefilled
-  const updatedSections = (currentDoc.sections || []).map((sec) => {
+  const updatedSections: BuilderSection[] = (currentDoc.sections || []).map((sec) => {
     const updatedSec = {
       ...sec,
       style: {
@@ -751,7 +821,7 @@ export function applyTemplateToDocument(
 
     // If it's a COUPLE section, ensure bio/names are populated
     if (updatedSec.type === "COUPLE") {
-      const people = updatedSec.data?.people || [];
+      const people = readPeople(updatedSec.data);
       if (people[0]) people[0].name = bride;
       if (people[1]) people[1].name = groom;
       updatedSec.data = {
@@ -796,15 +866,17 @@ export function applyTemplateToDocument(
         newSec.data.target = dateVal || "";
       }
       if (type === "COUPLE") {
-        if (newSec.data.people?.[0]) newSec.data.people[0].name = bride;
-        if (newSec.data.people?.[1]) newSec.data.people[1].name = groom;
+        const people = readPeople(newSec.data);
+        if (people[0]) people[0].name = bride;
+        if (people[1]) people[1].name = groom;
+        newSec.data.people = people;
       }
       if (type === "FOOTER") {
         const cleanBride = String(bride).replace(/\s+/g, "");
         const cleanGroom = String(groom).replace(/\s+/g, "");
         newSec.data.hashtag = `#${cleanBride}And${cleanGroom}`;
       }
-      updatedSections.push(newSec as any);
+      updatedSections.push(newSec);
     }
   }
 
@@ -813,4 +885,111 @@ export function applyTemplateToDocument(
     theme: newTheme,
     sections: updatedSections,
   };
+}
+
+export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): BuilderDocument {
+  if (!doc) return doc;
+  if (!acc) return doc;
+
+  const isPlaceholderName = (n?: string) =>
+    !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
+  const isPlaceholderDate = (d?: string) =>
+    !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
+  const isPlaceholderVenue = (v?: string) => !v || v === "Enter Venue";
+
+  const updatedDoc = JSON.parse(JSON.stringify(doc));
+
+  const bride = acc.bride_name && acc.bride_name.trim() !== "" ? acc.bride_name.trim() : null;
+  const groom = acc.groom_name && acc.groom_name.trim() !== "" ? acc.groom_name.trim() : null;
+  const venue =
+    acc.venue_address && acc.venue_address.trim() !== "" ? acc.venue_address.trim() : null;
+  const eventDate = acc.event_date && acc.event_date.trim() !== "" ? acc.event_date.trim() : null;
+
+  let formattedDateLabel = "";
+  if (eventDate) {
+    if (eventDate.includes("-")) {
+      const parsed = new Date(eventDate);
+      formattedDateLabel = !isNaN(parsed.getTime())
+        ? parsed.toLocaleDateString(undefined, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : eventDate;
+    } else {
+      formattedDateLabel = eventDate;
+    }
+  }
+
+  updatedDoc.sections = (updatedDoc.sections || []).map((sec: any) => {
+    if (sec.type === "HERO") {
+      const curA = sec.data?.nameA;
+      const curB = sec.data?.nameB;
+
+      const dateVal =
+        isPlaceholderDate(sec.data?.dateLabel) && formattedDateLabel
+          ? formattedDateLabel
+          : sec.data?.dateLabel || formattedDateLabel;
+
+      const venueVal =
+        isPlaceholderVenue(sec.data?.venueLine) && venue ? venue : sec.data?.venueLine || venue;
+
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          nameA: isPlaceholderName(curA) && bride ? bride : curA || bride || "Bride",
+          nameB: isPlaceholderName(curB) && groom ? groom : curB || groom || "Groom",
+          dateLabel: dateVal,
+          venueLine: venueVal,
+        },
+      };
+    }
+
+    if (sec.type === "COUNTDOWN") {
+      const curTarget = sec.data?.target;
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          target: eventDate || curTarget || "2026-12-25",
+        },
+      };
+    }
+
+    if (sec.type === "VENUE") {
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          venueName:
+            isPlaceholderVenue(sec.data?.venueName) && venue ? venue : sec.data?.venueName || venue,
+          address:
+            isPlaceholderVenue(sec.data?.address) && venue ? venue : sec.data?.address || venue,
+        },
+      };
+    }
+
+    if (sec.type === "COUPLE" && sec.data?.people) {
+      const finalBride = bride || "Bride";
+      const finalGroom = groom || "Groom";
+      const people = (sec.data.people || []).map((p: any, idx: number) => {
+        if (idx === 0 && (isPlaceholderName(p.name) || !p.name)) return { ...p, name: finalBride };
+        if (idx === 1 && (isPlaceholderName(p.name) || !p.name)) return { ...p, name: finalGroom };
+        return p;
+      });
+      return {
+        ...sec,
+        data: {
+          ...sec.data,
+          people,
+        },
+      };
+    }
+
+    return sec;
+  });
+
+  return updatedDoc;
 }

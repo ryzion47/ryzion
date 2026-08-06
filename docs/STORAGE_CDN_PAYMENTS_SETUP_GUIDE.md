@@ -1,6 +1,7 @@
 # Ryzion — Backblaze B2, Cloudflare CDN & Razorpay Payment Setup Guide
 
 This guide details the complete architecture, setup process, and configuration required for:
+
 1. **Backblaze B2 Storage** (S3-compatible bucket for direct client uploads via short-TTL presigned URLs).
 2. **Cloudflare CDN** (Edge delivery with zero egress fees via Cloudflare + Backblaze Bandwidth Alliance).
 3. **Razorpay Payment Gateway** (Online payments, client milestone tracking, invoice payments, and webhooks).
@@ -12,6 +13,7 @@ This guide details the complete architecture, setup process, and configuration r
 Backblaze B2 acts as the primary object store for user-uploaded assets (galleries, client photos, contract PDFs, avatars, and proposals).
 
 ### Step 1.1: Create a B2 Bucket
+
 1. Log in to [Backblaze B2 Console](https://www.backblaze.com/b2/cloud-storage.html).
 2. Go to **Buckets** -> **Create a Bucket**.
 3. Name your bucket (e.g., `ryzion-media-prod`).
@@ -20,6 +22,7 @@ Backblaze B2 acts as the primary object store for user-uploaded assets (gallerie
 6. Note down your bucket **Endpoint** (e.g., `s3.us-west-004.backblazeb2.com`) and **Region** (`us-west-004`).
 
 ### Step 1.2: Generate Application Keys
+
 1. Go to **Application Keys** -> **Add a New Application Key**.
 2. Key Name: `ryzion-app-key`.
 3. Allow Access to Bucket(s): Select your bucket (`ryzion-media-prod`).
@@ -27,29 +30,17 @@ Backblaze B2 acts as the primary object store for user-uploaded assets (gallerie
 5. Copy the generated **keyID** and **applicationKey** (Secret).
 
 ### Step 1.3: Set CORS Rules on Bucket
+
 Run the following CORS configuration (or set via B2 CLI) so browsers can directly `PUT` files using presigned URLs:
 
 ```json
 [
   {
     "corsRuleName": "AllowBrowserDirectUploads",
-    "allowedOrigins": [
-      "https://yourdomain.com",
-      "http://localhost:3000",
-      "http://localhost:8080"
-    ],
-    "allowedOperations": [
-      "s3_get",
-      "s3_put",
-      "s3_delete",
-      "s3_head"
-    ],
-    "allowedHeaders": [
-      "*"
-    ],
-    "exposeHeaders": [
-      "ETag"
-    ],
+    "allowedOrigins": ["https://yourdomain.com", "http://localhost:3000", "http://localhost:8080"],
+    "allowedOperations": ["s3_get", "s3_put", "s3_delete", "s3_head"],
+    "allowedHeaders": ["*"],
+    "exposeHeaders": ["ETag"],
     "maxAgeSeconds": 3600
   }
 ]
@@ -62,6 +53,7 @@ Run the following CORS configuration (or set via B2 CLI) so browsers can directl
 By placing Cloudflare CDN in front of Backblaze B2, all file downloads benefit from Cloudflare's global edge caching, faster delivery, and **$0 bandwidth egress fees** via the Cloudflare-Backblaze Bandwidth Alliance.
 
 ### Step 2.1: Add a CNAME Record in Cloudflare
+
 1. Log in to your [Cloudflare Dashboard](https://dash.cloudflare.com).
 2. Select your domain (e.g., `yourdomain.com`).
 3. Go to **DNS** -> **Records** -> **Add Record**.
@@ -71,7 +63,9 @@ By placing Cloudflare CDN in front of Backblaze B2, all file downloads benefit f
    - **Proxy Status**: `Proxied (Orange Cloud)`
 
 ### Step 2.2: Configure Cloudflare Transform / Rewrite Rules (Optional)
+
 If your bucket requires bucket path rewriting (e.g. mapping `cdn.yourdomain.com/<file>` to `f004.backblazeb2.com/file/ryzion-media-prod/<file>`):
+
 1. In Cloudflare, go to **Rules** -> **Transform Rules** -> **URL Rewrite**.
 2. Create a rule:
    - **Rule Name**: `Rewrite B2 Bucket Path`
@@ -79,6 +73,7 @@ If your bucket requires bucket path rewriting (e.g. mapping `cdn.yourdomain.com/
    - **Path Rewrite**: Dynamic -> `concat("/file/ryzion-media-prod", http.request.uri.path)`
 
 ### Step 2.3: Set Caching & SSL Rules
+
 1. **SSL/TLS**: Set mode to **Full** or **Full (strict)**.
 2. **Caching**: Set Browser Cache TTL to 4 hours or higher for static media assets.
 
@@ -89,12 +84,14 @@ If your bucket requires bucket path rewriting (e.g. mapping `cdn.yourdomain.com/
 Razorpay processes invoice payments, subscription orders, and project milestone payments.
 
 ### Step 3.1: Get API Keys
+
 1. Log in to [Razorpay Dashboard](https://dashboard.razorpay.com).
 2. For testing: Use **Test Mode**. For live production: Use **Live Mode**.
 3. Go to **Account & Settings** -> **API Keys** -> **Generate Key**.
 4. Save `RAZORPAY_KEY_ID` (starts with `rzp_test_` or `rzp_live_`) and `RAZORPAY_KEY_SECRET`.
 
 ### Step 3.2: Configure Webhooks
+
 1. In Razorpay Dashboard, go to **Account & Settings** -> **Webhooks** -> **Add New Webhook**.
 2. **Webhook URL**: `https://yourdomain.com/api/public/webhooks/razorpay`
 3. **Secret**: Enter a secure random string (e.g., `rzp_wh_sec_987654321`).
@@ -136,6 +133,7 @@ VITE_APP_ENV="development" # Set to "production" in production
 ## 5. Architectural & Code Flow
 
 ### Storage & CDN Flow (`src/storage/` & `src/lib/storage.functions.ts`)
+
 1. **Client Upload**:
    - Frontend calls `requestUploadUrl({ module: 'gallery', filename: 'photo.jpg', contentType: 'image/jpeg' })`.
    - Server checks rate limit and org storage quota.
@@ -147,6 +145,7 @@ VITE_APP_ENV="development" # Set to "production" in production
    - If `CLOUDFLARE_CDN_URL` is set, the asset URL is generated through Cloudflare (`https://cdn.yourdomain.com/<key>?X-Amz-Expires=900...`), serving cached edge content to end users.
 
 ### Payment Flow (`src/lib/invitation.functions.ts` & `webhooks.razorpay.ts`)
+
 1. Client initiates checkout.
 2. Server function creates Razorpay order (`/v1/orders`) and returns `razorpayOrderId` and `keyId`.
 3. Client opens Razorpay Modal SDK and completes payment.

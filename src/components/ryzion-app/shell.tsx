@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef, Component, type ReactNode } from 
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
+import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
 import { OperatorThemeScope, useOperatorTheme } from "@/components/ryzion-app/theme-scope";
 import {
   ModuleRegistryProvider,
@@ -15,7 +16,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
-import { detectDomainContext, getHostname, getDomainUrl, isSubdomainEnvironment, shouldUseSubdomains } from "../../lib/domain";
+import {
+  detectDomainContext,
+  getHostname,
+  getDomainUrl,
+  isSubdomainEnvironment,
+  shouldUseSubdomains,
+} from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -46,6 +53,7 @@ import {
   Rocket,
   UserCog,
   Loader2,
+  Lock,
 } from "lucide-react";
 
 // Global cache for session user data to avoid redundant API queries and loading states on page transitions
@@ -108,7 +116,9 @@ export function useSessionUser() {
         const [{ data: profile }, { data: roles }] = await Promise.all([
           supabase
             .from("profiles")
-            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id")
+            .select(
+              "id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id",
+            )
             .eq("id", authUser.id)
             .maybeSingle(),
           supabase.from("user_roles").select("role").eq("user_id", authUser.id),
@@ -129,7 +139,9 @@ export function useSessionUser() {
         if (impersonatedEmail) {
           const { data: impProfile } = await supabase
             .from("profiles")
-            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id")
+            .select(
+              "id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id",
+            )
             .eq("email", impersonatedEmail)
             .maybeSingle();
 
@@ -451,7 +463,10 @@ export function Layout({
         }
       } else if (user.user_type === "INVITATION") {
         (async () => {
-          const { data: orgs } = await supabase.from("organization_members").select("role").eq("user_id", user.id);
+          const { data: orgs } = await supabase
+            .from("organization_members")
+            .select("role")
+            .eq("user_id", user.id);
           const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
           if (isClientRole) {
             if (context !== "client") {
@@ -519,13 +534,19 @@ export function Layout({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const isPaid = user?.org_settings?.is_paid === true;
+  const isInvitationPaid =
+    (user as any)?.invitation_account?.payment_status === "paid" ||
+    (user as any)?.payment_status === "paid" ||
+    (user as any)?.invitation_payment_status === "paid";
+  const isPaid = user?.org_settings?.is_paid === true || isInvitationPaid;
   const isSuperadmin = user?.role === "superadmin";
   const createdAtTime = user?.org_created_at ? new Date(user.org_created_at).getTime() : null;
-  const daysSinceCreation = createdAtTime ? (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24) : 0;
+  const daysSinceCreation = createdAtTime
+    ? (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24)
+    : 0;
   const isTrialActive = createdAtTime ? daysSinceCreation < 15 : true;
   const daysRemaining = createdAtTime ? Math.max(0, Math.ceil(15 - daysSinceCreation)) : 15;
-  const isExpired = !isPaid && !isSuperadmin && !isTrialActive;
+  const isExpired = !isPaid && !isSuperadmin && !isTrialActive && !path.startsWith("/invitations");
 
   if (!authChecked || !authed || loading || !user || isRedirecting) {
     return (
@@ -574,7 +595,8 @@ export function Layout({
                         Workspace Suspended
                       </h2>
                       <p className="text-sm text-white/50 leading-relaxed">
-                        Your 15-day free trial has expired. To activate your workspace and continue using Ryzion, please request a Creator or Studio subscription plan.
+                        Your 15-day free trial has expired. To activate your workspace and continue
+                        using Ryzion, please request a Creator or Studio subscription plan.
                       </p>
                     </div>
 
@@ -604,6 +626,27 @@ export function Layout({
     );
   }
 
+  const ROUTE_PERMISSION_MAP: Record<string, keyof UserPermissions> = {
+    "/app/crm": "canUseCRM",
+    "/app/proposals": "canUseCRM",
+    "/app/builder": "canUseWebsiteBuilder",
+    "/app/gallery": "canUseGallery",
+    "/app/clients": "canUseClientPortal",
+    "/app/client-portal": "canUseClientPortal",
+    "/app/team": "canUseStaffPortal",
+    "/app/staff-portal": "canUseStaffPortal",
+    "/app/finance": "canUseFinance",
+    "/app/payroll": "canUsePayroll",
+    "/app/attendance": "canUseAttendance",
+    "/app/automation": "canUseAutomation",
+    "/app/ai": "canUseCRM",
+  };
+
+  const planPerms = getPermissionsForPlan(user?.plan || "FREE");
+  const targetPrefix = Object.keys(ROUTE_PERMISSION_MAP).find((prefix) => path.startsWith(prefix));
+
+  const isFeatureLocked = targetPrefix ? !planPerms[ROUTE_PERMISSION_MAP[targetPrefix]] : false;
+
   return (
     <ErrorBoundary>
       <OperatorThemeScope>
@@ -626,25 +669,61 @@ export function Layout({
                     breadcrumb={breadcrumb}
                   />
                   <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">
-                    {!isPaid && !isSuperadmin && isTrialActive && (
-                      <div className="mb-6 rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-xs flex items-center justify-between text-amber-200 gap-4">
-                        <div className="flex items-center gap-2.5">
-                          <Clock className="h-4 w-4 text-amber-400 shrink-0" />
-                          <span>
-                            <strong>Trial Mode:</strong> You have{" "}
-                            <strong className="text-amber-300">{daysRemaining} days</strong> remaining on your free trial
-                            (5GB storage cap).
-                          </span>
+                    {!isPaid &&
+                      !isSuperadmin &&
+                      isTrialActive &&
+                      !path.startsWith("/invitations") && (
+                        <div className="mb-6 rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-xs flex items-center justify-between text-amber-200 gap-4">
+                          <div className="flex items-center gap-2.5">
+                            <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+                            <span>
+                              <strong>Trial Mode:</strong> You have{" "}
+                              <strong className="text-amber-300">{daysRemaining} days</strong>{" "}
+                              remaining on your free trial (5GB storage cap).
+                            </span>
+                          </div>
+                          <a
+                            href={`mailto:sales@ryzion.site?subject=Upgrade Ryzion Workspace - ${user?.email}&body=Requesting Creator/Studio plan activation.`}
+                            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition shrink-0"
+                          >
+                            Upgrade Plan
+                          </a>
                         </div>
-                        <a
-                          href={`mailto:sales@ryzion.site?subject=Upgrade Ryzion Workspace - ${user?.email}&body=Requesting Creator/Studio plan activation.`}
-                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition shrink-0"
-                        >
-                          Upgrade Plan
-                        </a>
+                      )}
+                    {isFeatureLocked ? (
+                      <div className="relative min-h-[500px] flex items-center justify-center">
+                        <div className="absolute inset-0 blur-md pointer-events-none select-none opacity-20">
+                          {children}
+                        </div>
+                        <div className="relative z-10 max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
+                          <div className="mx-auto h-14 w-14 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400 animate-pulse">
+                            <Lock className="h-6 w-6" />
+                          </div>
+                          <div className="space-y-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">
+                              <Sparkles className="h-3 w-3" /> Upgrade Required
+                            </span>
+                            <h3 className="text-2xl font-bold tracking-tight text-white">
+                              Feature Locked
+                            </h3>
+                            <p className="text-xs text-white/50 leading-relaxed">
+                              This module is not available on your current plan. Upgrade to the{" "}
+                              <strong>Studio</strong> plan to unlock premium features like CRM,
+                              website building, client galleries, and staff portals.
+                            </p>
+                          </div>
+                          <Link
+                            to="/app/settings"
+                            search={{ tab: "billing" }}
+                            className="block w-full rounded-xl bg-purple-600 hover:bg-purple-500 text-white py-3 text-xs font-bold shadow-lg transition-all text-center"
+                          >
+                            Upgrade Subscription
+                          </Link>
+                        </div>
                       </div>
+                    ) : (
+                      children
                     )}
-                    {children}
                   </main>
                 </div>
               </div>
@@ -751,7 +830,6 @@ function Sidebar({ activePath }: { activePath: string }) {
       { id: "dashboard", label: "Dashboard", href: "/invitations", icon: Sparkles },
       { id: "templates", label: "Templates", href: "/invitations/templates", icon: Palette },
       { id: "builder", label: "Builder", href: "/invitations/builder", icon: Briefcase },
-      { id: "gallery", label: "Gallery", href: "/invitations/gallery", icon: ImageIcon },
       { id: "guests", label: "Guests", href: "/invitations/guests", icon: Users },
       { id: "rsvp", label: "RSVP", href: "/invitations/rsvp", icon: Mail },
       { id: "publish", label: "Publish", href: "/invitations/publish", icon: Rocket },
@@ -1087,9 +1165,7 @@ function Topbar({
 
   const isInvitation = user.user_type === "INVITATION";
 
-  const displayBreadcrumb = isInvitation
-    ? breadcrumb.filter((b) => b !== "Studio")
-    : breadcrumb;
+  const displayBreadcrumb = isInvitation ? breadcrumb.filter((b) => b !== "Studio") : breadcrumb;
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--op-line)] bg-[var(--op-bg)]/70 backdrop-blur-xl">
@@ -1137,7 +1213,7 @@ function NotificationsMenu({ user }: { user: any }) {
 
   useEffect(() => {
     if (!user?.id) return;
-    
+
     const fetchNotifications = async () => {
       try {
         const { data, error } = await (supabase as any)
@@ -1167,7 +1243,7 @@ function NotificationsMenu({ user }: { user: any }) {
         },
         () => {
           fetchNotifications();
-        }
+        },
       )
       .subscribe();
 
@@ -1205,9 +1281,7 @@ function NotificationsMenu({ user }: { user: any }) {
       .update({ read: true })
       .eq("id", id);
     if (!error) {
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-      );
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
       setUnreadCount((c) => Math.max(0, c - 1));
     }
   };
@@ -1264,16 +1338,16 @@ function NotificationsMenu({ user }: { user: any }) {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className={`text-[12px] font-medium leading-snug ${n.read ? "text-white/70" : "text-white"}`}>
+                      <span
+                        className={`text-[12px] font-medium leading-snug ${n.read ? "text-white/70" : "text-white"}`}
+                      >
                         {n.title}
                       </span>
                       {!n.read && (
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--op-brand)] mt-1.5" />
                       )}
                     </div>
-                    <p className="mt-1 text-[11px] text-white/40 leading-relaxed">
-                      {n.message}
-                    </p>
+                    <p className="mt-1 text-[11px] text-white/40 leading-relaxed">{n.message}</p>
                     <div className="mt-1.5 text-[9.5px] text-white/30">
                       {new Date(n.created_at).toLocaleDateString(undefined, {
                         month: "short",
@@ -1352,8 +1426,20 @@ function DashboardContent() {
     conversion: 0,
     pipeline: [
       { name: "New", count: 0, value: "₹0.0L", tone: "from-white/10", rawItems: [] as any[] },
-      { name: "Qualified", count: 0, value: "₹0.0L", tone: "from-[var(--op-brand)]/25", rawItems: [] as any[] },
-      { name: "Proposal", count: 0, value: "₹0.0L", tone: "from-[#a855f7]/25", rawItems: [] as any[] },
+      {
+        name: "Qualified",
+        count: 0,
+        value: "₹0.0L",
+        tone: "from-[var(--op-brand)]/25",
+        rawItems: [] as any[],
+      },
+      {
+        name: "Proposal",
+        count: 0,
+        value: "₹0.0L",
+        tone: "from-[#a855f7]/25",
+        rawItems: [] as any[],
+      },
       { name: "Won", count: 0, value: "₹0.0L", tone: "from-emerald-500/25", rawItems: [] as any[] },
     ],
     activities: [] as any[],
@@ -1372,10 +1458,7 @@ function DashboardContent() {
 
     Promise.all([
       // 1. Calendar events today
-      supabase
-        .from("calendar_events")
-        .select("id, event_type")
-        .eq("organization_id", activeOrg.id),
+      supabase.from("calendar_events").select("id, event_type").eq("organization_id", activeOrg.id),
 
       // 2. Invoices (outstanding + revenue)
       supabase
@@ -1397,181 +1480,192 @@ function DashboardContent() {
         .order("event_date", { ascending: true }),
 
       // 5. Storage used bytes
-      supabase
-        .from("storage_assets")
-        .select("bytes")
-        .eq("organization_id", activeOrg.id),
+      supabase.from("storage_assets").select("bytes").eq("organization_id", activeOrg.id),
 
       // 6. CRM leads & stages (for conversion, pipeline and activities)
       (supabase as any)
         .from("crm_leads")
-        .select("id, budget_amount, stage_id, couple_name, created_at, source, city, is_album_submitted")
+        .select(
+          "id, budget_amount, stage_id, couple_name, created_at, source, city, is_album_submitted",
+        )
         .eq("organization_id", activeOrg.id),
       supabase
         .from("crm_stages")
         .select("id, name, is_won, is_lost")
         .eq("organization_id", activeOrg.id)
         .order("position", { ascending: true }),
-    ]).then(([events, invoices, albums, projects, storage, leads, stages]) => {
-      if (!active) return;
+    ])
+      .then(([events, invoices, albums, projects, storage, leads, stages]) => {
+        if (!active) return;
 
-      const evts = events.data ?? [];
-      const invs = invoices.data ?? [];
-      const projs = projects.data ?? [];
-      const strg = storage.data ?? [];
-      const lds: any[] = leads.data ?? [];
-      const stgs = stages.data ?? [];
+        const evts = events.data ?? [];
+        const invs = invoices.data ?? [];
+        const projs = projects.data ?? [];
+        const strg = storage.data ?? [];
+        const lds: any[] = leads.data ?? [];
+        const stgs = stages.data ?? [];
 
-      // Compute shoots count
-      const shootsCount = evts.filter((e) => e.event_type === "shoot").length;
+        // Compute shoots count
+        const shootsCount = evts.filter((e) => e.event_type === "shoot").length;
 
-      // Compute outstanding + paid revenue
-      const outstandingAmount = invs
-        .filter((i) => i.status === "sent" || i.status === "overdue")
-        .reduce((sum, i) => sum + (i.amount ?? 0), 0);
-      const revenueAmount = invs
-        .filter((i) => i.status === "paid")
-        .reduce((sum, i) => sum + (i.amount ?? 0), 0);
+        // Compute outstanding + paid revenue
+        const outstandingAmount = invs
+          .filter((i) => i.status === "sent" || i.status === "overdue")
+          .reduce((sum, i) => sum + (i.amount ?? 0), 0);
+        const revenueAmount = invs
+          .filter((i) => i.status === "paid")
+          .reduce((sum, i) => sum + (i.amount ?? 0), 0);
 
-      // Compute active projects
-      const activeProjectsCount = projs.filter((p) => p.status === "active").length || projs.length;
+        // Compute active projects
+        const activeProjectsCount =
+          projs.filter((p) => p.status === "active").length || projs.length;
 
-      // Compute storage bytes
-      const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+        // Compute storage bytes
+        const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
 
-      // Compute conversion rate
-      const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
-      const lostStageIds = new Set(stgs.filter((s) => s.is_lost).map((s) => s.id));
+        // Compute conversion rate
+        const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
+        const lostStageIds = new Set(stgs.filter((s) => s.is_lost).map((s) => s.id));
 
-      const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
-      const totalLeads = lds.length;
-      const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
+        const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
+        const totalLeads = lds.length;
+        const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
 
-      // Map leads to New, Qualified, Proposal, Won pipeline segments
-      const pipeline = [
-        { name: "New", count: 0, value: 0, tone: "from-white/10", rawItems: [] as any[] },
-        {
-          name: "Qualified",
-          count: 0,
-          value: 0,
-          tone: "from-[var(--op-brand)]/25",
-          rawItems: [] as any[],
-        },
-        { name: "Proposal", count: 0, value: 0, tone: "from-[#a855f7]/25", rawItems: [] as any[] },
-        { name: "Won", count: 0, value: 0, tone: "from-emerald-500/25", rawItems: [] as any[] },
-      ];
+        // Map leads to New, Qualified, Proposal, Won pipeline segments
+        const pipeline = [
+          { name: "New", count: 0, value: 0, tone: "from-white/10", rawItems: [] as any[] },
+          {
+            name: "Qualified",
+            count: 0,
+            value: 0,
+            tone: "from-[var(--op-brand)]/25",
+            rawItems: [] as any[],
+          },
+          {
+            name: "Proposal",
+            count: 0,
+            value: 0,
+            tone: "from-[#a855f7]/25",
+            rawItems: [] as any[],
+          },
+          { name: "Won", count: 0, value: 0, tone: "from-emerald-500/25", rawItems: [] as any[] },
+        ];
 
-      lds.forEach((l) => {
-        const stage = stgs.find((s) => s.id === l.stage_id);
-        const stageName = (stage?.name ?? "").toLowerCase();
-        let idx = 0; // default to New
+        lds.forEach((l) => {
+          const stage = stgs.find((s) => s.id === l.stage_id);
+          const stageName = (stage?.name ?? "").toLowerCase();
+          let idx = 0; // default to New
 
-        if (stage?.is_won) {
-          idx = 3; // Won
-        } else if (
-          stageName.includes("proposal") ||
-          stageName.includes("quote") ||
-          stageName.includes("sent")
-        ) {
-          idx = 2; // Proposal
-        } else if (
-          stageName.includes("qualified") ||
-          stageName.includes("discuss") ||
-          stageName.includes("lead")
-        ) {
-          idx = 1; // Qualified
-        }
+          if (stage?.is_won) {
+            idx = 3; // Won
+          } else if (
+            stageName.includes("proposal") ||
+            stageName.includes("quote") ||
+            stageName.includes("sent")
+          ) {
+            idx = 2; // Proposal
+          } else if (
+            stageName.includes("qualified") ||
+            stageName.includes("discuss") ||
+            stageName.includes("lead")
+          ) {
+            idx = 1; // Qualified
+          }
 
-        pipeline[idx].count++;
-        pipeline[idx].value += l.budget_amount ?? 0;
-        pipeline[idx].rawItems.push({
-          name: l.couple_name,
-          date: l.created_at
-            ? new Date(l.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-            : "—",
+          pipeline[idx].count++;
+          pipeline[idx].value += l.budget_amount ?? 0;
+          pipeline[idx].rawItems.push({
+            name: l.couple_name,
+            date: l.created_at
+              ? new Date(l.created_at).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "—",
+          });
         });
-      });
 
-      const formattedPipeline = pipeline.map((p) => ({
-        ...p,
-        value:
-          p.value >= 100000
-            ? `₹${(p.value / 100000).toFixed(1)}L`
-            : `₹${(p.value / 1000).toFixed(0)}K`,
-        rawItems: p.rawItems.slice(0, 3),
-      }));
+        const formattedPipeline = pipeline.map((p) => ({
+          ...p,
+          value:
+            p.value >= 100000
+              ? `₹${(p.value / 100000).toFixed(1)}L`
+              : `₹${(p.value / 1000).toFixed(0)}K`,
+          rawItems: p.rawItems.slice(0, 3),
+        }));
 
-      // Dynamic Activity Feed
-      const activities: any[] = [];
+        // Dynamic Activity Feed
+        const activities: any[] = [];
 
-      // a. Payments activities
-      invs
-        .filter((i) => i.status === "paid")
-        .slice(0, 2)
-        .forEach((i) => {
+        // a. Payments activities
+        invs
+          .filter((i) => i.status === "paid")
+          .slice(0, 2)
+          .forEach((i) => {
+            activities.push({
+              icon: CheckCircle2,
+              color: "text-emerald-400",
+              text: `${i.client_name ?? "Client"} paid invoice #${i.number}`,
+              time: "1d",
+              sub: `₹${(i.amount ?? 0).toLocaleString()} · paid`,
+            });
+          });
+
+        // b. New leads activities
+        lds.slice(0, 2).forEach((l) => {
+          activities.push({
+            icon: Users,
+            color: "text-purple-400",
+            text: `New lead — ${l.couple_name}`,
+            time: "2d",
+            sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
+          });
+        });
+
+        // c. Album submission activities
+        lds
+          .filter((l) => l.is_album_submitted)
+          .slice(0, 2)
+          .forEach((l) => {
+            activities.push({
+              icon: ImageIcon,
+              color: "text-amber-400",
+              text: `${l.couple_name} submitted album`,
+              time: "1d",
+              sub: "Wedding Album selection complete",
+            });
+          });
+
+        if (activities.length === 0) {
           activities.push({
             icon: CheckCircle2,
-            color: "text-emerald-400",
-            text: `${i.client_name ?? "Client"} paid invoice #${i.number}`,
-            time: "1d",
-            sub: `₹${(i.amount ?? 0).toLocaleString()} · paid`,
+            color: "text-white/40",
+            text: "No recent activity logged.",
+            time: "—",
+            sub: "System is ready",
           });
-        });
+        }
 
-      // b. New leads activities
-      lds.slice(0, 2).forEach((l) => {
-        activities.push({
-          icon: Users,
-          color: "text-purple-400",
-          text: `New lead — ${l.couple_name}`,
-          time: "2d",
-          sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
+        setStats({
+          shootsCount,
+          outstandingAmount,
+          albumsCount: albums.count ?? 0,
+          revenueAmount,
+          activeProjectsCount,
+          storageBytes,
+          conversion,
+          pipeline: formattedPipeline,
+          activities: activities.slice(0, 5),
+          projects: projs.slice(0, 5),
         });
-      });
-
-      // c. Album submission activities
-      lds
-        .filter((l) => l.is_album_submitted)
-        .slice(0, 2)
-        .forEach((l) => {
-          activities.push({
-            icon: ImageIcon,
-            color: "text-amber-400",
-            text: `${l.couple_name} submitted album`,
-            time: "1d",
-            sub: "Wedding Album selection complete",
-          });
-        });
-
-      if (activities.length === 0) {
-        activities.push({
-          icon: CheckCircle2,
-          color: "text-white/40",
-          text: "No recent activity logged.",
-          time: "—",
-          sub: "System is ready",
-        });
-      }
-
-      setStats({
-        shootsCount,
-        outstandingAmount,
-        albumsCount: albums.count ?? 0,
-        revenueAmount,
-        activeProjectsCount,
-        storageBytes,
-        conversion,
-        pipeline: formattedPipeline,
-        activities: activities.slice(0, 5),
-        projects: projs.slice(0, 5),
-      });
-      setLoadingStats(false);
-    }).catch((err) => {
-      console.error("Error loading dashboard stats:", err);
-      if (active) {
         setLoadingStats(false);
-      }
-    });
+      })
+      .catch((err) => {
+        console.error("Error loading dashboard stats:", err);
+        if (active) {
+          setLoadingStats(false);
+        }
+      });
 
     return () => {
       active = false;
@@ -1609,15 +1703,31 @@ function DashboardContent() {
             Good morning, {user?.full_name?.split(" ")[0] ?? "User"}.
           </h1>
           <p className="mt-2 text-[14px] text-white/50">
-            You have <span className="text-white">{stats.shootsCount} {labels.event.toLowerCase()}s scheduled</span>,{" "}
-            <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
-            invoices, and <span className="text-white">{stats.albumsCount} {labels.deliverable.toLowerCase()}</span> active.
+            You have{" "}
+            <span className="text-white">
+              {stats.shootsCount} {labels.event.toLowerCase()}s scheduled
+            </span>
+            , <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
+            invoices, and{" "}
+            <span className="text-white">
+              {stats.albumsCount} {labels.deliverable.toLowerCase()}
+            </span>{" "}
+            active.
           </p>
         </div>
         <div className="flex gap-2">
           <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
-          <QuickButton icon={<Briefcase className="h-3.5 w-3.5" />} label="New project" to="/app/projects" />
-          <QuickButton icon={<Wallet className="h-3.5 w-3.5" />} label="Invoice" to="/app/finance" primary />
+          <QuickButton
+            icon={<Briefcase className="h-3.5 w-3.5" />}
+            label="New project"
+            to="/app/projects"
+          />
+          <QuickButton
+            icon={<Wallet className="h-3.5 w-3.5" />}
+            label="Invoice"
+            to="/app/finance"
+            primary
+          />
         </div>
       </div>
 

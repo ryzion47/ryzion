@@ -21,6 +21,7 @@ import { Footer } from "./rest";
 
 import { useServerFn } from "@tanstack/react-start";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
+import { supabase } from "@/integrations/supabase/client";
 
 import {
   PERSONAL_PLANS,
@@ -79,11 +80,16 @@ export function PricingPage() {
   // Fetch public pricing data dynamically from SuperAdmin settings
   const fetchPricingFn = useServerFn(getPublicPricingData);
   const [dbPricing, setDbPricing] = useState<any>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
     fetchPricingFn()
       .then((data) => setDbPricing(data))
       .catch((err) => console.error("Failed to load DB pricing:", err));
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setIsLoggedIn(!!session);
+    });
   }, []);
 
   // Countdown timer — driven by real end date from SuperAdmin settings
@@ -152,13 +158,18 @@ export function PricingPage() {
     if (!dbPricing?.plans || dbPricing.plans.length === 0) return BUSINESS_PLANS;
 
     return BUSINESS_PLANS.map((plan) => {
-      const dbMatch = dbPricing.plans.find((p: any) => p.code.toLowerCase() === plan.id.toLowerCase());
+      const dbMatch = dbPricing.plans.find(
+        (p: any) => p.code.toLowerCase() === plan.id.toLowerCase(),
+      );
       if (!dbMatch) return plan;
 
       // Only use offer pricing when offer is live; otherwise use regular price
-      const effectivePrice = isOfferLive && dbMatch.offer_price_monthly !== undefined && dbMatch.offer_price_monthly !== null
-        ? dbMatch.offer_price_monthly
-        : dbMatch.price_monthly;
+      const effectivePrice =
+        isOfferLive &&
+        dbMatch.offer_price_monthly !== undefined &&
+        dbMatch.offer_price_monthly !== null
+          ? dbMatch.offer_price_monthly
+          : dbMatch.price_monthly;
 
       return {
         ...plan,
@@ -166,12 +177,20 @@ export function PricingPage() {
         description: dbMatch.headline || plan.description,
         priceMonthly: effectivePrice,
         storageGb: dbMatch.storage_included_gb || plan.storageGb,
-        storageDesc: dbMatch.storage_included_gb ? `${dbMatch.storage_included_gb} GB Included` : plan.storageDesc,
+        storageDesc: dbMatch.storage_included_gb
+          ? `${dbMatch.storage_included_gb} GB Included`
+          : plan.storageDesc,
         limits: {
           ...plan.limits,
-          team: dbMatch.max_team_members >= 999 ? "Unlimited Team Seats" : `${dbMatch.max_team_members} Team Members`,
+          team:
+            dbMatch.max_team_members >= 999
+              ? "Unlimited Team Seats"
+              : `${dbMatch.max_team_members} Team Members`,
         },
-        features: Array.isArray(dbMatch.features) && dbMatch.features.length > 0 ? dbMatch.features : plan.features,
+        features:
+          Array.isArray(dbMatch.features) && dbMatch.features.length > 0
+            ? dbMatch.features
+            : plan.features,
       };
     });
   }, [dbPricing, isOfferLive]);
@@ -186,13 +205,16 @@ export function PricingPage() {
   }, [selectedPlanId]);
 
   const heroCms = useMemo(() => {
-    return dbPricing?.cms?.hero || {
-      badge: "PRICING PLANS",
-      headline: "Simple pricing that grows with your business.",
-      subtitle: "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
-      primaryCta: "Start Free",
-      secondaryCta: "Interactive Calculator"
-    };
+    return (
+      dbPricing?.cms?.hero || {
+        badge: "PRICING PLANS",
+        headline: "Simple pricing that grows with your business.",
+        subtitle:
+          "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+        primaryCta: "Start Free",
+        secondaryCta: "Interactive Calculator",
+      }
+    );
   }, [dbPricing]);
 
   const personalPlansCms = useMemo(() => {
@@ -212,7 +234,7 @@ export function PricingPage() {
     return raw.map((a: any) => ({
       ...a,
       icon: iconMap[a.id] || Sparkles,
-      type: a.type || (a.id === "domain" ? "yearly" : a.id === "whatsapp" ? "usage" : "monthly")
+      type: a.type || (a.id === "domain" ? "yearly" : a.id === "whatsapp" ? "usage" : "monthly"),
     }));
   }, [dbPricing]);
 
@@ -220,7 +242,7 @@ export function PricingPage() {
     if (!dbPricing?.storagePacks || dbPricing.storagePacks.length === 0) return STORAGE_TIERS;
     return dbPricing.storagePacks.map((p: any) => ({
       id: p.code.toLowerCase(),
-      size: `${p.size_gb >= 1024 ? (p.size_gb / 1024) + " TB" : p.size_gb + " GB"}`,
+      size: `${p.size_gb >= 1024 ? p.size_gb / 1024 + " TB" : p.size_gb + " GB"}`,
       sizeGb: p.size_gb,
       priceMonthly: p.price_monthly,
     }));
@@ -233,7 +255,7 @@ export function PricingPage() {
   // Calculate live price
   const priceBreakdown = useMemo(() => {
     let subtotal = 0;
-    let details: { label: string; price: number; unit: string }[] = [];
+    const details: { label: string; price: number; unit: string }[] = [];
     let isUsageBilled = false;
     let isOneTime = false;
 
@@ -249,7 +271,12 @@ export function PricingPage() {
       });
     } else if (activeBusinessPlan) {
       if (activeBusinessPlan.priceMonthly > 0) {
-        const pricing = resolvePromotion(activeBusinessPlan.id, isYearly ? "yearly" : "monthly", {}, isOfferLive);
+        const pricing = resolvePromotion(
+          activeBusinessPlan.id,
+          isYearly ? "yearly" : "monthly",
+          {},
+          isOfferLive,
+        );
         const planPrice = isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice;
         subtotal += planPrice;
         details.push({
@@ -413,6 +440,17 @@ export function PricingPage() {
     }
   };
 
+  const buildCheckoutUrl = () => {
+    if (selectedPlanId === "enterprise") return "/book-demo";
+    const params = new URLSearchParams();
+    params.set("plan", selectedPlanId.toUpperCase());
+    params.set("billing", isYearly ? "yearly" : "monthly");
+    if (extraStorageId) params.set("storage", extraStorageId);
+    const activeAddons = Object.keys(selectedAddons).filter((k) => selectedAddons[k]);
+    if (activeAddons.length > 0) params.set("addons", activeAddons.join(","));
+    return `/signup?${params.toString()}`;
+  };
+
   return (
     <div
       className={`min-h-screen antialiased selection:bg-[#5B7FFF]/20 transition-colors duration-500 ${
@@ -425,7 +463,10 @@ export function PricingPage() {
           <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
             <Sparkles className="h-3 w-3" /> {dbPricing?.offer?.badge_label || "Founder Launch"}
           </span>
-          <span className="font-semibold">{dbPricing?.offer?.banner_text || "Claim locked founding pricing + annual discounts (25% off) and Founder Badge."}</span>
+          <span className="font-semibold">
+            {dbPricing?.offer?.banner_text ||
+              "Claim locked founding pricing + annual discounts (25% off) and Founder Badge."}
+          </span>
           {dbPricing?.offer?.countdown_end_at && (
             <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
               <span>Ends in:</span>
@@ -619,7 +660,7 @@ export function PricingPage() {
             One-time Event Licenses
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
-            For Individuals & Couples
+            Individuals & Couples (Invitation Pro)
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
             Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
@@ -628,83 +669,100 @@ export function PricingPage() {
         </div>
 
         <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          {personalPlansCms.map((plan: any) => (
-            <div
-              key={plan.id}
-              onClick={() => handleSelectPlan(plan.id)}
-              className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
-                selectedPlanId === plan.id
-                  ? plan.highlighted
-                    ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
-                    : isDark
-                      ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
-                      : "border-[#5B7FFF] bg-blue-50/30"
-                  : isDark
-                    ? "border-white/10 bg-white/[0.02] hover:border-white/20"
-                    : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
-              }`}
-            >
-              {plan.highlighted && (
-                <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
-                  Recommended
-                </div>
-              )}
+          {personalPlansCms.map((plan: any) => {
+            const pricing = resolvePromotion(plan.id, "one-time");
+            const price = pricing.finalPrice;
+            const originalPriceVal = pricing.originalPrice;
 
-              <div>
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-[#5B7FFF]" : "text-blue-600"}`}>
-                      {plan.name}
-                    </span>
-                    <span className="text-lg font-bold tracking-tight">{plan.licenseType}</span>
-                  </div>
-                  {selectedPlanId === plan.id && (
-                    <span className="h-2 w-2 rounded-full bg-[#5B7FFF] animate-pulse" />
-                  )}
-                </div>
-
-                <p className={`mt-3 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}>
-                  {plan.description}
-                </p>
-
-                <div className="mt-5 flex items-baseline gap-1.5">
-                  <span className="text-3xl font-bold tracking-tight">₹{plan.price}</span>
-                  <span className={`text-xs ${isDark ? "text-white/40" : "text-black/40"}`}>
-                    / event website
-                  </span>
-                </div>
-
-                <ul className="mt-6 space-y-3.5 border-t border-white/5 pt-5 text-xs text-left">
-                  {plan.features.map((feat: string) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
-                        <Check className="h-3 w-3 text-[#5B7FFF]" />
-                      </div>
-                      <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-8">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
-                  }}
-                  className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
-                    selectedPlanId === plan.id
-                      ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
+            return (
+              <div
+                key={plan.id}
+                onClick={() => handleSelectPlan(plan.id)}
+                className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                  selectedPlanId === plan.id
+                    ? plan.highlighted
+                      ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
                       : isDark
-                        ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
-                        : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
-                  }`}
-                >
-                  {plan.cta}
-                </button>
+                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
+                        : "border-[#5B7FFF] bg-blue-50/30"
+                    : isDark
+                      ? "border-white/10 bg-white/[0.02] hover:border-white/20"
+                      : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
+                }`}
+              >
+                {plan.highlighted && (
+                  <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
+                    Recommended
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col gap-1">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-[#5B7FFF]" : "text-blue-600"}`}
+                      >
+                        {plan.name}
+                      </span>
+                      <span className="text-lg font-bold tracking-tight">{plan.licenseType}</span>
+                    </div>
+                    {selectedPlanId === plan.id && (
+                      <span className="h-2 w-2 rounded-full bg-[#5B7FFF] animate-pulse" />
+                    )}
+                  </div>
+
+                  <p
+                    className={`mt-3 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}
+                  >
+                    {plan.description}
+                  </p>
+
+                  <div className="mt-5 flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-3xl font-bold tracking-tight">₹{price}</span>
+                    {originalPriceVal > price && (
+                      <span
+                        className={`text-sm line-through ${isDark ? "text-white/30" : "text-black/30"}`}
+                      >
+                        ₹{originalPriceVal}
+                      </span>
+                    )}
+                    <span className={`text-xs ${isDark ? "text-white/40" : "text-black/40"}`}>
+                      / event website
+                    </span>
+                  </div>
+
+                  <ul className="mt-6 space-y-3.5 border-t border-white/5 pt-5 text-xs text-left">
+                    {plan.features.map((feat: string) => (
+                      <li key={feat} className="flex items-start gap-2.5">
+                        <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
+                          <Check className="h-3 w-3 text-[#5B7FFF]" />
+                        </div>
+                        <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-8">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
+                    }}
+                    className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
+                      selectedPlanId === plan.id
+                        ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                        : isDark
+                          ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                          : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                    }`}
+                  >
+                    {plan.cta}
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -732,8 +790,18 @@ export function PricingPage() {
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = !isComingSoon && plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
-            const originalPriceVal = !isComingSoon && plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
+            const price =
+              !isComingSoon && plan.priceMonthly > 0
+                ? isYearly
+                  ? Math.round(pricing.finalPrice / 12)
+                  : pricing.finalPrice
+                : null;
+            const originalPriceVal =
+              !isComingSoon && plan.priceMonthly > 0
+                ? isYearly
+                  ? Math.round(pricing.originalPrice / 12)
+                  : pricing.originalPrice
+                : null;
 
             return (
               <div
@@ -803,18 +871,26 @@ export function PricingPage() {
                   <div className="mt-6 flex flex-col gap-0.5">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
                       {isComingSoon ? (
-                        <span className="text-3xl font-bold tracking-tight text-white/40">Coming Soon</span>
+                        <span className="text-3xl font-bold tracking-tight text-white/40">
+                          Coming Soon
+                        </span>
                       ) : price !== null ? (
                         <>
                           <span className="text-4xl font-bold tracking-tight">₹{price}</span>
                           {originalPriceVal !== null && originalPriceVal > price && (
-                            <span className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}>
+                            <span
+                              className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}
+                            >
                               ₹{originalPriceVal}
                             </span>
                           )}
                           <span
                             className={`text-xs font-semibold ${
-                              isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
+                              isStudio
+                                ? "text-white/50"
+                                : isDark
+                                  ? "text-white/40"
+                                  : "text-black/40"
                             }`}
                           >
                             / month
@@ -826,7 +902,8 @@ export function PricingPage() {
                     </div>
                     {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
-                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
+                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save
+                        20%
                       </span>
                     )}
                   </div>
@@ -898,7 +975,9 @@ export function PricingPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isComingSoon) return;
-                      window.location.href = `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
+                      window.location.href = isLoggedIn
+                        ? `/app/settings?tab=billing&plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`
+                        : `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
                       isComingSoon
@@ -987,7 +1066,9 @@ export function PricingPage() {
                                 <span className="text-[10px] opacity-60">/mo</span>
                               </>
                             ) : (
-                              <span className="text-[10px] font-semibold opacity-60">Contact Sales</span>
+                              <span className="text-[10px] font-semibold opacity-60">
+                                Contact Sales
+                              </span>
                             )}
                           </div>
                         </div>
@@ -1199,7 +1280,9 @@ export function PricingPage() {
                     href={
                       selectedPlanId === "enterprise"
                         ? "/book-demo"
-                        : `/signup?plan=${selectedPlanId}`
+                        : isLoggedIn
+                          ? `/app/settings?tab=billing&plan=${selectedPlanId.toUpperCase()}&billing=${isYearly ? "yearly" : "monthly"}${extraStorageId ? "&storage=" + extraStorageId : ""}`
+                          : buildCheckoutUrl()
                     }
                     className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(91,127,255,0.4)] transition-all"
                   >
@@ -1594,7 +1677,9 @@ export function PricingPage() {
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                   className="w-full flex items-center justify-between p-6 text-left"
                 >
-                  <span className="text-sm font-semibold tracking-tight">{faq.question || faq.q}</span>
+                  <span className="text-sm font-semibold tracking-tight">
+                    {faq.question || faq.q}
+                  </span>
                   <motion.div
                     animate={{ rotate: isOpen ? 180 : 0 }}
                     transition={{ duration: 0.25 }}

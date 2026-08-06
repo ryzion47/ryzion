@@ -14,7 +14,10 @@ function loadEnv() {
       if (eqIdx !== -1) {
         const key = trimmed.slice(0, eqIdx).trim();
         let val = trimmed.slice(eqIdx + 1).trim();
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        if (
+          (val.startsWith('"') && val.endsWith('"')) ||
+          (val.startsWith("'") && val.endsWith("'"))
+        ) {
           val = val.slice(1, -1);
         }
         process.env[key] = val;
@@ -27,7 +30,9 @@ loadEnv();
 
 async function setB2Cors() {
   const bucket = process.env.BACKBLAZE_BUCKET || "ryzion-media-dev";
-  const endpoint = (process.env.BACKBLAZE_ENDPOINT || "https://s3.us-east-005.backblazeb2.com").replace(/\/+$/, "");
+  const endpoint = (
+    process.env.BACKBLAZE_ENDPOINT || "https://s3.us-east-005.backblazeb2.com"
+  ).replace(/\/+$/, "");
   const region = process.env.BACKBLAZE_REGION || "us-east-005";
   const keyId = process.env.BACKBLAZE_KEY_ID;
   const applicationKey = process.env.BACKBLAZE_APPLICATION_KEY;
@@ -73,7 +78,9 @@ async function setB2Cors() {
   });
 
   if (response.ok) {
-    console.log(`\x1b[32m✅ Backblaze B2 CORS rules updated successfully for bucket '${bucket}'!\x1b[0m`);
+    console.log(
+      `\x1b[32m✅ Backblaze B2 CORS rules updated successfully for bucket '${bucket}'!\x1b[0m`,
+    );
   } else {
     const text = await response.text();
     console.error(`❌ Failed to set CORS rules (Status ${response.status}):`, text);

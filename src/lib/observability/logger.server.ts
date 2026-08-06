@@ -33,7 +33,7 @@ const consoleSink: LogSink = {
   name: "console",
   write(entry) {
     const line = JSON.stringify(entry);
-    // eslint-disable-next-line no-console
+
     (entry.level === "error" ? console.error : console.log)(line);
   },
 };

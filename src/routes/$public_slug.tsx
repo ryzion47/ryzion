@@ -4,7 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { getPublicInvitation } from "@/lib/invitation.functions";
 import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
-import { WEBSITE_TEMPLATES, instantiateTemplate } from "@/lib/builder-types";
+import {
+  WEBSITE_TEMPLATES,
+  instantiateTemplate,
+  syncDocumentWithAccount,
+} from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
 import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
@@ -139,21 +143,30 @@ function PublicWeddingPage() {
   }
 
   // Load and unwrap builder document details
-  let doc = account.builder_document;
+  let doc = account.builder_document as any;
   if (!doc || !doc.sections || doc.sections.length === 0) {
     const tplId = account.template_id || "classic";
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId) || WEBSITE_TEMPLATES[0];
     doc = instantiateTemplate(tpl!);
   }
 
+  // Ensure user saved names (Bride, Groom, Event Date, Venue) are synced to doc HERO & COUPLE sections
+  doc = syncDocumentWithAccount(doc, account);
+
+  const docData = account.builder_document as any;
+  const isGroomSlug = docData?.groom_slug && docData.groom_slug === public_slug;
+  const isBrideSlug = docData?.bride_slug && docData.bride_slug === public_slug;
+  const viewType = isGroomSlug ? "groom" : isBrideSlug ? "bride" : "combined";
+
   return (
-    <SiteShell document={doc} className="min-h-dvh">
+    <SiteShell document={doc} className="min-h-dvh" viewType={viewType}>
       <main>
         <SectionList
           sections={doc.sections}
           theme={doc.theme}
           slug={public_slug}
-          whiteLabelEnabled={doc.settings.whiteLabelEnabled}
+          whiteLabelEnabled={doc.settings?.whiteLabelEnabled}
+          viewType={viewType}
         />
       </main>
     </SiteShell>

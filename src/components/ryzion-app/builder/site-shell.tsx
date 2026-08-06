@@ -64,11 +64,13 @@ export function SiteShell({
   children,
   disableEffects,
   className,
+  viewType,
 }: {
   document: Pick<BuilderDocument, "theme" | "settings">;
   children: React.ReactNode;
   disableEffects?: boolean;
   className?: string;
+  viewType?: "bride" | "groom" | "combined";
 }) {
   const { theme, settings } = doc;
   useSiteFonts(theme);
@@ -108,7 +110,9 @@ export function SiteShell({
         </>
       )}
 
-      {theme.customCss && <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />}
+      {theme.customCss && (
+        <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />
+      )}
       {children}
     </div>
   );

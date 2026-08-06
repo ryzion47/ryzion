@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
             if (razorpayOrderId) {
               const { data: invOrder } = await (supabaseAdmin as any)
                 .from("invitation_orders")
-                .select("id, invitation_account_id")
+                .select("id, invitation_account_id, plan")
                 .eq("razorpay_order_id", razorpayOrderId)
                 .maybeSingle();
 
@@ -76,6 +76,7 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
                   .from("invitation_accounts")
                   .update({
                     payment_status: "paid",
+                    selected_plan: invOrder.plan,
                     status: "published",
                     slug_status: "published",
                     published_at: new Date().toISOString(),

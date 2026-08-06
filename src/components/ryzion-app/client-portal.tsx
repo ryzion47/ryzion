@@ -33,13 +33,34 @@ import {
   Send,
   X,
 } from "lucide-react";
-import { getUpcomingWeddings, getCrmBoard, getClientLead, unlockClientFeatures } from "@/lib/crm.functions";
-import { getFinanceOverview, getClientFinanceDetails, createInvoice, recordPayment, type Invoice, type Payment } from "@/lib/finance.functions";
+import {
+  getUpcomingWeddings,
+  getCrmBoard,
+  getClientLead,
+  unlockClientFeatures,
+} from "@/lib/crm.functions";
+import {
+  getFinanceOverview,
+  getClientFinanceDetails,
+  createInvoice,
+  recordPayment,
+  type Invoice,
+  type Payment,
+} from "@/lib/finance.functions";
 import { listInvites } from "@/lib/invites.functions";
 import { Layout } from "@/components/ryzion-app/shell";
 import { toast } from "sonner";
-import { listClients, createClientUser, deleteClient, setClientPaymentStatus } from "@/lib/auth.functions";
-import { getAlbumPhotos, togglePhotoSelection, submitAlbumSelection } from "@/lib/storage.functions";
+import {
+  listClients,
+  createClientUser,
+  deleteClient,
+  setClientPaymentStatus,
+} from "@/lib/auth.functions";
+import {
+  getAlbumPhotos,
+  togglePhotoSelection,
+  submitAlbumSelection,
+} from "@/lib/storage.functions";
 import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 
 function useCountdown(date: string | null | undefined) {
@@ -313,7 +334,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
           </span>
           <span className="font-semibold tracking-tight">Ryzion Client Workspace</span>
         </div>
-        
+
         {/* Tab switch for linked clients */}
         {sessionUser.current_organization_id && (
           <div className="flex items-center gap-1.5 border border-white/10 bg-white/[0.03] p-1 rounded-xl">
@@ -352,9 +373,12 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
             <div className="flex items-start gap-3">
               <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-sm font-semibold text-white/95">Unlock Premium Client Features</h4>
+                <h4 className="text-sm font-semibold text-white/95">
+                  Unlock Premium Client Features
+                </h4>
                 <p className="text-xs text-white/50 mt-0.5">
-                  Unlock Self-Service Invitation Builder & Website publishing for a one-time fee of ₹999.
+                  Unlock Self-Service Invitation Builder & Website publishing for a one-time fee of
+                  ₹999.
                 </p>
               </div>
             </div>
@@ -374,7 +398,9 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
           {/* Wedding selector */}
           {(upcoming?.length ?? 0) > 0 && (
             <div className="mb-6 flex items-center gap-2">
-              <label className="text-xs uppercase tracking-widest text-white/40">Viewing Event</label>
+              <label className="text-xs uppercase tracking-widest text-white/40">
+                Viewing Event
+              </label>
               <div className="relative">
                 <select
                   value={featured?.id ?? ""}
@@ -666,7 +692,11 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                 }}
                 className={`h-9 px-4 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${isCompareMode ? "bg-white text-black border-white" : "border-white/10 bg-white/[0.03] text-white hover:bg-white/5"}`}
               >
-                {isCompareMode ? <Grid className="h-3.5 w-3.5" /> : <Columns className="h-3.5 w-3.5" />}
+                {isCompareMode ? (
+                  <Grid className="h-3.5 w-3.5" />
+                ) : (
+                  <Columns className="h-3.5 w-3.5" />
+                )}
                 {isCompareMode ? "Exit Compare" : "Compare Mode"}
               </button>
 
@@ -681,7 +711,9 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                   onClick={() => submitSelectionMutation.mutate()}
                   className="h-9 px-4 rounded-xl bg-white text-black font-semibold text-xs hover:bg-white/90 disabled:opacity-40 transition flex items-center gap-1"
                 >
-                  {submitSelectionMutation.isPending && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
+                  {submitSelectionMutation.isPending && (
+                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                  )}
                   Submit Selections
                 </button>
               )}
@@ -691,7 +723,9 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
           {/* Compare View Layout */}
           {isCompareMode && (
             <div className="mb-8 rounded-3xl border border-white/10 bg-white/[0.01] p-6 backdrop-blur-md">
-              <h3 className="text-sm font-semibold mb-4 text-white/80">Compare Mode side-by-side</h3>
+              <h3 className="text-sm font-semibold mb-4 text-white/80">
+                Compare Mode side-by-side
+              </h3>
               {comparePhotos.length === 0 ? (
                 <div className="py-20 text-center text-xs text-white/40 border border-dashed border-white/10 rounded-2xl">
                   Select two photos from the grid below to compare.
@@ -699,7 +733,10 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {comparePhotos.map((p: any) => (
-                    <div key={p.id} className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 group aspect-[4/3]">
+                    <div
+                      key={p.id}
+                      className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 group aspect-[4/3]"
+                    >
                       <img
                         src={p.photoUrl}
                         alt={p.fileName}
@@ -777,8 +814,12 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                         </button>
 
                         {isCompareMode && (
-                          <span className={`text-[10px] px-2 py-0.5 rounded backdrop-blur ${isCompared ? "bg-amber-400 text-black font-semibold" : "bg-black/60 text-white/80"}`}>
-                            {isCompared ? `Compare #${comparePaths.indexOf(p.path) + 1}` : "Compare"}
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded backdrop-blur ${isCompared ? "bg-amber-400 text-black font-semibold" : "bg-black/60 text-white/80"}`}
+                          >
+                            {isCompared
+                              ? `Compare #${comparePaths.indexOf(p.path) + 1}`
+                              : "Compare"}
                           </span>
                         )}
                       </div>
@@ -868,7 +909,11 @@ function ClientPortalAdminView() {
   const deleteFn = useServerFn(deleteClient);
   const togglePaymentFn = useServerFn(setClientPaymentStatus);
 
-  const { data: clients, refetch, isLoading } = useQuery({
+  const {
+    data: clients,
+    refetch,
+    isLoading,
+  } = useQuery({
     queryKey: ["admin-clients"],
     queryFn: () => listFn(),
   });
@@ -890,10 +935,14 @@ function ClientPortalAdminView() {
   const [createdUser, setCreatedUser] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
-  const [selectedPayClient, setSelectedPayClient] = useState<{ clientId: string; leadId: string | null } | null>(null);
+  const [selectedPayClient, setSelectedPayClient] = useState<{
+    clientId: string;
+    leadId: string | null;
+  } | null>(null);
 
   const createMutation = useMutation({
-    mutationFn: (v: { email: string; fullName: string; password?: string }) => createFn({ data: v }),
+    mutationFn: (v: { email: string; fullName: string; password?: string }) =>
+      createFn({ data: v }),
     onSuccess: (res) => {
       refetch();
       setEmail("");
@@ -922,9 +971,7 @@ function ClientPortalAdminView() {
     if (!clients) return [];
     const q = search.toLowerCase();
     return clients.filter(
-      (c) =>
-        c.fullName.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q)
+      (c) => c.fullName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q),
     );
   }, [clients, search]);
 
@@ -943,19 +990,20 @@ function ClientPortalAdminView() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl">
           <div className="text-[11px] uppercase tracking-widest text-white/40">Total Portals</div>
-          <div className="mt-2 text-4xl font-semibold text-white/90">
-            {clients?.length ?? 0}
-          </div>
+          <div className="mt-2 text-4xl font-semibold text-white/90">{clients?.length ?? 0}</div>
           <p className="mt-1 text-xs text-white/40">Active bride & groom logins</p>
         </div>
         <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl md:col-span-2 flex items-center justify-between">
           <div>
-            <div className="text-[11px] uppercase tracking-widest text-white/40">Client Portal Status</div>
+            <div className="text-[11px] uppercase tracking-widest text-white/40">
+              Client Portal Status
+            </div>
             <div className="mt-2 text-lg font-medium text-emerald-400">
               Interactive Web App Ready
             </div>
             <p className="mt-1 text-xs text-white/40">
-              Clients log in using their email at /login and see their custom checklist, countdown, & bills.
+              Clients log in using their email at /login and see their custom checklist, countdown,
+              & bills.
             </p>
           </div>
           <Heart className="h-10 w-10 text-rose-500/30" />
@@ -1057,7 +1105,9 @@ function ClientPortalAdminView() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (confirm(`Are you sure you want to delete ${c.fullName}'s login?`)) {
+                              if (
+                                confirm(`Are you sure you want to delete ${c.fullName}'s login?`)
+                              ) {
                                 deleteMutation.mutate(c.id);
                               }
                             }}
@@ -1088,7 +1138,8 @@ function ClientPortalAdminView() {
               Create Client Login
             </h2>
             <p className="text-xs text-white/40 mb-6">
-              Generate credentials so brides or grooms can log in to view their checklist and invoice tracker.
+              Generate credentials so brides or grooms can log in to view their checklist and
+              invoice tracker.
             </p>
 
             <div className="space-y-4">
@@ -1201,7 +1252,6 @@ function ClientPortalAdminView() {
         leadId={selectedPayClient?.leadId}
         onSuccess={() => refetch()}
       />
-
     </div>
   );
 }
@@ -1218,7 +1268,7 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
   const recordPay = useServerFn(recordPayment);
 
   const [tab, setTab] = useState<"invoices" | "payment" | "invoice">("invoices");
-  
+
   // Payment Form State
   const [payInvoiceId, setPayInvoiceId] = useState("");
   const [payAmount, setPayAmount] = useState("");
@@ -1237,7 +1287,13 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
   });
 
   const createMutation = useMutation({
-    mutationFn: (v: { client_name: string; amount: number; due_date?: string; notes?: string; lead_id?: string; }) => createInv({ data: v }),
+    mutationFn: (v: {
+      client_name: string;
+      amount: number;
+      due_date?: string;
+      notes?: string;
+      lead_id?: string;
+    }) => createInv({ data: v }),
     onSuccess: () => {
       refetch();
       refetchClients();
@@ -1249,11 +1305,17 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
     },
     onError: (e: any) => {
       toast.error("Failed to create invoice", { description: e.message });
-    }
+    },
   });
 
   const recordMutation = useMutation({
-    mutationFn: (v: { invoice_id?: string; amount: number; method: string; reference?: string; client_name?: string; }) => recordPay({ data: v }),
+    mutationFn: (v: {
+      invoice_id?: string;
+      amount: number;
+      method: string;
+      reference?: string;
+      client_name?: string;
+    }) => recordPay({ data: v }),
     onSuccess: () => {
       refetch();
       refetchClients();
@@ -1264,7 +1326,7 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
     },
     onError: (e: any) => {
       toast.error("Failed to record payment", { description: e.message });
-    }
+    },
   });
 
   useEffect(() => {
@@ -1279,7 +1341,10 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
   const invoices = data?.invoices ?? [];
   const payments = data?.payments ?? [];
 
-  const totalInvoiced = invoices.reduce((sum: number, i: Invoice) => sum + Number(i.amount) + Number(i.tax_amount), 0);
+  const totalInvoiced = invoices.reduce(
+    (sum: number, i: Invoice) => sum + Number(i.amount) + Number(i.tax_amount),
+    0,
+  );
   const totalPaid = payments.reduce((sum: number, p: Payment) => sum + Number(p.amount), 0);
   const balanceDue = totalInvoiced - totalPaid;
 
@@ -1326,7 +1391,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
         {/* Header */}
         <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-6">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-[#a8bcff] font-semibold">Client Details</div>
+            <div className="text-[10px] uppercase tracking-widest text-[#a8bcff] font-semibold">
+              Client Details
+            </div>
             <h2 className="text-xl font-bold mt-1 text-white/95">{client.fullName}</h2>
             <p className="text-xs text-white/40 mt-0.5">{client.email}</p>
           </div>
@@ -1342,15 +1409,23 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
         <div className="grid grid-cols-3 gap-3 mb-6">
           <div className="rounded-xl border border-white/5 bg-white/[0.01] p-3 text-center">
             <div className="text-[9px] uppercase tracking-wider text-white/40">Total Invoiced</div>
-            <div className="text-[15px] font-semibold mt-1">₹{totalInvoiced.toLocaleString("en-IN")}</div>
+            <div className="text-[15px] font-semibold mt-1">
+              ₹{totalInvoiced.toLocaleString("en-IN")}
+            </div>
           </div>
           <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/[0.01] p-3 text-center">
-            <div className="text-[9px] uppercase tracking-wider text-emerald-400/50">Total Paid</div>
-            <div className="text-[15px] font-semibold text-emerald-400 mt-1">₹{totalPaid.toLocaleString("en-IN")}</div>
+            <div className="text-[9px] uppercase tracking-wider text-emerald-400/50">
+              Total Paid
+            </div>
+            <div className="text-[15px] font-semibold text-emerald-400 mt-1">
+              ₹{totalPaid.toLocaleString("en-IN")}
+            </div>
           </div>
           <div className="rounded-xl border border-amber-500/10 bg-amber-500/[0.01] p-3 text-center">
             <div className="text-[9px] uppercase tracking-wider text-amber-400/50">Balance Due</div>
-            <div className="text-[15px] font-semibold text-amber-400 mt-1">₹{Math.max(0, balanceDue).toLocaleString("en-IN")}</div>
+            <div className="text-[15px] font-semibold text-amber-400 mt-1">
+              ₹{Math.max(0, balanceDue).toLocaleString("en-IN")}
+            </div>
           </div>
         </div>
 
@@ -1384,7 +1459,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
           <div className="space-y-6">
             {/* Invoices List */}
             <div>
-              <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest mb-3">Invoices</h3>
+              <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest mb-3">
+                Invoices
+              </h3>
               {invoices.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-white/40">
                   No invoices created for this client.
@@ -1399,14 +1476,19 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
                       <div>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-[10.5px] font-medium">{inv.number}</span>
-                          <span className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${
-                            inv.status === "paid" ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-400" : "border-amber-500/20 bg-amber-500/5 text-amber-400"
-                          }`}>
+                          <span
+                            className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${
+                              inv.status === "paid"
+                                ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-400"
+                                : "border-amber-500/20 bg-amber-500/5 text-amber-400"
+                            }`}
+                          >
                             {inv.status}
                           </span>
                         </div>
                         <div className="text-[10px] text-white/40 mt-1">
-                          Due: {inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-IN") : "—"}
+                          Due:{" "}
+                          {inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-IN") : "—"}
                         </div>
                       </div>
                       <div className="text-right flex items-center gap-3">
@@ -1431,7 +1513,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
 
             {/* Payments List */}
             <div>
-              <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest mb-3">Recorded Payments</h3>
+              <h3 className="text-xs font-semibold text-white/50 uppercase tracking-widest mb-3">
+                Recorded Payments
+              </h3>
               {payments.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-white/40">
                   No payments recorded yet.
@@ -1468,7 +1552,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
         ) : tab === "payment" ? (
           <form onSubmit={handleRecordSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Select Invoice</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Select Invoice
+              </label>
               <select
                 value={payInvoiceId}
                 onChange={(e) => setPayInvoiceId(e.target.value)}
@@ -1476,7 +1562,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
               >
                 {invoices.map((inv: Invoice) => (
                   <option key={inv.id} value={inv.id} className="bg-[#0d0d0f] text-white">
-                    {inv.number} (₹{ (Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN") } - {inv.status})
+                    {inv.number} (₹
+                    {(Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN")} -{" "}
+                    {inv.status})
                   </option>
                 ))}
                 {invoices.length === 0 && <option value="">No invoices found</option>}
@@ -1484,7 +1572,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
             </div>
 
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Amount (₹)</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Amount (₹)
+              </label>
               <input
                 required
                 type="number"
@@ -1497,22 +1587,36 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
             </div>
 
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Payment Method</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Payment Method
+              </label>
               <select
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value)}
                 className="w-full h-9 rounded-xl bg-white/[0.03] border border-white/10 px-3 text-xs text-white focus:outline-none"
               >
-                <option value="cash" className="bg-[#0d0d0f]">Cash</option>
-                <option value="upi" className="bg-[#0d0d0f]">UPI (GPay / PhonePe / Paytm)</option>
-                <option value="card" className="bg-[#0d0d0f]">Card (Credit / Debit)</option>
-                <option value="bank_transfer" className="bg-[#0d0d0f]">Bank Transfer (NEFT/IMPS)</option>
-                <option value="other" className="bg-[#0d0d0f]">Other</option>
+                <option value="cash" className="bg-[#0d0d0f]">
+                  Cash
+                </option>
+                <option value="upi" className="bg-[#0d0d0f]">
+                  UPI (GPay / PhonePe / Paytm)
+                </option>
+                <option value="card" className="bg-[#0d0d0f]">
+                  Card (Credit / Debit)
+                </option>
+                <option value="bank_transfer" className="bg-[#0d0d0f]">
+                  Bank Transfer (NEFT/IMPS)
+                </option>
+                <option value="other" className="bg-[#0d0d0f]">
+                  Other
+                </option>
               </select>
             </div>
 
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Reference (Optional)</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Reference (Optional)
+              </label>
               <input
                 type="text"
                 placeholder="TXN ID, Cash details, Check no."
@@ -1533,7 +1637,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
         ) : (
           <form onSubmit={handleInvoiceSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Amount (₹, ex-GST)</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Amount (₹, ex-GST)
+              </label>
               <input
                 required
                 type="number"
@@ -1546,7 +1652,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
             </div>
 
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Due Date</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Due Date
+              </label>
               <input
                 type="date"
                 value={invDueDate}
@@ -1556,7 +1664,9 @@ function ClientDetailsDrawer({ client, onClose, refetchClients }: ClientDetailsD
             </div>
 
             <div>
-              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">Notes (Optional)</label>
+              <label className="block text-[10px] font-medium uppercase text-white/40 mb-1.5">
+                Notes (Optional)
+              </label>
               <textarea
                 placeholder="Invoice notes, milestone definitions..."
                 value={invNotes}

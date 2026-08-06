@@ -99,21 +99,21 @@ CREATE POLICY "Allow users read of own usage_tracking" ON public.usage_tracking 
 );
 
 -- Admin write policies
-CREATE POLICY "Allow superadmins write of pricing_rules" ON public.pricing_rules ALL USING (
+CREATE POLICY "Allow superadmins write of pricing_rules" ON public.pricing_rules FOR ALL USING (
     EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
 );
-CREATE POLICY "Allow superadmins write of feature_flags" ON public.feature_flags ALL USING (
+CREATE POLICY "Allow superadmins write of feature_flags" ON public.feature_flags FOR ALL USING (
     EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
 );
-CREATE POLICY "Allow superadmins write of subscription_limits" ON public.subscription_limits ALL USING (
+CREATE POLICY "Allow superadmins write of subscription_limits" ON public.subscription_limits FOR ALL USING (
     EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
 );
-CREATE POLICY "Allow superadmins write of storage_plans" ON public.storage_plans ALL USING (
+CREATE POLICY "Allow superadmins write of storage_plans" ON public.storage_plans FOR ALL USING (
     EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
 );
-CREATE POLICY "Allow superadmins write of coupon_codes" ON public.coupon_codes ALL USING (
+CREATE POLICY "Allow superadmins write of coupon_codes" ON public.coupon_codes FOR ALL USING (
     EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
 );
-CREATE POLICY "Allow superadmins write of usage_tracking" ON public.usage_tracking ALL USING (
+CREATE POLICY "Allow superadmins write of usage_tracking" ON public.usage_tracking FOR ALL USING (
     EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
 );

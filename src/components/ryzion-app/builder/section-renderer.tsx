@@ -376,7 +376,6 @@ function CoupleSection({ data, style }: Ctx) {
         {(data.people ?? []).map((p: D, i: number) => (
           <Surface key={i} className="text-center">
             {p.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={p.image}
                 alt={p.name}
@@ -594,7 +593,6 @@ function VenueSection({ data, style }: Ctx) {
             )}
           </div>
           {data.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={data.image}
               alt={data.name}
@@ -698,7 +696,6 @@ function GallerySection({ data, style }: Ctx) {
       >
         {cells.map((src, i) =>
           src ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               key={i}
               src={src}
@@ -938,7 +935,6 @@ function UpiQrSection({ data, style }: Ctx) {
       <Heading text={data.heading} style={style} />
       <Surface className="mt-8 text-center">
         {data.qrImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={data.qrImage}
             alt={`UPI QR for ${data.upiId}`}
@@ -1175,6 +1171,7 @@ export function SectionList({
   device,
   slug,
   whiteLabelEnabled,
+  viewType,
 }: {
   sections: BuilderSection[];
   theme: WebsiteTheme;
@@ -1182,10 +1179,36 @@ export function SectionList({
   device?: Device;
   slug?: string;
   whiteLabelEnabled?: boolean;
+  viewType?: "bride" | "groom" | "combined";
 }) {
+  const personalizedSections = sections.map((sec) => {
+    if (sec.type === "HERO" && sec.data) {
+      if (viewType === "groom" && sec.data.nameB) {
+        return {
+          ...sec,
+          data: {
+            ...sec.data,
+            nameA: sec.data.nameB,
+            nameB: sec.data.nameA,
+            title: `Welcome to ${sec.data.nameB}'s Wedding Website`,
+          },
+        };
+      } else if (viewType === "bride" && sec.data.nameA) {
+        return {
+          ...sec,
+          data: {
+            ...sec.data,
+            title: `Welcome to ${sec.data.nameA}'s Wedding Website`,
+          },
+        };
+      }
+    }
+    return sec;
+  });
+
   return (
     <>
-      {sections
+      {personalizedSections
         .filter((s) => editing || s.isVisible)
         .map((s) => (
           <SectionView

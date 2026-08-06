@@ -17,7 +17,7 @@ If the user asks something outside the wedding studio operations context, help b
 
 export const chatWithCopilot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         messages: z.array(MessageSchema).min(1).max(40),
@@ -25,6 +25,9 @@ export const chatWithCopilot = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { assertModuleAccess } = await import("./module-access.server");
+    await assertModuleAccess(context.userId, "ai");
+
     const { enforce, logSecurityEvent } = await import("./rate-limit.server");
     for (const bucket of ["ai", "ai_daily"] as const) {
       const hit = await enforce(bucket, `user:${context.userId}`);

@@ -6,7 +6,7 @@ This guide covers how to set up Docker for the Ryzion Event OS and test the end-
 
 ## 1. Prerequisites & Environment Setup
 
-Before starting Docker, ensure you have your local `.env` configured with the correct credentials. 
+Before starting Docker, ensure you have your local `.env` configured with the correct credentials.
 
 1. Copy `.env.example` to `.env` (if not already done):
    ```bash
@@ -42,6 +42,7 @@ The workspace includes a multi-stage `Dockerfile` and a `docker-compose.yml` pre
 ### Running in Development Mode (Recommended for testing)
 
 To spin up the containerized development server:
+
 ```bash
 docker-compose up --build
 ```
@@ -51,6 +52,7 @@ The application starts on port `8080`. You can access it at `http://localhost:80
 ### Running in Production/Preview Mode
 
 If you wish to test with the production-built bundle:
+
 1. Modify `docker-compose.yml` to target the `production` stage:
    ```yaml
    build:

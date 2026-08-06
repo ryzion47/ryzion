@@ -60,7 +60,7 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
   {
     id: "starter",
     dbKey: "STANDARD",
-    name: "Starter",
+    name: "Invitation",
     price: 499,
     type: "one-time",
     bestFor: "Single Event",
@@ -77,7 +77,7 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
   {
     id: "premium",
     dbKey: "PREMIUM",
-    name: "Premium",
+    name: "Invitation Pro",
     price: 899,
     type: "one-time",
     bestFor: "Recommended",
@@ -91,7 +91,7 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
       "Separate Bride Website",
       "Separate Groom Website",
       "Separate URLs (bride.yourdomain, groom.yourdomain)",
-      "Unlimited Editing",
+      "Unlimited Website Editing",
       "Priority Customer Support",
     ],
   },
@@ -102,7 +102,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
     id: "creator",
     dbKey: "CREATOR",
     name: "Creator",
-    priceMonthly: 599,
+    priceMonthly: 1098,
     type: "subscription",
     description: "Perfect for Freelancers and Solo Event Planners.",
     limits: {
@@ -113,8 +113,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       teamLimit: 3,
       eventsLimit: 25,
     },
-    storageDesc: "Bring Your Own Storage or Purchase Storage Packs",
-    storageGb: 0,
+    storageDesc: "500 GB Included",
+    storageGb: 500,
     cta: "Start Creator",
     features: [
       "1 Organization Workspace",
@@ -131,7 +131,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
     id: "studio",
     dbKey: "STUDIO",
     name: "Studio",
-    priceMonthly: 1299,
+    priceMonthly: 1798,
     type: "subscription",
     description: "The suite for active planning and photography studios.",
     limits: {
@@ -142,8 +142,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       teamLimit: 10,
       eventsLimit: 99999,
     },
-    storageDesc: "Purchase Storage Packs Separately",
-    storageGb: 0,
+    storageDesc: "500 GB Included",
+    storageGb: 500,
     cta: "Start Studio",
     highlighted: true,
     features: [
@@ -176,8 +176,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       teamLimit: 30,
       eventsLimit: 99999,
     },
-    storageDesc: "Purchase Storage Packs Separately",
-    storageGb: 0,
+    storageDesc: "500 GB Included",
+    storageGb: 500,
     cta: "Start Growth",
     features: [
       "Everything in Studio",

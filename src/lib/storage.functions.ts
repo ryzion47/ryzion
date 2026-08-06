@@ -43,7 +43,10 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     });
 
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
-      admin.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
+      admin
+        .from("storage_buckets")
+        .select("id,code,name,provider,tier,region,price_per_gb_month,active")
+        .order("tier"),
       admin
         .from("storage_assets")
         .select(
@@ -57,7 +60,12 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         .select("id,asset_id,kind,status,updated_at")
         .order("updated_at", { ascending: false })
         .limit(20),
-      admin.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
+      admin
+        .from("storage_usage_by_org")
+        .select(
+          "organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at",
+        )
+        .maybeSingle(),
     ]);
 
     let studioStorageList: Array<{
@@ -77,7 +85,12 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     if (isSuperAdmin) {
       const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }] = await Promise.all([
         admin.from("studios").select("*"),
-        admin.from("profiles").select("id, studio, current_organization_id, company_type, onboarded_at, recommended_plan").not("studio", "is", null),
+        admin
+          .from("profiles")
+          .select(
+            "id, studio, current_organization_id, company_type, onboarded_at, recommended_plan",
+          )
+          .not("studio", "is", null),
         admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
       ]);
 
@@ -101,7 +114,8 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         const allocatedGb = Number(s.storage_gb) || 10;
         const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
         const usedGb = stats.bytes / (1024 * 1024 * 1024);
-        const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+        const usedPercent =
+          allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
 
         studioMap.set(s.name.toLowerCase(), {
           organization_id: s.id,
@@ -123,13 +137,15 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         const name = p.studio?.trim();
         if (!name) return;
         const key = p.current_organization_id || p.id;
-        const stats = orgMap.get(p.current_organization_id) || orgMap.get(p.id) || { bytes: 0, count: 0 };
+        const stats = orgMap.get(p.current_organization_id) ||
+          orgMap.get(p.id) || { bytes: 0, count: 0 };
 
         if (!studioMap.has(name.toLowerCase())) {
           const allocatedGb = 10;
           const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
           const usedGb = stats.bytes / (1024 * 1024 * 1024);
-          const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+          const usedPercent =
+            allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
 
           studioMap.set(name.toLowerCase(), {
             organization_id: key,
@@ -164,7 +180,8 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     const allAssets = assets.data ?? [];
     const usedBytes = allAssets.reduce((sum: number, a: any) => sum + (Number(a.bytes) || 0), 0);
     const remainingBytes = Math.max(0, maxStorageBytes - usedBytes);
-    const usedPercent = maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
+    const usedPercent =
+      maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
 
     return {
       isSuperAdmin: !!isSuperAdmin,
@@ -188,7 +205,7 @@ export const listStorageOverview = createServerFn({ method: "GET" })
 
 export const requestUploadUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => uploadSchema.parse(d))
+  .validator((d) => uploadSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -312,7 +329,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
 
 export const finalizeUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -360,7 +377,9 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       asset.path.endsWith(".sh") ||
       asset.path.endsWith(".bat")
     ) {
-      throw new Response("Invalid file type: Executable files are strictly forbidden.", { status: 400 });
+      throw new Response("Invalid file type: Executable files are strictly forbidden.", {
+        status: 400,
+      });
     }
 
     const { data: updated, error: upErr } = await supabase
@@ -401,7 +420,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
 
 export const issueSignedUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -472,7 +491,7 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
 
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -509,7 +528,7 @@ export const deleteAsset = createServerFn({ method: "POST" })
 
 export const enqueuePipeline = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: jobs, error } = await supabase.rpc("enqueue_derivative_jobs", {
@@ -538,7 +557,7 @@ export const enqueuePipeline = createServerFn({ method: "POST" })
 
 export const retierAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z.object({ assetId: z.string().uuid(), toTier: z.enum(["hot", "warm", "cold"]) }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -632,7 +651,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
           bytes: asset.bytes,
           isSelected: selectionMap.get(asset.path) ?? false,
         };
-      })
+      }),
     );
 
     return {
@@ -645,7 +664,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
 
 export const togglePhotoSelection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         photoPath: z.string(),
@@ -693,7 +712,7 @@ export const togglePhotoSelection = createServerFn({ method: "POST" })
       },
       {
         onConflict: "client_user_id,photo_url",
-      }
+      },
     );
 
     if (error) throw new Error(`Failed to toggle selection: ${error.message}`);
@@ -739,4 +758,3 @@ export const submitAlbumSelection = createServerFn({ method: "POST" })
     if (error) throw new Error(`Failed to submit selection: ${error.message}`);
     return { ok: true };
   });
-

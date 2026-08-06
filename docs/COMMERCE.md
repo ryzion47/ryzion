@@ -6,14 +6,14 @@ The Commerce engine cleanly separates recurring Subscriptions from one-off Purch
 
 ## Subscriptions Catalog (Monthly Rates)
 
-| Plan | Original Price | Founding Member Price | Limits |
-| :--- | :--- | :--- | :--- |
-| **CREATOR** | ₹599/mo | **₹499/mo** | 1 Org, 3 seats, 100 Clients, 25 Events |
-| **STUDIO** | ₹1,299/mo | **₹999/mo** | 1 Org, 10 seats, Unlimited Clients/Events, CRM, Builder, Galleries, Portals |
-| **GROWTH** | ₹2,499/mo | **₹1,999/mo** | 1 Org, 30 seats, Unlimited Clients/Events, Payroll, HR, Leave, Automations, Integrations |
-| **ENTERPRISE** | Custom | **Contact Sales** | Unlimited Orgs, Unlimited seats, Unlimited Clients/Events |
+| Plan           | Original Price | Founding Member Price | Limits                                                                                   |
+| :------------- | :------------- | :-------------------- | :--------------------------------------------------------------------------------------- |
+| **CREATOR**    | ₹599/mo        | **₹499/mo**           | 1 Org, 3 seats, 100 Clients, 25 Events                                                   |
+| **STUDIO**     | ₹1,299/mo      | **₹999/mo**           | 1 Org, 10 seats, Unlimited Clients/Events, CRM, Builder, Galleries, Portals              |
+| **GROWTH**     | ₹2,499/mo      | **₹1,999/mo**         | 1 Org, 30 seats, Unlimited Clients/Events, Payroll, HR, Leave, Automations, Integrations |
+| **ENTERPRISE** | Custom         | **Contact Sales**     | Unlimited Orgs, Unlimited seats, Unlimited Clients/Events                                |
 
-*Note: Storage is decoupled and not included in business subscriptions.*
+_Note: Storage is decoupled and not included in business subscriptions._
 
 ## Storage Catalog (Billed Monthly)
 

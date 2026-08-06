@@ -18,7 +18,7 @@ export type CalendarEvent = {
 
 export const listEvents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { from?: string; to?: string }) => i ?? {})
+  .validator((i: { from?: string; to?: string }) => i ?? {})
   .handler(async ({ context, data }) => {
     let q = context.supabase
       .from("calendar_events")
@@ -33,7 +33,7 @@ export const listEvents = createServerFn({ method: "GET" })
 
 export const createEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (i: {
       title: string;
       description?: string | null;
@@ -92,7 +92,7 @@ export const createEvent = createServerFn({ method: "POST" })
 
 export const updateEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (i: {
       id: string;
       title?: string;
@@ -120,7 +120,7 @@ export const updateEvent = createServerFn({ method: "POST" })
 
 export const deleteEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string }) => i)
+  .validator((i: { id: string }) => i)
   .handler(async ({ context, data }) => {
     const { error } = await context.supabase.from("calendar_events").delete().eq("id", data.id);
     if (error) throw new Error(error.message);

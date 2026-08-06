@@ -6,7 +6,8 @@
 import { getAppEnv } from "@/lib/env";
 
 export async function seedSuperAdminFromEnv() {
-  if (getAppEnv() !== "development") return { ok: false as const, reason: "Refusing to seed outside development" };
+  if (getAppEnv() !== "development")
+    return { ok: false as const, reason: "Refusing to seed outside development" };
 
   const email = process.env.DEV_SUPER_ADMIN_EMAIL;
   const password = process.env.DEV_SUPER_ADMIN_PASSWORD;
@@ -19,7 +20,7 @@ export async function seedSuperAdminFromEnv() {
   const admin = supabaseAdmin as any;
 
   const { data: existing } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const found = existing?.users?.find(
     (u: any) => (u.email ?? "").toLowerCase() === email.toLowerCase(),
   );

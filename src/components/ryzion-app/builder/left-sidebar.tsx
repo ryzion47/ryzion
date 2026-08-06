@@ -173,7 +173,7 @@ function OutlineTab() {
 /* ---------------- Templates tab ---------------- */
 
 function TemplatesTab() {
-  const { useTemplate } = useBuilder();
+  const { applyTemplate } = useBuilder();
   const [confirming, setConfirming] = React.useState<string | null>(null);
   return (
     <div className="space-y-2.5 p-3">
@@ -209,7 +209,7 @@ function TemplatesTab() {
               {confirming === tpl.id ? (
                 <button
                   onClick={() => {
-                    void useTemplate(tpl.id);
+                    void applyTemplate(tpl.id);
                     setConfirming(null);
                   }}
                   className="rounded-full bg-destructive/10 px-3 py-1 text-[11px] font-semibold text-destructive"
@@ -350,7 +350,6 @@ function AssetsTab() {
             title={`${a.name} — click to copy URL`}
           >
             {a.url.startsWith("data:image") || /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(a.url) ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img src={a.url} alt={a.name} className="h-full w-full object-cover" />
             ) : (
               <span className="flex h-full w-full items-center justify-center bg-secondary text-[9px] text-muted-foreground">

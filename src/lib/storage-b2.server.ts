@@ -94,7 +94,7 @@ export function makeObjectKey(parts: {
   kind?: "gallery" | "contracts";
   filename: string;
 }): string {
-  const safe = parts.filename.replace(/[^\w.\-]/g, "_");
+  const safe = parts.filename.replace(/[^\w.-]/g, "_");
   if (parts.scope === "events") {
     if (!parts.eventId || !parts.kind) throw new Error("eventId+kind required");
     return `org/${parts.orgId}/events/${parts.eventId}/${parts.kind}/${safe}`;

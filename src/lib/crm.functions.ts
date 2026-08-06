@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { assertModuleAccess } from "./module-access.server";
 import { z } from "zod";
 
 const leadInput = z.object({
@@ -87,18 +88,16 @@ async function ensurePipeline(supabaseAdmin: any, userId: string, orgId: string)
   if (cErr) throw new Error(`crm_stages count: ${cErr.message}`);
 
   if ((count ?? 0) === 0) {
-    const { error: sErr } = await supabaseAdmin
-      .from("crm_stages")
-      .insert(
-        DEFAULT_STAGES.map((s) => ({
-          ...s,
-          pipeline_id: pipelineId,
-          owner_id: userId,
-          organization_id: orgId,
-          is_won: (s as any).is_won || false,
-          is_lost: (s as any).is_lost || false,
-        }))
-      );
+    const { error: sErr } = await supabaseAdmin.from("crm_stages").insert(
+      DEFAULT_STAGES.map((s) => ({
+        ...s,
+        pipeline_id: pipelineId,
+        owner_id: userId,
+        organization_id: orgId,
+        is_won: (s as any).is_won || false,
+        is_lost: (s as any).is_lost || false,
+      })),
+    );
     if (sErr) throw new Error(`crm_stages seed: ${sErr.message}`);
   }
 
@@ -108,6 +107,7 @@ async function ensurePipeline(supabaseAdmin: any, userId: string, orgId: string)
 export const getCrmBoard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -147,8 +147,9 @@ export const getCrmBoard = createServerFn({ method: "GET" })
 
 export const createLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => leadInput.parse(d))
+  .validator((d: unknown) => leadInput.parse(d))
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -156,7 +157,9 @@ export const createLead = createServerFn({ method: "POST" })
     const { enforce } = await import("./rate-limit.server");
     const hit = await enforce("lead_create", `user:${userId}`);
     if (!hit.allowed) {
-      throw new Error(`Rate limit exceeded. Please wait ${hit.retryAfter} seconds before creating another lead.`);
+      throw new Error(
+        `Rate limit exceeded. Please wait ${hit.retryAfter} seconds before creating another lead.`,
+      );
     }
 
     const { data: profile } = await supabaseAdmin
@@ -235,7 +238,7 @@ export const createLead = createServerFn({ method: "POST" })
 
 export const moveLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         lead_id: z.string().uuid(),
@@ -245,6 +248,7 @@ export const moveLead = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -284,8 +288,9 @@ export const moveLead = createServerFn({ method: "POST" })
 
 export const updateLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => leadInput.partial().extend({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => leadInput.partial().extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { id, ...patch } = data;
@@ -318,18 +323,16 @@ export const updateLead = createServerFn({ method: "POST" })
       patch.wedding_date = cleanWeddingDate(patch.wedding_date);
     }
 
-    const { error } = await supabaseAdmin
-      .from("crm_leads")
-      .update(patch)
-      .eq("id", id);
+    const { error } = await supabaseAdmin.from("crm_leads").update(patch).eq("id", id);
     if (error) throw error;
     return { ok: true };
   });
 
 export const deleteLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -355,10 +358,7 @@ export const deleteLead = createServerFn({ method: "POST" })
       throw new Error("Converted clients cannot be deleted.");
     }
 
-    const { error } = await supabaseAdmin
-      .from("crm_leads")
-      .delete()
-      .eq("id", data.id);
+    const { error } = await supabaseAdmin.from("crm_leads").delete().eq("id", data.id);
     if (error) throw error;
     return { ok: true };
   });
@@ -366,6 +366,7 @@ export const deleteLead = createServerFn({ method: "POST" })
 export const getUpcomingWeddings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -391,7 +392,7 @@ export const getUpcomingWeddings = createServerFn({ method: "GET" })
 
 export const convertLeadToClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         leadId: z.string().uuid(),
@@ -402,6 +403,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -438,7 +440,9 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       throw new Error("User email is already registered.");
     }
 
-    const pwd = data.password || "Client@" + Math.random().toString(36).substring(2, 10);
+    // Math.random() is not a CSPRNG and this is a real account credential.
+    const { randomBytes } = await import("node:crypto");
+    const pwd = data.password || "Client@" + randomBytes(12).toString("base64url").slice(0, 16);
 
     const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
       email: emailLower,
@@ -486,7 +490,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
 
     if (!existingInvite) {
       const coupleNameStr = lead.couple_name || data.fullName;
-      
+
       // Parse names
       let bride = "Bride";
       let groom = "Groom";
@@ -516,10 +520,11 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       }
 
       // Generate slug
-      let baseSlug = coupleNameStr
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "") || "wedding";
+      const baseSlug =
+        coupleNameStr
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || "wedding";
       let slug = baseSlug;
       let slugExists = true;
       let counter = 1;
@@ -537,19 +542,19 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
         }
       }
 
-      const eventDate = lead.wedding_date || new Date(Date.now() + 365*24*60*60*1000).toISOString().slice(0, 10);
+      const eventDate =
+        lead.wedding_date ||
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-      const { error: inviteErr } = await supabaseAdmin
-        .from("invitation_accounts")
-        .insert({
-          user_id: newUid,
-          bride_name: bride,
-          groom_name: groom,
-          event_date: eventDate,
-          slug: slug,
-          status: "draft",
-          payment_status: "pending",
-        });
+      const { error: inviteErr } = await supabaseAdmin.from("invitation_accounts").insert({
+        user_id: newUid,
+        bride_name: bride,
+        groom_name: groom,
+        event_date: eventDate,
+        slug: slug,
+        status: "draft",
+        payment_status: "pending",
+      });
 
       if (inviteErr) {
         throw new Error(`Failed to create invitation account: ${inviteErr.message}`);
@@ -557,7 +562,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
     }
 
     // 6. Find 'Booked' stage in pipeline (Booked = Converted)
-    let { data: bookedStage } = await supabaseAdmin
+    const { data: bookedStage } = await supabaseAdmin
       .from("crm_stages")
       .select("id")
       .eq("pipeline_id", lead.pipeline_id)
@@ -579,19 +584,17 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
     }
 
     // 8. Auto-create project
-    const { error: projectErr } = await supabaseAdmin
-      .from("projects")
-      .insert({
-        owner_id: userId,
-        name: lead.couple_name || data.fullName,
-        type: lead.event_type || "Wedding",
-        event_date: lead.wedding_date || null,
-        budget_inr: lead.budget_amount || 0,
-        status: "Planning",
-        progress: 0,
-        team_size: 1,
-        accent: "from-rose-400 to-orange-300",
-      });
+    const { error: projectErr } = await supabaseAdmin.from("projects").insert({
+      owner_id: userId,
+      name: lead.couple_name || data.fullName,
+      type: lead.event_type || "Wedding",
+      event_date: lead.wedding_date || null,
+      budget_inr: lead.budget_amount || 0,
+      status: "Planning",
+      progress: 0,
+      team_size: 1,
+      accent: "from-rose-400 to-orange-300",
+    });
 
     if (projectErr) {
       console.error("Auto-create project failed during conversion:", projectErr.message);
@@ -602,7 +605,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
 
 export const unlockClientFeatures = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         leadId: z.string().uuid().optional(),
@@ -610,6 +613,7 @@ export const unlockClientFeatures = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -636,6 +640,7 @@ export const unlockClientFeatures = createServerFn({ method: "POST" })
 export const getClientLead = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { supabase, userId } = context;
     const { data, error } = await (supabase as any)
       .from("crm_leads")
@@ -647,4 +652,3 @@ export const getClientLead = createServerFn({ method: "GET" })
     if (error) throw error;
     return data;
   });
-
