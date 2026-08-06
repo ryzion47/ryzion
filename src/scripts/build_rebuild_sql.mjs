@@ -110,6 +110,20 @@ function findCrossSchemaObjects(sqlByFile) {
 const migrationSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), "utf-8"));
 const cross = findCrossSchemaObjects(migrationSql);
 
+// Group the drops by relation so each set can sit behind one existence check.
+const byRelation = new Map();
+for (const m of cross.policies) {
+  const rel = `${m[2]}.${m[3]}`;
+  if (!byRelation.has(rel)) byRelation.set(rel, []);
+  byRelation.get(rel).push(`DROP POLICY IF EXISTS "${m[1]}" ON ${rel};`);
+}
+for (const m of cross.triggers) {
+  const rel = `${m[2]}.${m[3]}`;
+  if (!byRelation.has(rel)) byRelation.set(rel, []);
+  byRelation.get(rel).push(`DROP TRIGGER IF EXISTS ${m[1]} ON ${rel};`);
+}
+const crossByRelation = [...byRelation.entries()];
+
 const parts = [];
 
 parts.push(`-- ============================================================================
@@ -156,8 +170,22 @@ ALTER SCHEMA public OWNER TO postgres;
 -- "already exists" — which is what broke the first production run, on
 -- "owner reads ryzion-media". Dropping them here makes the rebuild re-runnable.
 -- Storage OBJECTS are untouched: this drops access policies, never files.
-${cross.policies.map((m) => `DROP POLICY IF EXISTS "${m[1]}" ON ${m[2]}.${m[3]};`).join("\n")}
-${cross.triggers.map((m) => `DROP TRIGGER IF EXISTS ${m[1]} ON ${m[2]}.${m[3]};`).join("\n")}
+--
+-- Guarded on to_regclass because DROP POLICY IF EXISTS guards the POLICY, not the
+-- RELATION: on a project without the storage tables it would still throw
+-- "relation storage.objects does not exist". Every Supabase project ships the
+-- storage schema, but this file should not depend on that being true.
+DO $rebuild_cleanup$
+BEGIN
+${crossByRelation
+  .map(
+    ([rel, items]) => `  IF to_regclass('${rel}') IS NOT NULL THEN
+${items.map((s) => `    ${s}`).join("\n")}
+  END IF;`,
+  )
+  .join("\n")}
+END
+$rebuild_cleanup$;
 `);
 
 parts.push(`

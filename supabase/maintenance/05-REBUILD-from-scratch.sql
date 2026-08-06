@@ -42,14 +42,27 @@ ALTER SCHEMA public OWNER TO postgres;
 -- "already exists" — which is what broke the first production run, on
 -- "owner reads ryzion-media". Dropping them here makes the rebuild re-runnable.
 -- Storage OBJECTS are untouched: this drops access policies, never files.
-DROP POLICY IF EXISTS "owner reads ryzion-media" ON storage.objects;
-DROP POLICY IF EXISTS "owner writes ryzion-media" ON storage.objects;
-DROP POLICY IF EXISTS "owner updates ryzion-media" ON storage.objects;
-DROP POLICY IF EXISTS "owner deletes ryzion-media" ON storage.objects;
-DROP POLICY IF EXISTS "Public select on ryzion-media" ON storage.objects;
-DROP POLICY IF EXISTS "Authenticated upload on ryzion-media" ON storage.objects;
-DROP POLICY IF EXISTS "Authenticated delete/update on ryzion-media" ON storage.objects;
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+--
+-- Guarded on to_regclass because DROP POLICY IF EXISTS guards the POLICY, not the
+-- RELATION: on a project without the storage tables it would still throw
+-- "relation storage.objects does not exist". Every Supabase project ships the
+-- storage schema, but this file should not depend on that being true.
+DO $rebuild_cleanup$
+BEGIN
+  IF to_regclass('storage.objects') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "owner reads ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "owner writes ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "owner updates ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "owner deletes ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "Public select on ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "Authenticated upload on ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "Authenticated delete/update on ryzion-media" ON storage.objects;
+  END IF;
+  IF to_regclass('auth.users') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+  END IF;
+END
+$rebuild_cleanup$;
 
 
 -- ============================================================================
