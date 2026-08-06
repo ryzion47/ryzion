@@ -315,7 +315,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
     let orgId = profile?.current_organization_id;
 
     if (!orgId) {
-      const orgSlug = `wedding-${data.slug.trim().toLowerCase()}-${userId.slice(0, 8)}`;
+      const orgSlug = `wedding-${finalSlug}-${userId.slice(0, 8)}`;
       const { data: org, error: orgErr } = await supabaseAdmin
         .from("organizations")
         .insert({
@@ -385,7 +385,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
         couple_a: data.brideName.trim(),
         couple_b: data.groomName.trim(),
         wedding_date: data.eventDate,
-        rsvp_slug: data.slug.trim().toLowerCase(),
+        rsvp_slug: finalSlug,
         template: "marigold",
         status: "draft",
         organization_id: orgId,
