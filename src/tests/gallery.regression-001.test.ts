@@ -48,9 +48,13 @@ const mockSupabase: any = {
     const qb: any = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue(
-        table === "profiles" ? { data: { current_organization_id: OWN_ORG }, error: null } : { data: null, error: null },
-      ),
+      maybeSingle: vi
+        .fn()
+        .mockResolvedValue(
+          table === "profiles"
+            ? { data: { current_organization_id: OWN_ORG }, error: null }
+            : { data: null, error: null },
+        ),
       insert: vi.fn().mockImplementation(() => qb),
       single: vi.fn().mockResolvedValue({ data: { id: "new-asset-id" }, error: null }),
     };
@@ -65,8 +69,18 @@ vi.mock("../storage/storage.service", () => ({
     bucket: "test-bucket",
     head: async (key: string) =>
       key.includes("exists.jpg") ? { size: 123, contentType: "image/jpeg" } : null,
-    signGet: async () => ({ url: "https://example/signed", method: "GET", ttlSeconds: 900, expiresAt: "" }),
-    signPut: async () => ({ url: "https://example/signed", method: "PUT", ttlSeconds: 900, expiresAt: "" }),
+    signGet: async () => ({
+      url: "https://example/signed",
+      method: "GET",
+      ttlSeconds: 900,
+      expiresAt: "",
+    }),
+    signPut: async () => ({
+      url: "https://example/signed",
+      method: "PUT",
+      ttlSeconds: 900,
+      expiresAt: "",
+    }),
     delete: async () => {},
   }),
 }));

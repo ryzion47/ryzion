@@ -84,7 +84,9 @@ async function main() {
   console.log(`forward orphans — db row, object missing (${forward.length}):`);
   for (const a of forward) {
     console.log(`  ${a.id}  ${a.original_name}`);
-    console.log(`    org=${a.organization_id ?? "-"} album=${a.album_id ?? "-"} created=${a.created_at}`);
+    console.log(
+      `    org=${a.organization_id ?? "-"} album=${a.album_id ?? "-"} created=${a.created_at}`,
+    );
     console.log(`    ${a.path}`);
   }
   if (!forward.length) console.log("  none");

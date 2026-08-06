@@ -731,7 +731,9 @@ function readString(data: Record<string, unknown> | undefined, key: string): str
 function readPeople(data: Record<string, unknown> | undefined): SectionPerson[] {
   const value = data?.people;
   if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is SectionPerson => typeof entry === "object" && entry !== null);
+  return value.filter(
+    (entry): entry is SectionPerson => typeof entry === "object" && entry !== null,
+  );
 }
 
 /**
