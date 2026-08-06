@@ -217,7 +217,8 @@ interface BuilderApi {
   dispatch: React.Dispatch<Action>;
   selected: BuilderSection | null;
   saveNow: () => Promise<void>;
-  useTemplate: (templateId: string) => Promise<void>;
+  /** Resolves to the newly built document, or `null` if `templateId` is unknown. */
+  useTemplate: (templateId: string) => Promise<BuilderDocument | null>;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
