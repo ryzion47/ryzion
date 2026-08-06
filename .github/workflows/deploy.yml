@@ -22,6 +22,14 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      # Parses every supabase/migrations/*.sql with the real PostgreSQL grammar.
+      # superadmin_tables.sql shipped with `CREATE POLICY ... ALL USING` (Postgres
+      # requires FOR ALL) and could never be applied, leaving the live schema 13
+      # migrations behind the repo for two weeks. Runs first: it is fast and a
+      # migration that cannot parse makes everything after it moot.
+      - name: Validate Migration SQL
+        run: npm run validate:migrations
+
       - name: Lint Code
         run: npm run lint
 

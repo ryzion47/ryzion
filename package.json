@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "validate:migrations": "node src/scripts/validate_migrations.mjs",
     "dev:activate-plan": "node src/scripts/dev-activate-plan.js"
   },
   "dependencies": {
@@ -90,6 +91,7 @@
     "globals": "^15.15.0",
     "lightningcss": "^1.30.0",
     "nitro": "3.0.260603-beta",
+    "pg-query-emscripten": "^5.1.0",
     "prettier": "^3.7.3",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
