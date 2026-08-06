@@ -29,7 +29,17 @@
     },
     "TEST_2_sidebar_gatekeeping": {
       "status": "FAIL (partial)",
-      "sidebar_creator": ["Dashboard","Projects","Calendar","Tasks","Finance & Invoices","Team","Analytics","Storage","Settings"],
+      "sidebar_creator": [
+        "Dashboard",
+        "Projects",
+        "Calendar",
+        "Tasks",
+        "Finance & Invoices",
+        "Team",
+        "Analytics",
+        "Storage",
+        "Settings"
+      ],
       "details": "CRM/Builder/Gallery/Client-Portal/Proposals/Website Builder/AI Copilot correctly hidden. However, 'Team' link is still displayed for Creator user — should be hidden per Section 5.1."
     },
     "TEST_3_billing_autofocus": {
@@ -50,7 +60,23 @@
     },
     "TEST_7_studio_full_access": {
       "status": "PASS",
-      "sidebar_studio": ["Dashboard","CRM","Proposals","Clients","Projects","Calendar","Tasks","Gallery","Website Builder","AI Copilot","Finance & Invoices","Team","Analytics","Storage","Settings"],
+      "sidebar_studio": [
+        "Dashboard",
+        "CRM",
+        "Proposals",
+        "Clients",
+        "Projects",
+        "Calendar",
+        "Tasks",
+        "Gallery",
+        "Website Builder",
+        "AI Copilot",
+        "Finance & Invoices",
+        "Team",
+        "Analytics",
+        "Storage",
+        "Settings"
+      ],
       "details": "/app/crm, /app/builder, /app/gallery, /app/team, /app/client-portal all render without lock overlay for studio-test user."
     },
     "TEST_8_vitest": {

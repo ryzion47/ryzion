@@ -9,11 +9,11 @@ Verified against **Ryzion-dev** on 2026-08-06 by direct `psql` against `pg_catal
 
 ## Environment status
 
-| Environment | Supabase project | 00-CHECK | 01 | 02 | 03 | 04 | repair | Notes |
-|---|---|---|---|---|---|---|---|---|
-| dev  | `bdjulmenjmdsngmqnwnn` (Ryzion-dev) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | verified 2026-08-06 |
-| test | _fill in_ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | no data |
-| prod | _fill in_ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | no data |
+| Environment | Supabase project                    | 00-CHECK | 01  | 02  | 03  | 04  | repair | Notes               |
+| ----------- | ----------------------------------- | -------- | --- | --- | --- | --- | ------ | ------------------- |
+| dev         | `bdjulmenjmdsngmqnwnn` (Ryzion-dev) | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | verified 2026-08-06 |
+| test        | _fill in_                           | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | no data             |
+| prod        | _fill in_                           | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | no data             |
 
 Tick each box as you complete it.
 
@@ -181,7 +181,6 @@ All 13 pending files and all three maintenance scripts are now validated against
 real PostgreSQL grammar (`libpg_query` via `pg-query-emscripten`), not just eyeballed.
 If you edit any of them, re-validate before running.
 
-
 **Two migrations shared the version `20260719000000` until 2026-08-06.**
 `schema_migrations.version` is the primary key, so the pair could only ever produce
 one history row — `db push` stayed blocked after a full repair, reporting
@@ -210,7 +209,7 @@ today — but do not point the code at `client_pin` until studios are forced to 
 real value.
 
 **`phase1_critical_security` is a product change, not a security patch.** Live RLS is
-`auth.uid() = owner_id` — owner-only, which is *stricter* than the org-scoped model
+`auth.uid() = owner_id` — owner-only, which is _stricter_ than the org-scoped model
 the application assumes. Applying it **loosens** RLS so studio teammates can share
 leads, projects and galleries. Right call for a team product, but a deliberate one.
 Of 106 policies in dev, exactly one referenced `current_org()` before this.

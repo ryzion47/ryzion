@@ -2,15 +2,27 @@
   "summary": "Session 3 verification — 6 of 7 items PASS. Migration applied (all 7 promotion columns present, promotions=0 rows). Playwright retries=1 confirmed. Real-checkout spec correctly marked test.describe.skip. Vitest 50/50 pass. Playwright section7 13/13 pass. Razorpay payment-cycle Node script 3/3 pass (transient 401 on first run, then green). CRITICAL FINDING: signature_mock bypass was NOT fully removed — it still exists in the invitation module (src/lib/invitation.functions.ts:336 and src/components/ryzion-app/invitation-views.tsx:1082-1083). The auth.functions.ts and settings.functions.ts were correctly cleaned, but the invitation payment path still contains the legacy dev bypass conditional `isProd || (data.razorpaySignature && data.razorpaySignature !== 'signature_mock')` and the client still sends 'pay_mock_123'/'signature_mock' fallbacks.",
   "backend_issues": {
     "critical": [
-      {"endpoint": "verifyPayment (src/lib/invitation.functions.ts:336)", "issue": "Dev bypass NOT removed. Still has `if (isProd || (data.razorpaySignature && data.razorpaySignature !== 'signature_mock'))` — a client posting literally 'signature_mock' in non-prod skips HMAC verification entirely. Must be replaced with the same unconditional signature check applied to auth.functions.ts and settings.functions.ts.", "priority": "CRITICAL"}
+      {
+        "endpoint": "verifyPayment (src/lib/invitation.functions.ts:336)",
+        "issue": "Dev bypass NOT removed. Still has `if (isProd || (data.razorpaySignature && data.razorpaySignature !== 'signature_mock'))` — a client posting literally 'signature_mock' in non-prod skips HMAC verification entirely. Must be replaced with the same unconditional signature check applied to auth.functions.ts and settings.functions.ts.",
+        "priority": "CRITICAL"
+      }
     ],
     "minor": [
-      {"endpoint": "Razorpay Orders API", "issue": "First invocation of test-razorpay-payment-cycle.js returned 401 Authentication failed; immediate retry succeeded. Same creds validated OK via direct curl. Likely a transient Razorpay throttling/edge issue — not a code bug."}
+      {
+        "endpoint": "Razorpay Orders API",
+        "issue": "First invocation of test-razorpay-payment-cycle.js returned 401 Authentication failed; immediate retry succeeded. Same creds validated OK via direct curl. Likely a transient Razorpay throttling/edge issue — not a code bug."
+      }
     ]
   },
   "frontend_issues": {
     "ui_bugs": [
-      {"component": "invitation-views.tsx (Razorpay handler)", "issue": "Client still sends `razorpayPaymentId: response.razorpay_payment_id || 'pay_mock_123'` and `razorpaySignature: response.razorpay_signature || 'signature_mock'` as fallbacks on lines 1082-1083. Must throw an error like signup.tsx and settings.tsx do when Razorpay does not return a real payment_id/signature.", "selector": "src/components/ryzion-app/invitation-views.tsx:1082-1083", "priority": "CRITICAL"}
+      {
+        "component": "invitation-views.tsx (Razorpay handler)",
+        "issue": "Client still sends `razorpayPaymentId: response.razorpay_payment_id || 'pay_mock_123'` and `razorpaySignature: response.razorpay_signature || 'signature_mock'` as fallbacks on lines 1082-1083. Must throw an error like signup.tsx and settings.tsx do when Razorpay does not return a real payment_id/signature.",
+        "selector": "src/components/ryzion-app/invitation-views.tsx:1082-1083",
+        "priority": "CRITICAL"
+      }
     ],
     "integration_issues": [],
     "design_issues": []
@@ -30,7 +42,10 @@
     "The invitation client-side handler silently substitutes literal strings when Razorpay fails — this bypasses the intended fail-fast contract for the (currently vulnerable) invitation server endpoint."
   ],
   "updated_files": [],
-  "success_rate": {"backend": "86% (6/7 verification items pass)", "frontend": "100% (13/13 Playwright + 50/50 vitest)"},
+  "success_rate": {
+    "backend": "86% (6/7 verification items pass)",
+    "frontend": "100% (13/13 Playwright + 50/50 vitest)"
+  },
   "test_credentials": "All test users password Ryzion@Test123! — used only indirectly via Playwright & node script.",
   "seed_data_creation": "None. Payment cycle test cleans up own auth user; teardown flips creator-test back to CREATOR plan.",
   "retest_needed": true,

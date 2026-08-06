@@ -3,7 +3,10 @@
   "backend_issues": {
     "critical": [],
     "minor": [
-      {"endpoint": "Razorpay Orders API", "issue": "First invocation of test-razorpay-payment-cycle.js returned transient 401; immediate retry after 5s passed all 3/3. Same behaviour observed in iteration_3 — Razorpay test-mode throttling artefact, not a code bug."}
+      {
+        "endpoint": "Razorpay Orders API",
+        "issue": "First invocation of test-razorpay-payment-cycle.js returned transient 401; immediate retry after 5s passed all 3/3. Same behaviour observed in iteration_3 — Razorpay test-mode throttling artefact, not a code bug."
+      }
     ]
   },
   "frontend_issues": {
@@ -34,7 +37,7 @@
     "The transient Razorpay 401 on cold-start of the Node test script is a known intermittent — consider adding a single retry-with-backoff inside the script itself so CI does not flake."
   ],
   "updated_files": [],
-  "success_rate": {"backend": "100%", "frontend": "N/A (backend-only round)"},
+  "success_rate": { "backend": "100%", "frontend": "N/A (backend-only round)" },
   "test_credentials": "Ryzion@Test123! for all test users (unchanged from iteration_3)",
   "seed_data_creation": "None — script uses existing creator-test user and cleans up after itself.",
   "retest_needed": false,
