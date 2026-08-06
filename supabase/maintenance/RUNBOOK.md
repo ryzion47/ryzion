@@ -1,0 +1,221 @@
+# Schema Reconciliation Runbook
+
+Repo migrations and the live Supabase schema had drifted. This is the procedure to
+bring an environment back in line. Self-contained — you do not need the chat history.
+
+Verified against **Ryzion-dev** on 2026-08-06 by direct `psql` against `pg_catalog`.
+
+---
+
+## Environment status
+
+| Environment | Supabase project | 00-CHECK | 01 | 02 | 03 | 04 | repair | Notes |
+|---|---|---|---|---|---|---|---|---|
+| dev  | `bdjulmenjmdsngmqnwnn` (Ryzion-dev) | ✅ | ✅ | ✅ | ✅ | ✅ | ☐ | verified 2026-08-06 |
+| test | _fill in_ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | no data |
+| prod | _fill in_ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | no data |
+
+Tick each box as you complete it.
+
+---
+
+## Step 0 — Decide which path this environment is on
+
+Run `00-CHECK-schema-state.sql` (read-only, safe anywhere). Look at result set 5,
+`cli_tracked_migrations`, and at whether **base** tables exist.
+
+Quick base-table probe:
+
+```sql
+select to_regclass('public.profiles')      as profiles,
+       to_regclass('public.organizations') as organizations,
+       to_regclass('public.crm_leads')     as crm_leads;
+```
+
+### Path A — empty/fresh project (base tables are NULL)
+
+The database has no schema at all. Use the CLI, which is the correct tool here:
+
+```bash
+supabase link --project-ref <ref>
+supabase db push
+```
+
+On a genuinely empty database with empty history this replays all 51 migrations
+cleanly. **Then still run `02-FIX-module-table-grants.sql`** — the module-override
+grants are missing from the repo entirely, so `db push` will not create them.
+Then apply `01-FIX-anon-column-scope.sql`.
+
+Skip steps 1–3 below.
+
+### Path B — partially migrated (base tables exist, some items PENDING)
+
+This is dev's situation. Follow steps 1–3 in order. **Do not run `supabase db push`** —
+history is empty, so it would replay all 51 migrations against an existing schema and
+fail on the ~44 bare `CREATE POLICY` statements.
+
+---
+
+## Step 1 — `01-FIX-anon-column-scope.sql`
+
+Column-scopes anonymous read on `invitation_accounts`.
+
+**Must run before step 3.** Step 3 includes `client_password_tracking`, which adds
+`initial_password TEXT` to that table. `anon` holds `SELECT` on every column for any
+row where `status='published'`, so applying step 3 first would publish plaintext
+initial passwords to logged-out visitors.
+
+Public wedding pages are unaffected — they are served by `getPublicInvitation()`,
+which uses the service-role client, not `anon`.
+
+Verify:
+
+```sql
+select column_name from information_schema.column_privileges
+where table_name='invitation_accounts' and grantee='anon' order by 1;
+```
+
+Expect only the whitelisted display columns. `user_id`, `payment_status`,
+`selected_plan` must **not** appear.
+
+---
+
+## Step 2 — `02-FIX-module-table-grants.sql`
+
+Grants the 6 module-override tables to `authenticated` and `service_role`.
+
+**No migration in the repo covers these.** `platform_grants.sql` grants only the six
+`platform_administration` tables. These six have correct RLS policies but zero table
+privileges, so every read returns `42501`. `resolveUserModuleAccess()` discards the
+error and falls back to empty maps, so **every module resolves to `"Visible"`** and
+plan gating, studio/role overrides and superadmin manual overrides all silently no-op.
+
+Verify — expect **0 rows**:
+
+```sql
+select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+where n.nspname='public' and c.relkind='r'
+  and not exists (select 1 from information_schema.role_table_grants g
+                  where g.table_schema='public' and g.table_name=c.relname
+                    and g.grantee in ('anon','authenticated','service_role'));
+```
+
+---
+
+## Step 3 — `03-APPLY-pending-migrations.sql`
+
+The 13 pending migrations, dependency-ordered, wrapped in one transaction.
+
+Verified with comments stripped: zero `DROP TABLE` / `DROP COLUMN` / `DELETE` /
+`TRUNCATE`. Four `UPDATE`s, all non-destructive backfills. 44 `CREATE POLICY` against
+46 `DROP POLICY IF EXISTS`, so policy creation is idempotent. No `CONCURRENTLY` or
+`ALTER TYPE ADD VALUE`, so a single transaction is valid — any failure rolls the whole
+set back and it is safe to re-run.
+
+If the environment holds data you care about, export first. The **FREE** tier has no
+point-in-time restore.
+
+Verify: re-run `00-CHECK`. All 12 rows should read `APPLIED`.
+
+---
+
+## Step 3b — `04-FIX-superadmin-table-grants.sql`
+
+Run immediately after step 3, which creates these tables.
+
+`20260722130000_superadmin_tables.sql` creates 6 tables, enables RLS and defines
+policies, but contains **zero GRANT statements** — the same defect as the module
+tables in step 2. Two separate migrations in this repo have this blind spot, so
+check `ungranted_table` in `00-CHECK` after any future migration that adds tables.
+
+Covers: `pricing_rules`, `feature_flags`, `subscription_limits`, `storage_plans`,
+`coupon_codes`, `usage_tracking`.
+
+---
+
+## Step 4 — Reconcile CLI migration history
+
+Until this is done, `supabase db push` will try to replay everything from scratch.
+
+```bash
+supabase link --project-ref <ref>
+supabase migration list          # shows local vs remote
+```
+
+Mark every migration as applied without re-running it:
+
+```bash
+for v in $(ls supabase/migrations/*.sql | xargs -n1 basename | cut -d_ -f1); do
+  supabase migration repair --status applied "$v"
+done
+```
+
+Confirm:
+
+```sql
+select count(*) from supabase_migrations.schema_migrations;  -- expect 51
+```
+
+After this, `db push` behaves normally for all future changes.
+
+---
+
+## Gotchas
+
+**`superadmin_tables.sql` was syntactically invalid until 2026-08-06.** Six statements
+read `CREATE POLICY ... ON <table> ALL USING (...)`; Postgres requires `FOR ALL`. The
+file could never be applied in any environment, which is the most likely reason this
+whole set of migrations was abandoned mid-way. Fixed at source in
+`supabase/migrations/20260722130000_superadmin_tables.sql`.
+
+All 13 pending files and all three maintenance scripts are now validated against the
+real PostgreSQL grammar (`libpg_query` via `pg-query-emscripten`), not just eyeballed.
+If you edit any of them, re-validate before running.
+
+
+**`projects.client_pin` is created as `NOT NULL DEFAULT '0000'`.** Applying step 3
+gives every existing project the same PIN. Application code currently reads the PIN
+from `projects.notes` and **fails closed** when none is set, so this changes nothing
+today — but do not point the code at `client_pin` until studios are forced to set a
+real value.
+
+**`phase1_critical_security` is a product change, not a security patch.** Live RLS is
+`auth.uid() = owner_id` — owner-only, which is *stricter* than the org-scoped model
+the application assumes. Applying it **loosens** RLS so studio teammates can share
+leads, projects and galleries. Right call for a team product, but a deliberate one.
+Of 106 policies in dev, exactly one referenced `current_org()` before this.
+
+**Never put these files in `supabase/migrations/`.** They live in
+`supabase/maintenance/` specifically so `db push` cannot pick them up.
+
+---
+
+## Post-apply application checks
+
+Verified on dev 2026-08-06 after steps 1–3b. Repeat in each environment:
+
+- **Website builder saves.** ✅ dev: wrote a marker via `updateBuilderDocument`, read it
+  back via `getBuilderDocument`, persisted. Previously impossible —
+  `invitation_accounts.builder_document` did not exist, the write silently failed and
+  the function still returned `{ok: true}`.
+- **Cross-tenant read is refused.** ✅ dev: `getBuilderDocument` against another user's
+  account now throws `Forbidden — this invitation account belongs to another user`.
+  This check could not even execute before, because the query errored on the missing
+  column and returned a default document instead.
+- **Module gating bites.** ✅ dev: a FREE-plan user now resolves `crm` and `ai` to
+  `Upgrade Required [Subscription Plan]`, not `Visible`. Before step 2 every read
+  returned 42501, the resolver fell back to empty maps and **everything** resolved
+  to `Visible`.
+- **Client portal PIN.** Set a PIN in `projects.notes` as `{"client_pin":"1234"}`, then
+  confirm the wrong PIN is rejected and a project with no PIN returns `PIN_NOT_SET`.
+- **Anonymous column scoping.** ✅ dev: `anon` reads `bride_name`/`slug` fine but is
+  blocked (42501) on `user_id`, `payment_status` and `initial_password`. Confirms step 1
+  held after step 3 added `initial_password` to that table.
+- **Admin impersonation.** `impersonation_logs` granted and `acting_uid()` present on
+  dev; end-to-end impersonation not exercised.
+
+## Known gaps after migration (dev)
+
+- `roles` table created by phase3 but **seeded with 0 rows** (`permissions` has 8).
+  Any RBAC that reads `roles` will find nothing. Not caused by the migration process —
+  the migration simply does not seed it.
