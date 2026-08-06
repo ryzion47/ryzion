@@ -1268,23 +1268,42 @@ export const adminListInvitationAccounts = createServerFn({ method: "GET" })
     // ... in the schema cache" on every call. Fetch and join in JS, the same shape
     // adminListUsers uses. The `profiles` key is preserved because the console
     // reads acc.profiles?.email.
-    const { data: accounts, error } = await admin
-      .from("invitation_accounts")
-      .select("*")
-      .order("created_at", { ascending: false });
+    // Page explicitly: PostgREST caps a response at 1000 rows, so an unbounded
+    // select silently truncates the console to the newest page and the operator
+    // has no way to tell a short list from a capped one.
+    const PAGE = 1000;
+    const accounts: any[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await admin
+        .from("invitation_accounts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + PAGE - 1);
+      if (error) throw new Error(error.message);
+      if (!data?.length) break;
+      accounts.push(...data);
+      if (data.length < PAGE) break;
+    }
 
-    if (error) throw new Error(error.message);
-    if (!accounts?.length) return [];
+    if (!accounts.length) return [];
 
     const userIds = [...new Set(accounts.map((a: any) => a.user_id).filter(Boolean))];
-    const { data: profiles } = userIds.length
-      ? await admin.from("profiles").select("id, email, full_name").in("id", userIds)
-      : { data: [] };
 
+    // Chunk the profile lookup: `.in()` is a query-string filter and UUIDs are
+    // ~37 bytes each, so a few hundred ids would overflow the request line.
+    const ID_CHUNK = 100;
     const profileMap = new Map<string, { email: string | null; full_name: string | null }>();
-    (profiles ?? []).forEach((p: any) =>
-      profileMap.set(p.id, { email: p.email ?? null, full_name: p.full_name ?? null }),
-    );
+    for (let i = 0; i < userIds.length; i += ID_CHUNK) {
+      const chunk = userIds.slice(i, i + ID_CHUNK);
+      const { data: profiles, error: profErr } = await admin
+        .from("profiles")
+        .select("id, email, full_name")
+        .in("id", chunk);
+      if (profErr) throw new Error(profErr.message);
+      (profiles ?? []).forEach((p: any) =>
+        profileMap.set(p.id, { email: p.email ?? null, full_name: p.full_name ?? null }),
+      );
+    }
 
     return accounts.map((a: any) => ({
       ...a,

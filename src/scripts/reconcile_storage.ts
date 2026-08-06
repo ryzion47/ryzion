@@ -56,10 +56,32 @@ async function main() {
 
   console.log(`bucket: ${bucket}  (${PRUNE ? "PRUNE MODE" : "dry run"})\n`);
 
-  const { data: assets, error } = await supabaseAdmin
-    .from("storage_assets")
-    .select("id,original_name,path,album_id,organization_id,created_at");
-  if (error) throw new Error(error.message);
+  // Page explicitly. PostgREST caps a single response at 1000 rows, so an
+  // unbounded select silently truncates: forward-orphan detection would cover
+  // only the first page, and every object belonging to the rows beyond it would
+  // be reported as a reverse orphan that does not exist. Harmless on dev's two
+  // rows, wrong everywhere it matters.
+  const PAGE = 1000;
+  type AssetRow = {
+    id: string;
+    original_name: string | null;
+    path: string;
+    album_id: string | null;
+    organization_id: string | null;
+    created_at: string;
+  };
+  const assets: AssetRow[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id,original_name,path,album_id,organization_id,created_at")
+      .order("id", { ascending: true })
+      .range(offset, offset + PAGE - 1);
+    if (error) throw new Error(error.message);
+    if (!data?.length) break;
+    assets.push(...(data as AssetRow[]));
+    if (data.length < PAGE) break;
+  }
 
   // Page through every object in the bucket.
   const keys = new Set<string>();
@@ -75,11 +97,11 @@ async function main() {
     token = body.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1];
   } while (token);
 
-  const forward = (assets ?? []).filter((a) => !keys.has(a.path));
-  const dbPaths = new Set((assets ?? []).map((a) => a.path));
+  const forward = assets.filter((a) => !keys.has(a.path));
+  const dbPaths = new Set(assets.map((a) => a.path));
   const reverse = [...keys].filter((k) => !dbPaths.has(k));
 
-  console.log(`db rows: ${assets?.length ?? 0}   bucket objects: ${keys.size}\n`);
+  console.log(`db rows: ${assets.length}   bucket objects: ${keys.size}\n`);
 
   console.log(`forward orphans — db row, object missing (${forward.length}):`);
   for (const a of forward) {
@@ -109,9 +131,16 @@ async function main() {
     return;
   }
 
+  // Chunk the delete: `.in()` becomes a query-string filter, and UUIDs are ~37
+  // bytes each, so even a few hundred overflows the request-line limit long
+  // before Postgres cares. 100 keeps the URL near 4 KB.
+  const DELETE_CHUNK = 100;
   const ids = forward.map((a) => a.id);
-  const { error: delErr } = await supabaseAdmin.from("storage_assets").delete().in("id", ids);
-  if (delErr) throw new Error(`prune failed: ${delErr.message}`);
+  for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
+    const chunk = ids.slice(i, i + DELETE_CHUNK);
+    const { error: delErr } = await supabaseAdmin.from("storage_assets").delete().in("id", chunk);
+    if (delErr) throw new Error(`prune failed: ${delErr.message}`);
+  }
   console.log(`\nDeleted ${ids.length} forward orphan row(s). Bucket objects untouched.`);
 }
 
