@@ -140,13 +140,23 @@ export function SignUpPage() {
           throw new Error(authErr?.message ?? "Failed to create account");
         }
 
-        // Create public.profiles row
-        const { error: profErr } = await supabase.from("profiles").upsert({
-          id: authUser.user.id,
-          email: email.trim().toLowerCase(),
-          full_name: `${firstName} ${lastName}`,
-          user_type: "INVITATION",
-        });
+        // Update the profile the handle_new_user() trigger already created on
+        // auth.users insert. NOT an upsert: PostgREST compiles upsert to
+        // INSERT ... ON CONFLICT, which needs INSERT permission even when the row
+        // exists, and public.profiles has no INSERT policy — only "own profile
+        // read" (SELECT) and "own profile update" (UPDATE). So the upsert was
+        // rejected with `new row violates row-level security policy for table
+        // "profiles"`, that raw Postgres string was rendered into the form, and
+        // every one-time invitation signup dead-ended with an auth account but no
+        // usable profile.
+        const { error: profErr } = await supabase
+          .from("profiles")
+          .update({
+            email: email.trim().toLowerCase(),
+            full_name: `${firstName} ${lastName}`,
+            user_type: "INVITATION",
+          })
+          .eq("id", authUser.user.id);
 
         if (profErr) {
           throw new Error(profErr.message);
