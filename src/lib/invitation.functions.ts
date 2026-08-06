@@ -15,16 +15,22 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
   })
   .handler(async ({ data: targetUserId, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const uid = targetUserId || context.userId;
+    // supabaseAdmin bypasses RLS. targetUserId is caller-supplied, so every lookup
+    // below is pinned to context.userId — the caller may address their own account
+    // by either its id or their user id, and nothing else.
+    const uid = context.userId;
 
     try {
-      const { data: byId } = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("*")
-        .eq("id", uid)
-        .maybeSingle();
+      if (targetUserId && targetUserId !== context.userId) {
+        const { data: byId } = await supabaseAdmin
+          .from("invitation_accounts")
+          .select("*")
+          .eq("id", targetUserId)
+          .eq("user_id", context.userId)
+          .maybeSingle();
 
-      if (byId) return byId;
+        if (byId) return byId;
+      }
 
       const { data } = await supabaseAdmin
         .from("invitation_accounts")
@@ -33,16 +39,6 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
         .maybeSingle();
 
       if (data) return data;
-
-      if (context.userId && context.userId !== uid) {
-        const { data: byContext } = await supabaseAdmin
-          .from("invitation_accounts")
-          .select("*")
-          .eq("user_id", context.userId)
-          .maybeSingle();
-
-        if (byContext) return byContext;
-      }
 
       // Self-healing: if the user exists but is missing an invitation account, auto-create it
       const { data: profile } = await supabaseAdmin
@@ -643,7 +639,16 @@ export const updateInvitationSlug = createServerFn({ method: "POST" })
    PUBLIC INVITATION LOOKUP (unauthenticated)
    ============================================================ */
 
-const GetPublicInput = z.object({ slug: z.string().min(1) });
+// The handler interpolates this value into a raw PostgREST .or() filter string.
+// Constrain it to the same charset cleanSlug() produces, so a slug can never
+// carry filter metacharacters (, . ( ) :) that would rewrite the predicate.
+const GetPublicInput = z.object({
+  slug: z
+    .string()
+    .min(1)
+    .max(50)
+    .regex(/^[a-z0-9-]+$/, "Invalid slug"),
+});
 
 export const getPublicInvitation = createServerFn({ method: "GET" })
   .validator((d: unknown) => GetPublicInput.parse(d))
@@ -767,28 +772,11 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       console.error("Error in getBuilderDocument lookup:", e);
     }
 
-    try {
-      const fs = await import("fs");
-      const path = await import("path");
-      fs.writeFileSync(
-        path.join(process.cwd(), "debug-builder-log.json"),
-        JSON.stringify({
-          timestamp: new Date().toISOString(),
-          uid,
-          contextUserId: context.userId,
-          targetUserId,
-          accFound: acc ? {
-            id: acc.id,
-            user_id: acc.user_id,
-            bride_name: acc.bride_name,
-            groom_name: acc.groom_name,
-            event_date: acc.event_date,
-            hasDoc: !!acc.builder_document,
-          } : null,
-        }, null, 2)
-      );
-    } catch (err) {
-      console.error("Debug write failed:", err);
+    // supabaseAdmin bypasses RLS, so the caller-supplied id must be checked here.
+    // Without this, any authenticated user could read another couple's site
+    // document by passing their invitation account id.
+    if (acc && acc.user_id !== context.userId) {
+      throw new Error("Forbidden — this invitation account belongs to another user");
     }
 
     if (acc?.builder_document) {
@@ -889,11 +877,17 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     let updated = false;
 
     if (data.invitationId) {
-      const { error } = await supabaseAdmin
+      // Scope by owner as well as id. supabaseAdmin bypasses RLS, so without the
+      // user_id filter any authenticated caller could overwrite another couple's
+      // site by passing their invitationId. Mirrors the "Users can manage their
+      // own invitation accounts" policy (auth.uid() = user_id).
+      const { data: rows, error } = await supabaseAdmin
         .from("invitation_accounts")
         .update(updatePayload)
-        .eq("id", data.invitationId);
-      if (!error) updated = true;
+        .eq("id", data.invitationId)
+        .eq("user_id", userId)
+        .select("id");
+      if (!error && rows && rows.length > 0) updated = true;
     }
 
     if (!updated) {

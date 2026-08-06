@@ -199,6 +199,49 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Resolves a project's client PIN and verifies the supplied one.
+ *
+ * Fails closed: a project with no configured PIN is not accessible. The previous
+ * `expectedPin = "0000"` default meant any project without a PIN in `notes` was
+ * readable by anyone who could guess its UUID.
+ *
+ * Shared by getClientProjectDetails and toggleClientPhotoStar so the anonymous
+ * client-portal surface has exactly one gate.
+ */
+async function assertClientPin(supabaseAdmin: any, projectId: string, pin: string | undefined) {
+  const { enforce } = await import("./rate-limit.server");
+  const hit = await enforce("public_form", `client-pin:${projectId}`);
+  if (!hit.allowed) {
+    throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
+  }
+
+  const { data: proj, error } = await supabaseAdmin
+    .from("projects")
+    .select("*")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (error || !proj) throw new Error("Project not found");
+
+  let expectedPin: string | null = null;
+  try {
+    if (proj.notes) {
+      const parsed = JSON.parse(proj.notes);
+      if (parsed && typeof parsed === "object" && parsed.client_pin) {
+        expectedPin = String(parsed.client_pin);
+      }
+    }
+  } catch {
+    /* notes is not JSON — treated as no PIN configured */
+  }
+
+  if (!expectedPin) throw new Error("PIN_NOT_SET");
+  if (!pin || pin !== expectedPin) throw new Error("INVALID_PIN");
+
+  return proj;
+}
+
 export const getClientProjectDetails = createServerFn({ method: "POST" })
   .validator((i: { projectId: string; pin?: string }) =>
     z.object({ projectId: z.string().uuid(), pin: z.string().optional() }).parse(i),
@@ -206,27 +249,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: proj, error: projErr } = await supabaseAdmin
-      .from("projects")
-      .select("*")
-      .eq("id", data.projectId)
-      .maybeSingle();
-
-    if (projErr || !proj) throw new Error("Project not found");
-
-    let expectedPin = "0000";
-    try {
-      if (proj.notes) {
-        const parsed = JSON.parse(proj.notes);
-        if (parsed && typeof parsed === "object" && parsed.client_pin) {
-          expectedPin = parsed.client_pin;
-        }
-      }
-    } catch {}
-
-    if (data.pin !== expectedPin) {
-      throw new Error("INVALID_PIN");
-    }
+    const proj = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
 
     const [albumsRes, assetsRes] = await Promise.all([
       supabaseAdmin.from("gallery_albums").select("*").eq("project_id", data.projectId),
@@ -260,15 +283,40 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
   });
 
 export const toggleClientPhotoStar = createServerFn({ method: "POST" })
-  .validator((i: { assetId: string; starred: boolean }) =>
-    z.object({ assetId: z.string().uuid(), starred: z.boolean() }).parse(i),
+  .validator((i: { assetId: string; starred: boolean; projectId: string; pin?: string }) =>
+    z
+      .object({
+        assetId: z.string().uuid(),
+        starred: z.boolean(),
+        projectId: z.string().uuid(),
+        pin: z.string().optional(),
+      })
+      .parse(i),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin
+
+    // This endpoint is anonymous by design (the client portal is PIN-gated), so it
+    // must re-prove the PIN and confirm the asset actually belongs to that project.
+    // Previously it accepted any assetId and wrote to it with the service-role client.
+    await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+
+    const { data: albums } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("id")
+      .eq("project_id", data.projectId);
+
+    const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
+    if (albumIds.length === 0) throw new Error("Asset does not belong to this project");
+
+    const { data: rows, error } = await supabaseAdmin
       .from("storage_assets")
       .update({ starred: data.starred })
-      .eq("id", data.assetId);
+      .eq("id", data.assetId)
+      .in("album_id", albumIds)
+      .select("id");
+
     if (error) throw new Error(error.message);
+    if (!rows || rows.length === 0) throw new Error("Asset does not belong to this project");
     return { ok: true };
   });

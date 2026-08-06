@@ -893,7 +893,9 @@ export const createClientUser = createServerFn({ method: "POST" })
       throw new Error("User email is already registered");
     }
 
-    const pwd = data.password || "Client@" + Math.random().toString(36).substring(2, 10);
+    // Math.random() is not a CSPRNG and this is a real account credential.
+    const { randomBytes } = await import("node:crypto");
+    const pwd = data.password || "Client@" + randomBytes(12).toString("base64url").slice(0, 16);
 
     const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
       email,

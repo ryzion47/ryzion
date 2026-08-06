@@ -63,6 +63,8 @@ function ClientProjectPortalPage() {
     onError: (err: any) => {
       if (err.message.includes("INVALID_PIN")) {
         toast.error("Incorrect PIN. Please try again.");
+      } else if (err.message.includes("PIN_NOT_SET")) {
+        toast.error("This project has no access PIN yet. Please contact your studio.");
       } else {
         toast.error("Error loading project: " + err.message);
       }
@@ -75,7 +77,7 @@ function ClientProjectPortalPage() {
       prev.map((a) => (a.id === asset.id ? { ...a, starred: updatedStarred } : a)),
     );
     try {
-      await toggleStarFn({ data: { assetId: asset.id, starred: updatedStarred } });
+      await toggleStarFn({ data: { assetId: asset.id, starred: updatedStarred, projectId, pin } });
     } catch (err: any) {
       toast.error("Failed to update selection: " + err.message);
     }

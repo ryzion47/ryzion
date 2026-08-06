@@ -426,7 +426,10 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
     let tempPassword = undefined;
 
     if (!newUid) {
-      tempPassword = "Client@" + Math.random().toString(36).substring(2, 10);
+      // Math.random() is not a CSPRNG — these are real credentials on an account
+      // that holds contracts and payment schedules.
+      const { randomBytes } = await import("node:crypto");
+      tempPassword = "Client@" + randomBytes(12).toString("base64url").slice(0, 16);
       const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
         email: emailLower,
         password: tempPassword,
@@ -655,6 +658,7 @@ export const sendProposal = createServerFn({ method: "POST" })
   });
 
 export const getClientPaymentDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
     z
       .object({
@@ -663,8 +667,22 @@ export const getClientPaymentDetails = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Was unauthenticated: any caller could read a lead's contact email, budget and
+    // full proposal financials by UUID. Callers are the studio's client-portal views,
+    // which are already signed in, so scope every lookup to the caller's org.
+    const { data: profile } = await context.supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", context.userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("User has no active organization link.");
+
+    const LEAD_COLS =
+      "id, couple_name, contact_email, is_features_unlocked, budget_amount, client_user_id, wedding_date";
 
     let leadId = data.leadId;
     let lead = null;
@@ -672,19 +690,24 @@ export const getClientPaymentDetails = createServerFn({ method: "POST" })
     if (data.clientId) {
       const { data: ld } = await supabaseAdmin
         .from("crm_leads")
-        .select("id, couple_name, contact_email, is_features_unlocked, budget_amount, client_user_id, wedding_date")
+        .select(LEAD_COLS)
         .eq("client_user_id", data.clientId)
+        .eq("organization_id", orgId)
         .maybeSingle();
       lead = ld;
       if (ld) leadId = ld.id;
     } else if (leadId) {
       const { data: ld } = await supabaseAdmin
         .from("crm_leads")
-        .select("id, couple_name, contact_email, is_features_unlocked, budget_amount, client_user_id, wedding_date")
+        .select(LEAD_COLS)
         .eq("id", leadId)
+        .eq("organization_id", orgId)
         .maybeSingle();
       lead = ld;
     }
+
+    // A lead id that is not in the caller's org resolves to nothing.
+    if (!lead) return { proposal: null, lead: null };
 
     if (!leadId) {
       return { proposal: null, lead: null };
@@ -713,6 +736,7 @@ export const getClientPaymentDetails = createServerFn({ method: "POST" })
   });
 
 export const updateProposalMilestones = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
     z
       .object({
@@ -724,15 +748,34 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Was unauthenticated: any caller could rewrite payment milestones and flip
+    // is_features_unlocked on any lead by UUID. Scope every write to the caller's org.
+    const { data: profile } = await context.supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", context.userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("User has no active organization link.");
+
+    const { data: ownLead } = await supabaseAdmin
+      .from("crm_leads")
+      .select("id")
+      .eq("id", data.leadId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (!ownLead) throw new Error("Lead not found");
 
     // 1. Update proposal milestones if proposal exists
     if (data.proposalId) {
       const { error } = await (supabaseAdmin as any)
         .from("crm_proposals")
         .update({ milestones: data.milestones })
-        .eq("id", data.proposalId);
+        .eq("id", data.proposalId)
+        .eq("organization_id", orgId);
       if (error) throw error;
     }
 
@@ -740,7 +783,8 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
     const { error: leadErr } = await supabaseAdmin
       .from("crm_leads")
       .update({ is_features_unlocked: data.isFeaturesUnlocked })
-      .eq("id", data.leadId);
+      .eq("id", data.leadId)
+      .eq("organization_id", orgId);
     if (leadErr) throw leadErr;
 
     // 3. Update invitation_accounts payment status if client user id exists

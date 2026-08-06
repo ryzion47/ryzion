@@ -247,6 +247,11 @@ export const getResolvedUserModules = createServerFn({ method: "POST" })
   .validator((data: { userId?: string }) => data)
   .handler(async ({ data, context }) => {
     const targetUserId = data?.userId || context.userId;
+    // Resolving another user's modules discloses their plan, role and overrides,
+    // so only a superadmin may target someone other than themselves.
+    if (targetUserId !== context.userId) {
+      await assertSuperAdmin(context);
+    }
     return resolveUserModuleAccess(targetUserId);
   });
 
