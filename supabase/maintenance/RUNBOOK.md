@@ -11,7 +11,7 @@ Verified against **Ryzion-dev** on 2026-08-06 by direct `psql` against `pg_catal
 
 | Environment | Supabase project | 00-CHECK | 01 | 02 | 03 | 04 | repair | Notes |
 |---|---|---|---|---|---|---|---|---|
-| dev  | `bdjulmenjmdsngmqnwnn` (Ryzion-dev) | ✅ | ✅ | ✅ | ✅ | ✅ | ☐ | verified 2026-08-06 |
+| dev  | `bdjulmenjmdsngmqnwnn` (Ryzion-dev) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | verified 2026-08-06 |
 | test | _fill in_ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | no data |
 | prod | _fill in_ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | no data |
 
@@ -41,7 +41,7 @@ supabase link --project-ref <ref>
 supabase db push
 ```
 
-On a genuinely empty database with empty history this replays all 51 migrations
+On a genuinely empty database with empty history this replays all 55 migrations
 cleanly. **Then still run `02-FIX-module-table-grants.sql`** — the module-override
 grants are missing from the repo entirely, so `db push` will not create them.
 Then apply `01-FIX-anon-column-scope.sql`.
@@ -51,7 +51,7 @@ Skip steps 1–3 below.
 ### Path B — partially migrated (base tables exist, some items PENDING)
 
 This is dev's situation. Follow steps 1–3 in order. **Do not run `supabase db push`** —
-history is empty, so it would replay all 51 migrations against an existing schema and
+history is empty, so it would replay all 55 migrations against an existing schema and
 fail on the ~44 bare `CREATE POLICY` statements.
 
 ---
@@ -153,10 +153,19 @@ done
 Confirm:
 
 ```sql
-select count(*) from supabase_migrations.schema_migrations;  -- expect 51
+select count(*) from supabase_migrations.schema_migrations;  -- expect 55
+```
+
+Then confirm the CLI agrees — this is the check that actually matters, and it
+catches problems the row count does not:
+
+```bash
+supabase db push --dry-run     # expect "Remote database is up to date."
 ```
 
 After this, `db push` behaves normally for all future changes.
+
+**Done on dev 2026-08-06.** 55/55 tracked, dry run reports up to date.
 
 ---
 
@@ -172,6 +181,27 @@ All 13 pending files and all three maintenance scripts are now validated against
 real PostgreSQL grammar (`libpg_query` via `pg-query-emscripten`), not just eyeballed.
 If you edit any of them, re-validate before running.
 
+
+**Two migrations shared the version `20260719000000` until 2026-08-06.**
+`schema_migrations.version` is the primary key, so the pair could only ever produce
+one history row — `db push` stayed blocked after a full repair, reporting
+`LegacyDbPushMissingRemoteError` on `20260719000000_invitation_customers.sql`.
+
+Worse, the tie broke by filename, which put them in the wrong order:
+`fix_invitation_onboarding` (`f`) sorted ahead of `invitation_customers` (`i`), but
+it inserts into `invitation_accounts` and filters on `profiles.user_type`, both of
+which `invitation_customers` creates. A fresh `db push` on an empty test or prod
+would have failed on `relation "public.invitation_accounts" does not exist`.
+
+The backfill is now `20260719000001_fix_invitation_onboarding.sql`, so it sorts
+after the table it depends on. Dev already had both applied, so it was repaired as
+`applied` rather than re-run.
+
+Check for this after adding any migration:
+
+```bash
+ls supabase/migrations/*.sql | xargs -n1 basename | cut -d_ -f1 | sort | uniq -d
+```
 
 **`projects.client_pin` is created as `NOT NULL DEFAULT '0000'`.** Applying step 3
 gives every existing project the same PIN. Application code currently reads the PIN

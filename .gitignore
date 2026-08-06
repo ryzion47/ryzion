@@ -68,3 +68,6 @@ TODOS.md
 .vercel/
 memory/test_credentials.md
 .gstack/
+
+# Supabase CLI local link state
+supabase/.temp/
