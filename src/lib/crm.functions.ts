@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { assertModuleAccess } from "./module-access.server";
 import { z } from "zod";
 
 const leadInput = z.object({
@@ -108,6 +109,7 @@ async function ensurePipeline(supabaseAdmin: any, userId: string, orgId: string)
 export const getCrmBoard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -149,6 +151,7 @@ export const createLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => leadInput.parse(d))
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -245,6 +248,7 @@ export const moveLead = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -286,6 +290,7 @@ export const updateLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => leadInput.partial().extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { id, ...patch } = data;
@@ -330,6 +335,7 @@ export const deleteLead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -366,6 +372,7 @@ export const deleteLead = createServerFn({ method: "POST" })
 export const getUpcomingWeddings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -402,6 +409,7 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -612,6 +620,7 @@ export const unlockClientFeatures = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -638,6 +647,7 @@ export const unlockClientFeatures = createServerFn({ method: "POST" })
 export const getClientLead = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await assertModuleAccess(context.userId, "crm");
     const { supabase, userId } = context;
     const { data, error } = await (supabase as any)
       .from("crm_leads")

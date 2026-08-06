@@ -123,12 +123,14 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
     });
 
     let userId: string;
+    let sessionId: string | null = null;
     try {
       const { data } = await supabase.auth.getClaims(token);
       if (!data?.claims?.sub) {
         throw new Error("Unauthorized: Invalid token claims");
       }
       userId = data.claims.sub;
+      sessionId = (data.claims as { session_id?: string }).session_id ?? null;
     } catch (err) {
       if (err instanceof Error && err.message.startsWith("Unauthorized:")) {
         throw err;
@@ -136,20 +138,28 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
       throw new Error("Unauthorized: Token validation failed");
     }
 
-    // Active session lookup and revocation validation
+    // Active session lookup and revocation validation.
+    // Keyed on the GoTrue session_id claim, which is stable across token
+    // refreshes. The previous key was token.slice(-32) — a slice of the
+    // signature, which changes on every refresh, so a revocation only held
+    // until the next refresh and user_sessions grew a row per refresh.
+    // No session_id claim (e.g. a non-GoTrue token) means there is nothing
+    // stable to key on, so skip tracking rather than invent an identifier.
     try {
-      const sessionTokenId = token.slice(-32);
-      const { data: dbSession } = await supabase
-        .from("user_sessions")
-        .select("revoked")
-        .eq("session_id", sessionTokenId)
-        .maybeSingle();
+      const sessionTokenId = sessionId;
+      const { data: dbSession } = sessionTokenId
+        ? await supabase
+            .from("user_sessions")
+            .select("revoked")
+            .eq("session_id", sessionTokenId)
+            .maybeSingle()
+        : { data: null };
 
       if (dbSession && dbSession.revoked) {
         throw new Error("Unauthorized: Session has been revoked");
       }
 
-      if (!dbSession && request?.headers) {
+      if (sessionTokenId && !dbSession && request?.headers) {
         const uaStr = request.headers.get("user-agent");
         const ua = parseUserAgent(uaStr);
         const ip = clientIpFromHeaders(request.headers);

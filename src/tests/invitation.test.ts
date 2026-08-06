@@ -45,6 +45,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         neq: vi.fn().mockReturnThis(),
+        // Without .or() the builder threw, so checkSlugAvailability fell into its
+        // legacy `slug` branch and read r.slug from fixtures keyed public_slug —
+        // takenSet came out empty and taken suggestions were offered back.
+        or: vi.fn().mockReturnThis(),
         in: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         maybeSingle: mockSingle,

@@ -43,7 +43,11 @@ export const signUpUser = createServerFn({ method: "POST" })
     const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
       email: data.email.trim().toLowerCase(),
       password: data.password,
-      email_confirm: true, // Auto-confirm for simple testing
+      // Do NOT auto-confirm. Self-signup must prove control of the address,
+      // otherwise anyone can register an email they do not own and farm trials.
+      // Invite and studio-created accounts confirm elsewhere, where the studio
+      // or an emailed link already establishes control.
+      email_confirm: false,
       user_metadata: {
         full_name: `${data.firstName} ${data.lastName}`,
         country: data.country || "India",

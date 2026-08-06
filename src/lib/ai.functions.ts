@@ -25,6 +25,9 @@ export const chatWithCopilot = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { assertModuleAccess } = await import("./module-access.server");
+    await assertModuleAccess(context.userId, "ai");
+
     const { enforce, logSecurityEvent } = await import("./rate-limit.server");
     for (const bucket of ["ai", "ai_daily"] as const) {
       const hit = await enforce(bucket, `user:${context.userId}`);

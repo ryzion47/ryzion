@@ -70,9 +70,29 @@ async function assertSuperAdmin(context: { supabase: any; userId: string; realUs
 
 /* ───────────────────────────────────────────────────────────── 1. Core Resolver Engine */
 
+/**
+ * Short-lived cache for module resolution.
+ *
+ * A full resolve costs 7 queries. Enforcement points call it on every request,
+ * so without this, gating a module would add 7 round-trips per call. A 30s TTL
+ * keeps entitlement changes near-real-time while collapsing repeat lookups
+ * within a single user's burst of requests.
+ */
+const RESOLVE_TTL_MS = 30_000;
+const resolveCache = new Map<string, { at: number; value: Record<string, ResolvedModulePermission> }>();
+
+/** Drop a user's cached resolution after an override changes. */
+export function invalidateModuleAccess(userId?: string) {
+  if (userId) resolveCache.delete(userId);
+  else resolveCache.clear();
+}
+
 export async function resolveUserModuleAccess(
   userId: string,
 ): Promise<Record<string, ResolvedModulePermission>> {
+  const cached = resolveCache.get(userId);
+  if (cached && Date.now() - cached.at < RESOLVE_TTL_MS) return cached.value;
+
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as any;
 
@@ -221,6 +241,7 @@ export async function resolveUserModuleAccess(
     };
   }
 
+  resolveCache.set(userId, { at: Date.now(), value: result });
   return result;
 }
 
@@ -343,6 +364,9 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
       });
     }
 
+    // Override just changed — do not serve the stale resolution for up to 30s.
+    invalidateModuleAccess(data.targetType === "user" ? data.targetId : undefined);
+
     return { ok: true, moduleCode: data.moduleCode, state: data.state };
   });
 
@@ -367,6 +391,9 @@ export const setPlanModuleDefault = createServerFn({ method: "POST" })
       },
       { onConflict: "plan,module_code" },
     );
+
+    // Plan defaults affect every user on that plan.
+    invalidateModuleAccess();
 
     return { ok: true };
   });
