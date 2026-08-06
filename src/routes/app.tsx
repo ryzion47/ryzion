@@ -35,7 +35,15 @@ function AppAuthBoundary() {
         const loginUrl = getDomainUrl("login", host);
         window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
       } else {
-        navigate({ to: "/login" });
+        // Same-origin, so carry a relative path rather than a full URL — narrower
+        // than the cross-subdomain branch above and accepted by isValidRedirect().
+        // Without this, signing in dropped you on the default page instead of the
+        // page you originally asked for.
+        const target =
+          typeof window !== "undefined"
+            ? window.location.pathname + window.location.search
+            : undefined;
+        navigate({ to: "/login", search: target ? { redirectTo: target } : undefined });
       }
     };
 
