@@ -26,9 +26,7 @@ export const listProjects = createServerFn({ method: "GET" })
         .from("projects")
         .select("*")
         .order("event_date", { ascending: true, nullsFirst: false }),
-      supabase
-        .from("project_team_members")
-        .select("project_id"),
+      supabase.from("project_team_members").select("project_id"),
     ]);
 
     if (projectsRes.error) throw new Error(projectsRes.error.message);
@@ -129,7 +127,10 @@ export const getProjectDetails = createServerFn({ method: "GET" })
     const [projRes, albumsRes, teamRes] = await Promise.all([
       supabase.from("projects").select("*").eq("id", data.projectId).maybeSingle(),
       supabase.from("gallery_albums").select("*").eq("project_id", data.projectId),
-      supabase.from("project_team_members").select("member_id, team_members(*)").eq("project_id", data.projectId),
+      supabase
+        .from("project_team_members")
+        .select("member_id, team_members(*)")
+        .eq("project_id", data.projectId),
     ]);
 
     if (projRes.error) throw new Error(projRes.error.message);
@@ -162,7 +163,7 @@ export const allocateTeamMemberToProject = createServerFn({ method: "POST" })
       .from("project_team_members")
       .select("id", { count: "exact" })
       .eq("project_id", data.projectId);
-    
+
     await supabase
       .from("projects")
       .update({ team_size: teamCount?.length ?? 1 })
@@ -190,7 +191,7 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
       .from("project_team_members")
       .select("id", { count: "exact" })
       .eq("project_id", data.projectId);
-    
+
     await supabase
       .from("projects")
       .update({ team_size: teamCount?.length ?? 0 })
@@ -272,7 +273,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
         } catch {
           return { ...a, url: null };
         }
-      })
+      }),
     );
 
     return {

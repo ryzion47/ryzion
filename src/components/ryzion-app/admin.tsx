@@ -391,7 +391,7 @@ export function AdminPanel() {
           studioName: createStudioName,
           plan: createPlan,
           isPaid: createIsPaid,
-        }
+        },
       });
       toast.success("Workspace and customer account created successfully!");
       setShowCreateModal(false);
@@ -408,13 +408,20 @@ export function AdminPanel() {
     }
   };
 
-  const [pricingData, setPricingData] = useState<{ plans: any[]; storagePacks: any[]; offer: any; cms?: any }>({
+  const [pricingData, setPricingData] = useState<{
+    plans: any[];
+    storagePacks: any[];
+    offer: any;
+    cms?: any;
+  }>({
     plans: [],
     storagePacks: [],
     offer: null,
     cms: {},
   });
-  const [commerceSubTab, setCommerceSubTab] = useState<"hero" | "offer" | "couples" | "subscriptions" | "storage" | "addons" | "faqs">("offer");
+  const [commerceSubTab, setCommerceSubTab] = useState<
+    "hero" | "offer" | "couples" | "subscriptions" | "storage" | "addons" | "faqs"
+  >("offer");
   const [loadingPricing, setLoadingPricing] = useState(false);
 
   const loadPricing = async () => {
@@ -464,7 +471,9 @@ export function AdminPanel() {
 
     setSavingModules(true);
     try {
-      await updateModulesFn({ data: { userId: selectedUser.id, disabledModules: updatedDisabled } });
+      await updateModulesFn({
+        data: { userId: selectedUser.id, disabledModules: updatedDisabled },
+      });
       setCustomerDetails((prev: any) => ({ ...prev, modules: updatedDisabled }));
       toast.success(`Updated module visibility for ${selectedUser.full_name || "user"}`);
       window.dispatchEvent(new CustomEvent("ryzion:modules_updated"));
@@ -505,10 +514,10 @@ export function AdminPanel() {
 
         const targetUserType = impersonateModal.user?.user_type;
         const targetRole = impersonateModal.user?.role;
-        
+
         let targetContext: "app" | "studio" | "client" | "invitation" = "app";
         let targetPath = "/app";
-        
+
         if (targetUserType === "STUDIO") {
           targetContext = "studio";
           targetPath = "/app";
@@ -750,11 +759,15 @@ export function AdminPanel() {
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="flex justify-between">
                     <span>Active Websites</span>
-                    <span className="font-mono text-white">{(stats as any)?.publishedInvitations ?? 0}</span>
+                    <span className="font-mono text-white">
+                      {(stats as any)?.publishedInvitations ?? 0}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Draft Invitations</span>
-                    <span className="font-mono text-white">{(stats as any)?.draftInvitations ?? 0}</span>
+                    <span className="font-mono text-white">
+                      {(stats as any)?.draftInvitations ?? 0}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Total RSVPs Collected</span>
@@ -769,19 +782,31 @@ export function AdminPanel() {
                     <HardDrive className="h-4 w-4 text-sky-400" /> Storage Utilization
                   </h3>
                   <span className="text-xs font-bold text-sky-400">
-                    {stats ? (stats.storageUsedGb > 0 ? `${stats.storageUsedGb} GB` : `${(stats as any).storageUsedMb ?? 0} MB`) : "0 MB"}
+                    {stats
+                      ? stats.storageUsedGb > 0
+                        ? `${stats.storageUsedGb} GB`
+                        : `${(stats as any).storageUsedMb ?? 0} MB`
+                      : "0 MB"}
                   </span>
                 </div>
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
                     <div
                       className="bg-sky-400 h-full transition-all duration-500"
-                      style={{ width: `${Math.min(100, Math.max(2, ((stats?.storageUsedGb ?? 0) / 10) * 100))}%` }}
+                      style={{
+                        width: `${Math.min(100, Math.max(2, ((stats?.storageUsedGb ?? 0) / 10) * 100))}%`,
+                      }}
                     />
                   </div>
                   <div className="flex justify-between text-[11px]">
                     <span>Ryzion Cloud Storage</span>
-                    <span>{stats ? (stats.storageUsedGb > 0 ? `${stats.storageUsedGb} GB` : `${(stats as any).storageUsedMb ?? 0} MB`) : "0 MB"}</span>
+                    <span>
+                      {stats
+                        ? stats.storageUsedGb > 0
+                          ? `${stats.storageUsedGb} GB`
+                          : `${(stats as any).storageUsedMb ?? 0} MB`
+                        : "0 MB"}
+                    </span>
                   </div>
                 </div>
               </Card>
@@ -932,7 +957,9 @@ export function AdminPanel() {
                             <Btn
                               variant="primary"
                               onClick={() => {
-                                const acc = invitationAccounts.find((a) => a.user_id === cust.id) || {
+                                const acc = invitationAccounts.find(
+                                  (a) => a.user_id === cust.id,
+                                ) || {
                                   id: "",
                                   user_id: cust.id,
                                   bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
@@ -968,16 +995,21 @@ export function AdminPanel() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
               <div>
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Heart className="h-5 w-5 text-rose-400" /> Digital Invitation Accounts & Permissions
+                  <Heart className="h-5 w-5 text-rose-400" /> Digital Invitation Accounts &
+                  Permissions
                 </h2>
                 <p className="text-xs text-white/50 mt-1">
-                  Grant access, verify direct offline payments, publish websites, and register offline invitation users.
+                  Grant access, verify direct offline payments, publish websites, and register
+                  offline invitation users.
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
                 <Btn onClick={loadInvitationAccounts} variant="ghost">
-                  <RefreshCw className={`h-3.5 w-3.5 ${loadingInvitations ? "animate-spin" : ""}`} /> Refresh
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${loadingInvitations ? "animate-spin" : ""}`}
+                  />{" "}
+                  Refresh
                 </Btn>
                 <Btn
                   variant="primary"
@@ -996,7 +1028,8 @@ export function AdminPanel() {
               </div>
             ) : invitationAccounts.length === 0 ? (
               <Card className="p-12 text-center text-xs text-white/40">
-                No invitation accounts found. Click "+ Create Invitation User" to register an offline client.
+                No invitation accounts found. Click "+ Create Invitation User" to register an
+                offline client.
               </Card>
             ) : (
               <Card className="p-0 overflow-hidden">
@@ -1021,10 +1054,16 @@ export function AdminPanel() {
                         return (
                           <tr key={acc.id} className="hover:bg-white/[0.02] transition-colors">
                             <td className="px-6 py-4">
-                              <div className="font-bold text-white">{acc.bride_name} & {acc.groom_name}</div>
-                              <div className="text-[11px] text-white/40">{acc.profiles?.email || acc.user_id}</div>
+                              <div className="font-bold text-white">
+                                {acc.bride_name} & {acc.groom_name}
+                              </div>
+                              <div className="text-[11px] text-white/40">
+                                {acc.profiles?.email || acc.user_id}
+                              </div>
                             </td>
-                            <td className="px-6 py-4 font-mono text-white/60">{acc.event_date || "N/A"}</td>
+                            <td className="px-6 py-4 font-mono text-white/60">
+                              {acc.event_date || "N/A"}
+                            </td>
                             <td className="px-6 py-4">
                               <a
                                 href={`/${acc.public_slug || acc.slug}`}
@@ -1068,8 +1107,12 @@ export function AdminPanel() {
                                 onClick={() => {
                                   setGrantInviteModal({ open: true, acc });
                                   setInviteGrantPlan(isPrem ? "PREMIUM" : "STANDARD");
-                                  setInviteGrantPayStatus(acc.payment_status === "paid" ? "paid" : "paid");
-                                  setInviteGrantStatus(acc.status === "published" ? "published" : "published");
+                                  setInviteGrantPayStatus(
+                                    acc.payment_status === "paid" ? "paid" : "paid",
+                                  );
+                                  setInviteGrantStatus(
+                                    acc.status === "published" ? "published" : "published",
+                                  );
                                 }}
                                 title="Grant / Manage Access"
                               >
@@ -1079,7 +1122,12 @@ export function AdminPanel() {
                                 onClick={() => {
                                   setImpersonateModal({
                                     open: true,
-                                    user: { id: acc.user_id, email: acc.profiles?.email, user_type: "INVITATION", role: "client" },
+                                    user: {
+                                      id: acc.user_id,
+                                      email: acc.profiles?.email,
+                                      user_type: "INVITATION",
+                                      role: "client",
+                                    },
                                   });
                                 }}
                                 title="Impersonate User"
@@ -1108,7 +1156,8 @@ export function AdminPanel() {
                   <CreditCard className="h-5 w-5 text-emerald-400" /> Founder Pricing Control Center
                 </h2>
                 <p className="text-xs text-white/50 mt-1">
-                  Manage the public pricing page structure, subscription plan overrides, active discounts, and FAQs.
+                  Manage the public pricing page structure, subscription plan overrides, active
+                  discounts, and FAQs.
                 </p>
               </div>
               <Btn onClick={loadPricing} variant="ghost">
@@ -1124,12 +1173,32 @@ export function AdminPanel() {
                   Pricing Sections
                 </span>
                 {[
-                  { id: "offer", label: "Promo Offer Banner", desc: "Countdown banner & discount %" },
+                  {
+                    id: "offer",
+                    label: "Promo Offer Banner",
+                    desc: "Countdown banner & discount %",
+                  },
                   { id: "hero", label: "Hero Header Content", desc: "Pricing page title & tags" },
-                  { id: "couples", label: "One-Time Event Plans", desc: "Starter & Premium packages" },
-                  { id: "subscriptions", label: "Subscription Plans", desc: "Creator, Studio & Growth tiers" },
-                  { id: "storage", label: "Storage Add-on Packs", desc: "50 GB to 2 TB storage prices" },
-                  { id: "addons", label: "Add-on Services", desc: "Seats, custom domains & branding" },
+                  {
+                    id: "couples",
+                    label: "One-Time Event Plans",
+                    desc: "Starter & Premium packages",
+                  },
+                  {
+                    id: "subscriptions",
+                    label: "Subscription Plans",
+                    desc: "Creator, Studio & Growth tiers",
+                  },
+                  {
+                    id: "storage",
+                    label: "Storage Add-on Packs",
+                    desc: "50 GB to 2 TB storage prices",
+                  },
+                  {
+                    id: "addons",
+                    label: "Add-on Services",
+                    desc: "Seats, custom domains & branding",
+                  },
                   { id: "faqs", label: "Pricing FAQs", desc: "Friction-busting Q&A items" },
                 ].map((item) => {
                   const active = commerceSubTab === item.id;
@@ -1153,148 +1222,192 @@ export function AdminPanel() {
               {/* Right Panel Workspace */}
               <div className="lg:col-span-9 space-y-6">
                 {/* 1. Promo Offer Banner */}
-                {commerceSubTab === "offer" && (() => {
-                  const offer = pricingData.offer || {
-                    code: "LAUNCH25",
-                    banner_text: "🎉 Exclusive Founder Special: Get 25% Off Lifetime Subscriptions",
-                    discount_percent: 25,
-                    badge_label: "FOUNDER LAUNCH",
-                    active: true,
-                  };
-                  const isOfferActive = offer.active !== false;
+                {commerceSubTab === "offer" &&
+                  (() => {
+                    const offer = pricingData.offer || {
+                      code: "LAUNCH25",
+                      banner_text:
+                        "🎉 Exclusive Founder Special: Get 25% Off Lifetime Subscriptions",
+                      discount_percent: 25,
+                      badge_label: "FOUNDER LAUNCH",
+                      active: true,
+                    };
+                    const isOfferActive = offer.active !== false;
 
-                  return (
-                    <Card className="border-purple-500/30 bg-purple-500/[0.03] space-y-6">
-                      <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                        <div>
-                          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                            <Sparkles className="h-4 w-4 text-purple-400" /> Active Promotional Offer & Banner Controls
-                          </h3>
-                          <p className="text-[11px] text-white/50">Configure global price locked discount, countdown badge, or remove offer banner entirely.</p>
-                        </div>
-                        <span className={`rounded-full border px-3 py-1 text-[10px] font-bold ${
-                          isOfferActive
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                            : "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                        }`}>
-                          {isOfferActive ? "LIVE ON WEBSITE" : "DISABLED / HIDDEN"}
-                        </span>
-                      </div>
-
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const formData = new FormData(e.currentTarget);
-                          const bannerText = formData.get("bannerText") as string;
-                          const discountPercent = parseInt(formData.get("discountPercent") as string) || 25;
-                          const badgeLabel = formData.get("badgeLabel") as string;
-                          const active = formData.get("active") === "true";
-                          const countdownEndAt = formData.get("countdownEndAt") as string;
-
-                          try {
-                            await updatePricingOfferFn({
-                              data: {
-                                code: offer.code || "LAUNCH25",
-                                bannerText,
-                                discountPercent,
-                                badgeLabel,
-                                active,
-                                countdownEndAt: countdownEndAt || undefined,
-                              },
-                            });
-                            setPricingData((prev: any) => ({
-                              ...prev,
-                              offer: { ...offer, banner_text: bannerText, discount_percent: discountPercent, badge_label: badgeLabel, active, countdown_end_at: countdownEndAt || undefined },
-                            }));
-                            toast.success(`Saved promo offer! Status: ${active ? "ENABLED" : "REMOVED/HIDDEN"}`);
-                          } catch (err: any) {
-                            toast.error(err.message || "Failed to save offer");
-                          }
-                        }}
-                        className="space-y-4 text-xs"
-                      >
-                        {/* Visibility Control Toggle */}
-                        <div className="p-4 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-between">
+                    return (
+                      <Card className="border-purple-500/30 bg-purple-500/[0.03] space-y-6">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-4">
                           <div>
-                            <div className="text-xs font-bold text-white">Promo Offer Banner Visibility</div>
-                            <div className="text-[11px] text-white/50">Show or completely remove/hide the promotional offer banner across public pages.</div>
+                            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                              <Sparkles className="h-4 w-4 text-purple-400" /> Active Promotional
+                              Offer & Banner Controls
+                            </h3>
+                            <p className="text-[11px] text-white/50">
+                              Configure global price locked discount, countdown badge, or remove
+                              offer banner entirely.
+                            </p>
                           </div>
-                          <select
-                            name="active"
-                            defaultValue={isOfferActive ? "true" : "false"}
-                            className="rounded-xl border border-white/20 bg-black p-2 text-white text-xs font-bold focus:outline-none focus:border-purple-500"
+                          <span
+                            className={`rounded-full border px-3 py-1 text-[10px] font-bold ${
+                              isOfferActive
+                                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                                : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                            }`}
                           >
-                            <option value="true">🟢 ENABLED — Show Banner on Website</option>
-                            <option value="false">🔴 DISABLED — Hide & Remove Banner</option>
-                          </select>
+                            {isOfferActive ? "LIVE ON WEBSITE" : "DISABLED / HIDDEN"}
+                          </span>
                         </div>
 
-                        <div>
-                          <label className="text-[11px] text-white/50 block mb-1">Banner Announcement Text</label>
-                          <input
-                            type="text"
-                            name="bannerText"
-                            defaultValue={offer.banner_text}
-                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
-                          />
-                        </div>
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const formData = new FormData(e.currentTarget);
+                            const bannerText = formData.get("bannerText") as string;
+                            const discountPercent =
+                              parseInt(formData.get("discountPercent") as string) || 25;
+                            const badgeLabel = formData.get("badgeLabel") as string;
+                            const active = formData.get("active") === "true";
+                            const countdownEndAt = formData.get("countdownEndAt") as string;
 
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="text-[11px] text-white/50 block mb-1">Discount Lock Percentage (%)</label>
-                            <input
-                              type="number"
-                              name="discountPercent"
-                              defaultValue={offer.discount_percent}
-                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
-                            />
+                            try {
+                              await updatePricingOfferFn({
+                                data: {
+                                  code: offer.code || "LAUNCH25",
+                                  bannerText,
+                                  discountPercent,
+                                  badgeLabel,
+                                  active,
+                                  countdownEndAt: countdownEndAt || undefined,
+                                },
+                              });
+                              setPricingData((prev: any) => ({
+                                ...prev,
+                                offer: {
+                                  ...offer,
+                                  banner_text: bannerText,
+                                  discount_percent: discountPercent,
+                                  badge_label: badgeLabel,
+                                  active,
+                                  countdown_end_at: countdownEndAt || undefined,
+                                },
+                              }));
+                              toast.success(
+                                `Saved promo offer! Status: ${active ? "ENABLED" : "REMOVED/HIDDEN"}`,
+                              );
+                            } catch (err: any) {
+                              toast.error(err.message || "Failed to save offer");
+                            }
+                          }}
+                          className="space-y-4 text-xs"
+                        >
+                          {/* Visibility Control Toggle */}
+                          <div className="p-4 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-between">
+                            <div>
+                              <div className="text-xs font-bold text-white">
+                                Promo Offer Banner Visibility
+                              </div>
+                              <div className="text-[11px] text-white/50">
+                                Show or completely remove/hide the promotional offer banner across
+                                public pages.
+                              </div>
+                            </div>
+                            <select
+                              name="active"
+                              defaultValue={isOfferActive ? "true" : "false"}
+                              className="rounded-xl border border-white/20 bg-black p-2 text-white text-xs font-bold focus:outline-none focus:border-purple-500"
+                            >
+                              <option value="true">🟢 ENABLED — Show Banner on Website</option>
+                              <option value="false">🔴 DISABLED — Hide & Remove Banner</option>
+                            </select>
                           </div>
 
                           <div>
-                            <label className="text-[11px] text-white/50 block mb-1">Badge Tag Label</label>
+                            <label className="text-[11px] text-white/50 block mb-1">
+                              Banner Announcement Text
+                            </label>
                             <input
                               type="text"
-                              name="badgeLabel"
-                              defaultValue={offer.badge_label || "FOUNDER LAUNCH"}
-                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                              name="bannerText"
+                              defaultValue={offer.banner_text}
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-purple-500"
                             />
                           </div>
-                        </div>
 
-                        {/* Countdown End Date */}
-                        <div className="p-4 rounded-2xl border border-amber-500/20 bg-amber-500/[0.03] space-y-2">
-                          <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                            ⏱ Countdown Timer End Date
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-[11px] text-white/50 block mb-1">
+                                Discount Lock Percentage (%)
+                              </label>
+                              <input
+                                type="number"
+                                name="discountPercent"
+                                defaultValue={offer.discount_percent}
+                                className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="text-[11px] text-white/50 block mb-1">
+                                Badge Tag Label
+                              </label>
+                              <input
+                                type="text"
+                                name="badgeLabel"
+                                defaultValue={offer.badge_label || "FOUNDER LAUNCH"}
+                                className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white"
+                              />
+                            </div>
                           </div>
-                          <p className="text-[11px] text-white/50">
-                            Set a real end date/time for the countdown timer on the pricing page. When the countdown reaches zero, the offer banner, badges, and discounted prices will automatically be removed and regular pricing will show.
-                          </p>
-                          <input
-                            type="datetime-local"
-                            name="countdownEndAt"
-                            defaultValue={offer.countdown_end_at ? new Date(offer.countdown_end_at).toISOString().slice(0, 16) : ""}
-                            className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-amber-500"
-                          />
-                          <p className="text-[10px] text-white/30">Leave empty for no auto-expiry. The timer will only display if an end date is set.</p>
-                        </div>
 
-                        <div className="pt-2 flex justify-end">
-                          <Btn type="submit" variant="primary" className="px-6 py-2">
-                            <Check className="mr-1.5 h-3.5 w-3.5" /> Save Offer Controls & Visibility
-                          </Btn>
-                        </div>
-                      </form>
-                    </Card>
-                  );
-                })()}
+                          {/* Countdown End Date */}
+                          <div className="p-4 rounded-2xl border border-amber-500/20 bg-amber-500/[0.03] space-y-2">
+                            <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                              ⏱ Countdown Timer End Date
+                            </div>
+                            <p className="text-[11px] text-white/50">
+                              Set a real end date/time for the countdown timer on the pricing page.
+                              When the countdown reaches zero, the offer banner, badges, and
+                              discounted prices will automatically be removed and regular pricing
+                              will show.
+                            </p>
+                            <input
+                              type="datetime-local"
+                              name="countdownEndAt"
+                              defaultValue={
+                                offer.countdown_end_at
+                                  ? new Date(offer.countdown_end_at).toISOString().slice(0, 16)
+                                  : ""
+                              }
+                              className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-amber-500"
+                            />
+                            <p className="text-[10px] text-white/30">
+                              Leave empty for no auto-expiry. The timer will only display if an end
+                              date is set.
+                            </p>
+                          </div>
+
+                          <div className="pt-2 flex justify-end">
+                            <Btn type="submit" variant="primary" className="px-6 py-2">
+                              <Check className="mr-1.5 h-3.5 w-3.5" /> Save Offer Controls &
+                              Visibility
+                            </Btn>
+                          </div>
+                        </form>
+                      </Card>
+                    );
+                  })()}
 
                 {/* 2. Hero Header Content */}
                 {commerceSubTab === "hero" && (
                   <Card className="space-y-6">
                     <div className="flex items-center justify-between border-b border-white/10 pb-4">
                       <div>
-                        <h3 className="text-sm font-bold text-white mb-1">Hero Header Content CMS</h3>
-                        <p className="text-[11px] text-white/50">Edit title and descriptions dynamically on public page.</p>
+                        <h3 className="text-sm font-bold text-white mb-1">
+                          Hero Header Content CMS
+                        </h3>
+                        <p className="text-[11px] text-white/50">
+                          Edit title and descriptions dynamically on public page.
+                        </p>
                       </div>
                     </div>
 
@@ -1302,9 +1415,10 @@ export function AdminPanel() {
                       const hero = pricingData.cms?.hero || {
                         badge: "PRICING PLANS",
                         headline: "Simple pricing that grows with your business.",
-                        subtitle: "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+                        subtitle:
+                          "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
                         primaryCta: "Start Free",
-                        secondaryCta: "Interactive Calculator"
+                        secondaryCta: "Interactive Calculator",
                       };
 
                       return (
@@ -1321,7 +1435,10 @@ export function AdminPanel() {
                             };
                             try {
                               await updatePricingCMSFn({ data: { key: "hero", payload: updated } });
-                              setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, hero: updated } }));
+                              setPricingData((prev: any) => ({
+                                ...prev,
+                                cms: { ...prev.cms, hero: updated },
+                              }));
                               toast.success("Saved hero CMS changes!");
                             } catch (err: any) {
                               toast.error(err.message || "Failed to save hero CMS");
@@ -1330,7 +1447,9 @@ export function AdminPanel() {
                           className="space-y-4 text-xs"
                         >
                           <div>
-                            <label className="text-[11px] text-white/50 block mb-1">Hero Top Badge Tag</label>
+                            <label className="text-[11px] text-white/50 block mb-1">
+                              Hero Top Badge Tag
+                            </label>
                             <input
                               type="text"
                               name="badge"
@@ -1340,7 +1459,9 @@ export function AdminPanel() {
                           </div>
 
                           <div>
-                            <label className="text-[11px] text-white/50 block mb-1">Headline Text</label>
+                            <label className="text-[11px] text-white/50 block mb-1">
+                              Headline Text
+                            </label>
                             <input
                               type="text"
                               name="headline"
@@ -1350,7 +1471,9 @@ export function AdminPanel() {
                           </div>
 
                           <div>
-                            <label className="text-[11px] text-white/50 block mb-1">Subtitle Description</label>
+                            <label className="text-[11px] text-white/50 block mb-1">
+                              Subtitle Description
+                            </label>
                             <textarea
                               name="subtitle"
                               defaultValue={hero.subtitle}
@@ -1361,7 +1484,9 @@ export function AdminPanel() {
 
                           <div className="grid grid-cols-2 gap-4">
                             <div>
-                              <label className="text-[11px] text-white/50 block mb-1">Primary CTA Button</label>
+                              <label className="text-[11px] text-white/50 block mb-1">
+                                Primary CTA Button
+                              </label>
                               <input
                                 type="text"
                                 name="primaryCta"
@@ -1370,7 +1495,9 @@ export function AdminPanel() {
                               />
                             </div>
                             <div>
-                              <label className="text-[11px] text-white/50 block mb-1">Secondary CTA Button</label>
+                              <label className="text-[11px] text-white/50 block mb-1">
+                                Secondary CTA Button
+                              </label>
                               <input
                                 type="text"
                                 name="secondaryCta"
@@ -1403,10 +1530,16 @@ export function AdminPanel() {
                           bestFor: "SINGLE EVENT",
                           price: 399,
                           originalPrice: 499,
-                          description: "Perfect for creating a digital invitation website for a single event.",
+                          description:
+                            "Perfect for creating a digital invitation website for a single event.",
                           cta: "Create Invitation",
                           badge: "FOUNDER",
-                          features: ["1 Event Invitation Website", "Single Invitation Website (Bride OR Groom)", "Basic Theme Preset", "Digital RSVP Collection"]
+                          features: [
+                            "1 Event Invitation Website",
+                            "Single Invitation Website (Bride OR Groom)",
+                            "Basic Theme Preset",
+                            "Digital RSVP Collection",
+                          ],
                         },
                         {
                           id: "premium",
@@ -1415,19 +1548,33 @@ export function AdminPanel() {
                           bestFor: "RECOMMENDED",
                           price: 699,
                           originalPrice: 899,
-                          description: "Perfect for premium weddings requiring separate invitation websites.",
+                          description:
+                            "Perfect for premium weddings requiring separate invitation websites.",
                           cta: "Go Premium",
                           badge: "RECOMMENDED",
-                          features: ["Everything in Starter", "Access to Premium Themes", "Separate Bride Website", "Separate Groom Website", "Separate URLs (bride.yourdomain, groom.yourdomain)", "Unlimited Website Editing", "Priority Customer Support"]
-                        }
+                          features: [
+                            "Everything in Starter",
+                            "Access to Premium Themes",
+                            "Separate Bride Website",
+                            "Separate Groom Website",
+                            "Separate URLs (bride.yourdomain, groom.yourdomain)",
+                            "Unlimited Website Editing",
+                            "Priority Customer Support",
+                          ],
+                        },
                       ];
 
                       const savePlan = async (idx: number, field: string, val: any) => {
                         const updated = [...list];
                         updated[idx] = { ...updated[idx], [field]: val };
                         try {
-                          await updatePricingCMSFn({ data: { key: "personal_plans", payload: updated } });
-                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, personal_plans: updated } }));
+                          await updatePricingCMSFn({
+                            data: { key: "personal_plans", payload: updated },
+                          });
+                          setPricingData((prev: any) => ({
+                            ...prev,
+                            cms: { ...prev.cms, personal_plans: updated },
+                          }));
                           toast.success("Updated event license configuration");
                         } catch (err: any) {
                           toast.error(err.message);
@@ -1444,7 +1591,9 @@ export function AdminPanel() {
 
                               <div className="space-y-3 text-xs">
                                 <div>
-                                  <label className="text-[10px] text-white/50 block mb-0.5">Plan Name</label>
+                                  <label className="text-[10px] text-white/50 block mb-0.5">
+                                    Plan Name
+                                  </label>
                                   <input
                                     type="text"
                                     defaultValue={plan.name}
@@ -1455,27 +1604,41 @@ export function AdminPanel() {
 
                                 <div className="grid grid-cols-2 gap-2">
                                   <div>
-                                    <label className="text-[10px] text-white/50 block mb-0.5">Discount Price (₹)</label>
+                                    <label className="text-[10px] text-white/50 block mb-0.5">
+                                      Discount Price (₹)
+                                    </label>
                                     <input
                                       type="number"
                                       defaultValue={plan.price}
-                                      onBlur={(e) => savePlan(idx, "price", parseFloat(e.target.value) || 0)}
+                                      onBlur={(e) =>
+                                        savePlan(idx, "price", parseFloat(e.target.value) || 0)
+                                      }
                                       className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
                                     />
                                   </div>
                                   <div>
-                                    <label className="text-[10px] text-white/50 block mb-0.5">Regular Price (₹)</label>
+                                    <label className="text-[10px] text-white/50 block mb-0.5">
+                                      Regular Price (₹)
+                                    </label>
                                     <input
                                       type="number"
                                       defaultValue={plan.originalPrice}
-                                      onBlur={(e) => savePlan(idx, "originalPrice", parseFloat(e.target.value) || 0)}
+                                      onBlur={(e) =>
+                                        savePlan(
+                                          idx,
+                                          "originalPrice",
+                                          parseFloat(e.target.value) || 0,
+                                        )
+                                      }
                                       className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
                                     />
                                   </div>
                                 </div>
 
                                 <div>
-                                  <label className="text-[10px] text-white/50 block mb-0.5">Description Blurb</label>
+                                  <label className="text-[10px] text-white/50 block mb-0.5">
+                                    Description Blurb
+                                  </label>
                                   <input
                                     type="text"
                                     defaultValue={plan.description}
@@ -1485,7 +1648,9 @@ export function AdminPanel() {
                                 </div>
 
                                 <div>
-                                  <label className="text-[10px] text-white/50 block mb-0.5">CTA Button Label</label>
+                                  <label className="text-[10px] text-white/50 block mb-0.5">
+                                    CTA Button Label
+                                  </label>
                                   <input
                                     type="text"
                                     defaultValue={plan.cta}
@@ -1506,15 +1671,60 @@ export function AdminPanel() {
                 {commerceSubTab === "subscriptions" && (
                   <div className="space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {(pricingData.plans.length > 0 ? pricingData.plans : [
-                        { code: "CREATOR", name: "Creator", price_monthly: 599, offer_price_monthly: 374, price_yearly: 5990, offer_price_yearly: 3740, offer_badge: "FOUNDER LAUNCH", max_team_members: 3, storage_included_gb: 10 },
-                        { code: "STUDIO", name: "Studio", price_monthly: 1299, offer_price_monthly: 749, price_yearly: 12990, offer_price_yearly: 7490, offer_badge: "MOST POPULAR", max_team_members: 10, storage_included_gb: 50 },
-                        { code: "GROWTH", name: "Growth", price_monthly: 2499, offer_price_monthly: 1499, price_yearly: 24990, offer_price_yearly: 14990, offer_badge: "ADVANCED SCALE", max_team_members: 30, storage_included_gb: 100 },
-                        { code: "ENTERPRISE", name: "Enterprise", price_monthly: -1, offer_price_monthly: -1, price_yearly: -1, offer_price_yearly: -1, offer_badge: "ENTERPRISE GRADE", max_team_members: 99999, storage_included_gb: 1000 },
-                      ]).map((plan) => (
+                      {(pricingData.plans.length > 0
+                        ? pricingData.plans
+                        : [
+                            {
+                              code: "CREATOR",
+                              name: "Creator",
+                              price_monthly: 599,
+                              offer_price_monthly: 374,
+                              price_yearly: 5990,
+                              offer_price_yearly: 3740,
+                              offer_badge: "FOUNDER LAUNCH",
+                              max_team_members: 3,
+                              storage_included_gb: 10,
+                            },
+                            {
+                              code: "STUDIO",
+                              name: "Studio",
+                              price_monthly: 1299,
+                              offer_price_monthly: 749,
+                              price_yearly: 12990,
+                              offer_price_yearly: 7490,
+                              offer_badge: "MOST POPULAR",
+                              max_team_members: 10,
+                              storage_included_gb: 50,
+                            },
+                            {
+                              code: "GROWTH",
+                              name: "Growth",
+                              price_monthly: 2499,
+                              offer_price_monthly: 1499,
+                              price_yearly: 24990,
+                              offer_price_yearly: 14990,
+                              offer_badge: "ADVANCED SCALE",
+                              max_team_members: 30,
+                              storage_included_gb: 100,
+                            },
+                            {
+                              code: "ENTERPRISE",
+                              name: "Enterprise",
+                              price_monthly: -1,
+                              offer_price_monthly: -1,
+                              price_yearly: -1,
+                              offer_price_yearly: -1,
+                              offer_badge: "ENTERPRISE GRADE",
+                              max_team_members: 99999,
+                              storage_included_gb: 1000,
+                            },
+                          ]
+                      ).map((plan) => (
                         <Card key={plan.code} className="space-y-4">
                           <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                            <span className="text-xs font-bold text-emerald-400 uppercase tracking-widest">{plan.code}</span>
+                            <span className="text-xs font-bold text-emerald-400 uppercase tracking-widest">
+                              {plan.code}
+                            </span>
                             <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
                               {plan.offer_badge || "ACTIVE"}
                             </span>
@@ -1524,10 +1734,16 @@ export function AdminPanel() {
                             onSubmit={async (e) => {
                               e.preventDefault();
                               const formData = new FormData(e.currentTarget);
-                              const priceMonthly = parseFloat(formData.get("priceMonthly") as string);
-                              const offerPriceMonthly = parseFloat(formData.get("offerPriceMonthly") as string);
-                              const maxTeamMembers = parseInt(formData.get("maxTeamMembers") as string) || 1;
-                              const storageIncludedGb = parseInt(formData.get("storageIncludedGb") as string) || 10;
+                              const priceMonthly = parseFloat(
+                                formData.get("priceMonthly") as string,
+                              );
+                              const offerPriceMonthly = parseFloat(
+                                formData.get("offerPriceMonthly") as string,
+                              );
+                              const maxTeamMembers =
+                                parseInt(formData.get("maxTeamMembers") as string) || 1;
+                              const storageIncludedGb =
+                                parseInt(formData.get("storageIncludedGb") as string) || 10;
                               const offerBadge = formData.get("offerBadge") as string;
 
                               try {
@@ -1550,7 +1766,9 @@ export function AdminPanel() {
                           >
                             <div className="grid grid-cols-2 gap-2">
                               <div>
-                                <label className="text-[10px] text-white/50 block mb-0.5">Regular Monthly (₹)</label>
+                                <label className="text-[10px] text-white/50 block mb-0.5">
+                                  Regular Monthly (₹)
+                                </label>
                                 <input
                                   type="number"
                                   name="priceMonthly"
@@ -1559,7 +1777,9 @@ export function AdminPanel() {
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-emerald-400 block mb-0.5 font-bold">Offer Monthly (₹)</label>
+                                <label className="text-[10px] text-emerald-400 block mb-0.5 font-bold">
+                                  Offer Monthly (₹)
+                                </label>
                                 <input
                                   type="number"
                                   name="offerPriceMonthly"
@@ -1571,7 +1791,9 @@ export function AdminPanel() {
 
                             <div className="grid grid-cols-2 gap-2">
                               <div>
-                                <label className="text-[10px] text-white/50 block mb-0.5">Team Seats Limit</label>
+                                <label className="text-[10px] text-white/50 block mb-0.5">
+                                  Team Seats Limit
+                                </label>
                                 <input
                                   type="number"
                                   name="maxTeamMembers"
@@ -1580,7 +1802,9 @@ export function AdminPanel() {
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-white/50 block mb-0.5">Included Storage (GB)</label>
+                                <label className="text-[10px] text-white/50 block mb-0.5">
+                                  Included Storage (GB)
+                                </label>
                                 <input
                                   type="number"
                                   name="storageIncludedGb"
@@ -1591,7 +1815,9 @@ export function AdminPanel() {
                             </div>
 
                             <div>
-                              <label className="text-[10px] text-white/50 block mb-0.5 font-semibold">Offer Badge Blurb</label>
+                              <label className="text-[10px] text-white/50 block mb-0.5 font-semibold">
+                                Offer Badge Blurb
+                              </label>
                               <input
                                 type="text"
                                 name="offerBadge"
@@ -1601,7 +1827,11 @@ export function AdminPanel() {
                             </div>
 
                             <div className="pt-2 flex justify-end">
-                              <Btn type="submit" variant="primary" className="w-full justify-center text-xs py-2">
+                              <Btn
+                                type="submit"
+                                variant="primary"
+                                className="w-full justify-center text-xs py-2"
+                              >
                                 <Check className="mr-1.5 h-3.5 w-3.5" /> Save {plan.name} Tier
                               </Btn>
                             </div>
@@ -1616,28 +1846,75 @@ export function AdminPanel() {
                 {commerceSubTab === "storage" && (
                   <Card className="space-y-6">
                     <div>
-                      <h3 className="text-sm font-bold text-white mb-1">Storage Add-on Packs Pricing</h3>
-                      <p className="text-[11px] text-white/50">Manage extra media storage allocation limits and prices.</p>
+                      <h3 className="text-sm font-bold text-white mb-1">
+                        Storage Add-on Packs Pricing
+                      </h3>
+                      <p className="text-[11px] text-white/50">
+                        Manage extra media storage allocation limits and prices.
+                      </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                      {(pricingData.storagePacks.length > 0 ? pricingData.storagePacks : [
-                        { code: "STORAGE_50", name: "50 GB Extra Pack", size_gb: 50, price_monthly: 299, price_yearly: 2990 },
-                        { code: "STORAGE_200", name: "200 GB Extra Pack", size_gb: 200, price_monthly: 799, price_yearly: 7990 },
-                        { code: "STORAGE_500", name: "500 GB Extra Pack", size_gb: 500, price_monthly: 1499, price_yearly: 14990 },
-                        { code: "STORAGE_1TB", name: "1 TB Ultra Pack", size_gb: 1024, price_monthly: 2499, price_yearly: 24990 },
-                        { code: "STORAGE_2TB", name: "2 TB Studio Pack", size_gb: 2048, price_monthly: 4499, price_yearly: 44990 },
-                      ]).map((pack) => (
-                        <div key={pack.code} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-xs">
+                      {(pricingData.storagePacks.length > 0
+                        ? pricingData.storagePacks
+                        : [
+                            {
+                              code: "STORAGE_50",
+                              name: "50 GB Extra Pack",
+                              size_gb: 50,
+                              price_monthly: 299,
+                              price_yearly: 2990,
+                            },
+                            {
+                              code: "STORAGE_200",
+                              name: "200 GB Extra Pack",
+                              size_gb: 200,
+                              price_monthly: 799,
+                              price_yearly: 7990,
+                            },
+                            {
+                              code: "STORAGE_500",
+                              name: "500 GB Extra Pack",
+                              size_gb: 500,
+                              price_monthly: 1499,
+                              price_yearly: 14990,
+                            },
+                            {
+                              code: "STORAGE_1TB",
+                              name: "1 TB Ultra Pack",
+                              size_gb: 1024,
+                              price_monthly: 2499,
+                              price_yearly: 24990,
+                            },
+                            {
+                              code: "STORAGE_2TB",
+                              name: "2 TB Studio Pack",
+                              size_gb: 2048,
+                              price_monthly: 4499,
+                              price_yearly: 44990,
+                            },
+                          ]
+                      ).map((pack) => (
+                        <div
+                          key={pack.code}
+                          className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-xs"
+                        >
                           <span className="font-bold text-sky-400 block">{pack.name}</span>
                           <div>
-                            <label className="text-[10px] text-white/40 block mb-0.5">Monthly Price (₹)</label>
+                            <label className="text-[10px] text-white/40 block mb-0.5">
+                              Monthly Price (₹)
+                            </label>
                             <input
                               type="number"
                               defaultValue={pack.price_monthly}
                               onBlur={async (e) => {
                                 try {
-                                  await updateStoragePackFn({ data: { code: pack.code, priceMonthly: parseFloat(e.target.value) || 0 } });
+                                  await updateStoragePackFn({
+                                    data: {
+                                      code: pack.code,
+                                      priceMonthly: parseFloat(e.target.value) || 0,
+                                    },
+                                  });
                                   toast.success(`Updated storage pack ${pack.name}`);
                                 } catch (err: any) {
                                   toast.error(err.message);
@@ -1657,15 +1934,38 @@ export function AdminPanel() {
                   <Card className="space-y-6">
                     <div>
                       <h3 className="text-sm font-bold text-white mb-1">Add-on Services Pricing</h3>
-                      <p className="text-[11px] text-white/50">Configure individual service add-ons and seat top-up charges.</p>
+                      <p className="text-[11px] text-white/50">
+                        Configure individual service add-ons and seat top-up charges.
+                      </p>
                     </div>
 
                     {(() => {
                       const addons = pricingData.cms?.addons || [
-                        { id: "team_member", name: "Extra Team Seats", priceMonthly: 199, displayPrice: "₹199 / seat / mo" },
-                        { id: "domain", name: "Custom Domain Mapping", priceYearly: 499, displayPrice: "₹499 / yr" },
-                        { id: "whitelabel", name: "White-Label Branding", priceMonthly: 999, displayPrice: "₹999 / mo" },
-                        { id: "whatsapp", name: "WhatsApp Broadcasts", priceMonthly: 0, isUsageBased: true, displayPrice: "₹0.15 / message" }
+                        {
+                          id: "team_member",
+                          name: "Extra Team Seats",
+                          priceMonthly: 199,
+                          displayPrice: "₹199 / seat / mo",
+                        },
+                        {
+                          id: "domain",
+                          name: "Custom Domain Mapping",
+                          priceYearly: 499,
+                          displayPrice: "₹499 / yr",
+                        },
+                        {
+                          id: "whitelabel",
+                          name: "White-Label Branding",
+                          priceMonthly: 999,
+                          displayPrice: "₹999 / mo",
+                        },
+                        {
+                          id: "whatsapp",
+                          name: "WhatsApp Broadcasts",
+                          priceMonthly: 0,
+                          isUsageBased: true,
+                          displayPrice: "₹0.15 / message",
+                        },
                       ];
 
                       const saveAddon = async (idx: number, field: string, val: any) => {
@@ -1673,7 +1973,10 @@ export function AdminPanel() {
                         updated[idx] = { ...updated[idx], [field]: val };
                         try {
                           await updatePricingCMSFn({ data: { key: "addons", payload: updated } });
-                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, addons: updated } }));
+                          setPricingData((prev: any) => ({
+                            ...prev,
+                            cms: { ...prev.cms, addons: updated },
+                          }));
                           toast.success("Updated add-on pricing");
                         } catch (err: any) {
                           toast.error(err.message);
@@ -1683,33 +1986,54 @@ export function AdminPanel() {
                       return (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {addons.map((add: any, idx: number) => (
-                            <div key={add.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-xs">
+                            <div
+                              key={add.id}
+                              className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-xs"
+                            >
                               <span className="font-bold text-purple-300 block">{add.name}</span>
                               <div className="grid grid-cols-2 gap-2">
                                 {add.priceMonthly !== undefined && (
                                   <div>
-                                    <label className="text-[10px] text-white/40 block mb-0.5">Monthly Price (₹)</label>
+                                    <label className="text-[10px] text-white/40 block mb-0.5">
+                                      Monthly Price (₹)
+                                    </label>
                                     <input
                                       type="number"
                                       defaultValue={add.priceMonthly}
-                                      onBlur={(e) => saveAddon(idx, "priceMonthly", parseFloat(e.target.value) || 0)}
+                                      onBlur={(e) =>
+                                        saveAddon(
+                                          idx,
+                                          "priceMonthly",
+                                          parseFloat(e.target.value) || 0,
+                                        )
+                                      }
                                       className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
                                     />
                                   </div>
                                 )}
                                 {add.priceYearly !== undefined && (
                                   <div>
-                                    <label className="text-[10px] text-white/40 block mb-0.5">Yearly Price (₹)</label>
+                                    <label className="text-[10px] text-white/40 block mb-0.5">
+                                      Yearly Price (₹)
+                                    </label>
                                     <input
                                       type="number"
                                       defaultValue={add.priceYearly}
-                                      onBlur={(e) => saveAddon(idx, "priceYearly", parseFloat(e.target.value) || 0)}
+                                      onBlur={(e) =>
+                                        saveAddon(
+                                          idx,
+                                          "priceYearly",
+                                          parseFloat(e.target.value) || 0,
+                                        )
+                                      }
                                       className="w-full rounded-lg border border-white/10 bg-black/60 p-1.5 text-white font-mono"
                                     />
                                   </div>
                                 )}
                                 <div>
-                                  <label className="text-[10px] text-white/40 block mb-0.5">Display Text</label>
+                                  <label className="text-[10px] text-white/40 block mb-0.5">
+                                    Display Text
+                                  </label>
                                   <input
                                     type="text"
                                     defaultValue={add.displayPrice}
@@ -1731,12 +2055,17 @@ export function AdminPanel() {
                   <Card className="space-y-6">
                     <div>
                       <h3 className="text-sm font-bold text-white mb-1">Pricing FAQs Editor</h3>
-                      <p className="text-[11px] text-white/50">Edit frequently asked questions on the public pricing page.</p>
+                      <p className="text-[11px] text-white/50">
+                        Edit frequently asked questions on the public pricing page.
+                      </p>
                     </div>
 
                     {(() => {
                       const faqs = pricingData.cms?.faqs || [
-                        { question: "Can I upgrade or downgrade?", answer: "Yes! Instantly change plans." },
+                        {
+                          question: "Can I upgrade or downgrade?",
+                          answer: "Yes! Instantly change plans.",
+                        },
                       ];
 
                       const saveFaq = async (idx: number, field: string, val: string) => {
@@ -1744,7 +2073,10 @@ export function AdminPanel() {
                         updated[idx] = { ...updated[idx], [field]: val };
                         try {
                           await updatePricingCMSFn({ data: { key: "faqs", payload: updated } });
-                          setPricingData((prev: any) => ({ ...prev, cms: { ...prev.cms, faqs: updated } }));
+                          setPricingData((prev: any) => ({
+                            ...prev,
+                            cms: { ...prev.cms, faqs: updated },
+                          }));
                           toast.success("Updated pricing FAQ");
                         } catch (err: any) {
                           toast.error(err.message);
@@ -1754,9 +2086,14 @@ export function AdminPanel() {
                       return (
                         <div className="space-y-4 text-xs">
                           {faqs.map((faq: any, idx: number) => (
-                            <div key={idx} className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">
+                            <div
+                              key={idx}
+                              className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-3"
+                            >
                               <div>
-                                <label className="text-[10px] text-white/50 block mb-0.5">Question</label>
+                                <label className="text-[10px] text-white/50 block mb-0.5">
+                                  Question
+                                </label>
                                 <input
                                   type="text"
                                   defaultValue={faq.question}
@@ -1766,7 +2103,9 @@ export function AdminPanel() {
                               </div>
 
                               <div>
-                                <label className="text-[10px] text-white/50 block mb-0.5">Answer</label>
+                                <label className="text-[10px] text-white/50 block mb-0.5">
+                                  Answer
+                                </label>
                                 <textarea
                                   defaultValue={faq.answer}
                                   rows={2}
@@ -1794,10 +2133,12 @@ export function AdminPanel() {
               <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-emerald-400" /> Permission Resolution Hierarchy (6 Levels)
+                    <Layers className="h-4 w-4 text-emerald-400" /> Permission Resolution Hierarchy
+                    (6 Levels)
                   </h3>
                   <p className="text-xs text-white/50 mt-1">
-                    Permissions resolve dynamically in this exact order. Each level overrides the previous level. Manual Overrides take highest priority and always win.
+                    Permissions resolve dynamically in this exact order. Each level overrides the
+                    previous level. Manual Overrides take highest priority and always win.
                   </p>
                 </div>
                 <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
@@ -1843,18 +2184,25 @@ export function AdminPanel() {
                     className={`p-3 rounded-2xl border ${item.color} flex flex-col justify-between items-center text-center gap-1.5 min-h-[90px]`}
                   >
                     <span className="text-[11px] font-bold leading-tight">{item.level}</span>
-                    <span className="text-[9.5px] opacity-75 font-normal leading-tight">{item.desc}</span>
+                    <span className="text-[9.5px] opacity-75 font-normal leading-tight">
+                      {item.desc}
+                    </span>
                   </div>
                 ))}
               </div>
 
               <div className="p-4 rounded-2xl border border-white/10 bg-black/40 text-xs text-white/70 space-y-2">
                 <div className="font-bold text-emerald-400 flex items-center gap-2">
-                  <Shield className="h-4 w-4" /> Why is this 6-Level Hierarchy helpful for SuperAdmins?
+                  <Shield className="h-4 w-4" /> Why is this 6-Level Hierarchy helpful for
+                  SuperAdmins?
                 </div>
                 <p className="text-[11px] leading-relaxed text-white/60">
-                  This multi-layer permission system ensures you can sell customized enterprise packages or temporarily block specific features without writing custom code or deploying backend changes.
-                  For example: If a Studio upgrades their plan (Level 2), they instantly gain access to CRM & Finance. If a specific user needs emergency access to Storage, you can apply a User Override (Level 5) or Manual Override (Level 6) without affecting other team members.
+                  This multi-layer permission system ensures you can sell customized enterprise
+                  packages or temporarily block specific features without writing custom code or
+                  deploying backend changes. For example: If a Studio upgrades their plan (Level 2),
+                  they instantly gain access to CRM & Finance. If a specific user needs emergency
+                  access to Storage, you can apply a User Override (Level 5) or Manual Override
+                  (Level 6) without affecting other team members.
                 </p>
               </div>
             </Card>
@@ -1895,9 +2243,15 @@ export function AdminPanel() {
                       onChange={async (e) => {
                         const { setPlanModuleDefault } = await import("@/lib/module-access.server");
                         await setPlanModuleDefault({
-                          data: { plan: selectedDefPlan, moduleCode: m.code, state: e.target.value as any },
+                          data: {
+                            plan: selectedDefPlan,
+                            moduleCode: m.code,
+                            state: e.target.value as any,
+                          },
                         });
-                        toast.success(`Default state for ${m.label} (${selectedDefPlan}) set to ${e.target.value}`);
+                        toast.success(
+                          `Default state for ${m.label} (${selectedDefPlan}) set to ${e.target.value}`,
+                        );
                       }}
                       className="rounded-lg border border-white/10 bg-black text-white text-[11px] p-1 focus:outline-none"
                     >
@@ -2301,8 +2655,10 @@ export function AdminPanel() {
                               const inv = (customerDetails?.invitations || [])[0] || {
                                 id: "",
                                 user_id: selectedUser.id,
-                                bride_name: selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
-                                groom_name: selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
+                                bride_name:
+                                  selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
+                                groom_name:
+                                  selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
                                 profiles: { email: selectedUser.email },
                               };
                               setSelectedUser(null);
@@ -2321,8 +2677,10 @@ export function AdminPanel() {
                                 const acc = {
                                   id: "",
                                   user_id: selectedUser.id,
-                                  bride_name: selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
-                                  groom_name: selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
+                                  bride_name:
+                                    selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
+                                  groom_name:
+                                    selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
                                   profiles: { email: selectedUser.email },
                                 };
                                 setSelectedUser(null);
@@ -2361,7 +2719,10 @@ export function AdminPanel() {
                                     variant="primary"
                                     onClick={() => {
                                       setSelectedUser(null);
-                                      setGrantInviteModal({ open: true, acc: { ...inv, profiles: { email: selectedUser.email } } });
+                                      setGrantInviteModal({
+                                        open: true,
+                                        acc: { ...inv, profiles: { email: selectedUser.email } },
+                                      });
                                     }}
                                   >
                                     Grant / Edit
@@ -2525,29 +2886,86 @@ export function AdminPanel() {
                               Module Visibility & Access Control
                             </h4>
                             <p className="text-white/50 text-[11px] mt-0.5">
-                              Super Admin override: Uncheck any module to hide it from this user's sidebar and restrict route access.
+                              Super Admin override: Uncheck any module to hide it from this user's
+                              sidebar and restrict route access.
                             </p>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pr-1">
                           {[
-                            { id: "crm", label: "CRM & Pipeline", blurb: "Leads, pipeline stages & deals" },
-                            { id: "clients", label: "Client Portal", blurb: "Client portal & invoicing" },
-                            { id: "projects", label: "Projects & Shoots", blurb: "Event & shoot management" },
-                            { id: "calendar", label: "Calendar & Schedule", blurb: "Event timelines & dates" },
-                            { id: "tasks", label: "Tasks & Run Sheets", blurb: "Task lists & event execution" },
-                            { id: "gallery", label: "Media & Photo Asset Hub", blurb: "Galleries & proofing downloads" },
-                            { id: "builder", label: "Website Builder", blurb: "Public site & lead capture" },
-                            { id: "invitation", label: "Invitation Builder", blurb: "Digital invites & RSVP" },
+                            {
+                              id: "crm",
+                              label: "CRM & Pipeline",
+                              blurb: "Leads, pipeline stages & deals",
+                            },
+                            {
+                              id: "clients",
+                              label: "Client Portal",
+                              blurb: "Client portal & invoicing",
+                            },
+                            {
+                              id: "projects",
+                              label: "Projects & Shoots",
+                              blurb: "Event & shoot management",
+                            },
+                            {
+                              id: "calendar",
+                              label: "Calendar & Schedule",
+                              blurb: "Event timelines & dates",
+                            },
+                            {
+                              id: "tasks",
+                              label: "Tasks & Run Sheets",
+                              blurb: "Task lists & event execution",
+                            },
+                            {
+                              id: "gallery",
+                              label: "Media & Photo Asset Hub",
+                              blurb: "Galleries & proofing downloads",
+                            },
+                            {
+                              id: "builder",
+                              label: "Website Builder",
+                              blurb: "Public site & lead capture",
+                            },
+                            {
+                              id: "invitation",
+                              label: "Invitation Builder",
+                              blurb: "Digital invites & RSVP",
+                            },
                             { id: "guests", label: "Guest Portal", blurb: "Guest RSVPs & access" },
-                            { id: "ai", label: "AI Copilot", blurb: "AI proposal generator & copy" },
-                            { id: "finance", label: "Finance & Invoices", blurb: "Revenue metrics & billing" },
+                            {
+                              id: "ai",
+                              label: "AI Copilot",
+                              blurb: "AI proposal generator & copy",
+                            },
+                            {
+                              id: "finance",
+                              label: "Finance & Invoices",
+                              blurb: "Revenue metrics & billing",
+                            },
                             { id: "team", label: "Team Management", blurb: "Team seat management" },
-                            { id: "analytics", label: "Analytics & Reports", blurb: "Workspace metrics & funnels" },
-                            { id: "storage", label: "Storage Console", blurb: "Media storage quota" },
-                            { id: "marketplace", label: "Vendor Marketplace", blurb: "Cross-tenant vendor quotes" },
-                            { id: "vendors", label: "Vendor Portal Profile", blurb: "Marketplace vendor listings" },
+                            {
+                              id: "analytics",
+                              label: "Analytics & Reports",
+                              blurb: "Workspace metrics & funnels",
+                            },
+                            {
+                              id: "storage",
+                              label: "Storage Console",
+                              blurb: "Media storage quota",
+                            },
+                            {
+                              id: "marketplace",
+                              label: "Vendor Marketplace",
+                              blurb: "Cross-tenant vendor quotes",
+                            },
+                            {
+                              id: "vendors",
+                              label: "Vendor Portal Profile",
+                              blurb: "Marketplace vendor listings",
+                            },
                           ].map((mod) => {
                             const disabledList: string[] = customerDetails?.modules || [];
                             const isDisabled = disabledList.includes(mod.id);
@@ -2654,16 +3072,21 @@ export function AdminPanel() {
                 className="relative w-full max-w-lg rounded-3xl border border-white/10 bg-[#0f0f11] p-8 shadow-2xl space-y-6 text-white text-left"
               >
                 <div>
-                  <h3 className="text-xl font-bold font-display text-white">Create Customer Workspace</h3>
+                  <h3 className="text-xl font-bold font-display text-white">
+                    Create Customer Workspace
+                  </h3>
                   <p className="text-xs text-white/50 mt-1">
-                    Manually register a user account, organization workspace, and set up their active plan subscription.
+                    Manually register a user account, organization workspace, and set up their
+                    active plan subscription.
                   </p>
                 </div>
 
                 <div className="space-y-4">
                   {/* Full Name */}
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Owner Full Name</span>
+                    <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">
+                      Owner Full Name
+                    </span>
                     <input
                       type="text"
                       required
@@ -2677,7 +3100,9 @@ export function AdminPanel() {
                   {/* Email & Password */}
                   <div className="grid grid-cols-2 gap-4">
                     <label className="block space-y-1">
-                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Email Address</span>
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">
+                        Email Address
+                      </span>
                       <input
                         type="email"
                         required
@@ -2688,7 +3113,9 @@ export function AdminPanel() {
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Temporary Password</span>
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">
+                        Temporary Password
+                      </span>
                       <input
                         type="text"
                         required
@@ -2702,7 +3129,9 @@ export function AdminPanel() {
 
                   {/* Studio Name */}
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">Studio / Business Name</span>
+                    <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">
+                      Studio / Business Name
+                    </span>
                     <input
                       type="text"
                       required
@@ -2716,7 +3145,9 @@ export function AdminPanel() {
                   {/* Select Plan & Status */}
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block mb-1.5">Workspace Plan</span>
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block mb-1.5">
+                        Workspace Plan
+                      </span>
                       <div className="flex gap-2">
                         <button
                           type="button"
@@ -2744,7 +3175,9 @@ export function AdminPanel() {
                     </div>
 
                     <div>
-                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block mb-1.5">Billing Status</span>
+                      <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider block mb-1.5">
+                        Billing Status
+                      </span>
                       <div className="flex gap-2">
                         <button
                           type="button"
@@ -2774,7 +3207,9 @@ export function AdminPanel() {
                 </div>
 
                 <div className="flex gap-3 pt-4 border-t border-white/5">
-                  <Btn onClick={() => setShowCreateModal(false)} className="flex-1 py-3 text-xs">Cancel</Btn>
+                  <Btn onClick={() => setShowCreateModal(false)} className="flex-1 py-3 text-xs">
+                    Cancel
+                  </Btn>
                   <button
                     type="submit"
                     disabled={creatingCustomer}
@@ -3060,21 +3495,28 @@ export function AdminPanel() {
                   <div>
                     <h3 className="text-lg font-bold text-white">Grant Invitation Access</h3>
                     <p className="text-xs text-rose-300">
-                      Client: {grantInviteModal.acc.bride_name} & {grantInviteModal.acc.groom_name} ({grantInviteModal.acc.profiles?.email})
+                      Client: {grantInviteModal.acc.bride_name} & {grantInviteModal.acc.groom_name}{" "}
+                      ({grantInviteModal.acc.profiles?.email})
                     </p>
                   </div>
                 </div>
 
                 <div className="space-y-3 text-xs">
                   <div>
-                    <label className="text-white/60 font-semibold block mb-1">Invitation Plan</label>
+                    <label className="text-white/60 font-semibold block mb-1">
+                      Invitation Plan
+                    </label>
                     <select
                       value={inviteGrantPlan}
                       onChange={(e) => setInviteGrantPlan(e.target.value as any)}
                       className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                     >
-                      <option value="STANDARD" className="bg-black">Starter (₹499)</option>
-                      <option value="PREMIUM" className="bg-black">Premium (₹899)</option>
+                      <option value="STANDARD" className="bg-black">
+                        Starter (₹499)
+                      </option>
+                      <option value="PREMIUM" className="bg-black">
+                        Premium (₹899)
+                      </option>
                     </select>
                   </div>
 
@@ -3085,8 +3527,12 @@ export function AdminPanel() {
                       onChange={(e) => setInviteGrantPayStatus(e.target.value as any)}
                       className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                     >
-                      <option value="paid" className="bg-black">Paid (Unlock Features & Website)</option>
-                      <option value="pending" className="bg-black">Pending (Unpaid)</option>
+                      <option value="paid" className="bg-black">
+                        Paid (Unlock Features & Website)
+                      </option>
+                      <option value="pending" className="bg-black">
+                        Pending (Unpaid)
+                      </option>
                     </select>
                   </div>
 
@@ -3097,8 +3543,12 @@ export function AdminPanel() {
                       onChange={(e) => setInviteGrantStatus(e.target.value as any)}
                       className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                     >
-                      <option value="published" className="bg-black">Published (Live to public)</option>
-                      <option value="draft" className="bg-black">Draft</option>
+                      <option value="published" className="bg-black">
+                        Published (Live to public)
+                      </option>
+                      <option value="draft" className="bg-black">
+                        Draft
+                      </option>
                     </select>
                   </div>
 
@@ -3110,13 +3560,17 @@ export function AdminPanel() {
                       className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                     >
                       {PAYMENT_METHODS.map((m) => (
-                        <option key={m} value={m} className="bg-black">{m}</option>
+                        <option key={m} value={m} className="bg-black">
+                          {m}
+                        </option>
                       ))}
                     </select>
                   </div>
 
                   <div>
-                    <label className="text-white/60 font-semibold block mb-1">Audit Notes / Ref</label>
+                    <label className="text-white/60 font-semibold block mb-1">
+                      Audit Notes / Ref
+                    </label>
                     <input
                       type="text"
                       placeholder="e.g. Received via UPI ryzion@upi"
@@ -3163,7 +3617,9 @@ export function AdminPanel() {
                 <form onSubmit={handleCreateInvitationUser} className="space-y-4 text-xs">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-white/60 font-semibold block mb-1">Email Address *</label>
+                      <label className="text-white/60 font-semibold block mb-1">
+                        Email Address *
+                      </label>
                       <input
                         type="email"
                         required
@@ -3227,33 +3683,49 @@ export function AdminPanel() {
                         onChange={(e) => setCInvPlan(e.target.value as any)}
                         className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                       >
-                        <option value="STANDARD" className="bg-black">Starter (₹499)</option>
-                        <option value="PREMIUM" className="bg-black">Premium (₹899)</option>
+                        <option value="STANDARD" className="bg-black">
+                          Starter (₹499)
+                        </option>
+                        <option value="PREMIUM" className="bg-black">
+                          Premium (₹899)
+                        </option>
                       </select>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-white/60 font-semibold block mb-1">Payment Status</label>
+                      <label className="text-white/60 font-semibold block mb-1">
+                        Payment Status
+                      </label>
                       <select
                         value={cInvPayStatus}
                         onChange={(e) => setCInvPayStatus(e.target.value as any)}
                         className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                       >
-                        <option value="paid" className="bg-black">Paid (Active & Unlocked)</option>
-                        <option value="pending" className="bg-black">Pending</option>
+                        <option value="paid" className="bg-black">
+                          Paid (Active & Unlocked)
+                        </option>
+                        <option value="pending" className="bg-black">
+                          Pending
+                        </option>
                       </select>
                     </div>
                     <div>
-                      <label className="text-white/60 font-semibold block mb-1">Website Status</label>
+                      <label className="text-white/60 font-semibold block mb-1">
+                        Website Status
+                      </label>
                       <select
                         value={cInvStatus}
                         onChange={(e) => setCInvStatus(e.target.value as any)}
                         className="w-full rounded-xl border border-white/10 bg-white/5 p-2.5 text-xs text-white focus:outline-none"
                       >
-                        <option value="published" className="bg-black">Published</option>
-                        <option value="draft" className="bg-black">Draft</option>
+                        <option value="published" className="bg-black">
+                          Published
+                        </option>
+                        <option value="draft" className="bg-black">
+                          Draft
+                        </option>
                       </select>
                     </div>
                   </div>
@@ -3261,7 +3733,11 @@ export function AdminPanel() {
                   <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
                     <Btn onClick={() => setShowCreateInviteUserModal(false)}>Cancel</Btn>
                     <Btn type="submit" variant="primary" disabled={creatingInviteUser}>
-                      {creatingInviteUser ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : "Create & Save User"}
+                      {creatingInviteUser ? (
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        "Create & Save User"
+                      )}
                     </Btn>
                   </div>
                 </form>

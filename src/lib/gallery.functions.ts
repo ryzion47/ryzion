@@ -8,9 +8,7 @@ export const listAlbums = createServerFn({ method: "GET" })
     const { supabase } = context;
     const [albumsRes, assetsRes] = await Promise.all([
       supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
-      supabase
-        .from("storage_assets")
-        .select("id,album_id,entity_id,bytes,starred"),
+      supabase.from("storage_assets").select("id,album_id,entity_id,bytes,starred"),
     ]);
     const albums = albumsRes.data ?? [];
     const assets = assetsRes.data ?? [];

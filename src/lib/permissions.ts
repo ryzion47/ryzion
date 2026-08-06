@@ -34,11 +34,17 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
   // Unified Capabilities
   const canUseCRM = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseWebsiteBuilder = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
-  const canUseInvitations = plan === "STARTER" || plan === "PREMIUM" || plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
+  const canUseInvitations =
+    plan === "STARTER" ||
+    plan === "PREMIUM" ||
+    plan === "STUDIO" ||
+    plan === "GROWTH" ||
+    plan === "ENTERPRISE";
   const canUseGallery = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseClientPortal = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseStaffPortal = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
-  const canUseFinance = plan === "CREATOR" || plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
+  const canUseFinance =
+    plan === "CREATOR" || plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUsePayroll = plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseAttendance = plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseAutomation = plan === "GROWTH" || plan === "ENTERPRISE";
@@ -47,7 +53,16 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
 
   // Unified Limits
   const maxOrganizations = plan === "ENTERPRISE" ? 99999 : 1;
-  const maxTeamMembers = plan === "CREATOR" ? 3 : plan === "STUDIO" ? 10 : plan === "GROWTH" ? 30 : plan === "ENTERPRISE" ? 99999 : 1;
+  const maxTeamMembers =
+    plan === "CREATOR"
+      ? 3
+      : plan === "STUDIO"
+        ? 10
+        : plan === "GROWTH"
+          ? 30
+          : plan === "ENTERPRISE"
+            ? 99999
+            : 1;
   const maxClients = plan === "CREATOR" ? 100 : 99999;
   const maxEvents = plan === "CREATOR" ? 25 : 99999;
   const maxStorageMb = plan === "ENTERPRISE" ? 99999 * 1024 : 500 * 1024; // 500 GB default
@@ -107,7 +122,7 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
       if (org.plan) {
         userPlan = org.plan;
       }
-      
+
       const { data: studio } = await admin
         .from("studios")
         .select("storage_gb")
@@ -146,7 +161,8 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     .eq("code", planCode)
     .maybeSingle();
 
-  const finalMaxStorageMb = customStorageMb ?? (dbPlan?.max_storage_mb ?? basePermissions.maxStorageMb);
+  const finalMaxStorageMb =
+    customStorageMb ?? dbPlan?.max_storage_mb ?? basePermissions.maxStorageMb;
 
   let resolvedPermissions = basePermissions;
   if (dbPlan || customStorageMb !== null) {

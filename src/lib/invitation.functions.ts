@@ -83,10 +83,11 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           }
         }
 
-        let baseSlug = coupleNameStr
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/(^-|-$)/g, "") || "wedding";
+        const baseSlug =
+          coupleNameStr
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/(^-|-$)/g, "") || "wedding";
         let slug = baseSlug;
         let slugExists = true;
         let counter = 1;
@@ -104,7 +105,9 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           }
         }
 
-        const eventDate = lead?.wedding_date || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const eventDate =
+          lead?.wedding_date ||
+          new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
         const isPaid = lead?.is_features_unlocked || false;
 
         const { data: newAccount, error: createErr } = await supabaseAdmin
@@ -241,9 +244,10 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
     let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
 
     try {
-      const auth = typeof btoa !== "undefined"
-        ? btoa(`${keyId}:${keySecret}`)
-        : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const auth =
+        typeof btoa !== "undefined"
+          ? btoa(`${keyId}:${keySecret}`)
+          : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
       const response = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: {
@@ -499,7 +503,9 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
       const { data: res, error } = await supabaseAdmin
         .from("invitation_accounts")
         .select("id, user_id")
-        .or(`public_slug.eq.${slug},slug.eq.${slug},builder_document->>bride_slug.eq.${slug},builder_document->>groom_slug.eq.${slug}`)
+        .or(
+          `public_slug.eq.${slug},slug.eq.${slug},builder_document->>bride_slug.eq.${slug},builder_document->>groom_slug.eq.${slug}`,
+        )
         .maybeSingle();
       if (!error) {
         existing = res;
@@ -661,7 +667,9 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
       const res = await supabaseAdmin
         .from("invitation_accounts")
         .select("*")
-        .or(`public_slug.eq.${data.slug},slug.eq.${data.slug},builder_document->>bride_slug.eq.${data.slug},builder_document->>groom_slug.eq.${data.slug}`)
+        .or(
+          `public_slug.eq.${data.slug},slug.eq.${data.slug},builder_document->>bride_slug.eq.${data.slug},builder_document->>groom_slug.eq.${data.slug}`,
+        )
         .maybeSingle();
       result = res as any;
     } catch {
@@ -757,7 +765,9 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       } else {
         const { data: byUserId } = await supabaseAdmin
           .from("invitation_accounts")
-          .select("id, user_id, bride_name, groom_name, event_date, venue_address, builder_document")
+          .select(
+            "id, user_id, bride_name, groom_name, event_date, venue_address, builder_document",
+          )
           .eq("user_id", uid)
           .maybeSingle();
         acc = byUserId;
@@ -795,18 +805,26 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
             if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
               if (sec.data) sec.data.nameB = acc.groom_name || "Groom";
             }
-            if (!dateLabel || dateLabel === "Select Wedding Date" || dateLabel === "Friday, November 20, 2026") {
+            if (
+              !dateLabel ||
+              dateLabel === "Select Wedding Date" ||
+              dateLabel === "Friday, November 20, 2026"
+            ) {
               const formattedDate = acc.event_date
                 ? new Date(acc.event_date).toLocaleDateString(undefined, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })
                 : "Select Wedding Date";
               if (sec.data) sec.data.dateLabel = formattedDate;
             }
-            if (!venueLine || venueLine === "Enter Venue" || venueLine === "The Leela Palace, Bengaluru") {
+            if (
+              !venueLine ||
+              venueLine === "Enter Venue" ||
+              venueLine === "The Leela Palace, Bengaluru"
+            ) {
               if (sec.data) sec.data.venueLine = acc.venue_address || "The Leela Palace, Bengaluru";
             }
           }
@@ -862,7 +880,8 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
 
     if (heroSec?.data?.nameA) updatePayload.bride_name = String(heroSec.data.nameA).trim();
     if (heroSec?.data?.nameB) updatePayload.groom_name = String(heroSec.data.nameB).trim();
-    if (heroSec?.data?.venueLine) updatePayload.venue_address = String(heroSec.data.venueLine).trim();
+    if (heroSec?.data?.venueLine)
+      updatePayload.venue_address = String(heroSec.data.venueLine).trim();
 
     if (countSec?.data?.target) {
       updatePayload.event_date = String(countSec.data.target).trim();
@@ -938,7 +957,10 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("wedding_guests table query failed (likely table not migrated yet):", error.message);
+      console.warn(
+        "wedding_guests table query failed (likely table not migrated yet):",
+        error.message,
+      );
       return [];
     }
     return guests || [];
@@ -947,12 +969,14 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
 export const addInvitationGuest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
-    z.object({
-      name: z.string(),
-      email: z.string().optional(),
-      side: z.enum(["Bride", "Groom", "Both"]),
-      rsvpStatus: z.enum(["Pending", "Going", "Not Going", "Maybe"]),
-    }).parse(d)
+    z
+      .object({
+        name: z.string(),
+        email: z.string().optional(),
+        side: z.enum(["Bride", "Groom", "Both"]),
+        rsvpStatus: z.enum(["Pending", "Going", "Not Going", "Maybe"]),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -1025,14 +1049,16 @@ export const getWeddingGuestForRsvp = createServerFn({ method: "POST" })
 
 export const submitWeddingRsvp = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
-    z.object({
-      slug: z.string(),
-      guestId: z.string().optional(),
-      name: z.string().optional(),
-      status: z.enum(["ACCEPTED", "DECLINED", "MAYBE"]),
-      foodPreference: z.string().optional(),
-      notes: z.string().optional(),
-    }).parse(d)
+    z
+      .object({
+        slug: z.string(),
+        guestId: z.string().optional(),
+        name: z.string().optional(),
+        status: z.enum(["ACCEPTED", "DECLINED", "MAYBE"]),
+        foodPreference: z.string().optional(),
+        notes: z.string().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -1045,7 +1071,8 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
 
     if (!acc) throw new Error("Wedding website not found");
 
-    const mappedStatus = data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";
+    const mappedStatus =
+      data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";
 
     if (data.guestId) {
       const { error } = await supabaseAdmin
@@ -1062,15 +1089,13 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     } else {
       const nameVal = data.name?.trim() || "Anonymous Guest";
-      const { error } = await supabaseAdmin
-        .from("wedding_guests")
-        .insert({
-          invitation_account_id: acc.id,
-          name: nameVal,
-          rsvp_status: mappedStatus,
-          food_preference: data.foodPreference || null,
-          notes: data.notes || null,
-        });
+      const { error } = await supabaseAdmin.from("wedding_guests").insert({
+        invitation_account_id: acc.id,
+        name: nameVal,
+        rsvp_status: mappedStatus,
+        food_preference: data.foodPreference || null,
+        notes: data.notes || null,
+      });
 
       if (error) throw new Error(error.message);
     }

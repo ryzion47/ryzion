@@ -17,10 +17,7 @@ const authCallbackSearchSchema = z.object({
 export const Route = createFileRoute("/auth/callback")({
   validateSearch: (search) => authCallbackSearchSchema.parse(search),
   head: () => ({
-    meta: [
-      { title: "Authenticating · Ryzion" },
-      { name: "robots", content: "noindex" }
-    ],
+    meta: [{ title: "Authenticating · Ryzion" }, { name: "robots", content: "noindex" }],
   }),
   component: AuthCallbackPage,
 });
@@ -31,7 +28,7 @@ function AuthCallbackPage() {
 
   useEffect(() => {
     let mounted = true;
-    
+
     async function handleSession() {
       try {
         if (typeof window !== "undefined") {
@@ -47,7 +44,10 @@ function AuthCallbackPage() {
 
           if (code) {
             // Manually exchange PKCE code for session
-            const { data: { session }, error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+            const {
+              data: { session },
+              error: exchangeErr,
+            } = await supabase.auth.exchangeCodeForSession(code);
             if (exchangeErr) {
               if (mounted) setError(exchangeErr.message);
               return;
@@ -59,8 +59,11 @@ function AuthCallbackPage() {
           }
         }
 
-        const { data: { session }, error: sessionErr } = await supabase.auth.getSession();
-        
+        const {
+          data: { session },
+          error: sessionErr,
+        } = await supabase.auth.getSession();
+
         if (sessionErr) {
           if (mounted) setError(sessionErr.message);
           return;
@@ -69,7 +72,9 @@ function AuthCallbackPage() {
         if (session?.user) {
           await performRoleBasedRedirect(session.user.id, navigate);
         } else {
-          const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
+          const {
+            data: { subscription },
+          } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
             if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") && currentSession?.user) {
               subscription.unsubscribe();
               await performRoleBasedRedirect(currentSession.user.id, navigate);
@@ -112,15 +117,21 @@ function AuthCallbackPage() {
         {!error ? (
           <div className="flex flex-col items-center gap-4">
             <Loader2 className="h-10 w-10 animate-spin text-[#5B7FFF]" />
-            <h1 className="text-xl font-semibold tracking-tight text-white/95">Completing authentication...</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-white/95">
+              Completing authentication...
+            </h1>
             <p className="text-sm text-white/60">
               Please wait while we set up your workspace session.
             </p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-4">
-            <div className="h-12 w-12 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 text-xl font-bold">!</div>
-            <h1 className="text-xl font-semibold tracking-tight text-red-400">Authentication Error</h1>
+            <div className="h-12 w-12 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 text-xl font-bold">
+              !
+            </div>
+            <h1 className="text-xl font-semibold tracking-tight text-red-400">
+              Authentication Error
+            </h1>
             <p className="text-sm text-white/60">{error}</p>
             <button
               onClick={() => navigate({ to: "/login" })}

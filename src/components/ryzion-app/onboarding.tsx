@@ -62,15 +62,42 @@ const COMPANY_TYPES: { id: string; label: string; blurb: string; Icon: any }[] =
     blurb: "Cinematography, drone, video films",
     Icon: ImageIcon,
   },
-  { id: "decor", label: "Decorator & Designer", blurb: "Florals, stage, mandap, lighting", Icon: Palette },
-  { id: "makeup", label: "Makeup & Styling Studio", blurb: "Bridal, party, HD makeup", Icon: Sparkles },
+  {
+    id: "decor",
+    label: "Decorator & Designer",
+    blurb: "Florals, stage, mandap, lighting",
+    Icon: Palette,
+  },
+  {
+    id: "makeup",
+    label: "Makeup & Styling Studio",
+    blurb: "Bridal, party, HD makeup",
+    Icon: Sparkles,
+  },
   { id: "rental", label: "Equipment Rental", blurb: "AV, sound, furniture hire", Icon: Store },
-  { id: "venue", label: "Venue & Resort", blurb: "Hotels, resorts, banquet halls", Icon: Building2 },
-  { id: "corporate", label: "Corporate Events", blurb: "Summits, trade shows, corporate", Icon: Globe },
-  { id: "custom", label: "Custom Business", blurb: "Tailored event service business", Icon: Rocket },
+  {
+    id: "venue",
+    label: "Venue & Resort",
+    blurb: "Hotels, resorts, banquet halls",
+    Icon: Building2,
+  },
+  {
+    id: "corporate",
+    label: "Corporate Events",
+    blurb: "Summits, trade shows, corporate",
+    Icon: Globe,
+  },
+  {
+    id: "custom",
+    label: "Custom Business",
+    blurb: "Tailored event service business",
+    Icon: Rocket,
+  },
 ];
 
-function getRolesForType(type: string | null): { id: RoleId; label: string; blurb: string; Icon: any }[] {
+function getRolesForType(
+  type: string | null,
+): { id: RoleId; label: string; blurb: string; Icon: any }[] {
   let thirdRole = {
     id: "photographer" as RoleId,
     label: "Team Specialist / Professional",
@@ -79,28 +106,83 @@ function getRolesForType(type: string | null): { id: RoleId; label: string; blur
   };
 
   if (type === "photography") {
-    thirdRole = { id: "photographer", label: "Photographer / Lead Creator", blurb: "Shoots, proofing galleries, delivery", Icon: Camera };
+    thirdRole = {
+      id: "photographer",
+      label: "Photographer / Lead Creator",
+      blurb: "Shoots, proofing galleries, delivery",
+      Icon: Camera,
+    };
   } else if (type === "planner") {
-    thirdRole = { id: "photographer", label: "Lead Planner / Coordinator", blurb: "Event timelines, vendor coordination", Icon: Heart };
+    thirdRole = {
+      id: "photographer",
+      label: "Lead Planner / Coordinator",
+      blurb: "Event timelines, vendor coordination",
+      Icon: Heart,
+    };
   } else if (type === "event_company") {
-    thirdRole = { id: "photographer", label: "Event Producer / Logistics Lead", blurb: "Event execution & run sheets", Icon: Briefcase };
+    thirdRole = {
+      id: "photographer",
+      label: "Event Producer / Logistics Lead",
+      blurb: "Event execution & run sheets",
+      Icon: Briefcase,
+    };
   } else if (type === "videography") {
-    thirdRole = { id: "photographer", label: "Cinematographer / Video Editor", blurb: "Filming & video master delivery", Icon: ImageIcon };
+    thirdRole = {
+      id: "photographer",
+      label: "Cinematographer / Video Editor",
+      blurb: "Filming & video master delivery",
+      Icon: ImageIcon,
+    };
   } else if (type === "decor") {
-    thirdRole = { id: "photographer", label: "Lead Designer / Supervisor", blurb: "Stage decor & site installation", Icon: Palette };
+    thirdRole = {
+      id: "photographer",
+      label: "Lead Designer / Supervisor",
+      blurb: "Stage decor & site installation",
+      Icon: Palette,
+    };
   } else if (type === "makeup") {
-    thirdRole = { id: "photographer", label: "Makeup Stylist / Artist", blurb: "Styling sessions & lookbooks", Icon: Sparkles };
+    thirdRole = {
+      id: "photographer",
+      label: "Makeup Stylist / Artist",
+      blurb: "Styling sessions & lookbooks",
+      Icon: Sparkles,
+    };
   } else if (type === "venue") {
-    thirdRole = { id: "photographer", label: "Venue / Banquet Manager", blurb: "Site tours & date hold bookings", Icon: Building2 };
+    thirdRole = {
+      id: "photographer",
+      label: "Venue / Banquet Manager",
+      blurb: "Site tours & date hold bookings",
+      Icon: Building2,
+    };
   } else if (type === "corporate") {
-    thirdRole = { id: "photographer", label: "Project Manager / Specialist", blurb: "Corporate summits & RFP delivery", Icon: Globe };
+    thirdRole = {
+      id: "photographer",
+      label: "Project Manager / Specialist",
+      blurb: "Corporate summits & RFP delivery",
+      Icon: Globe,
+    };
   }
 
   return [
-    { id: "admin", label: "Owner / Admin", blurb: "Full workspace access, billing, team", Icon: ShieldCheck },
-    { id: "staff", label: "Manager / Staff", blurb: "Sales, operations, client comms", Icon: Users },
+    {
+      id: "admin",
+      label: "Owner / Admin",
+      blurb: "Full workspace access, billing, team",
+      Icon: ShieldCheck,
+    },
+    {
+      id: "staff",
+      label: "Manager / Staff",
+      blurb: "Sales, operations, client comms",
+      Icon: Users,
+    },
     thirdRole,
-    { id: "vendor", label: "Vendor Partner", blurb: "Marketplace supplier & contractor", Icon: Store },
+    {
+      id: "vendor",
+      label: "Vendor Partner",
+      blurb: "Marketplace supplier & contractor",
+      Icon: Store,
+    },
   ];
 }
 
@@ -152,7 +234,14 @@ const STAGE_PREVIEW: Record<string, string[]> = {
   ],
   planner: ["Discovery Call", "Site Visit", "Proposal Sent", "Contract Review", "Booked", "Lost"],
   event_company: ["Inquiry", "Briefing", "Proposal Sent", "Contract Signed", "Execution", "Lost"],
-  videography: ["Inquiry", "Concept Call", "Quote Sent", "Advance Pending", "Master Delivered", "Lost"],
+  videography: [
+    "Inquiry",
+    "Concept Call",
+    "Quote Sent",
+    "Advance Pending",
+    "Master Delivered",
+    "Lost",
+  ],
   venue: ["Inquiry", "Site Tour Booked", "Hold Applied", "Contract Sent", "Booked", "Lost"],
   decor: ["Brief Received", "Mood Board Sent", "Quote Sent", "Sampling", "Confirmed", "Lost"],
   makeup: ["New Enquiry", "Trial Booked", "Quote Sent", "Advance Pending", "Confirmed", "Lost"],
@@ -210,7 +299,12 @@ const OPTIONAL_MODULES: OptModule[] = [
     blurb: "Discover & request quotes from cross-tenant event vendors.",
     Icon: Store,
   },
-  { id: "ai", label: "AI Copilot", blurb: "Draft proposals, replies, & marketing copy.", Icon: Sparkles },
+  {
+    id: "ai",
+    label: "AI Copilot",
+    blurb: "Draft proposals, replies, & marketing copy.",
+    Icon: Sparkles,
+  },
   {
     id: "analytics",
     label: "Analytics & Reports",
@@ -232,7 +326,10 @@ const OPTIONAL_MODULES: OptModule[] = [
   },
 ];
 
-const PLAN_DETAILS: Record<PlanId, { label: string; price: string; originalPrice: string; blurb: string; Icon: any }> = {
+const PLAN_DETAILS: Record<
+  PlanId,
+  { label: string; price: string; originalPrice: string; blurb: string; Icon: any }
+> = {
   creator: {
     label: "Creator",
     price: "₹499",

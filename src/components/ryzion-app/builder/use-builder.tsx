@@ -15,7 +15,11 @@ import {
   WEBSITE_TEMPLATES,
 } from "@/lib/builder-types";
 import { useQuery } from "@tanstack/react-query";
-import { getBuilderDocument, updateBuilderDocument, getInvitationAccount } from "@/lib/invitation.functions";
+import {
+  getBuilderDocument,
+  updateBuilderDocument,
+  getInvitationAccount,
+} from "@/lib/invitation.functions";
 
 export type Device = "desktop" | "tablet" | "mobile";
 
@@ -289,7 +293,7 @@ export function BuilderProvider({
       .catch((err) => {
         console.error("Error loading builder document, using fallback:", err);
         if (cancelled) return;
-        
+
         let baseDoc = defaultDocument();
         if (account) {
           baseDoc = applyTemplateToDocument(baseDoc, WEBSITE_TEMPLATES[0]!, account);
@@ -310,16 +314,19 @@ export function BuilderProvider({
   const stateRef = React.useRef(state);
   stateRef.current = state;
 
-  const useTemplate = React.useCallback(async (templateId: string) => {
-    const s = stateRef.current;
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
-    if (tpl) {
-      const doc = applyTemplateToDocument(s.doc, tpl, account);
-      dispatch({ type: "replace-doc", doc, keepHistory: true });
-      return doc;
-    }
-    return null;
-  }, [account]);
+  const useTemplate = React.useCallback(
+    async (templateId: string) => {
+      const s = stateRef.current;
+      const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+      if (tpl) {
+        const doc = applyTemplateToDocument(s.doc, tpl, account);
+        dispatch({ type: "replace-doc", doc, keepHistory: true });
+        return doc;
+      }
+      return null;
+    },
+    [account],
+  );
 
   const saveNow = React.useCallback(async () => {
     const s = stateRef.current;

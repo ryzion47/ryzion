@@ -205,7 +205,7 @@ export const recordPayment = createServerFn({ method: "POST" })
         .select("amount, tax_amount")
         .eq("id", data.invoice_id)
         .single();
-      
+
       if (invoice) {
         const totalInvoiceAmount = Number(invoice.amount) + Number(invoice.tax_amount);
 
@@ -248,14 +248,15 @@ export const getClientFinanceDetails = createServerFn({ method: "POST" })
 
     // 2. Fetch all payments recorded for these invoices
     const invoiceIds = (invoices ?? []).map((i) => i.id);
-    const { data: payments, error: payErr } = invoiceIds.length > 0
-      ? await supabase
-          .from("payments")
-          .select("*")
-          .in("invoice_id", invoiceIds)
-          .eq("owner_id", userId)
-          .order("received_at", { ascending: false })
-      : { data: [], error: null };
+    const { data: payments, error: payErr } =
+      invoiceIds.length > 0
+        ? await supabase
+            .from("payments")
+            .select("*")
+            .in("invoice_id", invoiceIds)
+            .eq("owner_id", userId)
+            .order("received_at", { ascending: false })
+        : { data: [], error: null };
 
     if (payErr) throw new Error(payErr.message);
 

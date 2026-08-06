@@ -69,7 +69,7 @@ export class SupabaseStorageProvider implements StorageProvider {
   async signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl> {
     await this.ensureBucket();
     const ttl = clampTtl(ttlSeconds);
-    
+
     let { data, error } = await supabaseAdmin.storage
       .from(this.bucket)
       .createSignedUploadUrl(objectKey);
@@ -77,9 +77,7 @@ export class SupabaseStorageProvider implements StorageProvider {
     if (error) {
       // Try explicitly creating bucket and retrying
       await supabaseAdmin.storage.createBucket(this.bucket, { public: true }).catch(() => {});
-      const retry = await supabaseAdmin.storage
-        .from(this.bucket)
-        .createSignedUploadUrl(objectKey);
+      const retry = await supabaseAdmin.storage.from(this.bucket).createSignedUploadUrl(objectKey);
       data = retry.data;
       error = retry.error;
     }
@@ -96,7 +94,9 @@ export class SupabaseStorageProvider implements StorageProvider {
           expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
         };
       }
-      throw new Error(`Supabase Storage signed upload URL error: ${error?.message || "Resource missing"}`);
+      throw new Error(
+        `Supabase Storage signed upload URL error: ${error?.message || "Resource missing"}`,
+      );
     }
 
     return {

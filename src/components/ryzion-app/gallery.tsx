@@ -166,10 +166,14 @@ export function GalleryPage() {
           console.error("Upload error for file:", file.name, err);
           const msg = err?.message || String(err);
           if (msg.includes("NO_STORAGE_PLAN") || msg.includes("0 GB")) {
-            alert("No Active Storage Plan (0 GB Allocated):\n\nYour studio currently has no storage plan active. Please add a storage plan under Studio -> Storage to upload media.");
+            alert(
+              "No Active Storage Plan (0 GB Allocated):\n\nYour studio currently has no storage plan active. Please add a storage plan under Studio -> Storage to upload media.",
+            );
             break;
           } else if (msg.includes("QUOTA_EXCEEDED") || msg.includes("quota exceeded")) {
-            alert(`Storage Quota Exceeded:\n\n${msg}\n\nPlease visit Studio -> Storage to upgrade your storage plan.`);
+            alert(
+              `Storage Quota Exceeded:\n\n${msg}\n\nPlease visit Studio -> Storage to upgrade your storage plan.`,
+            );
             break;
           } else {
             alert(`Upload failed for ${file.name}: ${msg}`);

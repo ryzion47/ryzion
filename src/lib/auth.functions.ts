@@ -212,8 +212,14 @@ export const onboardInvitation = createServerFn({ method: "POST" })
     // Resolve target slug (auto-generate if optional/blank)
     let targetSlug = data.slug ? data.slug.trim().toLowerCase() : "";
     if (!targetSlug) {
-      const cleanBride = data.brideName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      const cleanGroom = data.groomName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const cleanBride = data.brideName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-");
+      const cleanGroom = data.groomName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-");
       targetSlug = `${cleanBride}-${cleanGroom}`;
     }
 
@@ -259,7 +265,10 @@ export const onboardInvitation = createServerFn({ method: "POST" })
           slug: finalSlug,
           selected_plan: data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD",
           payment_status: data.plan === "PREMIUM" ? "paid" : "pending",
-          builder_document: data.plan === "PREMIUM" ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug } : {},
+          builder_document:
+            data.plan === "PREMIUM"
+              ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug }
+              : {},
         })
         .eq("id", existing.id);
 
@@ -278,7 +287,10 @@ export const onboardInvitation = createServerFn({ method: "POST" })
           status: "draft",
           selected_plan: data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD",
           payment_status: data.plan === "PREMIUM" ? "paid" : "pending",
-          builder_document: data.plan === "PREMIUM" ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug } : {},
+          builder_document:
+            data.plan === "PREMIUM"
+              ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug }
+              : {},
         })
         .select("id")
         .single();
@@ -398,9 +410,7 @@ export const onboardInvitation = createServerFn({ method: "POST" })
 
 export const inviteEmployee = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: unknown) =>
-    z.object({ email: z.string().email(), role: z.string() }).parse(d),
-  )
+  .validator((d: unknown) => z.object({ email: z.string().email(), role: z.string() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -687,12 +697,13 @@ export const listClients = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
 
     const userIds = (members ?? []).map((m: any) => m.user_id);
-    const { data: profiles, error: profErr } = userIds.length > 0 
-      ? await supabaseAdmin
-          .from("profiles")
-          .select("id, email, full_name, created_at")
-          .in("id", userIds)
-      : { data: [], error: null };
+    const { data: profiles, error: profErr } =
+      userIds.length > 0
+        ? await supabaseAdmin
+            .from("profiles")
+            .select("id, email, full_name, created_at")
+            .in("id", userIds)
+        : { data: [], error: null };
 
     if (profErr) throw new Error(profErr.message);
 
@@ -704,7 +715,9 @@ export const listClients = createServerFn({ method: "GET" })
     // Fetch leads details linked to clients
     const { data: leads } = await (supabaseAdmin as any)
       .from("crm_leads")
-      .select("id, client_user_id, wedding_date, is_features_unlocked, is_album_submitted, couple_name")
+      .select(
+        "id, client_user_id, wedding_date, is_features_unlocked, is_album_submitted, couple_name",
+      )
       .eq("organization_id", orgId);
 
     // Fetch projects
@@ -714,9 +727,7 @@ export const listClients = createServerFn({ method: "GET" })
       .eq("organization_id", orgId);
 
     // Fetch albums
-    const { data: albums } = await supabaseAdmin
-      .from("gallery_albums")
-      .select("id, project_id");
+    const { data: albums } = await supabaseAdmin.from("gallery_albums").select("id, project_id");
 
     const albumToProject = new Map<string, string>();
     (albums ?? []).forEach((a: any) => {
@@ -746,15 +757,19 @@ export const listClients = createServerFn({ method: "GET" })
         (p: any) =>
           p.name.toLowerCase() === cName.toLowerCase() ||
           p.name.toLowerCase().includes(cName.toLowerCase()) ||
-          cName.toLowerCase().includes(p.name.toLowerCase())
+          cName.toLowerCase().includes(p.name.toLowerCase()),
       );
 
       let albumSelectedCount = 0;
       let albumTotalCount = 0;
 
       if (proj) {
-        const projAlbums = (albums ?? []).filter((a: any) => a.project_id === proj.id).map((a: any) => a.id);
-        const projAssets = (allImages ?? []).filter((img: any) => img.album_id && projAlbums.includes(img.album_id));
+        const projAlbums = (albums ?? [])
+          .filter((a: any) => a.project_id === proj.id)
+          .map((a: any) => a.id);
+        const projAssets = (allImages ?? []).filter(
+          (img: any) => img.album_id && projAlbums.includes(img.album_id),
+        );
         albumSelectedCount = projAssets.filter((img: any) => img.starred).length;
         albumTotalCount = projAssets.length;
       }
@@ -846,15 +861,9 @@ export const deleteClient = createServerFn({ method: "POST" })
       .eq("organization_id", profile.current_organization_id)
       .eq("user_id", data.id);
 
-    await supabaseAdmin
-      .from("user_roles")
-      .delete()
-      .eq("user_id", data.id);
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", data.id);
 
-    await supabaseAdmin
-      .from("profiles")
-      .delete()
-      .eq("id", data.id);
+    await supabaseAdmin.from("profiles").delete().eq("id", data.id);
 
     await supabaseAdmin.auth.admin.deleteUser(data.id);
 
@@ -863,9 +872,7 @@ export const deleteClient = createServerFn({ method: "POST" })
 
 export const createClientUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
-    (d: { email: string; password?: string; fullName: string }) => d,
-  )
+  .validator((d: { email: string; password?: string; fullName: string }) => d)
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -939,7 +946,12 @@ export const createClientUser = createServerFn({ method: "POST" })
       accepted_at: new Date().toISOString(),
     });
 
-    return { id: newUid, email, fullName: data.fullName, tempPassword: data.password ? undefined : pwd };
+    return {
+      id: newUid,
+      email,
+      fullName: data.fullName,
+      tempPassword: data.password ? undefined : pwd,
+    };
   });
 
 export const getRequestHost = createServerFn({ method: "GET" }).handler(async () => {
@@ -979,7 +991,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     // 2. Resolve pricing using the resolved price function
     const planId = data.plan.toLowerCase(); // creator or studio
     const billingPeriod = data.billing; // monthly or yearly
-    
+
     const { resolvePromotion } = await import("./promotion");
     // Get Founding Member price if active
     const pricing = resolvePromotion(planId, billingPeriod);
@@ -1005,9 +1017,10 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
 
     try {
-      const auth = typeof btoa !== "undefined"
-        ? btoa(`${keyId}:${keySecret}`)
-        : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const auth =
+        typeof btoa !== "undefined"
+          ? btoa(`${keyId}:${keySecret}`)
+          : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
       const response = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: {
@@ -1121,7 +1134,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     // 5. Create Studio/Organization
     const slug =
       signupData.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
-    
+
     const { data: org, error: orgErr } = await supabaseAdmin
       .from("organizations")
       .insert({
@@ -1201,7 +1214,9 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       studio_id: org.id,
       plan: signupData.plan.toUpperCase(),
       status: "Active",
-      renews_at: new Date(Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000).toISOString(),
+      renews_at: new Date(
+        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
+      ).toISOString(),
       amount: amount,
       original_price: amount,
       final_price: amount,
@@ -1215,8 +1230,14 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       amount: amount,
     };
     let subInsert = await supabaseAdmin.from("subscriptions").insert(fullSub);
-    if (subInsert.error && /column .* does not exist|Could not find the/i.test(subInsert.error.message)) {
-      console.warn("[signup subscriptions] promotion columns missing; falling back:", subInsert.error.message);
+    if (
+      subInsert.error &&
+      /column .* does not exist|Could not find the/i.test(subInsert.error.message)
+    ) {
+      console.warn(
+        "[signup subscriptions] promotion columns missing; falling back:",
+        subInsert.error.message,
+      );
       subInsert = await supabaseAdmin.from("subscriptions").insert(basicSub);
     }
     if (subInsert.error) {
@@ -1257,7 +1278,7 @@ export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST"
     // 1. Resolve pricing using the resolved price function
     const planId = data.plan.toLowerCase(); // creator or studio
     const billingPeriod = data.billing; // monthly or yearly
-    
+
     const { resolvePromotion } = await import("./promotion");
     const pricing = resolvePromotion(planId, billingPeriod);
     let amount = pricing.finalPrice;
@@ -1281,7 +1302,7 @@ export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST"
 
     // 3. Call Razorpay API to create Order
     const authString = Buffer.from(keyId + ":" + keySecret).toString("base64");
-    
+
     let razorpayOrderId = "";
     try {
       const response = await fetch("https://api.razorpay.com/v1/orders", {
@@ -1337,7 +1358,7 @@ export const createGoogleInvitationOnboardingOrder = createServerFn({ method: "P
 
     // 3. Call Razorpay API to create Order
     const authString = Buffer.from(keyId + ":" + keySecret).toString("base64");
-    
+
     let razorpayOrderId = "";
     try {
       const response = await fetch("https://api.razorpay.com/v1/orders", {
@@ -1358,7 +1379,10 @@ export const createGoogleInvitationOnboardingOrder = createServerFn({ method: "P
         razorpayOrderId = orderData.id;
       } else {
         const errText = await response.text();
-        console.warn("[razorpay] Failed to create Razorpay Google Invite Onboard server order:", errText);
+        console.warn(
+          "[razorpay] Failed to create Razorpay Google Invite Onboard server order:",
+          errText,
+        );
         throw new Error(`Razorpay order creation failed: ${errText}`);
       }
     } catch (err: any) {
@@ -1372,7 +1396,6 @@ export const createGoogleInvitationOnboardingOrder = createServerFn({ method: "P
       razorpayKeyId: keyId,
     };
   });
-
 
 const CompleteGoogleStudioOnboardingInput = z.object({
   orderId: z.string(),
@@ -1441,8 +1464,10 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
 
     // 4. Create Studio/Organization
     const slug =
-      onboardingData.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
-    
+      onboardingData.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") +
+      "-" +
+      userId.slice(0, 8);
+
     const { data: org, error: orgErr } = await supabaseAdmin
       .from("organizations")
       .insert({
@@ -1522,7 +1547,9 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       studio_id: org.id,
       plan: onboardingData.plan.toUpperCase(),
       status: "Active",
-      renews_at: new Date(Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000).toISOString(),
+      renews_at: new Date(
+        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
+      ).toISOString(),
       amount: amount,
       original_price: amount,
       final_price: amount,
@@ -1536,7 +1563,10 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       amount: amount,
     };
     let subInsert = await supabaseAdmin.from("subscriptions").insert(fullSub);
-    if (subInsert.error && /column .* does not exist|Could not find the/i.test(subInsert.error.message)) {
+    if (
+      subInsert.error &&
+      /column .* does not exist|Could not find the/i.test(subInsert.error.message)
+    ) {
       subInsert = await supabaseAdmin.from("subscriptions").insert(basicSub);
     }
 

@@ -21,7 +21,11 @@ import {
   Calendar,
   Sparkles,
 } from "lucide-react";
-import { getPublicProposal, addProposalComment, confirmProposalBooking } from "@/lib/proposals.functions";
+import {
+  getPublicProposal,
+  addProposalComment,
+  confirmProposalBooking,
+} from "@/lib/proposals.functions";
 
 export const Route = createFileRoute("/$studio_slug/proposal/$public_token")({
   head: ({ params }) => ({
@@ -59,7 +63,15 @@ type Proposal = {
   notes: string | null;
   terms_conditions: string | null;
   valid_until: string | null;
-  status: "draft" | "sent" | "viewed" | "customer_commented" | "accepted" | "rejected" | "expired" | "converted";
+  status:
+    | "draft"
+    | "sent"
+    | "viewed"
+    | "customer_commented"
+    | "accepted"
+    | "rejected"
+    | "expired"
+    | "converted";
   created_at: string;
   crm_leads?: {
     id: string;
@@ -125,7 +137,9 @@ function PublicProposalPage() {
   const [commentText, setCommentText] = useState("");
   const [bookingStep, setBookingStep] = useState<"review" | "sign" | "confirmed">("review");
   const [signatureName, setSignatureName] = useState("");
-  const [credentials, setCredentials] = useState<{ email: string; tempPassword?: string } | null>(null);
+  const [credentials, setCredentials] = useState<{ email: string; tempPassword?: string } | null>(
+    null,
+  );
 
   const bookingAdvanceMilestone = useMemo(() => {
     if (!proposal || !proposal.milestones || proposal.milestones.length === 0) return null;
@@ -190,7 +204,9 @@ function PublicProposalPage() {
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-[11.5px] text-white/40 font-mono">Token: {public_token.slice(0, 8)}</span>
+          <span className="text-[11.5px] text-white/40 font-mono">
+            Token: {public_token.slice(0, 8)}
+          </span>
           <button
             onClick={() => window.print()}
             className="h-8 rounded-lg bg-white/5 hover:bg-white/10 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
@@ -210,27 +226,46 @@ function PublicProposalPage() {
             {/* Proposal Heading */}
             <div className="flex justify-between items-start gap-4 flex-wrap border-b border-white/10 pb-8 mb-8">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.24em] text-[var(--op-brand)]">COMMERCIAL PROPOSAL</p>
-                <h1 className="mt-2 text-[26px] font-bold text-white leading-tight tracking-tight">{proposal.title}</h1>
-                <p className="text-[13px] text-white/50 mt-1">Version: {proposal.version} · Status: <span className="capitalize">{proposal.status.replace("_", " ")}</span></p>
+                <p className="text-[11px] uppercase tracking-[0.24em] text-[var(--op-brand)]">
+                  COMMERCIAL PROPOSAL
+                </p>
+                <h1 className="mt-2 text-[26px] font-bold text-white leading-tight tracking-tight">
+                  {proposal.title}
+                </h1>
+                <p className="text-[13px] text-white/50 mt-1">
+                  Version: {proposal.version} · Status:{" "}
+                  <span className="capitalize">{proposal.status.replace("_", " ")}</span>
+                </p>
               </div>
               <div className="text-right">
                 <h4 className="text-[18px] font-bold text-white">{proposal.company_name}</h4>
-                <p className="text-[11px] text-white/40 mt-1 max-w-[200px] leading-relaxed">{proposal.company_address}</p>
-                {proposal.company_gstin && <p className="text-[10px] text-white/30 mt-0.5">GSTIN: {proposal.company_gstin}</p>}
+                <p className="text-[11px] text-white/40 mt-1 max-w-[200px] leading-relaxed">
+                  {proposal.company_address}
+                </p>
+                {proposal.company_gstin && (
+                  <p className="text-[10px] text-white/30 mt-0.5">
+                    GSTIN: {proposal.company_gstin}
+                  </p>
+                )}
               </div>
             </div>
 
             {/* Client Info Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 bg-white/[0.01] border border-white/5 rounded-xl p-4">
               <div>
-                <span className="text-[9.5px] uppercase tracking-wider text-white/40 block">PREPARED FOR CLIENT</span>
+                <span className="text-[9.5px] uppercase tracking-wider text-white/40 block">
+                  PREPARED FOR CLIENT
+                </span>
                 <h5 className="text-[13.5px] font-bold text-white mt-1">{proposal.client_name}</h5>
                 <p className="text-[11.5px] text-white/50 mt-0.5">{proposal.client_email}</p>
-                {proposal.client_phone && <p className="text-[11.5px] text-white/50">{proposal.client_phone}</p>}
+                {proposal.client_phone && (
+                  <p className="text-[11.5px] text-white/50">{proposal.client_phone}</p>
+                )}
               </div>
               <div>
-                <span className="text-[9.5px] uppercase tracking-wider text-white/40 block">EVENT SCHEDULE SUMMARY</span>
+                <span className="text-[9.5px] uppercase tracking-wider text-white/40 block">
+                  EVENT SCHEDULE SUMMARY
+                </span>
                 {proposal.crm_leads?.wedding_date ? (
                   <>
                     <h5 className="text-[13.5px] font-bold text-white mt-1">
@@ -241,7 +276,10 @@ function PublicProposalPage() {
                         day: "numeric",
                       })}
                     </h5>
-                    <p className="text-[11.5px] text-white/50 mt-0.5">{proposal.crm_leads.city || "Venue Location"} · {proposal.crm_leads.event_type || "Wedding Event"}</p>
+                    <p className="text-[11.5px] text-white/50 mt-0.5">
+                      {proposal.crm_leads.city || "Venue Location"} ·{" "}
+                      {proposal.crm_leads.event_type || "Wedding Event"}
+                    </p>
                   </>
                 ) : (
                   <p className="text-[12.5px] text-white/40 mt-1">No event date initialized yet.</p>
@@ -251,13 +289,22 @@ function PublicProposalPage() {
 
             {/* Proposal Line Items */}
             <div className="space-y-3 mb-8">
-              <span className="text-[10px] uppercase tracking-widest text-white/40">ITEMIZED CHARGES & PLANS</span>
+              <span className="text-[10px] uppercase tracking-widest text-white/40">
+                ITEMIZED CHARGES & PLANS
+              </span>
               <div className="border border-white/5 rounded-xl overflow-hidden bg-white/[0.01]">
                 {proposal.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between items-center gap-4 px-4 py-3 border-b border-white/5 last:border-b-0">
+                  <div
+                    key={idx}
+                    className="flex justify-between items-center gap-4 px-4 py-3 border-b border-white/5 last:border-b-0"
+                  >
                     <div className="min-w-0">
-                      <p className="text-[13px] text-white/90 font-medium truncate">{item.description}</p>
-                      <p className="text-[11px] text-white/40 mt-0.5">{item.quantity} {item.unit} @ ₹{item.rate.toLocaleString("en-IN")}</p>
+                      <p className="text-[13px] text-white/90 font-medium truncate">
+                        {item.description}
+                      </p>
+                      <p className="text-[11px] text-white/40 mt-0.5">
+                        {item.quantity} {item.unit} @ ₹{item.rate.toLocaleString("en-IN")}
+                      </p>
                     </div>
                     <span className="text-[13px] text-white font-mono tabular-nums font-semibold">
                       ₹{(item.rate * item.quantity).toLocaleString("en-IN")}
@@ -271,27 +318,40 @@ function PublicProposalPage() {
             <div className="bg-white/[0.015] border border-white/5 rounded-xl p-5 space-y-2 mb-8">
               <div className="flex justify-between text-[13px] text-white/50">
                 <span>Subtotal</span>
-                <span className="font-mono tabular-nums">₹{proposal.subtotal.toLocaleString("en-IN")}</span>
+                <span className="font-mono tabular-nums">
+                  ₹{proposal.subtotal.toLocaleString("en-IN")}
+                </span>
               </div>
               {proposal.gst_enabled && (
                 <div className="flex justify-between text-[13px] text-white/50">
                   <span>GST (18% output)</span>
-                  <span className="font-mono tabular-nums">₹{proposal.gst_amount.toLocaleString("en-IN")}</span>
+                  <span className="font-mono tabular-nums">
+                    ₹{proposal.gst_amount.toLocaleString("en-IN")}
+                  </span>
                 </div>
               )}
               <div className="flex justify-between text-[16px] font-bold text-white pt-2 border-t border-white/5">
                 <span>Total Amount Due</span>
-                <span className="font-mono text-[#a3b8ff] tabular-nums">₹{proposal.total_amount.toLocaleString("en-IN")}</span>
+                <span className="font-mono text-[#a3b8ff] tabular-nums">
+                  ₹{proposal.total_amount.toLocaleString("en-IN")}
+                </span>
               </div>
             </div>
 
             {/* Milestones Split schedule */}
             <div className="space-y-3 mb-8 border-t border-white/10 pt-6">
-              <span className="text-[10px] uppercase tracking-widest text-white/40">PROPOSED PAYMENT SCHEDULE</span>
+              <span className="text-[10px] uppercase tracking-widest text-white/40">
+                PROPOSED PAYMENT SCHEDULE
+              </span>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {proposal.milestones.map((m, idx) => (
-                  <div key={idx} className="rounded-lg border border-white/5 bg-white/[0.01] p-3 text-center">
-                    <span className="text-[10px] text-white/40 block uppercase tracking-wider">{m.name} ({m.pct}%)</span>
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-white/5 bg-white/[0.01] p-3 text-center"
+                  >
+                    <span className="text-[10px] text-white/40 block uppercase tracking-wider">
+                      {m.name} ({m.pct}%)
+                    </span>
                     <span className="text-[14px] font-bold text-white font-mono mt-1 block">
                       ₹{m.amount.toLocaleString("en-IN")}
                     </span>
@@ -305,14 +365,22 @@ function PublicProposalPage() {
               <div className="space-y-4 border-t border-white/10 pt-6">
                 {proposal.notes && (
                   <div>
-                    <span className="text-[10px] uppercase tracking-wider text-white/40 block">Special Notes</span>
-                    <p className="text-[12px] text-white/50 leading-relaxed mt-1">{proposal.notes}</p>
+                    <span className="text-[10px] uppercase tracking-wider text-white/40 block">
+                      Special Notes
+                    </span>
+                    <p className="text-[12px] text-white/50 leading-relaxed mt-1">
+                      {proposal.notes}
+                    </p>
                   </div>
                 )}
                 {proposal.terms_conditions && (
                   <div>
-                    <span className="text-[10px] uppercase tracking-wider text-white/40 block">Terms & Conditions</span>
-                    <p className="text-[11.5px] text-white/40 leading-relaxed mt-1 whitespace-pre-line font-light">{proposal.terms_conditions}</p>
+                    <span className="text-[10px] uppercase tracking-wider text-white/40 block">
+                      Terms & Conditions
+                    </span>
+                    <p className="text-[11.5px] text-white/40 leading-relaxed mt-1 whitespace-pre-line font-light">
+                      {proposal.terms_conditions}
+                    </p>
                   </div>
                 )}
               </div>
@@ -338,7 +406,11 @@ function PublicProposalPage() {
                     }`}
                   >
                     <span className="text-[9.5px] text-white/30 block mb-1">
-                      {c.author_role === "client" ? "You (Client)" : "Studio staff"} · {new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {c.author_role === "client" ? "You (Client)" : "Studio staff"} ·{" "}
+                      {new Date(c.created_at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
                     </span>
                     <p className="text-[12.5px] text-white/80 leading-snug">{c.content}</p>
                   </div>
@@ -358,7 +430,12 @@ function PublicProposalPage() {
                 disabled={commentMut.isPending}
                 className="h-9 px-4 rounded-lg bg-white/10 text-white text-[12px] font-semibold flex items-center justify-center gap-1 transition hover:bg-white/15"
               >
-                {commentMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3 w-3" />} Request Revision
+                {commentMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3 w-3" />
+                )}{" "}
+                Request Revision
               </button>
             </form>
           </div>
@@ -372,11 +449,16 @@ function PublicProposalPage() {
                 <CheckCircle className="h-12 w-12 text-emerald-400 mx-auto" />
                 <h3 className="text-[16px] font-bold text-white">Proposal Signed & Booked</h3>
                 <p className="text-[12px] text-white/50 leading-relaxed">
-                  Thank you! This proposal has been accepted. The digital agreement signature and deposit milestones are locked.
+                  Thank you! This proposal has been accepted. The digital agreement signature and
+                  deposit milestones are locked.
                 </p>
                 <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-3 mt-4 text-left">
-                  <span className="text-[9.5px] text-emerald-400 font-semibold block uppercase">Signed Digitally By</span>
-                  <span className="text-[13px] font-bold text-white">{(proposal as any).signature_name}</span>
+                  <span className="text-[9.5px] text-emerald-400 font-semibold block uppercase">
+                    Signed Digitally By
+                  </span>
+                  <span className="text-[13px] font-bold text-white">
+                    {(proposal as any).signature_name}
+                  </span>
                 </div>
               </div>
             ) : bookingStep === "review" ? (
@@ -385,13 +467,18 @@ function PublicProposalPage() {
                   <ShieldCheck className="h-4 w-4 text-[var(--op-brand)]" /> Secure Proposal Lock
                 </h3>
                 <p className="text-[12px] text-white/50 leading-relaxed">
-                  Carefully review the proposed packages, price list, terms, and the payment milestones. Ready to finalize?
+                  Carefully review the proposed packages, price list, terms, and the payment
+                  milestones. Ready to finalize?
                 </p>
                 {bookingAdvanceMilestone && (
                   <div className="rounded-lg bg-white/[0.02] border border-white/5 p-4 flex justify-between items-center mt-2">
                     <div>
-                      <span className="text-[9px] uppercase tracking-wider text-white/40 block">Booking Advance Required</span>
-                      <span className="text-[12px] text-white/70">{bookingAdvanceMilestone.name} ({bookingAdvanceMilestone.pct}%)</span>
+                      <span className="text-[9px] uppercase tracking-wider text-white/40 block">
+                        Booking Advance Required
+                      </span>
+                      <span className="text-[12px] text-white/70">
+                        {bookingAdvanceMilestone.name} ({bookingAdvanceMilestone.pct}%)
+                      </span>
                     </div>
                     <span className="text-[16px] font-bold text-white font-mono">
                       ₹{bookingAdvanceMilestone.amount.toLocaleString("en-IN")}
@@ -409,10 +496,13 @@ function PublicProposalPage() {
               <div className="space-y-4">
                 <h3 className="text-[14px] font-bold text-white">1. Digital Agreement</h3>
                 <p className="text-[11.5px] text-white/40 leading-relaxed">
-                  By signing your name below, you accept the commercial proposal, pricing rates, schedule milestones, and terms.
+                  By signing your name below, you accept the commercial proposal, pricing rates,
+                  schedule milestones, and terms.
                 </p>
                 <div>
-                  <label className="text-[10px] uppercase tracking-wider text-white/40">Full Legal Name</label>
+                  <label className="text-[10px] uppercase tracking-wider text-white/40">
+                    Full Legal Name
+                  </label>
                   <input
                     value={signatureName}
                     onChange={(e) => setSignatureName(e.target.value)}
@@ -449,20 +539,24 @@ function PublicProposalPage() {
                 <div>
                   <h3 className="text-[16px] font-bold text-white">Booking Confirmed! 🎉</h3>
                   <p className="text-[11.5px] text-white/40 leading-relaxed mt-1">
-                    Your wedding/shoot scheduling, workspace credentials, and planner details have been created dynamically.
+                    Your wedding/shoot scheduling, workspace credentials, and planner details have
+                    been created dynamically.
                   </p>
                 </div>
 
                 {credentials && (
                   <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-left space-y-2.5 relative">
-                    <span className="text-[9.5px] uppercase tracking-wider text-emerald-400 font-semibold">CLIENT PORTAL ACCESS</span>
+                    <span className="text-[9.5px] uppercase tracking-wider text-emerald-400 font-semibold">
+                      CLIENT PORTAL ACCESS
+                    </span>
                     <div className="space-y-1.5 rounded-lg bg-black/40 border border-white/5 p-3 text-[11px] font-mono text-white/80">
                       <div>
                         <span className="text-white/40">Email:</span> {credentials.email}
                       </div>
                       {credentials.tempPassword && (
                         <div>
-                          <span className="text-white/40">Password:</span> {credentials.tempPassword}
+                          <span className="text-white/40">Password:</span>{" "}
+                          {credentials.tempPassword}
                         </div>
                       )}
                     </div>
@@ -478,7 +572,9 @@ function PublicProposalPage() {
                         <Copy className="h-3.5 w-3.5" /> Copy credentials
                       </button>
                     ) : (
-                      <p className="text-[10px] text-white/40 italic">Log in using your existing account credentials.</p>
+                      <p className="text-[10px] text-white/40 italic">
+                        Log in using your existing account credentials.
+                      </p>
                     )}
                   </div>
                 )}

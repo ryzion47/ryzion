@@ -201,7 +201,10 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
   });
 
   describe("Wedding Guest List & RSVP Server Functions Tests", () => {
-    vi.mocked(mockSingle).mockResolvedValue({ data: { id: "mock-id", name: "mock-id", rsvp_status: "Going" }, error: null });
+    vi.mocked(mockSingle).mockResolvedValue({
+      data: { id: "mock-id", name: "mock-id", rsvp_status: "Going" },
+      error: null,
+    });
 
     test("getInvitationGuests resolves guests successfully", async () => {
       const res = await getInvitationGuests();

@@ -1,6 +1,6 @@
 /**
  * Ryzion Platform Business Type Engine & Centralized Label Registry
- * 
+ *
  * Transforms Ryzion from a single-niche app into a universal Event Business Operating System.
  */
 
@@ -55,7 +55,15 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       { name: "Shoot & Deliverables", color: "#10B981", is_won: true },
       { name: "Completed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "invitations", "finance", "storage"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "invitations",
+      "finance",
+      "storage",
+    ],
   },
   planner: {
     code: "planner",
@@ -78,7 +86,16 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       { name: "Execution", color: "#10B981", is_won: true },
       { name: "Completed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "invitations", "finance", "calendar", "tasks"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "invitations",
+      "finance",
+      "calendar",
+      "tasks",
+    ],
   },
   event_company: {
     code: "event_company",
@@ -101,7 +118,17 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       { name: "Event Execution", color: "#10B981", is_won: true },
       { name: "Settled & Closed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "finance", "calendar", "tasks", "team", "payroll"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "finance",
+      "calendar",
+      "tasks",
+      "team",
+      "payroll",
+    ],
   },
   videography: {
     code: "videography",
@@ -239,7 +266,18 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       { name: "Event Execution", color: "#10B981", is_won: true },
       { name: "Audit & Closed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "finance", "calendar", "tasks", "team", "automation", "reports"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "finance",
+      "calendar",
+      "tasks",
+      "team",
+      "automation",
+      "reports",
+    ],
   },
   custom: {
     code: "custom",

@@ -4,7 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { getPublicInvitation } from "@/lib/invitation.functions";
 import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
-import { WEBSITE_TEMPLATES, instantiateTemplate, syncDocumentWithAccount } from "@/lib/builder-types";
+import {
+  WEBSITE_TEMPLATES,
+  instantiateTemplate,
+  syncDocumentWithAccount,
+} from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
 import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 

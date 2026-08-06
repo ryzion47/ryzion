@@ -7,10 +7,7 @@ import { motion } from "motion/react";
 
 export const Route = createFileRoute("/logout")({
   head: () => ({
-    meta: [
-      { title: "Signing out · Ryzion" },
-      { name: "robots", content: "noindex" }
-    ],
+    meta: [{ title: "Signing out · Ryzion" }, { name: "robots", content: "noindex" }],
   }),
   component: LogoutPage,
 });
@@ -48,9 +45,7 @@ function LogoutPage() {
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-10 w-10 animate-spin text-[#5B7FFF]" />
           <h1 className="text-xl font-semibold tracking-tight text-white/95">Signing you out...</h1>
-          <p className="text-sm text-white/60">
-            Clearing your secure workspace session.
-          </p>
+          <p className="text-sm text-white/60">Clearing your secure workspace session.</p>
         </div>
       </motion.div>
     </main>

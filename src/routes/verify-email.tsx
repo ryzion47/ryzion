@@ -7,10 +7,7 @@ import { motion } from "motion/react";
 
 export const Route = createFileRoute("/verify-email")({
   head: () => ({
-    meta: [
-      { title: "Verifying Email · Ryzion" },
-      { name: "robots", content: "noindex" }
-    ],
+    meta: [{ title: "Verifying Email · Ryzion" }, { name: "robots", content: "noindex" }],
   }),
   component: VerifyEmailPage,
 });
@@ -23,7 +20,10 @@ function VerifyEmailPage() {
   useEffect(() => {
     async function checkAuth() {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession();
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
         if (error) {
           setStatus("error");
           setMessage(error.message);
@@ -62,19 +62,25 @@ function VerifyEmailPage() {
           {status === "verifying" && (
             <>
               <Loader2 className="h-10 w-10 animate-spin text-[#5B7FFF]" />
-              <h1 className="text-xl font-semibold tracking-tight text-white/95">Confirming your email...</h1>
+              <h1 className="text-xl font-semibold tracking-tight text-white/95">
+                Confirming your email...
+              </h1>
             </>
           )}
           {status === "success" && (
             <>
               <CheckCircle2 className="h-12 w-12 text-emerald-400" />
-              <h1 className="text-xl font-semibold tracking-tight text-emerald-400">Email Verified</h1>
+              <h1 className="text-xl font-semibold tracking-tight text-emerald-400">
+                Email Verified
+              </h1>
             </>
           )}
           {status === "error" && (
             <>
               <AlertTriangle className="h-12 w-12 text-rose-400" />
-              <h1 className="text-xl font-semibold tracking-tight text-rose-400">Verification Error</h1>
+              <h1 className="text-xl font-semibold tracking-tight text-rose-400">
+                Verification Error
+              </h1>
             </>
           )}
           <p className="text-sm text-white/60">{message}</p>

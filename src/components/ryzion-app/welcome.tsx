@@ -15,7 +15,13 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { onboardStudio, onboardInvitation, createGoogleStudioOnboardingOrder, completeGoogleStudioOnboarding, createGoogleInvitationOnboardingOrder } from "@/lib/auth.functions";
+import {
+  onboardStudio,
+  onboardInvitation,
+  createGoogleStudioOnboardingOrder,
+  completeGoogleStudioOnboarding,
+  createGoogleInvitationOnboardingOrder,
+} from "@/lib/auth.functions";
 import { resolvePromotion } from "@/lib/promotion";
 import { STORAGE_TIERS } from "@/lib/pricing.config";
 import { checkSlugAvailability } from "@/lib/invitation.functions";
@@ -64,17 +70,25 @@ export function WelcomeSelectionPage() {
   const [businessType, setBusinessType] = useState("photography");
 
   // Pending plan/billing/storage from sign-up configuration
-  const [pendingPlan, setPendingPlan] = useState<"CREATOR" | "STUDIO" | "STARTER" | "PREMIUM">("STUDIO");
+  const [pendingPlan, setPendingPlan] = useState<"CREATOR" | "STUDIO" | "STARTER" | "PREMIUM">(
+    "STUDIO",
+  );
   const [pendingBilling, setPendingBilling] = useState<"monthly" | "yearly">("yearly");
   const [pendingStorage, setPendingStorage] = useState<string>("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const searchParams = new URLSearchParams(window.location.search);
-      const planVal = searchParams.get("plan") || window.sessionStorage.getItem("ryzion.pending_signup_plan");
-      const billingVal = searchParams.get("billing") || window.sessionStorage.getItem("ryzion.pending_signup_billing");
-      const storageVal = searchParams.get("storage") || window.sessionStorage.getItem("ryzion.pending_signup_storage");
-      const studioVal = searchParams.get("studio") || window.sessionStorage.getItem("ryzion.pending_signup_studio");
+      const planVal =
+        searchParams.get("plan") || window.sessionStorage.getItem("ryzion.pending_signup_plan");
+      const billingVal =
+        searchParams.get("billing") ||
+        window.sessionStorage.getItem("ryzion.pending_signup_billing");
+      const storageVal =
+        searchParams.get("storage") ||
+        window.sessionStorage.getItem("ryzion.pending_signup_storage");
+      const studioVal =
+        searchParams.get("studio") || window.sessionStorage.getItem("ryzion.pending_signup_studio");
 
       if (planVal) {
         const planUpper = planVal.toUpperCase();
@@ -82,7 +96,8 @@ export function WelcomeSelectionPage() {
           setPendingPlan(planUpper);
           setFlow("studio_form");
         } else if (planUpper === "STARTER" || planUpper === "STANDARD" || planUpper === "PREMIUM") {
-          const normPlan = (planUpper === "PREMIUM" ? "PREMIUM" : "STARTER") as "STARTER" | "PREMIUM";
+          const normPlan = (planUpper === "PREMIUM" ? "PREMIUM" : "STARTER") as
+            "STARTER" | "PREMIUM";
           setPendingPlan(normPlan);
           setFlow("invitation_form");
         }
@@ -97,7 +112,7 @@ export function WelcomeSelectionPage() {
   // Resolve Pricing details for summary card
   const pricing = resolvePromotion(
     pendingPlan.toLowerCase(),
-    (pendingPlan === "STARTER" || pendingPlan === "PREMIUM") ? "one-time" : pendingBilling
+    pendingPlan === "STARTER" || pendingPlan === "PREMIUM" ? "one-time" : pendingBilling,
   );
   const storageOpt = STORAGE_TIERS.find((s) => s.id === pendingStorage);
   let storagePrice = 0;
@@ -118,8 +133,12 @@ export function WelcomeSelectionPage() {
   const [brideSlug, setBrideSlug] = useState("");
   const [groomSlug, setGroomSlug] = useState("");
 
-  const [brideSlugStatus, setBrideSlugStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
-  const [groomSlugStatus, setGroomSlugStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
+  const [brideSlugStatus, setBrideSlugStatus] = useState<
+    "idle" | "checking" | "available" | "taken"
+  >("idle");
+  const [groomSlugStatus, setGroomSlugStatus] = useState<
+    "idle" | "checking" | "available" | "taken"
+  >("idle");
   const [brideSlugError, setBrideSlugError] = useState<string | null>(null);
   const [groomSlugError, setGroomSlugError] = useState<string | null>(null);
 
@@ -139,48 +158,48 @@ export function WelcomeSelectionPage() {
    */
   // Check if they are already onboarded, if so redirect out
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!session) {
-        navigate({ to: "/login" });
-        return;
-      }
-      try {
-        const [{ data: p }, { data: invite }, { data: roles }] = await Promise.all([
-          supabase
-            .from("profiles")
-            .select("user_type, onboarded_at")
-            .eq("id", session.user.id)
-            .maybeSingle(),
-          supabase
-            .from("invitation_accounts")
-            .select("id")
-            .eq("user_id", session.user.id)
-            .maybeSingle(),
-          supabase
-            .from("user_roles")
-            .select("role")
-            .eq("user_id", session.user.id),
-        ]);
+    supabase.auth
+      .getSession()
+      .then(async ({ data: { session } }) => {
+        if (!session) {
+          navigate({ to: "/login" });
+          return;
+        }
+        try {
+          const [{ data: p }, { data: invite }, { data: roles }] = await Promise.all([
+            supabase
+              .from("profiles")
+              .select("user_type, onboarded_at")
+              .eq("id", session.user.id)
+              .maybeSingle(),
+            supabase
+              .from("invitation_accounts")
+              .select("id")
+              .eq("user_id", session.user.id)
+              .maybeSingle(),
+            supabase.from("user_roles").select("role").eq("user_id", session.user.id),
+          ]);
 
-        const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
+          const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
-        if (isSuperadmin) {
-          navigate({ to: "/app/admin" });
-        } else if (p?.user_type === "STUDIO" && p.onboarded_at) {
-          navigate({ to: "/app" });
-        } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
-          navigate({ to: "/invitations" });
-        } else {
+          if (isSuperadmin) {
+            navigate({ to: "/app/admin" });
+          } else if (p?.user_type === "STUDIO" && p.onboarded_at) {
+            navigate({ to: "/app" });
+          } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
+            navigate({ to: "/invitations" });
+          } else {
+            setLoadingProfile(false);
+          }
+        } catch (err) {
+          console.error("Error checking welcome status:", err);
           setLoadingProfile(false);
         }
-      } catch (err) {
-        console.error("Error checking welcome status:", err);
-        setLoadingProfile(false);
-      }
-    }).catch((err) => {
-      console.error("Error getting auth session:", err);
-      navigate({ to: "/login" });
-    });
+      })
+      .catch((err) => {
+        console.error("Error getting auth session:", err);
+        navigate({ to: "/login" });
+      });
   }, [navigate]);
 
   async function handleStudioSubmit(e: React.FormEvent) {
@@ -267,8 +286,14 @@ export function WelcomeSelectionPage() {
 
   // Onboarding Form state changes
   useEffect(() => {
-    const cleanB = brideName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
-    const cleanG = groomName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const cleanB = brideName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "");
+    const cleanG = groomName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "");
     if (brideName || groomName) {
       const joiner = cleanB && cleanG ? "-" : "";
       setSlug(`${cleanB}${joiner}${cleanG}`);
@@ -341,7 +366,7 @@ export function WelcomeSelectionPage() {
           setSubmitting(false);
           return setError("Bride and Groom website URLs are required for Pro plan");
         }
-        
+
         // Double check availability
         const brideRes = await checkSlugFn({ data: { slug: brideSlug } });
         const groomRes = await checkSlugFn({ data: { slug: groomSlug } });
@@ -516,7 +541,9 @@ export function WelcomeSelectionPage() {
                   <div className="h-12 w-12 rounded-2xl bg-rose-500/10 flex items-center justify-center text-rose-400 mb-6">
                     <Heart className="h-6 w-6 fill-rose-400/20" />
                   </div>
-                  <h3 className="text-xl font-bold tracking-tight text-white">Bride & Groom Invitation</h3>
+                  <h3 className="text-xl font-bold tracking-tight text-white">
+                    Bride & Groom Invitation
+                  </h3>
                   <p className="mt-3 text-sm text-white/50 leading-relaxed">
                     Create a beautiful, personalized wedding invitation website, track RSVPs, maps,
                     and schedules.
@@ -581,9 +608,11 @@ export function WelcomeSelectionPage() {
                 <div className="flex items-center gap-1.5 text-purple-400 font-bold uppercase tracking-wider text-[10px]">
                   <Sparkles className="h-3.5 w-3.5" /> Plan Configuration & Onboarding
                 </div>
-                
+
                 <div className="flex justify-between items-baseline text-white/60">
-                  <span className="capitalize">{pendingPlan.toLowerCase()} Plan ({pendingBilling}):</span>
+                  <span className="capitalize">
+                    {pendingPlan.toLowerCase()} Plan ({pendingBilling}):
+                  </span>
                   <span className="font-semibold text-white">₹{pricing.finalPrice}</span>
                 </div>
 
@@ -687,8 +716,14 @@ export function WelcomeSelectionPage() {
                   <label className="block">
                     <div className="flex justify-between items-center">
                       <span className="text-[11px] text-white/50">Bride's Website URL</span>
-                      {brideSlugStatus === "available" && <span className="text-[10px] text-emerald-400 font-semibold">Available</span>}
-                      {brideSlugStatus === "taken" && <span className="text-[10px] text-rose-400 font-semibold">Unavailable</span>}
+                      {brideSlugStatus === "available" && (
+                        <span className="text-[10px] text-emerald-400 font-semibold">
+                          Available
+                        </span>
+                      )}
+                      {brideSlugStatus === "taken" && (
+                        <span className="text-[10px] text-rose-400 font-semibold">Unavailable</span>
+                      )}
                     </div>
                     <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 focus-within:border-rose-500/50">
                       <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
@@ -710,14 +745,22 @@ export function WelcomeSelectionPage() {
                         {brideSlugStatus === "checking" ? "Checking..." : "Check"}
                       </button>
                     </div>
-                    {brideSlugError && <p className="text-[10px] text-rose-400 mt-1">{brideSlugError}</p>}
+                    {brideSlugError && (
+                      <p className="text-[10px] text-rose-400 mt-1">{brideSlugError}</p>
+                    )}
                   </label>
 
                   <label className="block">
                     <div className="flex justify-between items-center">
                       <span className="text-[11px] text-white/50">Groom's Website URL</span>
-                      {groomSlugStatus === "available" && <span className="text-[10px] text-emerald-400 font-semibold">Available</span>}
-                      {groomSlugStatus === "taken" && <span className="text-[10px] text-rose-400 font-semibold">Unavailable</span>}
+                      {groomSlugStatus === "available" && (
+                        <span className="text-[10px] text-emerald-400 font-semibold">
+                          Available
+                        </span>
+                      )}
+                      {groomSlugStatus === "taken" && (
+                        <span className="text-[10px] text-rose-400 font-semibold">Unavailable</span>
+                      )}
                     </div>
                     <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 focus-within:border-rose-500/50">
                       <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
@@ -739,12 +782,16 @@ export function WelcomeSelectionPage() {
                         {groomSlugStatus === "checking" ? "Checking..." : "Check"}
                       </button>
                     </div>
-                    {groomSlugError && <p className="text-[10px] text-rose-400 mt-1">{groomSlugError}</p>}
+                    {groomSlugError && (
+                      <p className="text-[10px] text-rose-400 mt-1">{groomSlugError}</p>
+                    )}
                   </label>
                 </div>
               ) : (
                 <label className="block">
-                  <span className="text-[11px] text-white/50">Choose Wedding Website URL (Optional)</span>
+                  <span className="text-[11px] text-white/50">
+                    Choose Wedding Website URL (Optional)
+                  </span>
                   <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
                     <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
                     <input

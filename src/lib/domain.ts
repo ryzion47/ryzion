@@ -28,7 +28,7 @@ export function getHostname(hostFromContext?: string): string {
  */
 export function detectDomainContext(host: string): DomainContext {
   const h = host.toLowerCase();
-  
+
   if (h.startsWith("login.")) return "login";
   if (h.startsWith("app.")) return "app";
   if (h.startsWith("studio.")) return "studio";
@@ -48,22 +48,22 @@ export function detectDomainContext(host: string): DomainContext {
  */
 export function getBaseDomain(host?: string): string {
   const h = getHostname(host).toLowerCase();
-  
+
   if (h === "localhost" || h === "127.0.0.1" || h.includes("localhost") || h.endsWith(".local")) {
     return "localhost";
   }
-  
+
   if (h.endsWith(".vercel.app")) {
     return h;
   }
-  
+
   if (h.endsWith("ryzion.site")) {
     if (h.endsWith("dev.ryzion.site")) return "dev.ryzion.site";
     if (h.endsWith("test.ryzion.site")) return "test.ryzion.site";
     if (h.endsWith("testing.ryzion.site")) return "testing.ryzion.site";
     return "ryzion.site";
   }
-  
+
   return "ryzion.site";
 }
 
@@ -81,43 +81,49 @@ export function isSubdomainEnvironment(host?: string): boolean {
  */
 export function shouldUseSubdomains(host?: string): boolean {
   const h = getHostname(host).toLowerCase();
-  
+
   if (h.includes("localhost") || h.endsWith(".vercel.app") || h.endsWith(".emergentagent.com")) {
     return false;
   }
-  
+
   if (typeof process !== "undefined" && process.env.VITE_ENABLE_SUBDOMAINS === "false") {
     return false;
   }
-  if (typeof window !== "undefined" && (window as any).__ENV__?.VITE_ENABLE_SUBDOMAINS === "false") {
+  if (
+    typeof window !== "undefined" &&
+    (window as any).__ENV__?.VITE_ENABLE_SUBDOMAINS === "false"
+  ) {
     return false;
   }
 
   // If on dev/staging environment, only enforce subdomains if we are already visiting a subdomain host (e.g. login.dev.ryzion.site)
-  if (h.endsWith("dev.ryzion.site") || h.endsWith("test.ryzion.site") || h.endsWith("testing.ryzion.site")) {
+  if (
+    h.endsWith("dev.ryzion.site") ||
+    h.endsWith("test.ryzion.site") ||
+    h.endsWith("testing.ryzion.site")
+  ) {
     const parts = h.split(".");
     return parts.length > 3; // e.g. dev.ryzion.site is length 3, login.dev.ryzion.site is length 4
   }
-  
+
   return true;
 }
 
 // Subdomain Context Helpers
-export const isMarketing = (host?: string) => detectDomainContext(getHostname(host)) === "marketing";
+export const isMarketing = (host?: string) =>
+  detectDomainContext(getHostname(host)) === "marketing";
 export const isLogin = (host?: string) => detectDomainContext(getHostname(host)) === "login";
 export const isCRM = (host?: string) => detectDomainContext(getHostname(host)) === "app";
 export const isStudio = (host?: string) => detectDomainContext(getHostname(host)) === "studio";
 export const isClient = (host?: string) => detectDomainContext(getHostname(host)) === "client";
-export const isInvitation = (host?: string) => detectDomainContext(getHostname(host)) === "invitation";
+export const isInvitation = (host?: string) =>
+  detectDomainContext(getHostname(host)) === "invitation";
 export const isEvent = (host?: string) => detectDomainContext(getHostname(host)) === "event";
 
 /**
  * Returns the absolute URL for a given context and target environment, resolved dynamically based on active domain.
  */
-export function getDomainUrl(
-  context: DomainContext,
-  currentHost?: string
-): string {
+export function getDomainUrl(context: DomainContext, currentHost?: string): string {
   const host = getHostname(currentHost);
   const base = getBaseDomain(host);
 
@@ -158,7 +164,7 @@ export function getDomainUrl(
  */
 export async function performRoleBasedRedirect(uid: string, navigate: any) {
   const { supabase } = await import("../integrations/supabase/client");
-  
+
   // 1. Check for custom redirectTo parameter first
   let redirectTo = "";
   if (typeof window !== "undefined") {
@@ -171,7 +177,11 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
     if (url.startsWith("/")) return true;
     try {
       const parsed = new URL(url);
-      return parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith("ryzion.site");
+      return (
+        parsed.hostname === "localhost" ||
+        parsed.hostname === "127.0.0.1" ||
+        parsed.hostname.endsWith("ryzion.site")
+      );
     } catch {
       return false;
     }
@@ -204,7 +214,10 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
     } else if (profile?.user_type === "STUDIO") {
       window.location.href = getTargetUrl("studio", "/app");
     } else if (profile?.user_type === "INVITATION") {
-      const { data: orgs } = await supabase.from("organization_members").select("role").eq("user_id", uid);
+      const { data: orgs } = await supabase
+        .from("organization_members")
+        .select("role")
+        .eq("user_id", uid);
       const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
       if (isClientRole) {
         window.location.href = getTargetUrl("client", "/invitations");

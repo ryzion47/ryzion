@@ -30,30 +30,78 @@ const DEFAULT_PACKAGES = [
     description: "Ideal for intimate weddings and pre-wedding shoots.",
     price: 45000,
     items: [
-      { description: "Traditional Photography (1 Photographer)", quantity: 1, unit: "day", rate: 25000, amount: 25000 },
-      { description: "Traditional Videography (1 Videographer)", quantity: 1, unit: "day", rate: 20000, amount: 20000 }
-    ]
+      {
+        description: "Traditional Photography (1 Photographer)",
+        quantity: 1,
+        unit: "day",
+        rate: 25000,
+        amount: 25000,
+      },
+      {
+        description: "Traditional Videography (1 Videographer)",
+        quantity: 1,
+        unit: "day",
+        rate: 20000,
+        amount: 20000,
+      },
+    ],
   },
   {
     name: "Wedding Gold",
     description: "Standard premium package for complete wedding coverage.",
     price: 70000,
     items: [
-      { description: "Candid Photography (1 Photographer)", quantity: 2, unit: "day", rate: 20000, amount: 40000 },
-      { description: "Cinematography (1 Cinematographer)", quantity: 1, unit: "day", rate: 30000, amount: 30000 }
-    ]
+      {
+        description: "Candid Photography (1 Photographer)",
+        quantity: 2,
+        unit: "day",
+        rate: 20000,
+        amount: 40000,
+      },
+      {
+        description: "Cinematography (1 Cinematographer)",
+        quantity: 1,
+        unit: "day",
+        rate: 30000,
+        amount: 30000,
+      },
+    ],
   },
   {
     name: "Wedding Platinum",
     description: "Luxury premium cinematic experience.",
     price: 120000,
     items: [
-      { description: "Candid Photography (2 Photographers)", quantity: 2, unit: "day", rate: 20000, amount: 40000 },
-      { description: "Cinematography (2 Cinematographers)", quantity: 2, unit: "day", rate: 25000, amount: 50000 },
-      { description: "Drone Highlights (Premium Operator)", quantity: 1, unit: "day", rate: 20000, amount: 20000 },
-      { description: "Pre-Wedding Cinematic Video", quantity: 1, unit: "event", rate: 10000, amount: 10000 }
-    ]
-  }
+      {
+        description: "Candid Photography (2 Photographers)",
+        quantity: 2,
+        unit: "day",
+        rate: 20000,
+        amount: 40000,
+      },
+      {
+        description: "Cinematography (2 Cinematographers)",
+        quantity: 2,
+        unit: "day",
+        rate: 25000,
+        amount: 50000,
+      },
+      {
+        description: "Drone Highlights (Premium Operator)",
+        quantity: 1,
+        unit: "day",
+        rate: 20000,
+        amount: 20000,
+      },
+      {
+        description: "Pre-Wedding Cinematic Video",
+        quantity: 1,
+        unit: "event",
+        rate: 10000,
+        amount: 10000,
+      },
+    ],
+  },
 ];
 
 export const getProposals = createServerFn({ method: "GET" })
@@ -93,14 +141,16 @@ export const getProposals = createServerFn({ method: "GET" })
     // 3. Fetch proposals with lead details
     const { data: proposals, error: propErr } = await (supabase as any)
       .from("crm_proposals")
-      .select(`
+      .select(
+        `
         *,
         crm_leads (
           couple_name,
           wedding_date,
           city
         )
-      `)
+      `,
+      )
       .eq("organization_id", orgId)
       .order("created_at", { ascending: false });
 
@@ -108,7 +158,7 @@ export const getProposals = createServerFn({ method: "GET" })
 
     return {
       packages: (packages || []) as any[],
-      proposals: (proposals || []) as any[]
+      proposals: (proposals || []) as any[],
     };
   });
 
@@ -133,7 +183,8 @@ export const saveProposal = createServerFn({ method: "POST" })
       .update({ budget_amount: data.total_amount })
       .eq("id", data.lead_id);
 
-    const cleanValidUntil = data.valid_until && data.valid_until.trim() !== "" ? data.valid_until : null;
+    const cleanValidUntil =
+      data.valid_until && data.valid_until.trim() !== "" ? data.valid_until : null;
     const cleanCompName = data.company_name?.trim() || null;
     const cleanCompAddress = data.company_address?.trim() || null;
     const cleanCompGstin = data.company_gstin?.trim() || null;
@@ -265,10 +316,7 @@ export const deleteProposal = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { error } = await (supabase as any)
-      .from("crm_proposals")
-      .delete()
-      .eq("id", data.id);
+    const { error } = await (supabase as any).from("crm_proposals").delete().eq("id", data.id);
     if (error) throw error;
     return { ok: true };
   });
@@ -282,7 +330,8 @@ export const getPublicProposal = createServerFn({ method: "GET" })
     // Fetch proposal, lead, and organization slug
     const { data: proposal, error } = await (supabaseAdmin as any)
       .from("crm_proposals")
-      .select(`
+      .select(
+        `
         *,
         crm_leads (
           id,
@@ -297,7 +346,8 @@ export const getPublicProposal = createServerFn({ method: "GET" })
           name,
           slug
         )
-      `)
+      `,
+      )
       .eq("public_token", token)
       .maybeSingle();
 
@@ -326,15 +376,14 @@ export const getPublicProposal = createServerFn({ method: "GET" })
   });
 
 export const addProposalComment = createServerFn({ method: "POST" })
-  .validator(
-    (d: unknown) =>
-      z
-        .object({
-          token: z.string(),
-          content: z.string().min(1),
-          authorRole: z.enum(["studio", "client"]),
-        })
-        .parse(d),
+  .validator((d: unknown) =>
+    z
+      .object({
+        token: z.string(),
+        content: z.string().min(1),
+        authorRole: z.enum(["studio", "client"]),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -373,14 +422,13 @@ export const addProposalComment = createServerFn({ method: "POST" })
   });
 
 export const confirmProposalBooking = createServerFn({ method: "POST" })
-  .validator(
-    (d: unknown) =>
-      z
-        .object({
-          token: z.string(),
-          signatureName: z.string().min(1),
-        })
-        .parse(d),
+  .validator((d: unknown) =>
+    z
+      .object({
+        token: z.string(),
+        signatureName: z.string().min(1),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -388,14 +436,17 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
     // 1. Fetch proposal and lead
     const { data: proposal } = await (supabaseAdmin as any)
       .from("crm_proposals")
-      .select(`
+      .select(
+        `
         *,
         crm_leads (*)
-      `)
+      `,
+      )
       .eq("public_token", data.token)
       .single();
 
-    if (!proposal || !(proposal as any).crm_leads) throw new Error("Proposal or linked lead not found");
+    if (!proposal || !(proposal as any).crm_leads)
+      throw new Error("Proposal or linked lead not found");
 
     const lead: any = (proposal as any).crm_leads;
     const orgId = (proposal as any).organization_id;
@@ -414,9 +465,9 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
 
     // 3. Register user account in auth (using lead email)
     const emailLower = ((proposal as any).client_email || "").trim().toLowerCase();
-    
+
     // Check if profile exists already
-    let { data: existingUser } = await supabaseAdmin
+    const { data: existingUser } = await supabaseAdmin
       .from("profiles")
       .select("id")
       .eq("email", emailLower)
@@ -554,10 +605,11 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       }
 
       // slug
-      const baseSlug = ((proposal as any).client_name || "client")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "") || "wedding";
+      const baseSlug =
+        ((proposal as any).client_name || "client")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") || "wedding";
       let slug = baseSlug;
       let slugExists = true;
       let counter = 1;
@@ -592,8 +644,8 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       .select("id, name")
       .eq("pipeline_id", lead.pipeline_id);
 
-    const quoteSentStage = stages?.find((s: any) =>
-      /quote|proposal|estimate/i.test(s.name) && /sent|delivered/i.test(s.name)
+    const quoteSentStage = stages?.find(
+      (s: any) => /quote|proposal|estimate/i.test(s.name) && /sent|delivered/i.test(s.name),
     );
 
     if (quoteSentStage && (lead as any)?.id) {
@@ -616,13 +668,15 @@ export const sendProposal = createServerFn({ method: "POST" })
     // Fetch proposal
     const { data: proposal } = await (supabase as any)
       .from("crm_proposals")
-      .select(`
+      .select(
+        `
         *,
         crm_leads (
           id,
           pipeline_id
         )
-      `)
+      `,
+      )
       .eq("id", data.proposalId)
       .single();
 
@@ -642,15 +696,12 @@ export const sendProposal = createServerFn({ method: "POST" })
         .select("id, name")
         .eq("pipeline_id", lead.pipeline_id);
 
-      const quoteSentStage = stages?.find((s: any) =>
-        /quote|proposal|estimate/i.test(s.name) && /sent/i.test(s.name)
+      const quoteSentStage = stages?.find(
+        (s: any) => /quote|proposal|estimate/i.test(s.name) && /sent/i.test(s.name),
       );
 
       if (quoteSentStage) {
-        await supabase
-          .from("crm_leads")
-          .update({ stage_id: quoteSentStage.id })
-          .eq("id", lead.id);
+        await supabase.from("crm_leads").update({ stage_id: quoteSentStage.id }).eq("id", lead.id);
       }
     }
 
@@ -815,9 +866,7 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
         if (stages && stages.length > 0) {
           if (bookingAdvance.paid) {
             // Advance paid → move to "Booked"
-            const bookedStage = stages.find((s: any) =>
-              /booked/i.test(s.name)
-            );
+            const bookedStage = stages.find((s: any) => /booked/i.test(s.name));
             if (bookedStage) {
               await supabaseAdmin
                 .from("crm_leads")
@@ -830,9 +879,7 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
             }
           } else {
             // Advance not paid → ensure in "Advance Pending"
-            const advPendingStage = stages.find((s: any) =>
-              /advance.*pending/i.test(s.name)
-            );
+            const advPendingStage = stages.find((s: any) => /advance.*pending/i.test(s.name));
             if (advPendingStage) {
               await supabaseAdmin
                 .from("crm_leads")

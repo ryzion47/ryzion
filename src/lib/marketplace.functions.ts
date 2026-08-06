@@ -32,9 +32,7 @@ export type Quote = {
 
 export const listVendors = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
-    (d: { category?: string; search?: string; onlyPro?: boolean } | undefined) => d ?? {},
-  )
+  .validator((d: { category?: string; search?: string; onlyPro?: boolean } | undefined) => d ?? {})
   .handler(async ({ data, context }) => {
     let q = context.supabase.from("marketplace_vendors").select("*").eq("status", "active");
     if (data.category) q = q.eq("category", data.category);

@@ -24,7 +24,10 @@ function loadRazorpay() {
 }
 
 export function SignUpPage() {
-  const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const searchParams =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams();
   const selectedPlan = searchParams.get("plan") || "STUDIO";
   const billingCycle = searchParams.get("billing") || "yearly";
   const storageTierId = searchParams.get("storage") || "";
@@ -39,10 +42,12 @@ export function SignUpPage() {
           ? "PREMIUM"
           : "STUDIO"
   ) as "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
-  const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as "monthly" | "yearly";
+  const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as
+    "monthly" | "yearly";
 
   const isOneTime = plan === "STARTER" || plan === "PREMIUM";
-  const planIdForPromo = plan === "STARTER" ? "starter" : plan === "PREMIUM" ? "premium" : plan.toLowerCase();
+  const planIdForPromo =
+    plan === "STARTER" ? "starter" : plan === "PREMIUM" ? "premium" : plan.toLowerCase();
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -58,7 +63,7 @@ export function SignUpPage() {
 
   // Resolve Pricing using dynamic Promotion engine
   const pricing = resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
-  
+
   // Resolve storage addon price
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
   let storagePrice = 0;
@@ -73,13 +78,17 @@ export function SignUpPage() {
   const amount = pricing.finalPrice + storagePrice;
 
   const resolvedPlanName = isOneTime
-    ? (plan === "STARTER" ? "Invitation" : "Invitation Pro")
-    : (plan === "CREATOR" ? "Creator" : "Studio");
+    ? plan === "STARTER"
+      ? "Invitation"
+      : "Invitation Pro"
+    : plan === "CREATOR"
+      ? "Creator"
+      : "Studio";
 
   async function handleGoogleSignUp() {
     setError(null);
     setLoading(true);
-    
+
     // Save selected checkout config to sessionStorage so we can restore it on welcome/onboarding
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem("ryzion.pending_signup_plan", plan);
@@ -152,7 +161,13 @@ export function SignUpPage() {
       return;
     }
 
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim() || !studioName.trim()) {
+    if (
+      !firstName.trim() ||
+      !lastName.trim() ||
+      !email.trim() ||
+      !password.trim() ||
+      !studioName.trim()
+    ) {
       setLoading(false);
       return setError("All fields are required.");
     }
@@ -245,41 +260,42 @@ export function SignUpPage() {
     }
   }
 
-  const features = plan === "STUDIO"
-    ? [
-        "Up to 10 team seats",
-        "Unlimited clients & events",
-        "Client CRM & Portals",
-        "Wedding Website Builder & RSVPs",
-        "Client Gallery Delivery system",
-        "Universal Planning Calendar",
-        "Staff Roles & Permissions",
-        "Dedicated AI Assistant",
-      ]
-    : plan === "CREATOR"
+  const features =
+    plan === "STUDIO"
       ? [
-          "Up to 3 team seats",
-          "Up to 100 clients & 25 events",
-          "Standard Client Portals",
-          "Basic Wedding Website templates",
+          "Up to 10 team seats",
+          "Unlimited clients & events",
+          "Client CRM & Portals",
+          "Wedding Website Builder & RSVPs",
+          "Client Gallery Delivery system",
           "Universal Planning Calendar",
-          "Standard invoicing",
+          "Staff Roles & Permissions",
+          "Dedicated AI Assistant",
         ]
-      : plan === "PREMIUM"
+      : plan === "CREATOR"
         ? [
-            "Everything in Starter",
-            "Access to Premium Themes",
-            "Separate Bride & Groom Websites",
-            "Separate Subdomains (bride.ryzion, groom.ryzion)",
-            "Unlimited Website Editing",
-            "Priority Support",
+            "Up to 3 team seats",
+            "Up to 100 clients & 25 events",
+            "Standard Client Portals",
+            "Basic Wedding Website templates",
+            "Universal Planning Calendar",
+            "Standard invoicing",
           ]
-        : [
-            "1 Event Invitation Website",
-            "Single Invitation Website (Bride OR Groom)",
-            "Basic Theme Preset",
-            "Digital RSVP Collection",
-          ];
+        : plan === "PREMIUM"
+          ? [
+              "Everything in Starter",
+              "Access to Premium Themes",
+              "Separate Bride & Groom Websites",
+              "Separate Subdomains (bride.ryzion, groom.ryzion)",
+              "Unlimited Website Editing",
+              "Priority Support",
+            ]
+          : [
+              "1 Event Invitation Website",
+              "Single Invitation Website (Bride OR Groom)",
+              "Basic Theme Preset",
+              "Digital RSVP Collection",
+            ];
 
   return (
     <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12 relative overflow-hidden flex items-center justify-center">
@@ -292,7 +308,6 @@ export function SignUpPage() {
 
       <div className="w-full max-w-5xl z-10 px-6">
         <div className="grid gap-8 lg:grid-cols-12 items-stretch">
-          
           {/* Left Column: Pricing & Features Info */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
@@ -324,13 +339,18 @@ export function SignUpPage() {
               <div className="border-t border-white/5 pt-6 space-y-4">
                 <div className="flex justify-between items-baseline text-xs text-white/60">
                   <span>Base Plan ({resolvedPlanName}):</span>
-                  <span>₹{pricing.finalPrice} {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}</span>
+                  <span>
+                    ₹{pricing.finalPrice}{" "}
+                    {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}
+                  </span>
                 </div>
 
                 {storageOpt && !isOneTime && (
                   <div className="flex justify-between items-baseline text-xs text-white/60">
                     <span>Extra Storage ({storageOpt.size}):</span>
-                    <span>₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}</span>
+                    <span>
+                      ₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}
+                    </span>
                   </div>
                 )}
 
@@ -339,11 +359,20 @@ export function SignUpPage() {
                   <div className="text-right">
                     {pricing.discountAmount > 0 && (
                       <span className="text-xs text-white/30 line-through mr-2">
-                        ₹{pricing.originalPrice + (storageOpt && !isOneTime ? (billing === "yearly" ? storageOpt.priceMonthly * 12 : storageOpt.priceMonthly) : 0)}
+                        ₹
+                        {pricing.originalPrice +
+                          (storageOpt && !isOneTime
+                            ? billing === "yearly"
+                              ? storageOpt.priceMonthly * 12
+                              : storageOpt.priceMonthly
+                            : 0)}
                       </span>
                     )}
                     <span className="text-2xl font-bold text-white">₹{amount}</span>
-                    <span className="text-xs text-white/40"> {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}</span>
+                    <span className="text-xs text-white/40">
+                      {" "}
+                      {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}
+                    </span>
                   </div>
                 </div>
                 {pricing.discountAmount > 0 && (
@@ -355,7 +384,9 @@ export function SignUpPage() {
               </div>
 
               <div className="border-t border-white/5 pt-6 space-y-3">
-                <h4 className="text-xs font-bold text-white/40 uppercase tracking-widest">Included Features:</h4>
+                <h4 className="text-xs font-bold text-white/40 uppercase tracking-widest">
+                  Included Features:
+                </h4>
                 <ul className="space-y-2.5">
                   {features.map((feature, i) => (
                     <li key={i} className="flex items-start gap-2.5 text-xs text-white/70">
@@ -368,7 +399,8 @@ export function SignUpPage() {
             </div>
 
             <div className="text-[10px] text-white/30 pt-6">
-              Tax included. Secured and processed securely via Razorpay. Billed automatically depending on selected cycle.
+              Tax included. Secured and processed securely via Razorpay. Billed automatically
+              depending on selected cycle.
             </div>
           </motion.div>
 
@@ -381,7 +413,8 @@ export function SignUpPage() {
           >
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#5B7FFF]" /> Secure Checkout & Account Creation
+                <ShieldCheck className="h-3.5 w-3.5 text-[#5B7FFF]" /> Secure Checkout & Account
+                Creation
               </div>
               <Link to="/login" className="text-xs text-[#5B7FFF] hover:underline">
                 Sign in instead →
@@ -417,14 +450,18 @@ export function SignUpPage() {
 
             <div className="flex items-center gap-3">
               <div className="h-px flex-1 bg-white/10" />
-              <span className="text-[10px] uppercase font-bold text-white/30">or create with email</span>
+              <span className="text-[10px] uppercase font-bold text-white/30">
+                or create with email
+              </span>
               <div className="h-px flex-1 bg-white/10" />
             </div>
 
             <form onSubmit={handleRegister} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-bold uppercase text-white/40">First Name</label>
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    First Name
+                  </label>
                   <div className="relative">
                     <User className="absolute left-3 top-3 h-4 w-4 text-white/30" />
                     <input
@@ -439,7 +476,9 @@ export function SignUpPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-bold uppercase text-white/40">Last Name</label>
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    Last Name
+                  </label>
                   <div className="relative">
                     <User className="absolute left-3 top-3 h-4 w-4 text-white/30" />
                     <input
@@ -456,7 +495,9 @@ export function SignUpPage() {
 
               {!isOneTime && (
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-bold uppercase text-white/40">Studio / Business Name</label>
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    Studio / Business Name
+                  </label>
                   <div className="relative">
                     <Briefcase className="absolute left-3 top-3 h-4 w-4 text-white/30" />
                     <input
@@ -472,7 +513,9 @@ export function SignUpPage() {
               )}
 
               <div className="space-y-1">
-                <label className="block text-[10px] font-bold uppercase text-white/40">Email Address</label>
+                <label className="block text-[10px] font-bold uppercase text-white/40">
+                  Email Address
+                </label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-white/30" />
                   <input
@@ -487,7 +530,9 @@ export function SignUpPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="block text-[10px] font-bold uppercase text-white/40">Account Password</label>
+                <label className="block text-[10px] font-bold uppercase text-white/40">
+                  Account Password
+                </label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-3 h-4 w-4 text-white/30" />
                   <input
@@ -515,7 +560,11 @@ export function SignUpPage() {
                 {loading ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 ) : (
-                  <>{isOneTime ? "Create Free Account & Design" : `Pay ₹${amount} & Launch Workspace`}</>
+                  <>
+                    {isOneTime
+                      ? "Create Free Account & Design"
+                      : `Pay ₹${amount} & Launch Workspace`}
+                  </>
                 )}
               </button>
             </form>

@@ -110,7 +110,9 @@ export function SiteShell({
         </>
       )}
 
-      {theme.customCss && <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />}
+      {theme.customCss && (
+        <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />
+      )}
       {children}
     </div>
   );

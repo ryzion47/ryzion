@@ -59,12 +59,12 @@ export function LoginPage() {
   async function signInWithGoogle() {
     setError(null);
     setLoading(true);
-    
+
     const params = new URLSearchParams(window.location.search);
     const targetRedirect = params.get("redirectTo") || "";
-    
+
     const callbackBase = `${window.location.origin}/auth/callback`;
-    const finalRedirectUrl = targetRedirect 
+    const finalRedirectUrl = targetRedirect
       ? `${callbackBase}?redirectTo=${encodeURIComponent(targetRedirect)}`
       : callbackBase;
 

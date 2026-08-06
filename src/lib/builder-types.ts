@@ -727,14 +727,25 @@ export function applyTemplateToDocument(
   const heroDate = heroSec?.data?.dateLabel;
   const heroVenue = heroSec?.data?.venueLine;
 
-  const isPlaceholderName = (n?: string) => !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
-  const isPlaceholderDate = (d?: string) => !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
-  const isPlaceholderVenue = (v?: string) => !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
+  const isPlaceholderName = (n?: string) =>
+    !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
+  const isPlaceholderDate = (d?: string) =>
+    !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
+  const isPlaceholderVenue = (v?: string) =>
+    !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
 
-  const bride = !isPlaceholderName(heroNameA) ? heroNameA! : (accContext?.bride_name || heroNameA || "Bride");
-  const groom = !isPlaceholderName(heroNameB) ? heroNameB! : (accContext?.groom_name || heroNameB || "Groom");
-  const dateVal = !isPlaceholderDate(heroDate) ? heroDate! : (accContext?.event_date || heroDate || "Select Wedding Date");
-  const venue = !isPlaceholderVenue(heroVenue) ? heroVenue! : (accContext?.venue_address || heroVenue || "Enter Venue");
+  const bride = !isPlaceholderName(heroNameA)
+    ? heroNameA!
+    : accContext?.bride_name || heroNameA || "Bride";
+  const groom = !isPlaceholderName(heroNameB)
+    ? heroNameB!
+    : accContext?.groom_name || heroNameB || "Groom";
+  const dateVal = !isPlaceholderDate(heroDate)
+    ? heroDate!
+    : accContext?.event_date || heroDate || "Select Wedding Date";
+  const venue = !isPlaceholderVenue(heroVenue)
+    ? heroVenue!
+    : accContext?.venue_address || heroVenue || "Enter Venue";
 
   // 2. Loop through sections, apply fonts AND enforce that they have the custom names/dates prefilled
   const updatedSections = (currentDoc.sections || []).map((sec) => {
@@ -832,14 +843,14 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
     !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
   const isPlaceholderDate = (d?: string) =>
     !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
-  const isPlaceholderVenue = (v?: string) =>
-    !v || v === "Enter Venue";
+  const isPlaceholderVenue = (v?: string) => !v || v === "Enter Venue";
 
   const updatedDoc = JSON.parse(JSON.stringify(doc));
 
   const bride = acc.bride_name && acc.bride_name.trim() !== "" ? acc.bride_name.trim() : null;
   const groom = acc.groom_name && acc.groom_name.trim() !== "" ? acc.groom_name.trim() : null;
-  const venue = acc.venue_address && acc.venue_address.trim() !== "" ? acc.venue_address.trim() : null;
+  const venue =
+    acc.venue_address && acc.venue_address.trim() !== "" ? acc.venue_address.trim() : null;
   const eventDate = acc.event_date && acc.event_date.trim() !== "" ? acc.event_date.trim() : null;
 
   let formattedDateLabel = "";
@@ -870,9 +881,7 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
           : sec.data?.dateLabel || formattedDateLabel;
 
       const venueVal =
-        isPlaceholderVenue(sec.data?.venueLine) && venue
-          ? venue
-          : sec.data?.venueLine || venue;
+        isPlaceholderVenue(sec.data?.venueLine) && venue ? venue : sec.data?.venueLine || venue;
 
       return {
         ...sec,
@@ -902,8 +911,10 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
         ...sec,
         data: {
           ...sec.data,
-          venueName: isPlaceholderVenue(sec.data?.venueName) && venue ? venue : sec.data?.venueName || venue,
-          address: isPlaceholderVenue(sec.data?.address) && venue ? venue : sec.data?.address || venue,
+          venueName:
+            isPlaceholderVenue(sec.data?.venueName) && venue ? venue : sec.data?.venueName || venue,
+          address:
+            isPlaceholderVenue(sec.data?.address) && venue ? venue : sec.data?.address || venue,
         },
       };
     }

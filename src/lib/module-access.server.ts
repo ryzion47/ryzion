@@ -79,7 +79,10 @@ async function assertSuperAdmin(context: { supabase: any; userId: string; realUs
  * within a single user's burst of requests.
  */
 const RESOLVE_TTL_MS = 30_000;
-const resolveCache = new Map<string, { at: number; value: Record<string, ResolvedModulePermission> }>();
+const resolveCache = new Map<
+  string,
+  { at: number; value: Record<string, ResolvedModulePermission> }
+>();
 
 /** Drop a user's cached resolution after an override changes. */
 export function invalidateModuleAccess(userId?: string) {

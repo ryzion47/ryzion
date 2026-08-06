@@ -105,9 +105,10 @@ export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
     let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
 
     try {
-      const auth = typeof btoa !== "undefined"
-        ? btoa(`${keyId}:${keySecret}`)
-        : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const auth =
+        typeof btoa !== "undefined"
+          ? btoa(`${keyId}:${keySecret}`)
+          : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
       const response = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: {
@@ -144,13 +145,17 @@ export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
 
 export const updateSubscriptionPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d) => z.object({
-    plan: z.string(),
-    billing: z.enum(["monthly", "yearly"]),
-    orderId: z.string(),
-    razorpayPaymentId: z.string(),
-    razorpaySignature: z.string(),
-  }).parse(d))
+  .validator((d) =>
+    z
+      .object({
+        plan: z.string(),
+        billing: z.enum(["monthly", "yearly"]),
+        orderId: z.string(),
+        razorpayPaymentId: z.string(),
+        razorpaySignature: z.string(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -197,10 +202,7 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     }
 
     try {
-      await supabase
-        .from("studios")
-        .update({ plan: planUpper })
-        .eq("id", orgId);
+      await supabase.from("studios").update({ plan: planUpper }).eq("id", orgId);
     } catch {
       /* ignore */
     }
@@ -223,7 +225,9 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       studio_id: orgId,
       plan: planUpper,
       status: "Active",
-      renews_at: new Date(Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000).toISOString(),
+      renews_at: new Date(
+        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
+      ).toISOString(),
       updated_at: new Date().toISOString(),
       amount: finalPrice,
       original_price: finalPrice,
@@ -253,7 +257,10 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
 
     let subRes = await persistSub(fullSubPayload);
     if (subRes.error && /column .* does not exist|Could not find the/i.test(subRes.error.message)) {
-      console.warn("[subscriptions] promotion columns missing; falling back to basic payload:", subRes.error.message);
+      console.warn(
+        "[subscriptions] promotion columns missing; falling back to basic payload:",
+        subRes.error.message,
+      );
       subRes = await persistSub(basicSubPayload);
     }
     if (subRes.error) {

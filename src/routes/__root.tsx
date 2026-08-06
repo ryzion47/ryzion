@@ -54,7 +54,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
-        
+
         {/* Debug details for troubleshooting */}
         <div className="mt-4 text-left bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-rose-400 overflow-auto max-h-60">
           <p className="font-bold mb-1">Error: {error?.message || "Unknown error"}</p>
@@ -101,20 +101,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     const domainContext = detectDomainContext(host);
 
     let title = "Ryzion — AI-powered CRM & Event Management Platform";
-    let description = "Ryzion is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
+    let description =
+      "Ryzion is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
 
     if (context === "app") {
       title = "CRM Workspace · Ryzion";
-      description = "Access your Ryzion CRM workspace to manage leads, invoices, calendars, and clients.";
+      description =
+        "Access your Ryzion CRM workspace to manage leads, invoices, calendars, and clients.";
     } else if (context === "studio") {
       title = "Studio Dashboard · Ryzion";
       description = "Manage your photography or design studio with Ryzion's AI-powered dashboard.";
     } else if (context === "client") {
       title = "Client Portal · Ryzion";
-      description = "Access your studio client portal to view galleries, download photos/videos, sign contracts, and pay invoices.";
+      description =
+        "Access your studio client portal to view galleries, download photos/videos, sign contracts, and pay invoices.";
     } else if (context === "invitation") {
       title = "Invitation Builder · Ryzion";
-      description = "Design, build, and publish your custom digital event invitations and wedding websites.";
+      description =
+        "Design, build, and publish your custom digital event invitations and wedding websites.";
     } else if (context === "docs") {
       title = "Documentation · Ryzion";
       description = "Read guide docs and developer API references for Ryzion.";
@@ -123,7 +127,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       description = "Check real-time uptime status and system response statistics for Ryzion.";
     } else if (context === "event") {
       title = "Event Portal · Ryzion";
-      description = "View custom event websites, RSVP details, guest directories, and seating layouts.";
+      description =
+        "View custom event websites, RSVP details, guest directories, and seating layouts.";
     }
 
     return {
