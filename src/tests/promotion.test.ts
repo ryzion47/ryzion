@@ -17,16 +17,16 @@ describe("Ryzion Centralized Promotion Engine (V3)", () => {
   });
 
   it("should calculate correct Founding Member launch prices for monthly SaaS plans", () => {
-    // Creator: ₹499 (Original ₹599)
+    // Creator: ₹998 (Original ₹1098)
     const creatorPricing = resolvePromotion("creator", "monthly");
-    expect(creatorPricing.finalPrice).toBe(499);
-    expect(creatorPricing.originalPrice).toBe(599);
+    expect(creatorPricing.finalPrice).toBe(998);
+    expect(creatorPricing.originalPrice).toBe(1098);
     expect(creatorPricing.founderStatus).toBe(true);
 
-    // Studio: ₹999 (Original ₹1299)
+    // Studio: ₹1498 (Original ₹1798)
     const studioPricing = resolvePromotion("studio", "monthly");
-    expect(studioPricing.finalPrice).toBe(999);
-    expect(studioPricing.originalPrice).toBe(1299);
+    expect(studioPricing.finalPrice).toBe(1498);
+    expect(studioPricing.originalPrice).toBe(1798);
     expect(studioPricing.founderStatus).toBe(true);
 
     // Growth: ₹1999 (Original ₹2499)
@@ -37,16 +37,16 @@ describe("Ryzion Centralized Promotion Engine (V3)", () => {
   });
 
   it("should calculate correct Founding Member launch prices with 25% annual discount", () => {
-    // Creator: monthly is ₹499. Yearly: (499 * 12) * 0.75 = 4491
+    // Creator: monthly is ₹998. Yearly: (998 * 12) * 0.75 = 8982
     const creatorPricing = resolvePromotion("creator", "yearly");
-    expect(creatorPricing.finalPrice).toBe(4491);
-    expect(creatorPricing.originalPrice).toBe(599 * 12);
+    expect(creatorPricing.finalPrice).toBe(8982);
+    expect(creatorPricing.originalPrice).toBe(1098 * 12);
     expect(creatorPricing.annualDiscountApplied).toBe(25);
 
-    // Studio: monthly is ₹999. Yearly: (999 * 12) * 0.75 = 8991
+    // Studio: monthly is ₹1498. Yearly: (1498 * 12) * 0.75 = 13482
     const studioPricing = resolvePromotion("studio", "yearly");
-    expect(studioPricing.finalPrice).toBe(8991);
-    expect(studioPricing.originalPrice).toBe(1299 * 12);
+    expect(studioPricing.finalPrice).toBe(13482);
+    expect(studioPricing.originalPrice).toBe(1798 * 12);
     expect(studioPricing.annualDiscountApplied).toBe(25);
 
     // Growth: monthly is ₹1999. Yearly: (1999 * 12) * 0.75 = 17991

@@ -22,7 +22,7 @@ export const listInvites = createServerFn({ method: "GET" })
 
 export const createInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         couple_a: z.string().min(1).max(80),
@@ -59,7 +59,7 @@ export const createInvite = createServerFn({ method: "POST" })
 
 export const updateInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         id: z.string().uuid(),
@@ -89,7 +89,7 @@ export const updateInvite = createServerFn({ method: "POST" })
 
 export const deleteInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("wedding_invites").delete().eq("id", data.id);
     if (error) throw new Response(error.message, { status: 400 });

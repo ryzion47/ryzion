@@ -6,224 +6,110 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.5";
   };
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json;
+          operationName?: string;
+          query?: string;
+          variables?: Json;
+        };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
   public: {
     Tables: {
-      org_invitations: {
-        Row: {
-          id: string;
-          email: string;
-          organization_id: string;
-          role: string;
-          token: string;
-          invited_by: string | null;
-          accepted_at: string | null;
-          created_at: string;
-          updated_at: string | null;
-          organizations?: { name: string } | null;
-        };
-        Insert: {
-          id?: string;
-          email: string;
-          organization_id: string;
-          role: string;
-          token: string;
-          invited_by?: string | null;
-          accepted_at?: string | null;
-          created_at?: string;
-          updated_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          email?: string;
-          organization_id?: string;
-          role?: string;
-          token?: string;
-          invited_by?: string | null;
-          accepted_at?: string | null;
-          created_at?: string;
-          updated_at?: string | null;
-        };
-        Relationships: [];
-      };
       audit_events: {
         Row: {
-          id: string;
-          user_id: string | null;
+          created_at: string;
+          details: Json | null;
           event_type: string;
+          id: string;
           ip_address: string | null;
           user_agent: string | null;
-          details: Json | null;
-          created_at: string;
+          user_id: string | null;
         };
         Insert: {
-          id?: string;
-          user_id?: string | null;
+          created_at?: string;
+          details?: Json | null;
           event_type: string;
+          id?: string;
           ip_address?: string | null;
           user_agent?: string | null;
-          details?: Json | null;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
           user_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          details?: Json | null;
           event_type?: string;
+          id?: string;
           ip_address?: string | null;
           user_agent?: string | null;
-          details?: Json | null;
-          created_at?: string;
+          user_id?: string | null;
         };
         Relationships: [];
       };
-      invitation_accounts: {
+      billing_ledgers: {
         Row: {
-          id: string;
-          user_id: string;
-          bride_name: string;
-          groom_name: string;
-          event_date: string;
-          slug: string;
-          public_slug: string | null;
-          website_name: string | null;
-          story: string | null;
-          venue_address: string | null;
-          template_id: string | null;
-          builder_document: Json | null;
-          status: string;
-          payment_status: string;
-          selected_plan: string | null;
-          slug_status: string | null;
-          slug_reserved_at: string | null;
-          published_at: string | null;
+          amount: number;
           created_at: string;
-          updated_at: string;
+          description: string;
+          id: string;
+          purchase_id: string | null;
+          studio_id: string | null;
+          type: string;
+          user_id: string | null;
         };
         Insert: {
-          id?: string;
-          user_id: string;
-          bride_name?: string;
-          groom_name?: string;
-          event_date?: string;
-          slug?: string;
-          public_slug?: string | null;
-          website_name?: string | null;
-          story?: string | null;
-          venue_address?: string | null;
-          template_id?: string | null;
-          builder_document?: Json | null;
-          status?: string;
-          payment_status?: string;
-          selected_plan?: string | null;
-          slug_status?: string | null;
-          slug_reserved_at?: string | null;
-          published_at?: string | null;
+          amount: number;
           created_at?: string;
-          updated_at?: string;
+          description: string;
+          id?: string;
+          purchase_id?: string | null;
+          studio_id?: string | null;
+          type?: string;
+          user_id?: string | null;
         };
         Update: {
-          id?: string;
-          user_id?: string;
-          bride_name?: string;
-          groom_name?: string;
-          event_date?: string;
-          slug?: string;
-          public_slug?: string | null;
-          website_name?: string | null;
-          story?: string | null;
-          venue_address?: string | null;
-          template_id?: string | null;
-          builder_document?: Json | null;
-          status?: string;
-          payment_status?: string;
-          selected_plan?: string | null;
-          slug_status?: string | null;
-          slug_reserved_at?: string | null;
-          published_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      invitation_orders: {
-        Row: {
-          id: string;
-          invitation_account_id: string;
-          plan: string;
-          amount: number;
-          payment_status: string;
-          razorpay_order_id: string | null;
-          razorpay_payment_id: string | null;
-          paid_at: string | null;
-          created_at: string;
-          updated_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          invitation_account_id: string;
-          plan: string;
-          amount: number;
-          payment_status?: string;
-          razorpay_order_id?: string | null;
-          razorpay_payment_id?: string | null;
-          paid_at?: string | null;
-          created_at?: string;
-          updated_at?: string | null;
-        };
-        Update: {
-          id?: string;
-          invitation_account_id?: string;
-          plan?: string;
           amount?: number;
-          payment_status?: string;
-          razorpay_order_id?: string | null;
-          razorpay_payment_id?: string | null;
-          paid_at?: string | null;
           created_at?: string;
-          updated_at?: string | null;
-        };
-        Relationships: [];
-      };
-      user_sessions: {
-        Row: {
-          id: string;
-          user_id: string;
-          session_id: string;
-          device_name: string | null;
-          browser: string | null;
-          os: string | null;
-          ip_address: string | null;
-          location: string | null;
-          revoked: boolean;
-          last_activity: string | null;
-          created_at: string;
-        };
-        Insert: {
+          description?: string;
           id?: string;
-          user_id: string;
-          session_id: string;
-          device_name?: string | null;
-          browser?: string | null;
-          os?: string | null;
-          ip_address?: string | null;
-          location?: string | null;
-          revoked?: boolean;
-          last_activity?: string | null;
-          created_at?: string;
+          purchase_id?: string | null;
+          studio_id?: string | null;
+          type?: string;
+          user_id?: string | null;
         };
-        Update: {
-          id?: string;
-          user_id?: string;
-          session_id?: string;
-          device_name?: string | null;
-          browser?: string | null;
-          os?: string | null;
-          ip_address?: string | null;
-          location?: string | null;
-          revoked?: boolean;
-          last_activity?: string | null;
-          created_at?: string;
-        };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "billing_ledgers_purchase_id_fkey";
+            columns: ["purchase_id"];
+            isOneToOne: false;
+            referencedRelation: "purchases";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "billing_ledgers_studio_id_fkey";
+            columns: ["studio_id"];
+            isOneToOne: false;
+            referencedRelation: "studios";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       builder_ai_generations: {
         Row: {
@@ -422,6 +308,39 @@ export type Database = {
           },
         ];
       };
+      business_types: {
+        Row: {
+          active: boolean;
+          category: string;
+          code: string;
+          created_at: string;
+          default_modules: Json;
+          description: string | null;
+          id: string;
+          name: string;
+        };
+        Insert: {
+          active?: boolean;
+          category?: string;
+          code: string;
+          created_at?: string;
+          default_modules?: Json;
+          description?: string | null;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          active?: boolean;
+          category?: string;
+          code?: string;
+          created_at?: string;
+          default_modules?: Json;
+          description?: string | null;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       calendar_events: {
         Row: {
           all_day: boolean;
@@ -488,6 +407,172 @@ export type Database = {
           },
         ];
       };
+      client_album_selections: {
+        Row: {
+          client_user_id: string;
+          file_name: string;
+          id: string;
+          is_selected: boolean;
+          lead_id: string;
+          organization_id: string;
+          photo_url: string;
+          selected_at: string | null;
+        };
+        Insert: {
+          client_user_id: string;
+          file_name: string;
+          id?: string;
+          is_selected?: boolean;
+          lead_id: string;
+          organization_id: string;
+          photo_url: string;
+          selected_at?: string | null;
+        };
+        Update: {
+          client_user_id?: string;
+          file_name?: string;
+          id?: string;
+          is_selected?: boolean;
+          lead_id?: string;
+          organization_id?: string;
+          photo_url?: string;
+          selected_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "client_album_selections_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_leads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "client_album_selections_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      client_portal_invitations: {
+        Row: {
+          accepted_at: string | null;
+          created_at: string;
+          email: string;
+          id: string;
+          invited_by: string;
+          organization_id: string;
+          token: string;
+        };
+        Insert: {
+          accepted_at?: string | null;
+          created_at?: string;
+          email: string;
+          id?: string;
+          invited_by: string;
+          organization_id: string;
+          token: string;
+        };
+        Update: {
+          accepted_at?: string | null;
+          created_at?: string;
+          email?: string;
+          id?: string;
+          invited_by?: string;
+          organization_id?: string;
+          token?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "client_portal_invitations_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      clients: {
+        Row: {
+          created_at: string;
+          email: string | null;
+          full_name: string;
+          id: string;
+          notes: string | null;
+          organization_id: string;
+          phone: string | null;
+          updated_at: string;
+          user_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          email?: string | null;
+          full_name: string;
+          id?: string;
+          notes?: string | null;
+          organization_id: string;
+          phone?: string | null;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          email?: string | null;
+          full_name?: string;
+          id?: string;
+          notes?: string | null;
+          organization_id?: string;
+          phone?: string | null;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "clients_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      coupon_codes: {
+        Row: {
+          code: string;
+          created_at: string;
+          discount_type: string;
+          discount_value: number;
+          expires_at: string | null;
+          id: string;
+          max_redemptions: number | null;
+          redemptions_count: number;
+          updated_at: string;
+        };
+        Insert: {
+          code: string;
+          created_at?: string;
+          discount_type: string;
+          discount_value: number;
+          expires_at?: string | null;
+          id?: string;
+          max_redemptions?: number | null;
+          redemptions_count?: number;
+          updated_at?: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          discount_type?: string;
+          discount_value?: number;
+          expires_at?: string | null;
+          id?: string;
+          max_redemptions?: number | null;
+          redemptions_count?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       coupons: {
         Row: {
           active: boolean;
@@ -525,12 +610,14 @@ export type Database = {
         Row: {
           budget_amount: number | null;
           city: string | null;
+          client_id: string | null;
           client_user_id: string | null;
           contact_email: string | null;
           contact_phone: string | null;
           couple_name: string;
           created_at: string;
           currency: string;
+          event_id: string | null;
           event_type: string | null;
           id: string;
           is_album_submitted: boolean | null;
@@ -552,12 +639,14 @@ export type Database = {
         Insert: {
           budget_amount?: number | null;
           city?: string | null;
+          client_id?: string | null;
           client_user_id?: string | null;
           contact_email?: string | null;
           contact_phone?: string | null;
           couple_name: string;
           created_at?: string;
           currency?: string;
+          event_id?: string | null;
           event_type?: string | null;
           id?: string;
           is_album_submitted?: boolean | null;
@@ -579,12 +668,14 @@ export type Database = {
         Update: {
           budget_amount?: number | null;
           city?: string | null;
+          client_id?: string | null;
           client_user_id?: string | null;
           contact_email?: string | null;
           contact_phone?: string | null;
           couple_name?: string;
           created_at?: string;
           currency?: string;
+          event_id?: string | null;
           event_type?: string | null;
           id?: string;
           is_album_submitted?: boolean | null;
@@ -605,6 +696,20 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "crm_leads_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "crm_leads_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "crm_leads_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -623,6 +728,47 @@ export type Database = {
             columns: ["stage_id"];
             isOneToOne: false;
             referencedRelation: "crm_stages";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      crm_packages: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          id: string;
+          items: Json;
+          name: string;
+          organization_id: string;
+          price: number;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          items?: Json;
+          name: string;
+          organization_id: string;
+          price?: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          items?: Json;
+          name?: string;
+          organization_id?: string;
+          price?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_packages_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
         ];
@@ -661,6 +807,153 @@ export type Database = {
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      crm_proposal_comments: {
+        Row: {
+          author_role: string;
+          content: string;
+          created_at: string;
+          id: string;
+          proposal_id: string;
+        };
+        Insert: {
+          author_role: string;
+          content: string;
+          created_at?: string;
+          id?: string;
+          proposal_id: string;
+        };
+        Update: {
+          author_role?: string;
+          content?: string;
+          created_at?: string;
+          id?: string;
+          proposal_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_proposal_comments_proposal_id_fkey";
+            columns: ["proposal_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_proposals";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      crm_proposals: {
+        Row: {
+          client_email: string;
+          client_name: string;
+          client_phone: string | null;
+          company_address: string | null;
+          company_gstin: string | null;
+          company_name: string | null;
+          created_at: string;
+          gst_amount: number;
+          gst_enabled: boolean;
+          id: string;
+          is_current: boolean;
+          items: Json;
+          lead_id: string;
+          milestones: Json;
+          notes: string | null;
+          organization_id: string;
+          parent_id: string | null;
+          public_token: string;
+          signature_name: string | null;
+          signed_at: string | null;
+          status: string;
+          subtotal: number;
+          terms_conditions: string | null;
+          title: string;
+          total_amount: number;
+          updated_at: string;
+          valid_until: string | null;
+          version: number;
+        };
+        Insert: {
+          client_email: string;
+          client_name: string;
+          client_phone?: string | null;
+          company_address?: string | null;
+          company_gstin?: string | null;
+          company_name?: string | null;
+          created_at?: string;
+          gst_amount?: number;
+          gst_enabled?: boolean;
+          id?: string;
+          is_current?: boolean;
+          items?: Json;
+          lead_id: string;
+          milestones?: Json;
+          notes?: string | null;
+          organization_id: string;
+          parent_id?: string | null;
+          public_token?: string;
+          signature_name?: string | null;
+          signed_at?: string | null;
+          status?: string;
+          subtotal?: number;
+          terms_conditions?: string | null;
+          title?: string;
+          total_amount?: number;
+          updated_at?: string;
+          valid_until?: string | null;
+          version?: number;
+        };
+        Update: {
+          client_email?: string;
+          client_name?: string;
+          client_phone?: string | null;
+          company_address?: string | null;
+          company_gstin?: string | null;
+          company_name?: string | null;
+          created_at?: string;
+          gst_amount?: number;
+          gst_enabled?: boolean;
+          id?: string;
+          is_current?: boolean;
+          items?: Json;
+          lead_id?: string;
+          milestones?: Json;
+          notes?: string | null;
+          organization_id?: string;
+          parent_id?: string | null;
+          public_token?: string;
+          signature_name?: string | null;
+          signed_at?: string | null;
+          status?: string;
+          subtotal?: number;
+          terms_conditions?: string | null;
+          title?: string;
+          total_amount?: number;
+          updated_at?: string;
+          valid_until?: string | null;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_proposals_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_leads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "crm_proposals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "crm_proposals_parent_id_fkey";
+            columns: ["parent_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_proposals";
             referencedColumns: ["id"];
           },
         ];
@@ -826,10 +1119,101 @@ export type Database = {
           },
         ];
       };
+      events: {
+        Row: {
+          budget_amount: number | null;
+          client_id: string | null;
+          created_at: string;
+          currency: string;
+          event_date: string | null;
+          event_type: Database["public"]["Enums"]["event_type_enum"];
+          id: string;
+          organization_id: string;
+          status: string;
+          title: string;
+          updated_at: string;
+          venue_address: string | null;
+        };
+        Insert: {
+          budget_amount?: number | null;
+          client_id?: string | null;
+          created_at?: string;
+          currency?: string;
+          event_date?: string | null;
+          event_type?: Database["public"]["Enums"]["event_type_enum"];
+          id?: string;
+          organization_id: string;
+          status?: string;
+          title: string;
+          updated_at?: string;
+          venue_address?: string | null;
+        };
+        Update: {
+          budget_amount?: number | null;
+          client_id?: string | null;
+          created_at?: string;
+          currency?: string;
+          event_date?: string | null;
+          event_type?: Database["public"]["Enums"]["event_type_enum"];
+          id?: string;
+          organization_id?: string;
+          status?: string;
+          title?: string;
+          updated_at?: string;
+          venue_address?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "events_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "events_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      feature_flags: {
+        Row: {
+          applies_to_plans: string[];
+          created_at: string;
+          description: string | null;
+          flag_name: string;
+          id: string;
+          is_enabled: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          applies_to_plans?: string[];
+          created_at?: string;
+          description?: string | null;
+          flag_name: string;
+          id?: string;
+          is_enabled?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          applies_to_plans?: string[];
+          created_at?: string;
+          description?: string | null;
+          flag_name?: string;
+          id?: string;
+          is_enabled?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       gallery_albums: {
         Row: {
           cover_tint: string;
           created_at: string;
+          event_id: string | null;
           id: string;
           name: string;
           organization_id: string | null;
@@ -840,6 +1224,7 @@ export type Database = {
         Insert: {
           cover_tint?: string;
           created_at?: string;
+          event_id?: string | null;
           id?: string;
           name: string;
           organization_id?: string | null;
@@ -850,6 +1235,7 @@ export type Database = {
         Update: {
           cover_tint?: string;
           created_at?: string;
+          event_id?: string | null;
           id?: string;
           name?: string;
           organization_id?: string | null;
@@ -858,6 +1244,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "gallery_albums_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "gallery_albums_organization_id_fkey";
             columns: ["organization_id"];
@@ -874,13 +1267,188 @@ export type Database = {
           },
         ];
       };
+      impersonation_logs: {
+        Row: {
+          ended_at: string | null;
+          id: string;
+          impersonator_id: string;
+          ip_address: string | null;
+          reason: string;
+          started_at: string;
+          target_user_id: string;
+          user_agent: string | null;
+        };
+        Insert: {
+          ended_at?: string | null;
+          id?: string;
+          impersonator_id: string;
+          ip_address?: string | null;
+          reason: string;
+          started_at?: string;
+          target_user_id: string;
+          user_agent?: string | null;
+        };
+        Update: {
+          ended_at?: string | null;
+          id?: string;
+          impersonator_id?: string;
+          ip_address?: string | null;
+          reason?: string;
+          started_at?: string;
+          target_user_id?: string;
+          user_agent?: string | null;
+        };
+        Relationships: [];
+      };
+      invitation_accounts: {
+        Row: {
+          bride_name: string;
+          builder_document: Json | null;
+          created_at: string;
+          event_date: string;
+          groom_name: string;
+          id: string;
+          initial_password: string | null;
+          organization_id: string | null;
+          password_changed_by_client: boolean | null;
+          payment_status: string;
+          public_slug: string | null;
+          published_at: string | null;
+          selected_plan: string | null;
+          slug: string;
+          slug_reserved_at: string | null;
+          slug_status: string | null;
+          status: string;
+          story: string | null;
+          template_id: string | null;
+          updated_at: string;
+          user_id: string;
+          venue_address: string | null;
+          website_name: string | null;
+        };
+        Insert: {
+          bride_name: string;
+          builder_document?: Json | null;
+          created_at?: string;
+          event_date: string;
+          groom_name: string;
+          id?: string;
+          initial_password?: string | null;
+          organization_id?: string | null;
+          password_changed_by_client?: boolean | null;
+          payment_status?: string;
+          public_slug?: string | null;
+          published_at?: string | null;
+          selected_plan?: string | null;
+          slug: string;
+          slug_reserved_at?: string | null;
+          slug_status?: string | null;
+          status?: string;
+          story?: string | null;
+          template_id?: string | null;
+          updated_at?: string;
+          user_id: string;
+          venue_address?: string | null;
+          website_name?: string | null;
+        };
+        Update: {
+          bride_name?: string;
+          builder_document?: Json | null;
+          created_at?: string;
+          event_date?: string;
+          groom_name?: string;
+          id?: string;
+          initial_password?: string | null;
+          organization_id?: string | null;
+          password_changed_by_client?: boolean | null;
+          payment_status?: string;
+          public_slug?: string | null;
+          published_at?: string | null;
+          selected_plan?: string | null;
+          slug?: string;
+          slug_reserved_at?: string | null;
+          slug_status?: string | null;
+          status?: string;
+          story?: string | null;
+          template_id?: string | null;
+          updated_at?: string;
+          user_id?: string;
+          venue_address?: string | null;
+          website_name?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invitation_accounts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      invitation_orders: {
+        Row: {
+          amount: number;
+          created_at: string;
+          id: string;
+          invitation_account_id: string;
+          organization_id: string | null;
+          paid_at: string | null;
+          payment_status: string;
+          plan: string;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string | null;
+        };
+        Insert: {
+          amount: number;
+          created_at?: string;
+          id?: string;
+          invitation_account_id: string;
+          organization_id?: string | null;
+          paid_at?: string | null;
+          payment_status?: string;
+          plan: string;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+        };
+        Update: {
+          amount?: number;
+          created_at?: string;
+          id?: string;
+          invitation_account_id?: string;
+          organization_id?: string | null;
+          paid_at?: string | null;
+          payment_status?: string;
+          plan?: string;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invitation_orders_invitation_account_id_fkey";
+            columns: ["invitation_account_id"];
+            isOneToOne: false;
+            referencedRelation: "invitation_accounts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invitation_orders_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       invoices: {
         Row: {
           amount: number;
+          client_id: string | null;
           client_name: string;
           created_at: string;
           currency: string;
           due_date: string | null;
+          event_id: string | null;
           id: string;
           issued_at: string;
           lead_id: string | null;
@@ -896,10 +1464,12 @@ export type Database = {
         };
         Insert: {
           amount?: number;
+          client_id?: string | null;
           client_name: string;
           created_at?: string;
           currency?: string;
           due_date?: string | null;
+          event_id?: string | null;
           id?: string;
           issued_at?: string;
           lead_id?: string | null;
@@ -915,10 +1485,12 @@ export type Database = {
         };
         Update: {
           amount?: number;
+          client_id?: string | null;
           client_name?: string;
           created_at?: string;
           currency?: string;
           due_date?: string | null;
+          event_id?: string | null;
           id?: string;
           issued_at?: string;
           lead_id?: string | null;
@@ -933,6 +1505,20 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "invoices_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invoices_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "invoices_lead_id_fkey";
             columns: ["lead_id"];
@@ -994,6 +1580,45 @@ export type Database = {
           run_at?: string;
           status?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      manual_module_overrides: {
+        Row: {
+          id: string;
+          is_forced: boolean;
+          locked: boolean;
+          module_code: string;
+          reason: string;
+          state: string;
+          target_id: string;
+          target_type: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          is_forced?: boolean;
+          locked?: boolean;
+          module_code: string;
+          reason: string;
+          state: string;
+          target_id: string;
+          target_type?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          is_forced?: boolean;
+          locked?: boolean;
+          module_code?: string;
+          reason?: string;
+          state?: string;
+          target_id?: string;
+          target_type?: string;
+          updated_at?: string;
+          updated_by?: string | null;
         };
         Relationships: [];
       };
@@ -1074,6 +1699,116 @@ export type Database = {
           },
         ];
       };
+      module_audit_events: {
+        Row: {
+          admin_id: string | null;
+          created_at: string;
+          id: string;
+          ip_address: string | null;
+          module_code: string;
+          new_state: string;
+          old_state: string | null;
+          reason: string;
+          target_id: string | null;
+          user_agent: string | null;
+        };
+        Insert: {
+          admin_id?: string | null;
+          created_at?: string;
+          id?: string;
+          ip_address?: string | null;
+          module_code: string;
+          new_state: string;
+          old_state?: string | null;
+          reason: string;
+          target_id?: string | null;
+          user_agent?: string | null;
+        };
+        Update: {
+          admin_id?: string | null;
+          created_at?: string;
+          id?: string;
+          ip_address?: string | null;
+          module_code?: string;
+          new_state?: string;
+          old_state?: string | null;
+          reason?: string;
+          target_id?: string | null;
+          user_agent?: string | null;
+        };
+        Relationships: [];
+      };
+      notifications: {
+        Row: {
+          created_at: string;
+          id: string;
+          message: string;
+          read: boolean;
+          title: string;
+          type: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          message: string;
+          read?: boolean;
+          title: string;
+          type?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          message?: string;
+          read?: boolean;
+          title?: string;
+          type?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      org_invitations: {
+        Row: {
+          accepted_at: string | null;
+          created_at: string;
+          email: string;
+          id: string;
+          invited_by: string;
+          organization_id: string;
+          role: Database["public"]["Enums"]["org_role_enum"];
+          token: string;
+        };
+        Insert: {
+          accepted_at?: string | null;
+          created_at?: string;
+          email: string;
+          id?: string;
+          invited_by: string;
+          organization_id: string;
+          role?: Database["public"]["Enums"]["org_role_enum"];
+          token: string;
+        };
+        Update: {
+          accepted_at?: string | null;
+          created_at?: string;
+          email?: string;
+          id?: string;
+          invited_by?: string;
+          organization_id?: string;
+          role?: Database["public"]["Enums"]["org_role_enum"];
+          token?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "org_invitations_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       organization_members: {
         Row: {
           accepted_at: string | null;
@@ -1117,6 +1852,7 @@ export type Database = {
       };
       organizations: {
         Row: {
+          business_type: string;
           company_type: string | null;
           created_at: string;
           created_by: string | null;
@@ -1131,6 +1867,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          business_type?: string;
           company_type?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -1145,6 +1882,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          business_type?: string;
           company_type?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -1219,6 +1957,207 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      permissions: {
+        Row: {
+          category: string;
+          code: string;
+          created_at: string;
+          description: string | null;
+          id: string;
+          name: string;
+        };
+        Insert: {
+          category?: string;
+          code: string;
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          category?: string;
+          code?: string;
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
+      plan_module_defaults: {
+        Row: {
+          created_at: string;
+          id: string;
+          module_code: string;
+          plan: string;
+          state: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          module_code: string;
+          plan: string;
+          state?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          module_code?: string;
+          plan?: string;
+          state?: string;
+        };
+        Relationships: [];
+      };
+      plans: {
+        Row: {
+          active: boolean;
+          badge_color: string | null;
+          code: string;
+          created_at: string;
+          features: Json;
+          headline: string | null;
+          id: string;
+          max_clients: number;
+          max_events: number;
+          max_storage_mb: number;
+          max_team_members: number;
+          name: string;
+          offer_badge: string | null;
+          offer_price_monthly: number | null;
+          offer_price_yearly: number | null;
+          price_monthly: number;
+          price_yearly: number | null;
+          storage_included_gb: number | null;
+        };
+        Insert: {
+          active?: boolean;
+          badge_color?: string | null;
+          code: string;
+          created_at?: string;
+          features?: Json;
+          headline?: string | null;
+          id?: string;
+          max_clients?: number;
+          max_events?: number;
+          max_storage_mb?: number;
+          max_team_members?: number;
+          name: string;
+          offer_badge?: string | null;
+          offer_price_monthly?: number | null;
+          offer_price_yearly?: number | null;
+          price_monthly?: number;
+          price_yearly?: number | null;
+          storage_included_gb?: number | null;
+        };
+        Update: {
+          active?: boolean;
+          badge_color?: string | null;
+          code?: string;
+          created_at?: string;
+          features?: Json;
+          headline?: string | null;
+          id?: string;
+          max_clients?: number;
+          max_events?: number;
+          max_storage_mb?: number;
+          max_team_members?: number;
+          name?: string;
+          offer_badge?: string | null;
+          offer_price_monthly?: number | null;
+          offer_price_yearly?: number | null;
+          price_monthly?: number;
+          price_yearly?: number | null;
+          storage_included_gb?: number | null;
+        };
+        Relationships: [];
+      };
+      pricing_cms: {
+        Row: {
+          data: Json;
+          id: string;
+          key: string;
+          updated_at: string;
+        };
+        Insert: {
+          data?: Json;
+          id?: string;
+          key: string;
+          updated_at?: string;
+        };
+        Update: {
+          data?: Json;
+          id?: string;
+          key?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      pricing_offers: {
+        Row: {
+          active: boolean;
+          badge_label: string;
+          banner_text: string;
+          code: string;
+          countdown_end_at: string | null;
+          created_at: string;
+          discount_percent: number;
+          id: string;
+        };
+        Insert: {
+          active?: boolean;
+          badge_label?: string;
+          banner_text: string;
+          code: string;
+          countdown_end_at?: string | null;
+          created_at?: string;
+          discount_percent?: number;
+          id?: string;
+        };
+        Update: {
+          active?: boolean;
+          badge_label?: string;
+          banner_text?: string;
+          code?: string;
+          countdown_end_at?: string | null;
+          created_at?: string;
+          discount_percent?: number;
+          id?: string;
+        };
+        Relationships: [];
+      };
+      pricing_rules: {
+        Row: {
+          billing_period: string;
+          country: string;
+          created_at: string;
+          currency: string;
+          id: string;
+          plan_code: string;
+          price: number;
+          updated_at: string;
+        };
+        Insert: {
+          billing_period: string;
+          country?: string;
+          created_at?: string;
+          currency?: string;
+          id?: string;
+          plan_code: string;
+          price: number;
+          updated_at?: string;
+        };
+        Update: {
+          billing_period?: string;
+          country?: string;
+          created_at?: string;
+          currency?: string;
+          id?: string;
+          plan_code?: string;
+          price?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       profiles: {
         Row: {
@@ -1306,12 +2245,50 @@ export type Database = {
           },
         ];
       };
+      project_team_members: {
+        Row: {
+          created_at: string;
+          id: string;
+          member_id: string;
+          project_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          member_id: string;
+          project_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          member_id?: string;
+          project_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_team_members_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: false;
+            referencedRelation: "team_members";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "project_team_members_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       projects: {
         Row: {
           accent: string;
           budget_inr: number;
+          client_pin: string;
           created_at: string;
           event_date: string | null;
+          event_id: string | null;
           event_type: Database["public"]["Enums"]["event_type_enum"];
           id: string;
           name: string;
@@ -1327,8 +2304,10 @@ export type Database = {
         Insert: {
           accent?: string;
           budget_inr?: number;
+          client_pin?: string;
           created_at?: string;
           event_date?: string | null;
+          event_id?: string | null;
           event_type?: Database["public"]["Enums"]["event_type_enum"];
           id?: string;
           name: string;
@@ -1344,8 +2323,10 @@ export type Database = {
         Update: {
           accent?: string;
           budget_inr?: number;
+          client_pin?: string;
           created_at?: string;
           event_date?: string | null;
+          event_id?: string | null;
           event_type?: Database["public"]["Enums"]["event_type_enum"];
           id?: string;
           name?: string;
@@ -1360,10 +2341,151 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "projects_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "projects_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      promotions: {
+        Row: {
+          allow_price_lock: boolean;
+          annual_discount: number | null;
+          applies_to: string[];
+          campaign_name: string;
+          created_at: string;
+          current_claims: number | null;
+          custom_price: Json | null;
+          discount_type: string;
+          discount_value: number;
+          end_date: string | null;
+          founder_limit: number | null;
+          id: string;
+          price_lock_months: number | null;
+          pricing_scope: string[];
+          priority: number;
+          show_badge: boolean;
+          show_banner: boolean;
+          show_countdown: boolean;
+          slug: string;
+          start_date: string | null;
+          status: string;
+          type: string;
+          updated_at: string;
+        };
+        Insert: {
+          allow_price_lock?: boolean;
+          annual_discount?: number | null;
+          applies_to: string[];
+          campaign_name: string;
+          created_at?: string;
+          current_claims?: number | null;
+          custom_price?: Json | null;
+          discount_type: string;
+          discount_value?: number;
+          end_date?: string | null;
+          founder_limit?: number | null;
+          id?: string;
+          price_lock_months?: number | null;
+          pricing_scope: string[];
+          priority?: number;
+          show_badge?: boolean;
+          show_banner?: boolean;
+          show_countdown?: boolean;
+          slug: string;
+          start_date?: string | null;
+          status?: string;
+          type: string;
+          updated_at?: string;
+        };
+        Update: {
+          allow_price_lock?: boolean;
+          annual_discount?: number | null;
+          applies_to?: string[];
+          campaign_name?: string;
+          created_at?: string;
+          current_claims?: number | null;
+          custom_price?: Json | null;
+          discount_type?: string;
+          discount_value?: number;
+          end_date?: string | null;
+          founder_limit?: number | null;
+          id?: string;
+          price_lock_months?: number | null;
+          pricing_scope?: string[];
+          priority?: number;
+          show_badge?: boolean;
+          show_banner?: boolean;
+          show_countdown?: boolean;
+          slug?: string;
+          start_date?: string | null;
+          status?: string;
+          type?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      purchases: {
+        Row: {
+          amount: number;
+          created_at: string;
+          currency: string;
+          granted_by: string | null;
+          id: string;
+          invoice_id: string | null;
+          item_type: string;
+          payment_method: string;
+          reason: string;
+          reference_number: string;
+          status: string;
+          studio_id: string | null;
+          user_id: string | null;
+        };
+        Insert: {
+          amount?: number;
+          created_at?: string;
+          currency?: string;
+          granted_by?: string | null;
+          id?: string;
+          invoice_id?: string | null;
+          item_type: string;
+          payment_method: string;
+          reason: string;
+          reference_number: string;
+          status?: string;
+          studio_id?: string | null;
+          user_id?: string | null;
+        };
+        Update: {
+          amount?: number;
+          created_at?: string;
+          currency?: string;
+          granted_by?: string | null;
+          id?: string;
+          invoice_id?: string | null;
+          item_type?: string;
+          payment_method?: string;
+          reason?: string;
+          reference_number?: string;
+          status?: string;
+          studio_id?: string | null;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "purchases_studio_id_fkey";
+            columns: ["studio_id"];
+            isOneToOne: false;
+            referencedRelation: "studios";
             referencedColumns: ["id"];
           },
         ];
@@ -1391,6 +2513,107 @@ export type Database = {
           window_start?: string;
         };
         Relationships: [];
+      };
+      role_module_overrides: {
+        Row: {
+          id: string;
+          module_code: string;
+          role: string;
+          state: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          module_code: string;
+          role: string;
+          state: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          module_code?: string;
+          role?: string;
+          state?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      role_permissions: {
+        Row: {
+          created_at: string;
+          id: string;
+          permission_id: string;
+          role_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          permission_id: string;
+          role_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          permission_id?: string;
+          role_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_permission_id_fkey";
+            columns: ["permission_id"];
+            isOneToOne: false;
+            referencedRelation: "permissions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "role_permissions_role_id_fkey";
+            columns: ["role_id"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      roles: {
+        Row: {
+          code: string;
+          created_at: string;
+          description: string | null;
+          id: string;
+          is_system: boolean;
+          name: string;
+          organization_id: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          code: string;
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          is_system?: boolean;
+          name: string;
+          organization_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          is_system?: boolean;
+          name?: string;
+          organization_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "roles_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       security_events: {
         Row: {
@@ -1687,6 +2910,66 @@ export type Database = {
           },
         ];
       };
+      storage_plans: {
+        Row: {
+          created_at: string;
+          id: string;
+          price_monthly: number;
+          size_gb: number;
+          tier_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          price_monthly: number;
+          size_gb: number;
+          tier_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          price_monthly?: number;
+          size_gb?: number;
+          tier_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      storage_pricing_packs: {
+        Row: {
+          active: boolean;
+          code: string;
+          created_at: string;
+          id: string;
+          name: string;
+          price_monthly: number;
+          price_yearly: number;
+          size_gb: number;
+        };
+        Insert: {
+          active?: boolean;
+          code: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+          price_monthly: number;
+          price_yearly: number;
+          size_gb: number;
+        };
+        Update: {
+          active?: boolean;
+          code?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+          price_monthly?: number;
+          price_yearly?: number;
+          size_gb?: number;
+        };
+        Relationships: [];
+      };
       storage_tier_rules: {
         Row: {
           created_at: string;
@@ -1767,6 +3050,38 @@ export type Database = {
           },
         ];
       };
+      studio_module_overrides: {
+        Row: {
+          id: string;
+          module_code: string;
+          state: string;
+          studio_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          module_code: string;
+          state: string;
+          studio_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          module_code?: string;
+          state?: string;
+          studio_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "studio_module_overrides_studio_id_fkey";
+            columns: ["studio_id"];
+            isOneToOne: false;
+            referencedRelation: "studios";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       studios: {
         Row: {
           created_at: string;
@@ -1809,61 +3124,43 @@ export type Database = {
         };
         Relationships: [];
       };
-      subscriptions: {
+      subscription_history: {
         Row: {
-          amount: number;
+          action: string;
           created_at: string;
           id: string;
-          plan: string;
-          renews_at: string | null;
-          status: string;
+          new_plan: string;
+          performed_by: string | null;
+          previous_plan: string | null;
+          reason: string;
           studio_id: string | null;
-          updated_at: string;
-          promotion_id: string | null;
-          original_price: number | null;
-          discount: number | null;
-          final_price: number | null;
-          founder_status: boolean | null;
-          subscription_date: string | null;
-          price_lock_expiry: string | null;
+          user_id: string | null;
         };
         Insert: {
-          amount?: number;
+          action: string;
           created_at?: string;
           id?: string;
-          plan: string;
-          renews_at?: string | null;
-          status?: string;
+          new_plan: string;
+          performed_by?: string | null;
+          previous_plan?: string | null;
+          reason: string;
           studio_id?: string | null;
-          updated_at?: string;
-          promotion_id?: string | null;
-          original_price?: number | null;
-          discount?: number | null;
-          final_price?: number | null;
-          founder_status?: boolean | null;
-          subscription_date?: string | null;
-          price_lock_expiry?: string | null;
+          user_id?: string | null;
         };
         Update: {
-          amount?: number;
+          action?: string;
           created_at?: string;
           id?: string;
-          plan?: string;
-          renews_at?: string | null;
-          status?: string;
+          new_plan?: string;
+          performed_by?: string | null;
+          previous_plan?: string | null;
+          reason?: string;
           studio_id?: string | null;
-          updated_at?: string;
-          promotion_id?: string | null;
-          original_price?: number | null;
-          discount?: number | null;
-          final_price?: number | null;
-          founder_status?: boolean | null;
-          subscription_date?: string | null;
-          price_lock_expiry?: string | null;
+          user_id?: string | null;
         };
         Relationships: [
           {
-            foreignKeyName: "subscriptions_studio_id_fkey";
+            foreignKeyName: "subscription_history_studio_id_fkey";
             columns: ["studio_id"];
             isOneToOne: false;
             referencedRelation: "studios";
@@ -1871,49 +3168,116 @@ export type Database = {
           },
         ];
       };
-      wedding_guests: {
+      subscription_limits: {
         Row: {
-          id: string;
-          invitation_account_id: string;
-          name: string;
-          email: string | null;
-          side: "Bride" | "Groom" | "Both";
-          rsvp_status: "Pending" | "Going" | "Not Going" | "Maybe";
-          food_preference: string | null;
-          notes: string | null;
           created_at: string;
+          id: string;
+          max_api_requests: number;
+          max_automation_runs: number;
+          max_clients: number;
+          max_events: number;
+          max_invitations: number;
+          max_organizations: number;
+          max_storage_mb: number;
+          max_team_members: number;
+          plan_code: string;
           updated_at: string;
         };
         Insert: {
-          id?: string;
-          invitation_account_id: string;
-          name: string;
-          email?: string | null;
-          side?: "Bride" | "Groom" | "Both";
-          rsvp_status?: "Pending" | "Going" | "Not Going" | "Maybe";
-          food_preference?: string | null;
-          notes?: string | null;
           created_at?: string;
+          id?: string;
+          max_api_requests?: number;
+          max_automation_runs?: number;
+          max_clients?: number;
+          max_events?: number;
+          max_invitations?: number;
+          max_organizations?: number;
+          max_storage_mb?: number;
+          max_team_members?: number;
+          plan_code: string;
           updated_at?: string;
         };
         Update: {
-          id?: string;
-          invitation_account_id?: string;
-          name?: string;
-          email?: string | null;
-          side?: "Bride" | "Groom" | "Both";
-          rsvp_status?: "Pending" | "Going" | "Not Going" | "Maybe";
-          food_preference?: string | null;
-          notes?: string | null;
           created_at?: string;
+          id?: string;
+          max_api_requests?: number;
+          max_automation_runs?: number;
+          max_clients?: number;
+          max_events?: number;
+          max_invitations?: number;
+          max_organizations?: number;
+          max_storage_mb?: number;
+          max_team_members?: number;
+          plan_code?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      subscriptions: {
+        Row: {
+          amount: number;
+          created_at: string;
+          discount: number | null;
+          final_price: number | null;
+          founder_status: boolean | null;
+          id: string;
+          original_price: number | null;
+          plan: string;
+          price_lock_expiry: string | null;
+          promotion_id: string | null;
+          renews_at: string | null;
+          status: string;
+          studio_id: string | null;
+          subscription_date: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          amount?: number;
+          created_at?: string;
+          discount?: number | null;
+          final_price?: number | null;
+          founder_status?: boolean | null;
+          id?: string;
+          original_price?: number | null;
+          plan: string;
+          price_lock_expiry?: string | null;
+          promotion_id?: string | null;
+          renews_at?: string | null;
+          status?: string;
+          studio_id?: string | null;
+          subscription_date?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          amount?: number;
+          created_at?: string;
+          discount?: number | null;
+          final_price?: number | null;
+          founder_status?: boolean | null;
+          id?: string;
+          original_price?: number | null;
+          plan?: string;
+          price_lock_expiry?: string | null;
+          promotion_id?: string | null;
+          renews_at?: string | null;
+          status?: string;
+          studio_id?: string | null;
+          subscription_date?: string | null;
           updated_at?: string;
         };
         Relationships: [
           {
-            foreignKeyName: "wedding_guests_invitation_account_id_fkey";
-            columns: ["invitation_account_id"];
+            foreignKeyName: "subscriptions_promotion_id_fkey";
+            columns: ["promotion_id"];
             isOneToOne: false;
-            referencedRelation: "invitation_accounts";
+            referencedRelation: "promotions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "subscriptions_studio_id_fkey";
+            columns: ["studio_id"];
+            isOneToOne: false;
+            referencedRelation: "studios";
             referencedColumns: ["id"];
           },
         ];
@@ -2111,6 +3475,128 @@ export type Database = {
         };
         Relationships: [];
       };
+      trusted_devices: {
+        Row: {
+          created_at: string;
+          device_key: string;
+          device_name: string | null;
+          id: string;
+          last_used_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          device_key: string;
+          device_name?: string | null;
+          id?: string;
+          last_used_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          device_key?: string;
+          device_name?: string | null;
+          id?: string;
+          last_used_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      usage_tracking: {
+        Row: {
+          api_requests: number;
+          automation_runs: number;
+          created_at: string;
+          id: string;
+          invitations_created: number;
+          month: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          api_requests?: number;
+          automation_runs?: number;
+          created_at?: string;
+          id?: string;
+          invitations_created?: number;
+          month: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          api_requests?: number;
+          automation_runs?: number;
+          created_at?: string;
+          id?: string;
+          invitations_created?: number;
+          month?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      user_module_overrides: {
+        Row: {
+          id: string;
+          module_code: string;
+          state: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          id?: string;
+          module_code: string;
+          state: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          module_code?: string;
+          state?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      user_module_permissions: {
+        Row: {
+          created_at: string;
+          enabled: boolean;
+          id: string;
+          module_code: string;
+          organization_id: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          enabled?: boolean;
+          id?: string;
+          module_code: string;
+          organization_id?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          enabled?: boolean;
+          id?: string;
+          module_code?: string;
+          organization_id?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_module_permissions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       user_roles: {
         Row: {
           id: string;
@@ -2125,6 +3611,48 @@ export type Database = {
         Update: {
           id?: string;
           role?: Database["public"]["Enums"]["app_role"];
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      user_sessions: {
+        Row: {
+          browser: string | null;
+          created_at: string;
+          device_name: string | null;
+          id: string;
+          ip_address: string | null;
+          last_activity: string;
+          location: string | null;
+          os: string | null;
+          revoked: boolean;
+          session_id: string;
+          user_id: string;
+        };
+        Insert: {
+          browser?: string | null;
+          created_at?: string;
+          device_name?: string | null;
+          id?: string;
+          ip_address?: string | null;
+          last_activity?: string;
+          location?: string | null;
+          os?: string | null;
+          revoked?: boolean;
+          session_id: string;
+          user_id: string;
+        };
+        Update: {
+          browser?: string | null;
+          created_at?: string;
+          device_name?: string | null;
+          id?: string;
+          ip_address?: string | null;
+          last_activity?: string;
+          location?: string | null;
+          os?: string | null;
+          revoked?: boolean;
+          session_id?: string;
           user_id?: string;
         };
         Relationships: [];
@@ -2166,6 +3694,53 @@ export type Database = {
             columns: ["vendor_id"];
             isOneToOne: false;
             referencedRelation: "marketplace_vendors";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      wedding_guests: {
+        Row: {
+          created_at: string;
+          email: string | null;
+          food_preference: string | null;
+          id: string;
+          invitation_account_id: string;
+          name: string;
+          notes: string | null;
+          rsvp_status: string;
+          side: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          email?: string | null;
+          food_preference?: string | null;
+          id?: string;
+          invitation_account_id: string;
+          name: string;
+          notes?: string | null;
+          rsvp_status?: string;
+          side?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string | null;
+          food_preference?: string | null;
+          id?: string;
+          invitation_account_id?: string;
+          name?: string;
+          notes?: string | null;
+          rsvp_status?: string;
+          side?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "wedding_guests_invitation_account_id_fkey";
+            columns: ["invitation_account_id"];
+            isOneToOne: false;
+            referencedRelation: "invitation_accounts";
             referencedColumns: ["id"];
           },
         ];
@@ -2276,212 +3851,17 @@ export type Database = {
           },
         ];
       };
-      pricing_rules: {
-        Row: {
-          id: string;
-          plan_code: string;
-          billing_period: string;
-          price: number;
-          currency: string;
-          country: string;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          plan_code: string;
-          billing_period: string;
-          price: number;
-          currency?: string;
-          country?: string;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          plan_code?: string;
-          billing_period?: string;
-          price?: number;
-          currency?: string;
-          country?: string;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      feature_flags: {
-        Row: {
-          id: string;
-          flag_name: string;
-          is_enabled: boolean;
-          description: string | null;
-          applies_to_plans: string[];
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          flag_name: string;
-          is_enabled?: boolean;
-          description?: string | null;
-          applies_to_plans?: string[];
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          flag_name?: string;
-          is_enabled?: boolean;
-          description?: string | null;
-          applies_to_plans?: string[];
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      subscription_limits: {
-        Row: {
-          id: string;
-          plan_code: string;
-          max_organizations: number;
-          max_team_members: number;
-          max_clients: number;
-          max_events: number;
-          max_storage_mb: number;
-          max_invitations: number;
-          max_automation_runs: number;
-          max_api_requests: number;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          plan_code: string;
-          max_organizations?: number;
-          max_team_members?: number;
-          max_clients?: number;
-          max_events?: number;
-          max_storage_mb?: number;
-          max_invitations?: number;
-          max_automation_runs?: number;
-          max_api_requests?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          plan_code?: string;
-          max_organizations?: number;
-          max_team_members?: number;
-          max_clients?: number;
-          max_events?: number;
-          max_storage_mb?: number;
-          max_invitations?: number;
-          max_automation_runs?: number;
-          max_api_requests?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      storage_plans: {
-        Row: {
-          id: string;
-          tier_id: string;
-          size_gb: number;
-          price_monthly: number;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          tier_id: string;
-          size_gb: number;
-          price_monthly: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          tier_id?: string;
-          size_gb?: number;
-          price_monthly?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      coupon_codes: {
-        Row: {
-          id: string;
-          code: string;
-          discount_type: string;
-          discount_value: number;
-          max_redemptions: number | null;
-          redemptions_count: number;
-          expires_at: string | null;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          code: string;
-          discount_type: string;
-          discount_value: number;
-          max_redemptions?: number | null;
-          redemptions_count?: number;
-          expires_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          code?: string;
-          discount_type?: string;
-          discount_value?: number;
-          max_redemptions?: number | null;
-          redemptions_count?: number;
-          expires_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      usage_tracking: {
-        Row: {
-          id: string;
-          organization_id: string;
-          month: string;
-          automation_runs: number;
-          api_requests: number;
-          invitations_created: number;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          month: string;
-          automation_runs?: number;
-          api_requests?: number;
-          invitations_created?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          month?: string;
-          automation_runs?: number;
-          api_requests?: number;
-          invitations_created?: number;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
     };
     Functions: {
+      acting_uid: { Args: never; Returns: string };
+      bump_founder_claim: {
+        Args: { promo_slug: string };
+        Returns: {
+          cap_reached: boolean;
+          current_claims: number;
+          founder_limit: number;
+        }[];
+      };
       claim_jobs: {
         Args: { _kinds: string[]; _lease_seconds?: number; _limit: number };
         Returns: {
@@ -2561,6 +3941,7 @@ export type Database = {
         }[];
       };
       rl_prune: { Args: never; Returns: number };
+      slugify: { Args: { value: string }; Returns: string };
     };
     Enums: {
       app_role: "superadmin" | "admin" | "staff" | "photographer" | "client" | "vendor";
@@ -2724,6 +4105,9 @@ export type CompositeTypes<
     : never;
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: ["superadmin", "admin", "staff", "photographer", "client", "vendor"],

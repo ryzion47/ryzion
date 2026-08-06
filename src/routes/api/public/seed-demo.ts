@@ -135,10 +135,7 @@ async function handle() {
     org = created;
   } else {
     // Enforce studio plan to guarantee CRM permissions are enabled
-    await supabaseAdmin
-      .from("organizations")
-      .update({ plan: "studio" })
-      .eq("id", org.id);
+    await supabaseAdmin.from("organizations").update({ plan: "studio" }).eq("id", org.id);
   }
 
   // 2. Setup default CRM pipeline and stages for this organization
@@ -186,16 +183,14 @@ async function handle() {
     console.error("Warning: failed to clear crm_stages: ", stageDelErr.message);
   }
 
-  const { error: stageInsErr } = await supabaseAdmin
-    .from("crm_stages")
-    .insert(
-      DEFAULT_STAGES.map((s) => ({
-        ...s,
-        pipeline_id: pipeline!.id,
-        owner_id: ownerUserId!,
-        organization_id: org!.id,
-      }))
-    );
+  const { error: stageInsErr } = await supabaseAdmin.from("crm_stages").insert(
+    DEFAULT_STAGES.map((s) => ({
+      ...s,
+      pipeline_id: pipeline!.id,
+      owner_id: ownerUserId!,
+      organization_id: org!.id,
+    })),
+  );
 
   if (stageInsErr) {
     throw new Error(`Failed to seed default stages: ${stageInsErr.message}`);
@@ -236,7 +231,7 @@ async function handle() {
     });
 
     // Assign Role in user_roles
-    let { data: hasRole } = await supabaseAdmin
+    const { data: hasRole } = await supabaseAdmin
       .from("user_roles")
       .select("role")
       .eq("user_id", existing.id)
@@ -244,20 +239,19 @@ async function handle() {
       .maybeSingle();
 
     if (!hasRole) {
-      await supabaseAdmin
-        .from("user_roles")
-        .insert({ user_id: existing.id, role: u.role });
+      await supabaseAdmin.from("user_roles").insert({ user_id: existing.id, role: u.role });
     }
 
     // Link Studio users as organization members
     if (isStudioMember) {
-      let orgRole: "owner" | "admin" | "manager" | "photographer" | "editor" | "employee" = "employee";
+      let orgRole: "owner" | "admin" | "manager" | "photographer" | "editor" | "employee" =
+        "employee";
       if (u.email === "studio@demo.com") orgRole = "owner";
       else if (u.email === "priya@demo.com") orgRole = "admin";
       else if (u.email === "vikram@demo.com") orgRole = "photographer";
       else if (u.email === "suresh@demo.com") orgRole = "manager"; // Staff mapped to Manager role for workspace operations
 
-      let { data: hasMem } = await supabaseAdmin
+      const { data: hasMem } = await supabaseAdmin
         .from("organization_members")
         .select("id")
         .eq("organization_id", org.id)
@@ -265,14 +259,12 @@ async function handle() {
         .maybeSingle();
 
       if (!hasMem) {
-        await supabaseAdmin
-          .from("organization_members")
-          .insert({
-            organization_id: org.id,
-            user_id: existing.id,
-            role: orgRole,
-            accepted_at: new Date().toISOString(),
-          });
+        await supabaseAdmin.from("organization_members").insert({
+          organization_id: org.id,
+          user_id: existing.id,
+          role: orgRole,
+          accepted_at: new Date().toISOString(),
+        });
       } else {
         await supabaseAdmin
           .from("organization_members")

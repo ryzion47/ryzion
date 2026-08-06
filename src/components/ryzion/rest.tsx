@@ -132,7 +132,9 @@ export function Pricing() {
               </div>
               <h3 className="mt-4 text-2xl font-semibold">Creative & Agency Suite</h3>
               <p className="mt-3 text-white/70 text-sm leading-relaxed">
-                Complete Event Operating System. Built for wedding planners, event planners, photography studios, videographers, decorators, agencies, freelancers and event companies.
+                Complete Event Operating System. Built for wedding planners, event planners,
+                photography studios, videographers, decorators, agencies, freelancers and event
+                companies.
               </p>
               <div className="mt-6 flex items-baseline gap-2">
                 <span className="text-sm text-white/50 font-medium">Starting at</span>
@@ -410,7 +412,8 @@ export function FinalCTA() {
         </motion.div>
 
         <p className="mt-8 text-[12px] text-white/40">
-          Risk-free 30-day money-back guarantee · No credit card required to explore · Cancel anytime
+          Risk-free 30-day money-back guarantee · No credit card required to explore · Cancel
+          anytime
         </p>
       </div>
     </section>

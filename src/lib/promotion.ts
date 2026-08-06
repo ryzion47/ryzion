@@ -2,7 +2,12 @@
  * Ryzion Centralized Promotion Engine (V3)
  */
 
-import { PERSONAL_PLANS, BUSINESS_PLANS, PersonalPlanConfig, BusinessPlanConfig } from "./pricing.config";
+import {
+  PERSONAL_PLANS,
+  BUSINESS_PLANS,
+  PersonalPlanConfig,
+  BusinessPlanConfig,
+} from "./pricing.config";
 
 export interface Promotion {
   id: string;
@@ -64,8 +69,8 @@ export const ACTIVE_PROMOTIONS: Promotion[] = [
     custom_price: {
       starter: 399,
       premium: 699,
-      creator: 499,
-      studio: 999,
+      creator: 998,
+      studio: 1498,
       growth: 1999,
     },
     annual_discount: 25, // 25% for Founding Members
@@ -96,9 +101,7 @@ export function resolvePromotion(
   }
 
   const isOneTime = personalPlan !== undefined;
-  const originalBase = isOneTime
-    ? personalPlan.price
-    : businessPlan!.priceMonthly;
+  const originalBase = isOneTime ? personalPlan.price : businessPlan!.priceMonthly;
 
   if (originalBase === -1) {
     // Custom/Enterprise pricing
@@ -123,7 +126,7 @@ export function resolvePromotion(
     }
     return {
       originalPrice: billingPeriod === "yearly" ? originalBase * 12 : originalBase,
-      discountAmount: billingPeriod === "yearly" ? (originalBase * 12) - Math.round(basePrice) : 0,
+      discountAmount: billingPeriod === "yearly" ? originalBase * 12 - Math.round(basePrice) : 0,
       finalPrice: Math.round(basePrice),
       promotionApplied: null,
       annualDiscountApplied: annualDisc,
@@ -160,10 +163,14 @@ export function resolvePromotion(
   // 4. Calculate pricing
   let originalPrice = originalBase;
   let finalPrice = originalBase;
-  let annualDiscountApplied = billingPeriod === "yearly" ? (appliedPromo?.annual_discount ?? 20) : 0;
+  const annualDiscountApplied =
+    billingPeriod === "yearly" ? (appliedPromo?.annual_discount ?? 20) : 0;
 
   if (appliedPromo) {
-    if (appliedPromo.discount_type === "custom_price" && appliedPromo.custom_price?.[planId] !== undefined) {
+    if (
+      appliedPromo.discount_type === "custom_price" &&
+      appliedPromo.custom_price?.[planId] !== undefined
+    ) {
       finalPrice = appliedPromo.custom_price[planId];
     } else if (appliedPromo.discount_type === "percentage") {
       finalPrice = originalPrice - (originalPrice * appliedPromo.discount_value) / 100;
@@ -177,10 +184,10 @@ export function resolvePromotion(
     // Original price for yearly is monthly * 12 (with standard 20% discount if no promo)
     const monthlyBase = finalPrice;
     originalPrice = originalBase * 12; // true original yearly price
-    
+
     // Apply annual discount
     const standardDiscount = appliedPromo?.annual_discount ?? 20;
-    finalPrice = (monthlyBase * 12) * (1 - standardDiscount / 100);
+    finalPrice = monthlyBase * 12 * (1 - standardDiscount / 100);
   }
 
   const discountAmount = originalPrice - finalPrice;

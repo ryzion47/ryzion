@@ -281,7 +281,8 @@ export function BuilderPage() {
   };
   const toggleHidden = (id: string) => {
     const n = new Set(hidden);
-    n.has(id) ? n.delete(id) : n.add(id);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
     setHidden(n);
   };
 
@@ -289,7 +290,8 @@ export function BuilderPage() {
     const h = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        e.shiftKey ? redo() : undo();
+        if (e.shiftKey) redo();
+        else undo();
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();

@@ -89,7 +89,7 @@ type CreateUserInput = {
 
 export const adminCreateUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: CreateUserInput) => {
+  .validator((data: CreateUserInput) => {
     if (!data.email || !data.password) throw new Error("Email and password required");
     if (data.password.length < 8) throw new Error("Password must be at least 8 chars");
     if (data.role && !ALLOWED_ROLES.includes(data.role)) throw new Error("Invalid role");
@@ -160,7 +160,7 @@ export const adminCreateUser = createServerFn({ method: "POST" })
 
 export const adminInviteUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { email: string; role?: AppRole }) => {
+  .validator((data: { email: string; role?: AppRole }) => {
     if (!data.email) throw new Error("Email required");
     if (data.role && !ALLOWED_ROLES.includes(data.role)) throw new Error("Invalid role");
     return data;
@@ -196,7 +196,7 @@ export const adminInviteUser = createServerFn({ method: "POST" })
 
 export const adminSuspendUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => data)
+  .validator((data: { userId: string }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -208,7 +208,7 @@ export const adminSuspendUser = createServerFn({ method: "POST" })
 
 export const adminUnsuspendUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => data)
+  .validator((data: { userId: string }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -225,7 +225,7 @@ export const adminUnsuspendUser = createServerFn({ method: "POST" })
 
 export const adminResetPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { email: string }) => data)
+  .validator((data: { email: string }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -239,7 +239,7 @@ export const adminResetPassword = createServerFn({ method: "POST" })
 
 export const adminSetRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string; role: AppRole }) => {
+  .validator((data: { userId: string; role: AppRole }) => {
     if (!ALLOWED_ROLES.includes(data.role)) throw new Error("Invalid role");
     return data;
   })
@@ -256,7 +256,7 @@ export const adminSetRole = createServerFn({ method: "POST" })
 
 export const adminSoftDeleteUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => data)
+  .validator((data: { userId: string }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     if (data.userId === context.userId) throw new Error("Cannot delete yourself");
@@ -272,7 +272,7 @@ export const adminSoftDeleteUser = createServerFn({ method: "POST" })
 
 export const adminRestoreUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => data)
+  .validator((data: { userId: string }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -289,7 +289,7 @@ export const adminRestoreUser = createServerFn({ method: "POST" })
 
 export const adminForceLogout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => data)
+  .validator((data: { userId: string }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

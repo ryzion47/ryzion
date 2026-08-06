@@ -22,7 +22,14 @@ import {
   Check,
   Loader2,
 } from "lucide-react";
-import { createLead, deleteLead, getCrmBoard, moveLead, updateLead, convertLeadToClient } from "@/lib/crm.functions";
+import {
+  createLead,
+  deleteLead,
+  getCrmBoard,
+  moveLead,
+  updateLead,
+  convertLeadToClient,
+} from "@/lib/crm.functions";
 
 type Stage = {
   id: string;
@@ -652,9 +659,12 @@ function LeadDrawer({
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-[12.5px] font-semibold text-emerald-400">Converted to Client</div>
+                  <div className="text-[12.5px] font-semibold text-emerald-400">
+                    Converted to Client
+                  </div>
                   <p className="mt-0.5 text-[11px] text-white/40 leading-relaxed">
-                    This lead is linked to an active client user profile. They can sign in to their portal page.
+                    This lead is linked to an active client user profile. They can sign in to their
+                    portal page.
                   </p>
                 </div>
               </div>
@@ -696,7 +706,9 @@ function LeadDrawer({
                 animate={{ opacity: 1, height: "auto" }}
                 className="space-y-3.5 bg-white/[0.02] border border-white/5 rounded-xl p-4"
               >
-                <div className="text-[12px] font-semibold text-white/90">Convert to Client Account</div>
+                <div className="text-[12px] font-semibold text-white/90">
+                  Convert to Client Account
+                </div>
                 <div className="space-y-3">
                   <div>
                     <label className="block text-[9.5px] font-medium text-white/40 uppercase mb-1">

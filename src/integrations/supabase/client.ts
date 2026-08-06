@@ -33,15 +33,15 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 function getCookieDomain() {
   if (typeof window === "undefined") return undefined;
   const host = window.location.hostname.toLowerCase();
-  
+
   if (host === "localhost" || host === "127.0.0.1" || host.includes("localhost")) {
     return ".localhost";
   }
-  
+
   if (host.endsWith("ryzion.site")) {
     return ".ryzion.site";
   }
-  
+
   const parts = host.split(".");
   if (parts.length > 2) {
     return "." + parts.slice(-2).join(".");
@@ -52,12 +52,12 @@ function getCookieDomain() {
 const cookieStorage = {
   getItem: (key: string) => {
     if (typeof document === "undefined") return null;
-    const match = document.cookie.match(new RegExp('(^|;\\s*)' + key + '=([^;]*)'));
+    const match = document.cookie.match(new RegExp("(^|;\\s*)" + key + "=([^;]*)"));
     return match ? decodeURIComponent(match[2]) : null;
   },
   setItem: (key: string, value: string) => {
     if (typeof document === "undefined") return;
-    
+
     // Trim the session payload to keep it under 4KB (Google OAuth contains large metadata)
     let cookieValue = value;
     try {
@@ -89,7 +89,7 @@ const cookieStorage = {
     const domainStr = domain ? `; domain=${domain}` : "";
     const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
     document.cookie = `${key}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT${domainStr}; SameSite=Lax${secureFlag}`;
-  }
+  },
 };
 
 function createSupabaseClient() {

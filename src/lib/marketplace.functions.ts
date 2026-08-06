@@ -32,9 +32,7 @@ export type Quote = {
 
 export const listVendors = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (d: { category?: string; search?: string; onlyPro?: boolean } | undefined) => d ?? {},
-  )
+  .validator((d: { category?: string; search?: string; onlyPro?: boolean } | undefined) => d ?? {})
   .handler(async ({ data, context }) => {
     let q = context.supabase.from("marketplace_vendors").select("*").eq("status", "active");
     if (data.category) q = q.eq("category", data.category);
@@ -63,7 +61,7 @@ export const listCategories = createServerFn({ method: "GET" })
 
 export const requestQuote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (d: { vendor_id: string; event_date?: string; budget?: number; message?: string }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -84,7 +82,7 @@ export const requestQuote = createServerFn({ method: "POST" })
 
 export const upsertMyVendor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: Partial<Vendor> & { name: string; category: string }) => d)
+  .validator((d: Partial<Vendor> & { name: string; category: string }) => d)
   .handler(async ({ data, context }) => {
     const { data: existing } = await context.supabase
       .from("marketplace_vendors")
@@ -159,7 +157,7 @@ export const listMyQuotes = createServerFn({ method: "GET" })
 
 export const updateQuoteStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { quote_id: string; status: "pending" | "accepted" | "declined" }) => d)
+  .validator((d: { quote_id: string; status: "pending" | "accepted" | "declined" }) => d)
   .handler(async ({ data, context }) => {
     const { data: mine } = await context.supabase
       .from("marketplace_vendors")

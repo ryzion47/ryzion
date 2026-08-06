@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
       let validator: any = null;
       const builder = {
         middleware: vi.fn().mockImplementation(() => builder),
-        inputValidator: vi.fn().mockImplementation((val) => {
+        validator: vi.fn().mockImplementation((val) => {
           validator = val;
           return builder;
         }),
@@ -45,6 +45,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         neq: vi.fn().mockReturnThis(),
+        // Without .or() the builder threw, so checkSlugAvailability fell into its
+        // legacy `slug` branch and read r.slug from fixtures keyed public_slug —
+        // takenSet came out empty and taken suggestions were offered back.
+        or: vi.fn().mockReturnThis(),
         in: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         maybeSingle: mockSingle,
@@ -197,7 +201,10 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
   });
 
   describe("Wedding Guest List & RSVP Server Functions Tests", () => {
-    vi.mocked(mockSingle).mockResolvedValue({ data: { id: "mock-id", name: "mock-id", rsvp_status: "Going" }, error: null });
+    vi.mocked(mockSingle).mockResolvedValue({
+      data: { id: "mock-id", name: "mock-id", rsvp_status: "Going" },
+      error: null,
+    });
 
     test("getInvitationGuests resolves guests successfully", async () => {
       const res = await getInvitationGuests();

@@ -3,7 +3,18 @@ import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
 import { Layout } from "./shell";
 import { listInvites, createInvite, updateInvite, deleteInvite } from "@/lib/invites.functions";
-import { Sparkles, Send, Eye, Copy, Plus, Trash2, Loader2, Save, ExternalLink, Lock } from "lucide-react";
+import {
+  Sparkles,
+  Send,
+  Eye,
+  Copy,
+  Plus,
+  Trash2,
+  Loader2,
+  Save,
+  ExternalLink,
+  Lock,
+} from "lucide-react";
 import { getClientLead } from "@/lib/crm.functions";
 import { toast } from "sonner";
 
@@ -168,9 +179,12 @@ export function InvitesPage() {
           <div className="flex items-start gap-3">
             <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-semibold text-white/95">Premium Invitation Features Locked</h4>
+              <h4 className="text-sm font-semibold text-white/95">
+                Premium Invitation Features Locked
+              </h4>
               <p className="text-xs text-white/50 mt-0.5">
-                Unlock self-service invitations, RSVP management, and website builder publishing for ₹999 on your Client Portal.
+                Unlock self-service invitations, RSVP management, and website builder publishing for
+                ₹999 on your Client Portal.
               </p>
             </div>
           </div>
@@ -279,7 +293,9 @@ export function InvitesPage() {
           </div>
 
           {active && (
-            <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
+            <div
+              className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}
+            >
               <div className="mb-3 text-[11px] uppercase tracking-widest text-white/40">
                 Template
               </div>
@@ -349,7 +365,9 @@ export function InvitesPage() {
         <div className="space-y-4">
           {active ? (
             <>
-              <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
+              <div
+                className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}
+              >
                 <div className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
                   <Save className="h-3 w-3" />
                   Details
@@ -381,7 +399,12 @@ export function InvitesPage() {
                       className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none focus:border-[var(--op-brand)]/50 disabled:opacity-50"
                     />
                   </div>
-                  <Field label="Venue" value={active.venue} disabled={isLocked} onCommit={(v) => patch({ venue: v })} />
+                  <Field
+                    label="Venue"
+                    value={active.venue}
+                    disabled={isLocked}
+                    onCommit={(v) => patch({ venue: v })}
+                  />
                   <Field
                     label="RSVP slug"
                     value={active.rsvp_slug}
@@ -405,7 +428,9 @@ export function InvitesPage() {
                 </div>
               </div>
 
-              <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
+              <div
+                className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}
+              >
                 <div className="mb-3 flex items-center justify-between text-[11px] uppercase tracking-widest text-white/40">
                   <span>Delivery</span>
                   <span>

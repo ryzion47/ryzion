@@ -22,13 +22,15 @@ export const Route = createFileRoute("/api/public/health")({
           process.env.SUPABASE_PUBLISHABLE_KEY ||
           process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
           import.meta.env.VITE_SUPABASE_ANON_KEY;
+        // service_role is used server-side only so DB probes bypass RLS
+        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         checks.env = { ok: !!url && !!anonKey };
 
-        // 2. DB round-trip
+        // 2. DB round-trip (use service_role so RLS doesn't mask reachability)
         let sb: ReturnType<typeof createClient> | null = null;
         try {
           const t0 = performance.now();
-          sb = createClient(url!, anonKey!, {
+          sb = createClient(url!, serviceKey ?? anonKey!, {
             auth: { persistSession: false, autoRefreshToken: false },
           });
           const { error } = await sb
@@ -37,7 +39,7 @@ export const Route = createFileRoute("/api/public/health")({
             .limit(1);
           checks.database = {
             ok: !error,
-            detail: error?.message,
+            detail: error?.message || undefined,
             ms: Math.round(performance.now() - t0),
           };
         } catch (e) {
@@ -54,7 +56,7 @@ export const Route = createFileRoute("/api/public/health")({
               .limit(1);
             checks.rate_limits = {
               ok: !error,
-              detail: error?.message,
+              detail: error?.message || undefined,
               ms: Math.round(performance.now() - t0),
             };
           } catch (e) {

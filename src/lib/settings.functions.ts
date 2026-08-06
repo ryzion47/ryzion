@@ -26,7 +26,7 @@ export const getStudioSettings = createServerFn({ method: "GET" })
 
 export const updateStudioSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         studio: z.string().max(120).optional(),
@@ -52,7 +52,7 @@ export const updateStudioSettings = createServerFn({ method: "POST" })
 
 export const updatePreferences = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ preferences: PreferencesSchema }).parse(d))
+  .validator((d) => z.object({ preferences: PreferencesSchema }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("profiles")
@@ -87,11 +87,94 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     return { plan: org.plan || "FREE" };
   });
 
+export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ plan: z.string(), billing: z.enum(["monthly", "yearly"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const amount = pricing.finalPrice;
+
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+
+    try {
+      const auth =
+        typeof btoa !== "undefined"
+          ? btoa(`${keyId}:${keySecret}`)
+          : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100),
+          currency: "INR",
+          receipt: `upg_${Math.random().toString(36).substring(2, 10)}`,
+        }),
+      });
+      if (response.ok) {
+        const rzpOrder = await response.json();
+        if (rzpOrder?.id) {
+          razorpayOrderId = rzpOrder.id;
+        }
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay upgrade order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
+      }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
+    }
+
+    return {
+      razorpayOrderId,
+      amount,
+      razorpayKeyId: keyId,
+    };
+  });
+
 export const updateSubscriptionPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ plan: z.string() }).parse(d))
+  .validator((d) =>
+    z
+      .object({
+        plan: z.string(),
+        billing: z.enum(["monthly", "yearly"]),
+        orderId: z.string(),
+        razorpayPaymentId: z.string(),
+        razorpaySignature: z.string(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    // 1. Verify Razorpay signature — signature is ALWAYS required (no dev bypass)
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keySecret } = assertPaymentEnv();
+
+    if (!data.razorpaySignature) {
+      throw new Error("Missing payment signature for verification");
+    }
+    const crypto = await import("crypto");
+    const expectedSignature = crypto
+      .createHmac("sha256", keySecret)
+      .update(data.orderId + "|" + data.razorpayPaymentId)
+      .digest("hex");
+    if (expectedSignature !== data.razorpaySignature) {
+      throw new Error("Payment signature verification failed");
+    }
+
     const { data: profile, error: pErr } = await supabase
       .from("profiles")
       .select("email, current_organization_id")
@@ -104,58 +187,85 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const orgId = profile.current_organization_id;
     const planUpper = data.plan.toUpperCase();
 
-    // 1. Update organization & studio tables
+    // 2. Update organization & studio tables
     const { error: uErr } = await supabase
       .from("organizations")
-      .update({ plan: planUpper })
+      .update({
+        plan: planUpper,
+        settings: {
+          is_paid: true,
+        },
+      })
       .eq("id", orgId);
     if (uErr) {
       throw new Error(`Failed to update organization plan: ${uErr.message}`);
     }
 
     try {
-      await supabase
-        .from("studios")
-        .update({ plan: planUpper })
-        .eq("id", orgId);
+      await supabase.from("studios").update({ plan: planUpper }).eq("id", orgId);
     } catch {
       /* ignore */
     }
 
-    // 2. Resolve plan pricing
-    const prices: Record<string, number> = {
-      CREATOR: 374,
-      STUDIO: 749,
-      GROWTH: 1499,
-      ENTERPRISE: 9999,
-    };
-    const finalPrice = prices[planUpper] ?? 0;
+    // 3. Resolve plan pricing dynamically using promotion module
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const finalPrice = pricing.finalPrice;
 
-    // 3. Upsert Active Subscription Record
+    // 4. Upsert Active Subscription Record
     const { data: existingSub } = await supabase
       .from("subscriptions")
       .select("id")
       .eq("studio_id", orgId)
       .maybeSingle();
 
-    const subPayload = {
+    const fullSubPayload = {
       studio_id: orgId,
       plan: planUpper,
       status: "Active",
-      renews_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      renews_at: new Date(
+        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
+      ).toISOString(),
       updated_at: new Date().toISOString(),
       amount: finalPrice,
       original_price: finalPrice,
-      discount: 0,
+      discount: pricing.originalPrice - finalPrice,
       final_price: finalPrice,
-      founder_status: true,
+      founder_status: pricing.founderStatus,
       subscription_date: new Date().toISOString(),
     };
 
-    if (existingSub) {
-      await supabase.from("subscriptions").update(subPayload).eq("id", existingSub.id);
-    } else {
-      await supabase.from("subscriptions").insert(subPayload);
+    // Fallback payload without promotion columns for environments where
+    // migration 20260722120000_promotions_and_billing.sql hasn't been applied yet.
+    const basicSubPayload = {
+      studio_id: orgId,
+      plan: planUpper,
+      status: "Active",
+      renews_at: fullSubPayload.renews_at,
+      updated_at: fullSubPayload.updated_at,
+      amount: finalPrice,
+    };
+
+    async function persistSub(payload: any) {
+      if (existingSub) {
+        return supabase.from("subscriptions").update(payload).eq("id", existingSub.id);
+      }
+      return supabase.from("subscriptions").insert(payload);
+    }
+
+    let subRes = await persistSub(fullSubPayload);
+    if (subRes.error && /column .* does not exist|Could not find the/i.test(subRes.error.message)) {
+      console.warn(
+        "[subscriptions] promotion columns missing; falling back to basic payload:",
+        subRes.error.message,
+      );
+      subRes = await persistSub(basicSubPayload);
+    }
+    if (subRes.error) {
+      console.error("[subscriptions] insert/update failed:", subRes.error);
+      throw new Error(`Failed to persist subscription: ${subRes.error.message}`);
     }
 
     // 4. Sync selected_plan in invitation_accounts

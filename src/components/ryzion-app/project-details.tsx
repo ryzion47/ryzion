@@ -62,7 +62,9 @@ function parseProjectNotes(notesStr: string | null) {
     if (parsed && typeof parsed === "object" && ("schedule" in parsed || "quote_url" in parsed)) {
       return parsed;
     }
-  } catch {}
+  } catch {
+    // notes is free-form text; unparseable content just means "no structured notes"
+  }
   return null;
 }
 
@@ -392,7 +394,10 @@ export function ProjectDetailsPage() {
     e.preventDefault();
     const updated = {
       ...notesData,
-      schedule: [...notesData.schedule, { name: schedName, time: schedTime, details: schedDetails }],
+      schedule: [
+        ...notesData.schedule,
+        { name: schedName, time: schedTime, details: schedDetails },
+      ],
     };
     saveNotesData(updated);
     setSchedName("");
@@ -422,7 +427,13 @@ export function ProjectDetailsPage() {
         ...notesData.payments,
         splits: [
           ...notesData.payments.splits,
-          { label: payLabel, amount: amountNum, due_date: payDueDate, mode: "—", status: "Pending" },
+          {
+            label: payLabel,
+            amount: amountNum,
+            due_date: payDueDate,
+            mode: "—",
+            status: "Pending",
+          },
         ],
       },
     };
@@ -501,21 +512,30 @@ export function ProjectDetailsPage() {
 
       {/* Tabs */}
       <div className="mb-6 flex overflow-x-auto border-b border-white/10 scrollbar-none">
-        {(["overview", "schedule", "quote", "deliverables", "payments", "team", "photos", "calendar"] as const).map(
-          (tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors border-b-2 capitalize ${
-                activeTab === tab
-                  ? "border-white text-white"
-                  : "border-transparent text-white/40 hover:text-white/70"
-              }`}
-            >
-              {tab}
-            </button>
-          ),
-        )}
+        {(
+          [
+            "overview",
+            "schedule",
+            "quote",
+            "deliverables",
+            "payments",
+            "team",
+            "photos",
+            "calendar",
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors border-b-2 capitalize ${
+              activeTab === tab
+                ? "border-white text-white"
+                : "border-transparent text-white/40 hover:text-white/70"
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
       </div>
 
       {/* Tab Panels */}
@@ -563,7 +583,11 @@ export function ProjectDetailsPage() {
                   onClick={handleCopyLink}
                   className="rounded-xl border border-white/10 bg-white/5 p-2 hover:bg-white/10"
                 >
-                  {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  {copied ? (
+                    <Check className="h-4 w-4 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
                 </button>
               </div>
               <div className="mt-4">
@@ -647,7 +671,9 @@ export function ProjectDetailsPage() {
                   <div className="flex items-center gap-2.5">
                     <FileText className="h-5 w-5 text-emerald-400" />
                     <div>
-                      <span className="text-sm font-medium text-emerald-400">Quote document uploaded</span>
+                      <span className="text-sm font-medium text-emerald-400">
+                        Quote document uploaded
+                      </span>
                       <a
                         href={notesData.quote_url}
                         target="_blank"
@@ -711,7 +737,9 @@ export function ProjectDetailsPage() {
                   </span>
                   <button
                     onClick={() => {
-                      const updated = notesData.deliverables.filter((_: any, i: number) => i !== idx);
+                      const updated = notesData.deliverables.filter(
+                        (_: any, i: number) => i !== idx,
+                      );
                       saveNotesData({ ...notesData, deliverables: updated });
                     }}
                     className="text-white/30 hover:text-rose-400"
@@ -729,7 +757,9 @@ export function ProjectDetailsPage() {
             <div className="flex flex-wrap gap-6 items-center justify-between mb-8">
               <div>
                 <h3 className="text-lg font-semibold text-white/80">Payment Overview</h3>
-                <p className="text-xs text-white/40 mt-1">Tax rate: {notesData.payments.tax_pct}%</p>
+                <p className="text-xs text-white/40 mt-1">
+                  Tax rate: {notesData.payments.tax_pct}%
+                </p>
               </div>
               <button
                 onClick={() => setShowPaymentModal(true)}
@@ -805,7 +835,9 @@ export function ProjectDetailsPage() {
                         </button>
                         <button
                           onClick={() => {
-                            const updated = notesData.payments.splits.filter((_: any, i: number) => i !== idx);
+                            const updated = notesData.payments.splits.filter(
+                              (_: any, i: number) => i !== idx,
+                            );
                             saveNotesData({
                               ...notesData,
                               payments: { ...notesData.payments, splits: updated },
@@ -991,7 +1023,9 @@ export function ProjectDetailsPage() {
             <div className="grid gap-6 md:grid-cols-3">
               <div className="md:col-span-2 space-y-3">
                 {team.length === 0 ? (
-                  <p className="text-sm text-white/40">No team members allocated to this project.</p>
+                  <p className="text-sm text-white/40">
+                    No team members allocated to this project.
+                  </p>
                 ) : (
                   team.map((member: any) => (
                     <div
@@ -1050,9 +1084,10 @@ export function ProjectDetailsPage() {
           <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
             <h3 className="text-lg font-semibold text-white/80 mb-2">Block Google Calendar</h3>
             <p className="text-xs text-white/40 mb-6">
-              Opens Google Calendar with event dates pre-filled. Save from there to block your dates.
+              Opens Google Calendar with event dates pre-filled. Save from there to block your
+              dates.
             </p>
-            
+
             <div className="space-y-6">
               <button
                 onClick={() => {
@@ -1064,7 +1099,7 @@ export function ProjectDetailsPage() {
                     const mo = String(d.getMonth() + 1).padStart(2, "0");
                     const da = String(d.getDate()).padStart(2, "0");
                     start = `${yr}${mo}${da}`;
-                    
+
                     const dNext = new Date(d);
                     dNext.setDate(dNext.getDate() + 1);
                     const yrN = dNext.getFullYear();
@@ -1082,7 +1117,10 @@ export function ProjectDetailsPage() {
 
                   const textTitle = `${project.name} — ${project.type || "Event"}`;
                   const desc = (notesData.schedule || [])
-                    .map((event: any) => `${event.time.replace(/Wed, |Thu, |Fri, |Sat, |Sun, |Mon, |Tue, /, "")} ${event.name}\n${event.details}`)
+                    .map(
+                      (event: any) =>
+                        `${event.time.replace(/Wed, |Thu, |Fri, |Sat, |Sun, |Mon, |Tue, /, "")} ${event.name}\n${event.details}`,
+                    )
                     .join("\n\n");
 
                   const gcalUrl = `https://calendar.google.com/calendar/u/0/r/eventedit?text=${encodeURIComponent(textTitle)}&dates=${start}/${end}&details=${encodeURIComponent(desc)}&pli=1`;
@@ -1107,7 +1145,10 @@ export function ProjectDetailsPage() {
                   }}
                   className="rounded border-white/10 bg-white/5 text-blue-600 focus:ring-blue-500 h-4 w-4"
                 />
-                <label htmlFor="calendar-blocked" className="text-xs text-white/60 cursor-pointer select-none">
+                <label
+                  htmlFor="calendar-blocked"
+                  className="text-xs text-white/60 cursor-pointer select-none"
+                >
                   Mark as calendar blocked
                 </label>
               </div>
@@ -1122,7 +1163,10 @@ export function ProjectDetailsPage() {
           <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold">New Folder</h3>
-              <button onClick={() => setNewAlbumModal(false)} className="text-white/40 hover:text-white">
+              <button
+                onClick={() => setNewAlbumModal(false)}
+                className="text-white/40 hover:text-white"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1170,7 +1214,10 @@ export function ProjectDetailsPage() {
           <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold">Add Event to Schedule</h3>
-              <button onClick={() => setShowScheduleModal(false)} className="text-white/40 hover:text-white">
+              <button
+                onClick={() => setShowScheduleModal(false)}
+                className="text-white/40 hover:text-white"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1198,7 +1245,9 @@ export function ProjectDetailsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-white/50 mb-1">Details / Staff Allocations</label>
+                <label className="block text-xs text-white/50 mb-1">
+                  Details / Staff Allocations
+                </label>
                 <textarea
                   required
                   value={schedDetails}
@@ -1223,7 +1272,10 @@ export function ProjectDetailsPage() {
           <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold">Add Deliverable</h3>
-              <button onClick={() => setShowDelivModal(false)} className="text-white/40 hover:text-white">
+              <button
+                onClick={() => setShowDelivModal(false)}
+                className="text-white/40 hover:text-white"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1255,7 +1307,10 @@ export function ProjectDetailsPage() {
           <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold">Record Payment Split</h3>
-              <button onClick={() => setShowPaymentModal(false)} className="text-white/40 hover:text-white">
+              <button
+                onClick={() => setShowPaymentModal(false)}
+                className="text-white/40 hover:text-white"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>

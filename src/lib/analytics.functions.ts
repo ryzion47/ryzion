@@ -33,7 +33,7 @@ function rangeToDays(range: AnalyticsRange): number {
 
 export const getAnalyticsOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { range?: AnalyticsRange }) => ({
+  .validator((data: { range?: AnalyticsRange }) => ({
     range: data?.range ?? ("90d" as AnalyticsRange),
   }))
   .handler(async ({ data, context }) => {

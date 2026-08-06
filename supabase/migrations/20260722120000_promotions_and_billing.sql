@@ -28,11 +28,13 @@ CREATE TABLE IF NOT EXISTS public.promotions (
 -- Enable RLS for promotions
 ALTER TABLE public.promotions ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Allow public read of promotions" ON public.promotions;
 CREATE POLICY "Allow public read of promotions" ON public.promotions
     FOR SELECT USING (TRUE);
 
+DROP POLICY IF EXISTS "Allow superadmins write of promotions" ON public.promotions;
 CREATE POLICY "Allow superadmins write of promotions" ON public.promotions
-    ALL USING (
+    FOR ALL USING (
         EXISTS (
             SELECT 1 FROM public.user_roles
             WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin'

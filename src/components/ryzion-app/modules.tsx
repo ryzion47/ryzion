@@ -433,6 +433,7 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
       clients: "canUseClientPortal",
       "client-portal": "canUseClientPortal",
       "staff-portal": "canUseStaffPortal",
+      team: "canUseStaffPortal",
       finance: "canUseFinance",
       payroll: "canUsePayroll",
       hr: "canUsePayroll",

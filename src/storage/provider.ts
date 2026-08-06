@@ -69,7 +69,7 @@ export function buildObjectKey(parts: ObjectKeyParts): string {
   if (!parts.tenantId) throw new Error("tenantId required");
   if (!parts.module) throw new Error("module required");
   if (!parts.filename) throw new Error("filename required");
-  const safe = parts.filename.replace(/[^\w.\-]/g, "_").slice(0, 200);
+  const safe = parts.filename.replace(/[^\w.-]/g, "_").slice(0, 200);
   const segments: string[] = ["tenant", parts.tenantId];
   if (parts.studioId) segments.push("studio", parts.studioId);
   segments.push(parts.module);

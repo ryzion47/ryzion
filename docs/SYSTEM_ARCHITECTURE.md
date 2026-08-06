@@ -79,12 +79,14 @@ flowchart LR
 - No 3rd-party analytics SDK wired.
 
 ## Pricing & Promotions Architecture
+
 - Centralized `src/lib/promotion.ts` handles all plan pricing, dynamic campaign eligibility check, discount evaluation, and lock logic.
 - Calculates final price and applies custom launch campaign structures (e.g. Founding Member Launch).
 - Integrates with checkout functions (e.g. `createInvitationOrder`) and billing ledger logic (`adminSubscriptionAction` & `adminGrantPurchase`).
 - Subscriptions record billing tracking metrics: `promotion_id`, `original_price`, `discount`, `final_price`, `founder_status`, `price_lock_expiry`.
 
 ## Future integrations
+
 - Storage adapter for Backblaze B2 / Cloudflare R2 / Bunny CDN.
 - Redis or Postgres LISTEN/NOTIFY for job queue.
 - SES / Resend for transactional email.

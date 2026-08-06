@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
-import { performRoleBasedRedirect, getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
+import {
+  performRoleBasedRedirect,
+  getHostname,
+  detectDomainContext,
+  getDomainUrl,
+  shouldUseSubdomains,
+} from "../lib/domain";
 
 export const Route = createFileRoute("/reset-password")({
   beforeLoad: ({ context }) => {
