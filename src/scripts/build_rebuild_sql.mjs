@@ -30,10 +30,38 @@ const outFile = path.join(maintenanceDir, "05-REBUILD-from-scratch.sql");
  * schema instead of rolling back.
  */
 function stripTransactionControl(sql) {
-  return sql
-    .split("\n")
-    .filter((line) => !/^\s*(BEGIN|COMMIT|END)\s*;\s*$/i.test(line))
-    .join("\n");
+  // Only strip at the TOP LEVEL. A naive line filter also eats the `END;` that
+  // terminates a PL/pgSQL body, which silently produced
+  //   AS $$ BEGIN ... RETURN NEW; $$
+  // for tg_set_organization_id — a function missing its terminator. That cannot
+  // be caught by parsing, because Postgres treats a dollar-quoted body as an
+  // opaque string until it compiles it at execution time. It failed with
+  // "syntax error at end of input" only when actually run.
+  const insideDollarQuote = new Array(sql.length).fill(false);
+  const tagRe = /\$([A-Za-z_][A-Za-z0-9_]*)?\$/g;
+  let openTag = null;
+  let cursor = 0;
+  let m = tagRe.exec(sql);
+  while (m !== null) {
+    const tag = m[0];
+    if (openTag === null) {
+      openTag = tag;
+      cursor = m.index;
+    } else if (tag === openTag) {
+      insideDollarQuote.fill(true, cursor, m.index + tag.length);
+      openTag = null;
+    }
+    m = tagRe.exec(sql);
+  }
+
+  const out = [];
+  let pos = 0;
+  for (const line of sql.split("\n")) {
+    const isControl = /^\s*(BEGIN|COMMIT|END)\s*;\s*$/i.test(line);
+    if (!isControl || insideDollarQuote[pos]) out.push(line);
+    pos += line.length + 1;
+  }
+  return out.join("\n");
 }
 
 const files = fs
@@ -48,6 +76,39 @@ if (duplicates.length) {
   console.error("schema_migrations.version is a primary key — fix before generating.");
   process.exit(1);
 }
+
+/**
+ * Find every object the migrations create OUTSIDE the public schema.
+ *
+ * `DROP SCHEMA public CASCADE` cannot reach these, so they survive a rebuild and
+ * the migration's bare CREATE then fails with 42710 "already exists" — which is
+ * exactly what happened on the first production attempt, on
+ * `CREATE POLICY "owner reads ryzion-media" ON storage.objects`.
+ *
+ * Discovered by scanning rather than hardcoded, so a future migration that adds
+ * another storage policy cannot silently reintroduce the same failure.
+ */
+function findCrossSchemaObjects(sqlByFile) {
+  const policies = new Map();
+  const triggers = new Map();
+  for (const sql of sqlByFile) {
+    const stripped = sql.replace(/^\s*--.*$/gm, "");
+    for (const m of stripped.matchAll(
+      /CREATE\s+POLICY\s+"([^"]+)"\s+ON\s+([a-z_]+)\.([a-z_]+)/gi,
+    )) {
+      if (m[2].toLowerCase() !== "public") policies.set(`${m[1]}|${m[2]}.${m[3]}`, m);
+    }
+    for (const m of stripped.matchAll(
+      /CREATE\s+TRIGGER\s+(\w+)\s+[\s\S]{0,120}?\s+ON\s+([a-z_]+)\.([a-z_]+)/gi,
+    )) {
+      if (m[2].toLowerCase() !== "public") triggers.set(`${m[1]}|${m[2]}.${m[3]}`, m);
+    }
+  }
+  return { policies: [...policies.values()], triggers: [...triggers.values()] };
+}
+
+const migrationSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), "utf-8"));
+const cross = findCrossSchemaObjects(migrationSql);
 
 const parts = [];
 
@@ -69,11 +130,12 @@ parts.push(`-- =================================================================
 --   0. Reset the public schema
 --   1. All ${files.length} migrations in version order
 --   2. Module-access table grants   (no migration covers these)
---   3. Anonymous column scoping     (no migration covers this)
---   4. Re-seed profiles + superadmin for surviving auth.users
---   5. Populate CLI migration history so \`supabase db push\` works afterwards
+--   3. Superadmin table grants      (no migration covers these either)
+--   4. Anonymous column scoping     (no migration covers this)
+--   5. Re-seed profiles + superadmin for surviving auth.users
+--   6. Populate CLI migration history so \`supabase db push\` works afterwards
 --
--- Run it in the Supabase SQL editor. Read section 4 before you run it.
+-- Run it in the Supabase SQL editor. Read section 5 before you run it.
 -- ============================================================================
 
 BEGIN;
@@ -88,6 +150,14 @@ CREATE SCHEMA public;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON SCHEMA public TO postgres;
 ALTER SCHEMA public OWNER TO postgres;
+
+-- Objects the migrations create outside public. DROP SCHEMA cannot reach these,
+-- so they survive the reset and the bare CREATE below would fail with 42710
+-- "already exists" — which is what broke the first production run, on
+-- "owner reads ryzion-media". Dropping them here makes the rebuild re-runnable.
+-- Storage OBJECTS are untouched: this drops access policies, never files.
+${cross.policies.map((m) => `DROP POLICY IF EXISTS "${m[1]}" ON ${m[2]}.${m[3]};`).join("\n")}
+${cross.triggers.map((m) => `DROP TRIGGER IF EXISTS ${m[1]} ON ${m[2]}.${m[3]};`).join("\n")}
 `);
 
 parts.push(`
@@ -96,8 +166,8 @@ parts.push(`
 -- ============================================================================
 `);
 
-for (const file of files) {
-  const sql = fs.readFileSync(path.join(migrationsDir, file), "utf-8");
+for (const [i, file] of files.entries()) {
+  const sql = migrationSql[i];
   parts.push(`
 -- ----------------------------------------------------------------------------
 -- ${file}
@@ -106,9 +176,15 @@ ${stripTransactionControl(sql).trim()}
 `);
 }
 
+// All three grant fixes. 04 covers the 6 superadmin tables and is easy to miss:
+// superadmin_tables.sql creates them with RLS and policies but zero GRANTs, the
+// same blind spot as the module tables in 02. Leaving it out builds a schema
+// where every read of pricing_rules/feature_flags/coupon_codes and friends
+// returns 42501 — which is what the first version of this generator did.
 for (const [n, title, fixFile] of [
   ["2", "MODULE-ACCESS TABLE GRANTS", "02-FIX-module-table-grants.sql"],
-  ["3", "ANONYMOUS COLUMN SCOPING", "01-FIX-anon-column-scope.sql"],
+  ["3", "SUPERADMIN TABLE GRANTS", "04-FIX-superadmin-table-grants.sql"],
+  ["4", "ANONYMOUS COLUMN SCOPING", "01-FIX-anon-column-scope.sql"],
 ]) {
   const sql = fs.readFileSync(path.join(maintenanceDir, fixFile), "utf-8");
   parts.push(`
@@ -121,7 +197,7 @@ ${stripTransactionControl(sql).trim()}
 
 parts.push(`
 -- ============================================================================
--- 4 · RE-SEED PROFILES AND SUPERADMIN
+-- 5 · RE-SEED PROFILES AND SUPERADMIN
 --
 -- Section 0 dropped public.profiles and public.user_roles. The logins in
 -- auth.users survived, but the AUTHORITY did not: assertSuperAdmin() calls
@@ -153,7 +229,7 @@ ON CONFLICT (user_id, role) DO NOTHING;
 
 parts.push(`
 -- ============================================================================
--- 5 · CLI MIGRATION HISTORY
+-- 6 · CLI MIGRATION HISTORY
 --
 -- Records all ${files.length} migrations as applied. Without this the history is empty
 -- and the next \`supabase db push\` tries to replay everything from scratch
@@ -174,7 +250,8 @@ ON CONFLICT (version) DO NOTHING;
 COMMIT;
 
 -- ============================================================================
--- VERIFY — run after COMMIT, expect: 55 | 55 | 1 | 0
+-- VERIFY — run after COMMIT. Expect migrations=55, superadmins>=1, ungranted=0.
+-- (tables is informational — it moves whenever a migration adds one.)
 -- ============================================================================
 -- select (select count(*) from supabase_migrations.schema_migrations)      as migrations,
 --        (select count(*) from pg_tables where schemaname='public')        as tables,

@@ -16,11 +16,12 @@
 --   0. Reset the public schema
 --   1. All 55 migrations in version order
 --   2. Module-access table grants   (no migration covers these)
---   3. Anonymous column scoping     (no migration covers this)
---   4. Re-seed profiles + superadmin for surviving auth.users
---   5. Populate CLI migration history so `supabase db push` works afterwards
+--   3. Superadmin table grants      (no migration covers these either)
+--   4. Anonymous column scoping     (no migration covers this)
+--   5. Re-seed profiles + superadmin for surviving auth.users
+--   6. Populate CLI migration history so `supabase db push` works afterwards
 --
--- Run it in the Supabase SQL editor. Read section 4 before you run it.
+-- Run it in the Supabase SQL editor. Read section 5 before you run it.
 -- ============================================================================
 
 BEGIN;
@@ -35,6 +36,20 @@ CREATE SCHEMA public;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON SCHEMA public TO postgres;
 ALTER SCHEMA public OWNER TO postgres;
+
+-- Objects the migrations create outside public. DROP SCHEMA cannot reach these,
+-- so they survive the reset and the bare CREATE below would fail with 42710
+-- "already exists" — which is what broke the first production run, on
+-- "owner reads ryzion-media". Dropping them here makes the rebuild re-runnable.
+-- Storage OBJECTS are untouched: this drops access policies, never files.
+DROP POLICY IF EXISTS "owner reads ryzion-media" ON storage.objects;
+DROP POLICY IF EXISTS "owner writes ryzion-media" ON storage.objects;
+DROP POLICY IF EXISTS "owner updates ryzion-media" ON storage.objects;
+DROP POLICY IF EXISTS "owner deletes ryzion-media" ON storage.objects;
+DROP POLICY IF EXISTS "Public select on ryzion-media" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated upload on ryzion-media" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated delete/update on ryzion-media" ON storage.objects;
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 
 
 -- ============================================================================
@@ -1278,6 +1293,7 @@ BEGIN
     NEW.organization_id := public.current_org();
   END IF;
   RETURN NEW;
+END;
 $$;
 
 DO $$
@@ -1399,6 +1415,7 @@ BEGIN
       _reset,
       0;
   END IF;
+END;
 $$;
 
 REVOKE ALL ON FUNCTION public.rl_hit(TEXT, TEXT, INTEGER, INTEGER) FROM PUBLIC;
@@ -1883,6 +1900,7 @@ BEGIN
   -- Remove leading and trailing hyphens
   slugified := regexp_replace(slugified, '^-+|-+$', '', 'g');
   RETURN slugified;
+END;
 $$ LANGUAGE plpgsql;
 
 -- Backfill existing invitation_accounts
@@ -3526,6 +3544,7 @@ BEGIN
     cap_reached := true;
     RETURN NEXT;
   END IF;
+END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.bump_founder_claim(text) TO service_role;
@@ -3563,7 +3582,38 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.module_audit_events      TO authe
 
 
 -- ============================================================================
--- 3 · ANONYMOUS COLUMN SCOPING   (from 01-FIX-anon-column-scope.sql)
+-- 3 · SUPERADMIN TABLE GRANTS   (from 04-FIX-superadmin-table-grants.sql)
+-- ============================================================================
+-- ============================================================================
+-- FIX 4 · Missing GRANTs on the superadmin_tables set
+--
+-- 20260722130000_superadmin_tables.sql creates 6 tables, enables RLS and defines
+-- policies on them, but contains ZERO GRANT statements. Same defect as the
+-- module-override tables in fix 02. Without table privileges every read returns
+-- 42501 regardless of what the RLS policies allow.
+--
+-- Run this AFTER 03-APPLY-pending-migrations.sql, which creates the tables.
+-- RLS still governs row access; this only restores table privileges.
+-- ============================================================================
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.pricing_rules       TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.feature_flags       TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.subscription_limits TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.storage_plans       TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.coupon_codes        TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.usage_tracking      TO authenticated, service_role;
+
+
+-- Verify — expect 0 rows:
+-- select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+-- where n.nspname='public' and c.relkind='r'
+--   and not exists (select 1 from information_schema.role_table_grants g
+--                   where g.table_schema='public' and g.table_name=c.relname
+--                     and g.grantee in ('anon','authenticated','service_role'));
+
+
+-- ============================================================================
+-- 4 · ANONYMOUS COLUMN SCOPING   (from 01-FIX-anon-column-scope.sql)
 -- ============================================================================
 -- ============================================================================
 -- FIX 1 · Column-scope anonymous read on invitation_accounts
@@ -3590,7 +3640,7 @@ GRANT SELECT (
 
 
 -- ============================================================================
--- 4 · RE-SEED PROFILES AND SUPERADMIN
+-- 5 · RE-SEED PROFILES AND SUPERADMIN
 --
 -- Section 0 dropped public.profiles and public.user_roles. The logins in
 -- auth.users survived, but the AUTHORITY did not: assertSuperAdmin() calls
@@ -3621,7 +3671,7 @@ ON CONFLICT (user_id, role) DO NOTHING;
 
 
 -- ============================================================================
--- 5 · CLI MIGRATION HISTORY
+-- 6 · CLI MIGRATION HISTORY
 --
 -- Records all 55 migrations as applied. Without this the history is empty
 -- and the next `supabase db push` tries to replay everything from scratch
@@ -3696,7 +3746,8 @@ ON CONFLICT (version) DO NOTHING;
 COMMIT;
 
 -- ============================================================================
--- VERIFY — run after COMMIT, expect: 55 | 55 | 1 | 0
+-- VERIFY — run after COMMIT. Expect migrations=55, superadmins>=1, ungranted=0.
+-- (tables is informational — it moves whenever a migration adds one.)
 -- ============================================================================
 -- select (select count(*) from supabase_migrations.schema_migrations)      as migrations,
 --        (select count(*) from pg_tables where schemaname='public')        as tables,
