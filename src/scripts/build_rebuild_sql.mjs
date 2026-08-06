@@ -206,7 +206,9 @@ const chunks = output
   .filter(Boolean);
 
 if (chunks.length < files.length) {
-  console.error(`refusing to write: split produced ${chunks.length} chunks, expected > ${files.length}`);
+  console.error(
+    `refusing to write: split produced ${chunks.length} chunks, expected > ${files.length}`,
+  );
   console.error("the separator format changed and validation would be vacuous");
   process.exit(1);
 }
