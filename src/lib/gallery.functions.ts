@@ -119,15 +119,42 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    // `path` is caller-supplied. Without the tenant-prefix check below, a user
+    // could register a row pointing at another tenant's object key and then get
+    // a signed URL for it via signAssetUrl, which signs asset.path with service
+    // credentials. Keys are built by buildObjectKey as `tenant/<orgId>/...`.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const organizationId = profile?.current_organization_id ?? null;
+    if (!organizationId) throw new Error("User has no active organization link.");
+
+    const expectedPrefix = `tenant/${organizationId}/`;
+    if (!data.path.startsWith(expectedPrefix)) {
+      throw new Error("Forbidden — object key does not belong to your organization");
+    }
+
+    // Only register objects that actually landed. A failed browser-side PUT
+    // otherwise leaves a permanent row pointing at nothing, which renders as a
+    // broken tile in the gallery forever. finalizeUpload already does this.
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    const head = await provider.head(data.path);
+    if (!head) throw new Error("Upload not found in storage — the file did not finish uploading.");
+
     const { data: row, error } = await supabase
       .from("storage_assets")
       .insert({
         owner_id: userId,
+        organization_id: organizationId,
         bucket_id: null,
         path: data.path,
         original_name: data.original_name,
-        bytes: data.bytes,
-        mime: data.mime ?? "image/jpeg",
+        bytes: head.size || data.bytes,
+        mime: head.contentType ?? data.mime ?? "image/jpeg",
         album_id: data.album_id ?? null,
         tier: "hot",
       })
