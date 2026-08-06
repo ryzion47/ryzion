@@ -7,7 +7,7 @@
 // browser-side PUT left a permanent row rendering as a broken gallery tile.
 // Found by /qa on 2026-08-06
 // Report: .gstack/qa-reports/qa-report-localhost-2026-08-06.md
-import { describe, test, expect, vi } from "vitest";
+import { describe, test, expect, vi, beforeEach } from "vitest";
 
 const OWN_ORG = "7d8fca00-0ba8-4966-a5aa-825f6f7c6ba7";
 const OTHER_ORG = "4acc6b9b-a4fd-4495-aac8-bf081354dca4";
@@ -42,6 +42,10 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   };
 });
 
+// The org the profiles lookup reports for the caller. Mutable so the
+// no-organization path can be exercised; reset to OWN_ORG before each test.
+let callerOrg: string | null = OWN_ORG;
+
 // RLS-scoped client: profiles lookup returns the caller's org; inserts succeed.
 const mockSupabase: any = {
   from: vi.fn().mockImplementation((table: string) => {
@@ -50,9 +54,9 @@ const mockSupabase: any = {
       eq: vi.fn().mockReturnThis(),
       maybeSingle: vi
         .fn()
-        .mockResolvedValue(
+        .mockImplementation(async () =>
           table === "profiles"
-            ? { data: { current_organization_id: OWN_ORG }, error: null }
+            ? { data: { current_organization_id: callerOrg }, error: null }
             : { data: null, error: null },
         ),
       insert: vi.fn().mockImplementation(() => qb),
@@ -88,6 +92,10 @@ vi.mock("../storage/storage.service", () => ({
 const { registerUploadedAsset } = await import("../lib/gallery.functions");
 
 describe("registerUploadedAsset tenant scoping", () => {
+  beforeEach(() => {
+    callerOrg = OWN_ORG;
+  });
+
   test("rejects an object key belonging to another organization", async () => {
     await expect(
       registerUploadedAsset({
@@ -110,6 +118,45 @@ describe("registerUploadedAsset tenant scoping", () => {
         },
       } as any),
     ).rejects.toThrow(/did not finish uploading/i);
+  });
+
+  test("rejects a key that traverses out of the caller's tenant prefix", async () => {
+    // Passes a naive startsWith() check: the string does begin with the caller's
+    // prefix, but the `..` walks back out to another tenant.
+    await expect(
+      registerUploadedAsset({
+        data: {
+          path: `tenant/${OWN_ORG}/../${OTHER_ORG}/gallery/album/abc/exists.jpg`,
+          original_name: "traversal.jpg",
+          bytes: 1,
+        },
+      } as any),
+    ).rejects.toThrow(/invalid path segment/i);
+  });
+
+  test("rejects an empty path segment", async () => {
+    await expect(
+      registerUploadedAsset({
+        data: {
+          path: `tenant/${OWN_ORG}//gallery/album/abc/exists.jpg`,
+          original_name: "double-slash.jpg",
+          bytes: 1,
+        },
+      } as any),
+    ).rejects.toThrow(/invalid path segment/i);
+  });
+
+  test("rejects a caller with no active organization", async () => {
+    callerOrg = null;
+    await expect(
+      registerUploadedAsset({
+        data: {
+          path: `tenant/${OWN_ORG}/gallery/album/abc/exists.jpg`,
+          original_name: "no-org.jpg",
+          bytes: 1,
+        },
+      } as any),
+    ).rejects.toThrow(/no active organization/i);
   });
 
   test("accepts an own-tenant key whose object exists", async () => {

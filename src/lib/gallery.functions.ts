@@ -132,6 +132,17 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
     const organizationId = profile?.current_organization_id ?? null;
     if (!organizationId) throw new Error("User has no active organization link.");
 
+    // Reject traversal segments before the prefix test. `startsWith` alone would
+    // accept `tenant/<myOrg>/../<otherOrg>/...`, which is a literal S3 key today
+    // (so head() rejects it) but only because no provider in the chain collapses
+    // `..`. That is the provider's property, not ours, and this boundary has
+    // already been exploited once — see QA-001. Keys from buildObjectKey never
+    // contain these segments, so nothing legitimate is refused.
+    const segments = data.path.split("/");
+    if (segments.some((s) => s === "" || s === "." || s === "..")) {
+      throw new Error("Forbidden — object key contains an invalid path segment");
+    }
+
     const expectedPrefix = `tenant/${organizationId}/`;
     if (!data.path.startsWith(expectedPrefix)) {
       throw new Error("Forbidden — object key does not belong to your organization");
