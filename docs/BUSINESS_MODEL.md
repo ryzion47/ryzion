@@ -16,8 +16,12 @@ Designed for one-off milestone hosts (e.g. couples building a wedding site, fami
 
 ### SaaS Subscriptions (Business Tiers)
 
-Designed for planners, decorator studios, creative agencies, and videography collectives. No free tier is provided; customers receive a premium trial during onboarding, then transition to one of three plans:
+Designed for planners, decorator studios, creative agencies, and videography collectives. There is no permanently free tier. Every workspace starts on a 14-day FREE trial (no card required), then transitions to a paid plan:
 
+- **FREE trial (₹0, 14 days)**: 1 org, 1 seat, 1 client, 1 event, 5 GB. Full workspace while it
+  runs. When it ends the workspace is locked — read and write — until a plan is bought. The only
+  routes that keep answering are the ones needed to pay. See
+  [PRICING.md](PRICING.md) for how this is enforced.
 - **Creator (₹599/mo / Launch Promo: ₹499/mo)**: Freelancers, solo operators.
 - **Studio (₹1,299/mo / Launch Promo: ₹999/mo)**: Mid-size firms (includes Client Portal, Galleries, CRM).
 - **Growth (₹2,499/mo / Launch Promo: ₹1,999/mo)**: Scaling agencies (includes HR, Payroll, WhatsApp integrations).

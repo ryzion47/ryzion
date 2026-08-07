@@ -2,6 +2,45 @@
 
 Chronological — most recent first. Versions correspond to internal milestones, not npm releases.
 
+## 0.10.0 — 2026-08-07 (FREE trial + signup & onboarding contracts)
+
+- **Start a 14-day free trial with no card.** A bare `/signup` now opens the FREE trial —
+  1 org, 1 team member, 1 client, 1 event, 5 GB — instead of a ₹13,482 Studio checkout. When the
+  trial ends the workspace locks until you pick a plan. Enforced server-side; see
+  [PRICING.md](PRICING.md) for the caps and how the lock works.
+- **Onboarding is three steps, not six.** Company → Services → Review. Role, team size and module
+  toggles are gone: the first user is always the owner, seats come with the plan, and modules live
+  in Settings. The last step now shows the plan you are actually on instead of asking you to pick
+  one again.
+- **Only the verticals that work are selectable.** Photography Studio is ready; Wedding Planner and
+  Videography Studio are marked Beta; the rest show "Coming soon" and are disabled — in both the
+  welcome form and the onboarding wizard, and refused by the server independently.
+- Fixed: choosing "Business / Studio" after a free-trial signup demanded ₹13,482 before it would
+  create a workspace. There was no free path through studio creation at all.
+- Fixed: every `/signup?plan=…` link from the pricing page server-rendered "Studio Plan ·
+  ₹13,482/year" before flipping to the real plan, and threw a hydration error doing it.
+- Fixed: `/invitations/publish` quoted ₹499 and ₹899 while the server charged the promotional ₹399
+  and ₹699. Both now read the same source.
+- Fixed: "Start Free" and "Book a Demo" in the homepage hero did nothing when clicked.
+- Fixed: creating a project past your plan's cap failed silently — the dialog just sat there.
+- Fixed: onboarding finished "successfully" while leaving the workspace owner with **no role at
+  all** (`user_roles` has no INSERT policy, and the failed write was never checked).
+
+### For contributors
+
+- New `src/lib/subscription.server.ts` — plan caps and trial expiry. Server-side only, by design.
+- `requireSupabaseAuth` now enforces the trial lock, so gating is **default-deny**. Use
+  `requireSupabaseAuthAllowExpired` only for routes a locked-out user needs in order to pay;
+  `src/tests/subscription.wiring.test.ts` fails if that allowlist grows.
+- Migration `20260807010000_free_trial_plan.sql` adds `organizations.trial_ends_at` (nullable —
+  **NULL means no trial, never expires**, so existing orgs are grandfathered) and seeds the `FREE`
+  row in `subscription_limits`, which until now was read by nothing.
+- **Deploy ordering matters:** apply the migration before the code. Without the column,
+  `permissions.ts` resolves every paid studio to FREE.
+- Two conflicting trial notions removed — `shell.tsx` and `permissions.ts` each inferred a 15-day
+  window from `org_created_at`.
+- Tests 59 → 81. Lint budget ratcheted 543 → 541.
+
 ## 0.9.0 — 2026-07-18 (Documentation phase)
 
 - Added `/docs` full documentation set (19 files).

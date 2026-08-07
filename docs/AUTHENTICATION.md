@@ -30,5 +30,14 @@ sequenceDiagram
 - **Email + Password**: Standard secure B2B authentication.
 - **Google OAuth**: Integrated login and signup.
 - **Phone OTP**: Passwordless SMS-based access code flow.
-- **Email Verification**: Enforced signup confirmation block.
+- **Email Verification**: Enforced signup confirmation block. `signUp()` returns a user but **no
+  session** while this is on, so signup shows "Check your inbox" and any profile write that needs
+  `auth.uid()` is skipped by design until the link is clicked.
 - **Session Revocation**: Remote device sign out and active device monitoring.
+- **Subscription gating**: `requireSupabaseAuth` also refuses every workspace call once a FREE
+  trial has elapsed. `requireSupabaseAuthAllowExpired` is the narrow escape hatch for the routes
+  needed to pay. See [RBAC_AND_PERMISSIONS.md](RBAC_AND_PERMISSIONS.md) and
+  [PRICING.md](PRICING.md).
+
+> The sequence diagram above predates the subscription gate. The trial check runs inside
+> `requireSupabaseAuth`, after impersonation resolves and before the context is granted.

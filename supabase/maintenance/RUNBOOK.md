@@ -9,13 +9,28 @@ Verified against **Ryzion-dev** on 2026-08-06 by direct `psql` against `pg_catal
 
 ## Environment status
 
-| Environment | Supabase project                    | 00-CHECK | 01  | 02  | 03  | 04  | repair | Notes               |
-| ----------- | ----------------------------------- | -------- | --- | --- | --- | --- | ------ | ------------------- |
-| dev         | `bdjulmenjmdsngmqnwnn` (Ryzion-dev) | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | verified 2026-08-06 |
-| test        | _fill in_                           | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | no data             |
-| prod        | _fill in_                           | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | no data             |
+| Environment | Supabase project                     | 00-CHECK | 01  | 02  | 03  | 04  | repair | Notes                                           |
+| ----------- | ------------------------------------ | -------- | --- | --- | --- | --- | ------ | ----------------------------------------------- |
+| dev         | `bdjulmenjmdsngmqnwnn` (Ryzion-dev)  | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | verified 2026-08-06; on 57 migrations           |
+| test        | `mdfpxvhwhrqbqnndyozw` (ryzion-test) | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | **stale — still on the old schema.** See below. |
+| prod        | _fill in_                            | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | rebuilt via Path C 2026-08-06 at `fd4e85b1`     |
 
 Tick each box as you complete it.
+
+### Outstanding
+
+**ryzion-test is the only environment still on the old schema**, and its Vercel preview already
+serves new code against it. Rebuild it with Path C: paste `05-REBUILD-from-scratch.sql` into that
+project's SQL editor. This needs no CLI — there is no stored database password for that project,
+and the CLI falls back to IPv6 and fails.
+
+**Production is one migration behind.** It was rebuilt from 56 migrations;
+`20260807010000_free_trial_plan.sql` has not been applied there yet.
+
+> **Apply that migration before deploying the code that depends on it.** Without
+> `organizations.trial_ends_at`, the organization lookup in `src/lib/permissions.ts` errors, `org`
+> comes back null, and `userPlan` falls back to `FREE` — every paid studio would resolve to FREE
+> permissions. The trial lock itself fails open, so it degrades safely; plan resolution does not.
 
 ---
 
@@ -41,7 +56,7 @@ supabase link --project-ref <ref>
 supabase db push
 ```
 
-On a genuinely empty database with empty history this replays all 55 migrations
+On a genuinely empty database with empty history this replays all 57 migrations
 cleanly. **Then still run `02-FIX-module-table-grants.sql`** — the module-override
 grants are missing from the repo entirely, so `db push` will not create them.
 Then apply `01-FIX-anon-column-scope.sql`.
@@ -51,7 +66,7 @@ Skip steps 1–3 below.
 ### Path C — rebuild from scratch (fastest, if the data is expendable)
 
 If the environment holds nothing worth keeping, do not untangle it. Run
-`05-REBUILD-from-scratch.sql` in the SQL editor: it drops `public`, replays all 55
+`05-REBUILD-from-scratch.sql` in the SQL editor: it drops `public`, replays all 57
 migrations, applies both grant fixes, re-seeds the superadmin and fills in CLI
 history — one transaction, all or nothing.
 
@@ -81,7 +96,7 @@ would close the outer transaction and silently forfeit rollback.
 ### Path B — partially migrated (base tables exist, some items PENDING)
 
 This is dev's situation. Follow steps 1–3 in order. **Do not run `supabase db push`** —
-history is empty, so it would replay all 55 migrations against an existing schema and
+history is empty, so it would replay all 57 migrations against an existing schema and
 fail on the ~44 bare `CREATE POLICY` statements.
 
 ---
@@ -183,7 +198,7 @@ done
 Confirm:
 
 ```sql
-select count(*) from supabase_migrations.schema_migrations;  -- expect 55
+select count(*) from supabase_migrations.schema_migrations;  -- expect 57
 ```
 
 Then confirm the CLI agrees — this is the check that actually matters, and it
@@ -195,7 +210,7 @@ supabase db push --dry-run     # expect "Remote database is up to date."
 
 After this, `db push` behaves normally for all future changes.
 
-**Done on dev 2026-08-06.** 55/55 tracked, dry run reports up to date.
+**Done on dev 2026-08-06.** All migrations tracked, dry run reports up to date.
 
 ---
 

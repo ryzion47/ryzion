@@ -7,13 +7,25 @@ Two surfaces:
 
 All server functions defined in `src/lib/*.functions.ts`. All use Zod validation and `.middleware([requireSupabaseAuth])` unless noted.
 
+`requireSupabaseAuth` also enforces the FREE-trial lock, so any function on it stops answering
+once a trial expires. The five functions marked **(allow-expired)** below run on
+`requireSupabaseAuthAllowExpired` instead — they are the only way a locked-out user can reach a
+plan and pay for it. See [RBAC_AND_PERMISSIONS.md](RBAC_AND_PERMISSIONS.md).
+
 ## Server Functions (by domain)
 
 ### Onboarding — `src/lib/onboarding.functions.ts`
 
-- `getOnboardingProfile()` → current profile
-- `saveOnboardingStep(step, data)` → persists wizard step
-- `completeOnboarding(payload)` → creates default org + memberships, sets `onboarded_at`
+- `getOnboardingStatus()` **(allow-expired)** → profile, current platform role, the organization's
+  plan and `trialEndsAt`. Allow-expired because the app shell calls it on every load; if it threw
+  for a locked tenant the whole app would error instead of rendering the paywall.
+- `completeOnboarding(payload)` → persists studio name, business type and service categories, sets
+  `onboarded_at`, assigns the `admin` (owner) platform role, and seeds the default CRM pipeline +
+  stages for the business type.
+
+`company_type` is narrowed to `photography | planner | videography` — the only verticals with a
+working workspace. The wizard renders the rest as "Coming soon" and disables them; the server
+refuses them independently, because a disabled `<option>` is a client-side check.
 
 ### CRM — `src/lib/crm.functions.ts`
 
@@ -77,10 +89,17 @@ All server functions defined in `src/lib/*.functions.ts`. All use Zod validation
 - `getKpis(range)` — pipeline value, revenue, storage, team utilization
 - `getRevenueSeries(range)` / `getLeadFunnel(range)`
 
-### Settings — `src/lib/settings.functions.ts`
+### Settings & Billing — `src/lib/settings.functions.ts`
 
-- `getOrganization()` / `updateOrganization(input)`
-- `updateProfile(input)`
+- `getStudioSettings()` / `updateStudioSettings(input)` — studio profile, legal name, GSTIN
+- `updatePreferences(input)` — per-user preference flags
+- `getSubscriptionDetails()` **(allow-expired)** → `{ plan }` for the current organization
+- `getTrialStatus()` **(allow-expired)** → `{ plan, trialEndsAt, isExpired, daysRemaining }`.
+  What a locked workspace renders. It **reports** the lock; enforcement is in the middleware, so a
+  client that ignores this response still gets nothing back from any workspace function.
+- `createSubscriptionUpgradeOrder(plan, billing)` **(allow-expired)** → Razorpay order
+- `updateSubscriptionPlan(...)` **(allow-expired)** → verifies the Razorpay signature, sets the
+  paid plan and **clears `trial_ends_at`** so a stale timestamp cannot re-lock the workspace
 
 ### AI — `src/lib/ai.functions.ts`
 

@@ -111,7 +111,7 @@ See `PROJECT_ARCHITECTURE.md` for full breakdown.
 ### Install
 
 ```bash
-bun install
+npm install
 ```
 
 ### Environment Variables
@@ -129,13 +129,13 @@ Server-side secrets (set via your hosting provider, never committed): `SUPABASE_
 ### Development
 
 ```bash
-bun run dev          # vite dev at http://localhost:8080
+npm run dev          # vite dev at http://localhost:3000
 ```
 
 ### Production build
 
 ```bash
-bun run build
+npm run build
 ```
 
 ### Bootstrap the first super-admin
@@ -150,13 +150,16 @@ Three deployment environments: `ryzion-dev`, `ryzion-staging`, `ryzion-prod`. Se
 
 ## Commands / Scripts
 
-| Command             | Purpose                            |
-| ------------------- | ---------------------------------- |
-| `bun run dev`       | Vite dev server                    |
-| `bun run build`     | Production build                   |
-| `bun run build:dev` | Dev-mode build (used by prerender) |
-| `bun run lint`      | ESLint                             |
-| `bun run format`    | Prettier                           |
+| Command                       | Purpose                                        |
+| ----------------------------- | ---------------------------------------------- |
+| `npm run dev`                 | Vite dev server (http://localhost:3000)        |
+| `npm run build`               | Production build                               |
+| `npm run build:dev`           | Dev-mode build (used by prerender)             |
+| `npm run lint`                | ESLint — ratcheted, see CONTRIBUTING.md        |
+| `npm run format`              | Prettier                                       |
+| `npm run test`                | Vitest                                         |
+| `npm run validate:migrations` | Parse every migration against the real grammar |
+| `npx tsc --noEmit`            | Type-check (there is no `tsgo` command)        |
 
 ## Contributing
 
