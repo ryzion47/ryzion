@@ -105,7 +105,12 @@ export const onboardStudio = createServerFn({ method: "POST" })
     // the trial; updateSubscriptionPlan swaps the plan and clears trial_ends_at
     // once they do. "starter" normalized to CREATOR in module-access, which
     // silently handed unpaid signups a paid plan's module set.
-    const { trialEndsAtFromNow } = await import("./subscription.server");
+    const { trialEndsAtFromNow, assertWithinLimit } = await import("./subscription.server");
+
+    // FREE allows one organization. Passes on first onboarding (the user has
+    // none yet) and refuses a second workspace on the same trial.
+    await assertWithinLimit(userId, "organizations");
+
     const slug =
       data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
     const { data: org, error: orgErr } = await supabaseAdmin
