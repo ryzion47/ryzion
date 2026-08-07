@@ -33,6 +33,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolvePromotion } from "@/lib/promotion";
 import { toast } from "sonner";
 import {
   getInvitationAccount,
@@ -169,7 +170,7 @@ export function WeddingRenderer({
               DRAFT PREVIEW
             </span>
             <span className="text-[10px] font-bold text-rose-400/40 tracking-wider uppercase block text-center mt-1">
-              Purchase ₹499 to Publish
+              Purchase ₹{resolvePromotion("starter", "one-time").finalPrice} to Publish
             </span>
           </div>
         </div>
@@ -1074,6 +1075,12 @@ export function InvitationPublish() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // These cards used to hard-code ₹499 and ₹899, but createInvitationOrder bills
+  // resolvePromotion(...).finalPrice — so with the founder discount live the page
+  // quoted ₹899 and charged ₹699. Read the same source the server bills from.
+  const starterPricing = resolvePromotion("starter", "one-time");
+  const premiumPricing = resolvePromotion("premium", "one-time");
+
   async function handleCheckout(planSelected: "STANDARD" | "PREMIUM") {
     setError(null);
     setLoading(true);
@@ -1221,7 +1228,14 @@ export function InvitationPublish() {
                 >
                   <div>
                     <span className="text-xs font-bold text-white/40 uppercase block">Starter</span>
-                    <span className="text-xl font-bold text-white mt-1 block">₹499</span>
+                    <span className="text-xl font-bold text-white mt-1 block">
+                      {starterPricing.discountAmount > 0 && (
+                        <span className="text-sm font-normal text-white/30 line-through mr-2">
+                          ₹{starterPricing.originalPrice}
+                        </span>
+                      )}
+                      ₹{starterPricing.finalPrice}
+                    </span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
                       Single event website (Bride OR Groom site), basic theme, and RSVP collection.
                     </span>
@@ -1237,7 +1251,14 @@ export function InvitationPublish() {
                 >
                   <div>
                     <span className="text-xs font-bold text-white/40 uppercase block">Premium</span>
-                    <span className="text-xl font-bold text-white mt-1 block">₹899</span>
+                    <span className="text-xl font-bold text-white mt-1 block">
+                      {premiumPricing.discountAmount > 0 && (
+                        <span className="text-sm font-normal text-white/30 line-through mr-2">
+                          ₹{premiumPricing.originalPrice}
+                        </span>
+                      )}
+                      ₹{premiumPricing.finalPrice}
+                    </span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
                       Separate Bride & Groom sites, premium themes, separate URLs, and unlimited
                       editing.
