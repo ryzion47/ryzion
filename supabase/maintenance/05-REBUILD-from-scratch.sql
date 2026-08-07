@@ -3,7 +3,7 @@
 --
 -- GENERATED FILE — do not edit by hand.
 --   Regenerate: node src/scripts/build_rebuild_sql.mjs
---   Generated:  2026-08-07 from 56 migrations
+--   Generated:  2026-08-07 from 57 migrations
 --
 -- DESTRUCTIVE. Drops the entire public schema and rebuilds it. Everything in
 -- public is lost: profiles, organizations, invitation accounts, galleries.
@@ -14,7 +14,7 @@
 -- WHAT IT DOES, in one transaction — any failure rolls the whole thing back and
 -- leaves the database exactly as it was:
 --   0. Reset the public schema
---   1. All 56 migrations in version order
+--   1. All 57 migrations in version order
 --   2. Module-access table grants   (no migration covers these)
 --   3. Superadmin table grants      (no migration covers these either)
 --   4. Anonymous column scoping     (no migration covers this)
@@ -66,7 +66,7 @@ $rebuild_cleanup$;
 
 
 -- ============================================================================
--- 1 · MIGRATIONS (56 files, version order)
+-- 1 · MIGRATIONS (57 files, version order)
 -- ============================================================================
 
 
@@ -3601,6 +3601,92 @@ GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticate
 --            'public.has_role(uuid, public.app_role)', 'EXECUTE') as service_role;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260807010000_free_trial_plan.sql
+-- ----------------------------------------------------------------------------
+-- ============================================================================
+-- FREE trial plan: the expiry concept, and the limits row that defines it.
+--
+-- Two gaps this closes.
+--
+-- 1. There was no expiry concept anywhere in the schema. `organizations.plan`
+--    said which plan an org was on, but nothing said when a trial ran out, so
+--    a FREE org stayed FREE forever and "14 day trial" could not be expressed.
+--
+-- 2. `subscription_limits` has had the right columns since 20260722130000 but
+--    was read by nothing and seeded with nothing. It is now the single source
+--    of truth for plan caps, read server-side by src/lib/subscription.server.ts.
+--
+-- trial_ends_at is NULLABLE and NULL means "no trial, never expires".
+-- That is deliberate: every organization that already exists predates the trial
+-- and must not be locked out by this migration. Only orgs created from here on
+-- by a FREE signup get a timestamp. Backfilling a date onto existing rows would
+-- lock live studios out of their own data the moment this deploys.
+--
+-- A plan with no subscription_limits row is treated as unlimited by the reader,
+-- so seeding only FREE leaves CREATOR/STUDIO/PREMIUM behaving exactly as they
+-- do today. Add rows here when those plans need caps.
+-- ============================================================================
+
+ALTER TABLE public.organizations
+  ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ;
+
+COMMENT ON COLUMN public.organizations.trial_ends_at IS
+  'When a FREE trial expires. NULL means no trial and never expires. Read by assertSubscriptionActive() in src/lib/subscription.server.ts.';
+
+-- Partial index: the only query is "is this org past its trial", and the vast
+-- majority of rows are NULL.
+CREATE INDEX IF NOT EXISTS organizations_trial_ends_at_idx
+  ON public.organizations (trial_ends_at)
+  WHERE trial_ends_at IS NOT NULL;
+
+-- FREE plan caps: 1 org / 1 team member / 1 client / 1 event / 5 GB.
+-- max_invitations stays 1 as well; invitations remain pay-to-publish and are
+-- gated separately by publishInvitation(), not by this row.
+INSERT INTO public.subscription_limits (
+  plan_code,
+  max_organizations,
+  max_team_members,
+  max_clients,
+  max_events,
+  max_storage_mb,
+  max_invitations,
+  max_automation_runs,
+  max_api_requests
+) VALUES (
+  'FREE',
+  1,
+  1,
+  1,
+  1,
+  5120,
+  1,
+  0,
+  0
+)
+ON CONFLICT (plan_code) DO UPDATE SET
+  max_organizations = EXCLUDED.max_organizations,
+  max_team_members  = EXCLUDED.max_team_members,
+  max_clients       = EXCLUDED.max_clients,
+  max_events        = EXCLUDED.max_events,
+  max_storage_mb    = EXCLUDED.max_storage_mb,
+  max_invitations   = EXCLUDED.max_invitations,
+  updated_at        = now();
+
+-- Verify:
+--   select column_name, is_nullable from information_schema.columns
+--    where table_name='organizations' and column_name='trial_ends_at';
+--   -- expect: trial_ends_at | YES
+--
+--   select plan_code, max_organizations, max_team_members, max_clients,
+--          max_events, max_storage_mb
+--     from public.subscription_limits where plan_code='FREE';
+--   -- expect: FREE | 1 | 1 | 1 | 1 | 5120
+--
+--   select count(*) from public.organizations where trial_ends_at is not null;
+--   -- expect: 0 immediately after this migration
+
+
 -- ============================================================================
 -- 2 · MODULE-ACCESS TABLE GRANTS   (from 02-FIX-module-table-grants.sql)
 -- ============================================================================
@@ -3737,7 +3823,7 @@ ON CONFLICT (user_id, role) DO NOTHING;
 -- ============================================================================
 -- 6 · CLI MIGRATION HISTORY
 --
--- Records all 56 migrations as applied. Without this the history is empty
+-- Records all 57 migrations as applied. Without this the history is empty
 -- and the next `supabase db push` tries to replay everything from scratch
 -- against the schema it just built.
 -- ============================================================================
@@ -3805,7 +3891,8 @@ INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES
   ('20260803151000', '20260803151000_wedding_guests.sql'),
   ('20260804200000', '20260804200000_promotions_grants.sql'),
   ('20260804210000', '20260804210000_bump_founder_claim.sql'),
-  ('20260807000000', '20260807000000_grant_has_role_execute.sql')
+  ('20260807000000', '20260807000000_grant_has_role_execute.sql'),
+  ('20260807010000', '20260807010000_free_trial_plan.sql')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
