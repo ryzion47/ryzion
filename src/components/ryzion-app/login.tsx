@@ -182,19 +182,28 @@ export function LoginPage() {
     if (!email) return setError("Enter your email first.");
 
     setLoading(true);
-    const gate = await preflightAuthRateLimit({ data: { action: "forgot", email } });
-    if (!gate.allowed) {
+    // Same guard as signIn(): preflightAuthRateLimit is a server function and
+    // throws rather than returning an error, so without try/finally a transient
+    // fault left this button disabled with no message. Note that the standalone
+    // /forgot-password route already had this guard — only this in-page handler
+    // was missing it.
+    try {
+      const gate = await preflightAuthRateLimit({ data: { action: "forgot", email } });
+      if (!gate.allowed) {
+        return setError(gate.message ?? "Too many requests.");
+      }
+
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+
+      if (resetErr) return setError(resetErr.message);
+      setNotice("Check your inbox for a password reset link. It expires in 1 hour.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the reset link.");
+    } finally {
       setLoading(false);
-      return setError(gate.message ?? "Too many requests.");
     }
-
-    const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-
-    setLoading(false);
-    if (resetErr) return setError(resetErr.message);
-    setNotice("Check your inbox for a password reset link. It expires in 1 hour.");
   }
 
   return (

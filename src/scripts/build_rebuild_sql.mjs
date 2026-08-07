@@ -242,12 +242,25 @@ parts.push(`
 --     WHERE u.email = 'you@example.com'
 -- ============================================================================
 
-INSERT INTO public.profiles (id, email, full_name)
+-- user_type and onboarded_at are seeded deliberately. An earlier version of this
+-- script wrote only (id, email, full_name), and the result was a superadmin who
+-- could sign in but landed on the /app/welcome "How would you like to use
+-- Ryzion?" chooser on every visit, because shell.tsx routes on user_type and the
+-- onboarding gate reads onboarded_at. Both are NULL after a rebuild since
+-- handle_new_user() never fires for accounts that already existed.
+-- STUDIO matches how a superadmin is set up on dev. current_organization_id is
+-- deliberately left NULL — dev's superadmin has none either, so no organization
+-- needs to exist for the console to work.
+INSERT INTO public.profiles (id, email, full_name, user_type, onboarded_at)
 SELECT u.id,
        u.email,
-       COALESCE(u.raw_user_meta_data ->> 'full_name', split_part(u.email, '@', 1))
+       COALESCE(u.raw_user_meta_data ->> 'full_name', split_part(u.email, '@', 1)),
+       'STUDIO',
+       now()
 FROM auth.users u
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE
+  SET user_type    = COALESCE(public.profiles.user_type, EXCLUDED.user_type),
+      onboarded_at = COALESCE(public.profiles.onboarded_at, EXCLUDED.onboarded_at);
 
 INSERT INTO public.user_roles (user_id, role)
 SELECT u.id, 'superadmin'::public.app_role
