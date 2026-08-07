@@ -59,23 +59,31 @@ function ResetPasswordPage() {
     if (password.length < 8) return setErr("Password must be at least 8 characters.");
     if (password !== confirm) return setErr("Passwords do not match.");
     setBusy(true);
-    const gate = await preflightAuthRateLimit({ data: { action: "reset" } });
-    if (!gate.allowed) {
-      setBusy(false);
-      return setErr(gate.message ?? "Too many attempts.");
-    }
-    const { error } = await supabase.auth.updateUser({ password });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    setOk(true);
-    const { data: userDetails } = await supabase.auth.getUser();
-    setTimeout(async () => {
-      if (userDetails.user) {
-        await performRoleBasedRedirect(userDetails.user.id, navigate);
-      } else {
-        navigate({ to: "/app" });
+    // preflightAuthRateLimit is a server function and throws rather than
+    // returning an error. Without try/finally a transient fault left this form
+    // permanently busy with no message — and this is the screen a user reaches
+    // from a reset email, so the only recovery was to request a new link.
+    try {
+      const gate = await preflightAuthRateLimit({ data: { action: "reset" } });
+      if (!gate.allowed) {
+        return setErr(gate.message ?? "Too many attempts.");
       }
-    }, 1200);
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) return setErr(error.message);
+      setOk(true);
+      const { data: userDetails } = await supabase.auth.getUser();
+      setTimeout(async () => {
+        if (userDetails.user) {
+          await performRoleBasedRedirect(userDetails.user.id, navigate);
+        } else {
+          navigate({ to: "/app" });
+        }
+      }, 1200);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not update your password.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
