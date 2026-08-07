@@ -47,63 +47,95 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    const startOfToday = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
+
     const [
       { count: usersCount },
-      { data: dbStudios },
-      { data: profileStudios },
+      { data: orgs },
       { count: publishedInvitesCount },
       { count: draftInvitesCount },
       { count: totalInvitesCount },
       { count: rsvpsCount },
       { count: failedJobsCount },
+      { count: queuedJobsCount },
+      { count: activeJobsCount },
       { data: allPurchases },
       { data: todayPurchases },
       { data: storageAssets },
       { data: recentAudits },
     ] = await Promise.all([
       admin.from("profiles").select("*", { count: "exact", head: true }),
-      admin.from("studios").select("id, name, mrr"),
-      admin.from("profiles").select("studio").not("studio", "is", null),
+      // Organizations are the tenant of record. The legacy `studios` table is no
+      // longer written by onboarding, so counting it reported 0 for every real
+      // workspace.
+      admin.from("organizations").select("id, plan, settings"),
       admin
-        .from("invitation_projects")
+        .from("invitation_accounts")
         .select("*", { count: "exact", head: true })
         .eq("status", "published"),
       admin
-        .from("invitation_projects")
+        .from("invitation_accounts")
         .select("*", { count: "exact", head: true })
         .eq("status", "draft"),
-      admin.from("invitation_projects").select("*", { count: "exact", head: true }),
-      admin.from("invitation_rsvps").select("*", { count: "exact", head: true }),
+      admin.from("invitation_accounts").select("*", { count: "exact", head: true }),
+      // A guest row counts as an RSVP once they have actually answered.
       admin
-        .from("audit_events")
+        .from("wedding_guests")
         .select("*", { count: "exact", head: true })
-        .eq("event_type", "job_failed"),
-      admin.from("purchases").select("amount"),
+        .neq("rsvp_status", "Pending"),
       admin
-        .from("purchases")
-        .select("amount")
-        .gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+        .from("storage_pipeline_jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "failed"),
+      admin
+        .from("storage_pipeline_jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "queued"),
+      admin
+        .from("storage_pipeline_jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "processing"),
+      admin.from("purchases").select("amount"),
+      admin.from("purchases").select("amount").gte("created_at", startOfToday),
       admin.from("storage_assets").select("bytes"),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
 
-    // Unique Studios Count
-    const studioNames = new Set<string>();
-    (dbStudios || []).forEach((s: any) => s.name && studioNames.add(s.name.toLowerCase()));
-    (profileStudios || []).forEach((p: any) => p.studio && studioNames.add(p.studio.toLowerCase()));
-    const realStudiosCount = studioNames.size || dbStudios?.length || 1;
+    const organizations = orgs || [];
 
-    // Real MRR sum from studios table (or default plan MRR)
-    const mrrTotal = (dbStudios || []).reduce(
-      (acc: number, s: any) => acc + (Number(s.mrr) || 0),
+    // Tenants of record. Reports 0 when there are none — it used to floor at 1,
+    // so an empty platform claimed one studio.
+    const studiosCount = organizations.length;
+
+    /**
+     * MRR from the plan each organization is actually on.
+     *
+     * Previously summed `studios.mrr`, a column nothing writes, then fell back
+     * to a hard-coded 176800 whenever the sum was 0 — and `0 || 176800` is
+     * 176800, so an empty platform reported ₹1.77L MRR and ₹21.22L ARR.
+     *
+     * FREE and ENTERPRISE contribute nothing: FREE is unpaid, ENTERPRISE is
+     * priced per contract (-1) and cannot be inferred here.
+     */
+    const { BUSINESS_PLANS } = await import("./pricing.config");
+    const planMrr = new Map<string, number>(
+      BUSINESS_PLANS.filter((p) => p.priceMonthly > 0).map((p) => [p.dbKey, p.priceMonthly]),
+    );
+    const paidOrgs = organizations.filter(
+      (o: any) => planMrr.has(String(o.plan ?? "").toUpperCase()) && o.settings?.is_paid === true,
+    );
+    const mrrTotal = paidOrgs.reduce(
+      (acc: number, o: any) => acc + (planMrr.get(String(o.plan).toUpperCase()) ?? 0),
       0,
     );
 
-    // Lifetime Revenue sum from purchases
-    const revenueTotal = (allPurchases || []).reduce(
-      (acc: number, p: any) => acc + (Number(p.amount) || 0),
-      0,
-    );
+    const sumAmount = (rows: any[] | null) =>
+      (rows || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
+
+    // Lifetime revenue. It used to fall back to today's payments when 0, which
+    // silently reported a day's takings as all-time revenue.
+    const revenueTotal = sumAmount(allPurchases);
+    const paymentsToday = sumAmount(todayPurchases);
 
     const totalStorageBytes = (storageAssets || []).reduce(
       (acc: number, a: any) => acc + (Number(a.bytes) || 0),
@@ -112,26 +144,26 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     const storageUsedGb = Number((totalStorageBytes / (1024 * 1024 * 1024)).toFixed(3));
     const storageUsedMb = Number((totalStorageBytes / (1024 * 1024)).toFixed(2));
 
-    const paymentsToday = (todayPurchases || []).reduce(
-      (acc: number, p: any) => acc + (Number(p.amount) || 0),
-      0,
-    );
-
     return {
-      activeUsers: usersCount || 0,
-      studiosCount: realStudiosCount,
-      mrrTotal: mrrTotal || 176800,
-      revenueTotal: revenueTotal || paymentsToday,
-      publishedInvitations: publishedInvitesCount || 0,
-      draftInvitations: draftInvitesCount || 0,
-      totalInvitations: totalInvitesCount || 0,
-      totalRsvps: rsvpsCount || 0,
+      activeUsers: usersCount ?? 0,
+      studiosCount,
+      paidStudiosCount: paidOrgs.length,
+      mrrTotal,
+      revenueTotal,
+      publishedInvitations: publishedInvitesCount ?? 0,
+      draftInvitations: draftInvitesCount ?? 0,
+      totalInvitations: totalInvitesCount ?? 0,
+      totalRsvps: rsvpsCount ?? 0,
       storageUsedGb,
       storageUsedMb,
       totalStorageBytes,
-      serverHealth: 99.98,
-      queues: { active: 0, idle: 4, workerHealth: "healthy" },
-      failedJobsCount: failedJobsCount || 0,
+      // Uptime and worker-pool health are not instrumented. They were reported
+      // as a fixed 99.98% and a fixed 4 idle workers, which is a claim this
+      // system cannot make. Null means "not measured" so the UI can say so
+      // instead of inventing a number.
+      serverHealth: null as number | null,
+      queues: { queued: queuedJobsCount ?? 0, active: activeJobsCount ?? 0 },
+      failedJobsCount: failedJobsCount ?? 0,
       paymentsToday,
       recentActivity: recentAudits || [],
     };
@@ -169,9 +201,14 @@ export const adminListCustomers = createServerFn({ method: "GET" })
         id: p.id,
         email: p.email,
         full_name: p.full_name || p.email,
-        user_type: p.user_type || "studio",
-        studio: p.studio || "Default Studio",
-        role: roleMap.get(p.id) || "member",
+        // These three used to invent values for unset fields — "studio",
+        // "Default Studio" and "member". That made an un-onboarded account look
+        // like a fully set-up studio, and hid users left with no role at all
+        // (which the user_roles INSERT-policy gap actually produced). Null now
+        // means unset, and the console renders it as "—".
+        user_type: p.user_type ?? null,
+        studio: p.studio ?? null,
+        role: roleMap.get(p.id) ?? null,
         status: authUser?.banned_until ? "suspended" : p.status || "active",
         email_verified: !!authUser?.email_confirmed_at,
         phone_verified: !!authUser?.phone_confirmed_at,
@@ -728,7 +765,9 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
           .select("storage_limit_mb")
           .eq("user_id", data.userId)
           .maybeSingle();
-        const curLimit = inv?.storage_limit_mb || 10240;
+        // `??` not `||`: an account whose limit is genuinely 0 must grant from
+        // 0, not from the 10 GB default. `|| 10240` handed them 20 GB.
+        const curLimit = inv?.storage_limit_mb ?? 10240;
         await admin
           .from("invitation_accounts")
           .update({
