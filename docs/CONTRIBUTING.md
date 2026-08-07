@@ -13,10 +13,52 @@
 
 ## Setup
 
+This project uses **npm** — the lockfile is `package-lock.json`. Do not use bun or yarn.
+
 ```bash
-bun install
-bun run dev
+npm install
+npm run dev
 ```
+
+## Quality gates
+
+`.github/workflows/deploy.yml` runs these five steps, in this order. Run the same five locally
+before pushing — if CI is flaky, run them locally and say so explicitly in the PR.
+
+```bash
+npm ci
+npm run validate:migrations   # every migration parses against the real PostgreSQL grammar
+npm run lint                  # eslint, ratcheted (see below)
+npx tsc --noEmit              # must be 0 errors
+npm run test                  # vitest
+npm run build
+```
+
+**The lint budget is a ratchet.** `npm run lint` runs with `--max-warnings 541`, pinned to the
+current `no-explicit-any` count. It fails on the 542nd. **Ratchet down, never up:** if your change
+adds a warning, fix it rather than raising the cap; if you remove warnings, lower the number in
+`package.json` to lock the gain in.
+
+Type-check with `npx tsc --noEmit`. There is no `tsgo` command in this repo.
+
+## Schema changes
+
+Read [supabase/maintenance/RUNBOOK.md](../supabase/maintenance/RUNBOOK.md) first. It covers
+applying migrations, reconciling CLI history, and rebuilding an environment from scratch.
+
+- `npm run validate:migrations` parses every file, but **SQL parsing cannot catch PL/pgSQL body
+  errors.** Test anything with a function body against a throwaway `postgres:17-alpine` container,
+  not by reading it.
+- Two migrations must never share a version prefix — `schema_migrations.version` is the primary
+  key, so a duplicate silently collapses to one history row and breaks `db push`. Check with:
+  ```bash
+  ls supabase/migrations/*.sql | xargs -n1 basename | cut -d_ -f1 | sort | uniq -d
+  ```
+- `supabase/maintenance/05-REBUILD-from-scratch.sql` is **generated**. Never hand-edit it;
+  regenerate with `node src/scripts/build_rebuild_sql.mjs`.
+- `src/scripts/` is gitignored, so committing anything there needs `git add -f`. Prettier's CLI
+  skips gitignored files but `eslint-plugin-prettier` still formats them, so lint can fail on a
+  file `prettier --check` calls clean. Fix those by hand.
 
 ## Adding a module
 
@@ -61,9 +103,16 @@ CREATE TRIGGER touch BEFORE UPDATE ON public.<t>
 
 ## PR checklist
 
-- [ ] Migrations idempotent, RLS present, GRANTs present.
+- [ ] Migrations idempotent, RLS present, **GRANTs present** (two migrations have shipped tables
+      with policies and no grants — every read then fails with `42501`).
 - [ ] Zod validation on every server-fn input.
+- [ ] New server functions are on `requireSupabaseAuth`. Only use
+      `requireSupabaseAuthAllowExpired` if a locked-out user genuinely needs the route to pay —
+      `src/tests/subscription.wiring.test.ts` will fail otherwise.
+- [ ] Limits and gating enforced **server-side**. A client-side check is not a check.
 - [ ] No hardcoded colors.
 - [ ] Light/dark tested.
-- [ ] Types pass (`tsgo`).
+- [ ] `npx tsc --noEmit` is 0 errors.
+- [ ] `npm run lint` passes and the warning budget did not go up.
+- [ ] `npm run test` passes.
 - [ ] Route-level head() has title + description + og:*.

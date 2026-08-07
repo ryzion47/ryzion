@@ -83,9 +83,15 @@ export const signUpUser = createServerFn({ method: "POST" })
     return { ok: true, userId };
   });
 
+// Kept in step with SELECTABLE_COMPANY_TYPES in onboarding.functions and
+// BUSINESS_TYPES in the welcome form. Only these three verticals have a working
+// workspace; the rest are shown as "coming soon" and refused here as well,
+// because a disabled <option> is a client-side check and this is not.
+const SELECTABLE_BUSINESS_TYPES = ["photography", "planner", "videography"] as const;
+
 const OnboardStudioInput = z.object({
   studioName: z.string().min(2).max(120),
-  businessType: z.string().min(2).max(60),
+  businessType: z.enum(SELECTABLE_BUSINESS_TYPES),
 });
 
 export const onboardStudio = createServerFn({ method: "POST" })
@@ -100,6 +106,17 @@ export const onboardStudio = createServerFn({ method: "POST" })
     const { userId } = context;
 
     // 1. Create Studio/Organization
+    //
+    // FREE with a 14-day trial, not "starter". A studio that has not paid gets
+    // the trial; updateSubscriptionPlan swaps the plan and clears trial_ends_at
+    // once they do. "starter" normalized to CREATOR in module-access, which
+    // silently handed unpaid signups a paid plan's module set.
+    const { trialEndsAtFromNow, assertWithinLimit } = await import("./subscription.server");
+
+    // FREE allows one organization. Passes on first onboarding (the user has
+    // none yet) and refuses a second workspace on the same trial.
+    await assertWithinLimit(userId, "organizations");
+
     const slug =
       data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
     const { data: org, error: orgErr } = await supabaseAdmin
@@ -109,7 +126,8 @@ export const onboardStudio = createServerFn({ method: "POST" })
         slug,
         company_type: data.businessType,
         created_by: userId,
-        plan: "starter",
+        plan: "FREE",
+        trial_ends_at: trialEndsAtFromNow(),
       })
       .select("id")
       .single();
@@ -425,6 +443,11 @@ export const inviteEmployee = createServerFn({ method: "POST" })
     if (!profile?.current_organization_id) {
       throw new Error("You must belong to an organization to invite users");
     }
+
+    // Seats are capped by plan. Counted against organization_members, so a
+    // pending invite that has already created a member row counts too.
+    const { assertWithinLimit } = await import("./subscription.server");
+    await assertWithinLimit(userId, "team_members");
 
     // Verify the inviter is owner or admin in organization_members
     const { data: membership } = await supabaseAdmin
@@ -882,6 +905,9 @@ export const createClientUser = createServerFn({ method: "POST" })
     if (!permissions.canUseClientPortal) {
       throw new Error("Forbidden — Client Portal is not available on your plan. Please upgrade.");
     }
+
+    const { assertWithinLimit } = await import("./subscription.server");
+    await assertWithinLimit(userId, "clients");
 
     const { data: profile } = await supabaseAdmin
       .from("profiles")

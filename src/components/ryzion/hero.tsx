@@ -89,8 +89,10 @@ export function Hero() {
           transition={{ duration: 0.7, delay: 0.65 }}
           className="mt-10 flex flex-wrap items-center justify-center gap-3"
         >
-          <MagneticButton primary>Start Free →</MagneticButton>
-          <MagneticButton>Book a Demo</MagneticButton>
+          <MagneticButton href="/pricing" primary>
+            Start Free →
+          </MagneticButton>
+          <MagneticButton href="#demo">Book a Demo</MagneticButton>
           <a
             href="#demo"
             className="inline-flex items-center gap-2 px-4 py-2.5 text-[14px] text-black/60 hover:text-black transition-colors"
@@ -146,14 +148,19 @@ function RevealLine({ children, delay = 0 }: { children: React.ReactNode; delay?
   );
 }
 
+// `href` is required: this renders an anchor, because a <button> with no onClick
+// left the hero's two primary CTAs inert — clicking "Start Free" on the landing
+// page did nothing at all.
 function MagneticButton({
   children,
+  href,
   primary = false,
 }: {
   children: React.ReactNode;
+  href: string;
   primary?: boolean;
 }) {
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLAnchorElement>(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const sx = useSpring(x, { stiffness: 200, damping: 15 });
@@ -171,22 +178,23 @@ function MagneticButton({
   };
 
   return (
-    <motion.button
+    <motion.a
       ref={ref}
+      href={href}
       onMouseMove={handleMove}
       onMouseLeave={reset}
       style={{ x: sx, y: sy }}
       className={
         primary
-          ? "group relative overflow-hidden rounded-full bg-black px-6 py-3 text-[14px] font-medium text-white shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)]"
-          : "rounded-full border border-black/15 bg-white/70 backdrop-blur px-6 py-3 text-[14px] font-medium text-black hover:bg-white"
+          ? "group relative inline-flex items-center overflow-hidden rounded-full bg-black px-6 py-3 text-[14px] font-medium text-white shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)]"
+          : "inline-flex items-center rounded-full border border-black/15 bg-white/70 backdrop-blur px-6 py-3 text-[14px] font-medium text-black hover:bg-white"
       }
     >
       {primary && (
         <span className="absolute inset-0 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] opacity-0 group-hover:opacity-100 transition-opacity" />
       )}
       <span className="relative">{children}</span>
-    </motion.button>
+    </motion.a>
   );
 }
 

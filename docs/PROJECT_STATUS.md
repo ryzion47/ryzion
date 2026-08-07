@@ -12,7 +12,7 @@ Ryzion is feature-complete on the happy path across 21 modules but has meaningfu
 | --------------- | ------------------ | ---- | -------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
 | Authentication  | Partially complete | 75%  | `src/routes/login.tsx`, `reset-password.tsx`, `admin-seed.server.ts` | Supabase Auth    | HIBP off, email verify off, no `/forgot-password` route |
 | Multi-tenancy   | Complete           | 95%  | migration 20260717024921, `is_org_member`, `current_org`             | Postgres RLS     | RLS live on 22 tables, backfill done                    |
-| Onboarding      | Complete           | 90%  | `onboarding.tsx`, `onboarding.functions.ts`                          | —                | 6 steps; module gating live                             |
+| Onboarding      | Complete           | 90%  | `onboarding.tsx`, `onboarding.functions.ts`                          | —                | 3 steps (Company/Services/Review); owner role assigned  |
 | CRM             | Complete           | 90%  | `crm.tsx`, `crm.functions.ts`                                        | AI Gateway       | Empty-state Kanban columns pending                      |
 | Projects        | Complete           | 85%  | `projects.tsx`, `projects.functions.ts`                              | —                | Docs / files attachment pending                         |
 | Tasks           | Complete           | 85%  | `tasks.tsx`, `tasks.functions.ts`                                    | —                | Recurring tasks pending                                 |

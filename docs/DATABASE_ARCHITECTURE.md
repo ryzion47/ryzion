@@ -1,8 +1,14 @@
 # Database Architecture
 
-Postgres 15 (managed by Supabase). All application data lives in the `public` schema. 33 tables. RLS enabled on every business table.
+Postgres 15 (managed by Supabase). All application data lives in the `public` schema. RLS enabled on every business table.
 
-> Column counts come from `supabase--read_query` at the time of writing. See individual migrations under `supabase/migrations/` for authoritative definitions.
+> Table and column counts drift. The tables below are the ones worth knowing, not an exhaustive
+> list — `supabase/migrations/` is authoritative. To get the real current list:
+>
+> ```sql
+> select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+> where n.nspname = 'public' and c.relkind = 'r' order by 1;
+> ```
 
 ## Enums
 
@@ -20,7 +26,7 @@ Postgres 15 (managed by Supabase). All application data lives in the `public` sc
 | ---------------------- | ------- | ---------------------------------------------------------------------------------------- |
 | `profiles`             | 22      | 1:1 with `auth.users`. Onboarding fields, active org, status (active/suspended/deleted). |
 | `user_roles`           | 3       | Platform roles. `(user_id, role)` unique.                                                |
-| `organizations`        | 12      | Tenant. `event_type`, `storage_provider`, `plan`, `owner_id`.                            |
+| `organizations`        | 13      | Tenant. `event_type`, `storage_provider`, `plan`, `owner_id`, `trial_ends_at`.           |
 | `organization_members` | 8       | (`organization_id`, `user_id`, `role`) — membership + org-role.                          |
 
 ### CRM
@@ -41,6 +47,25 @@ Postgres 15 (managed by Supabase). All application data lives in the `public` sc
 | `team_members`    | 17      |
 | `team_attendance` | 8       |
 | `gallery_albums`  | 8       |
+
+### Billing / Plan Limits
+
+| Table                 | Columns | Notes                                                                                            |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `subscription_limits` | 12      | Per-plan caps, keyed by `plan_code`. **A plan with no row is unlimited.** Only `FREE` is seeded. |
+| `pricing_rules`       | —       | Superadmin-managed pricing overrides.                                                            |
+| `storage_plans`       | 5       | Storage tier catalog.                                                                            |
+| `coupon_codes`        | —       | Promotion codes.                                                                                 |
+| `usage_tracking`      | —       | Per-org usage counters.                                                                          |
+
+`organizations.trial_ends_at` carries FREE-trial expiry. **NULL means "no trial, never expires"** —
+every organization that predates the trial has NULL and is grandfathered. Read server-side by
+`assertSubscriptionActive()`; see [PRICING.md](PRICING.md).
+
+These six tables were created by `20260722130000_superadmin_tables.sql` with RLS policies but
+**zero GRANT statements**, so every read returned `42501` until `04-FIX-superadmin-table-grants.sql`.
+Check `ungranted_table` in `00-CHECK-schema-state.sql` after any migration that adds tables — two
+separate migrations in this repo have had that blind spot.
 
 ### Storage
 

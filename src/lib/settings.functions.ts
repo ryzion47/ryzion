@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  requireSupabaseAuth,
+  // Viewing the plan, paying for it and recording the payment must keep working
+  // after a trial expires — they are the only way out of the lock.
+  requireSupabaseAuthAllowExpired,
+} from "@/integrations/supabase/auth-middleware";
 
 const PreferencesSchema = z.object({
   two_factor: z.boolean(),
@@ -65,7 +70,7 @@ export const updatePreferences = createServerFn({ method: "POST" })
   });
 
 export const getSubscriptionDetails = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuthAllowExpired])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const { data: profile, error: pErr } = await supabase
@@ -87,8 +92,35 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     return { plan: org.plan || "FREE" };
   });
 
+/**
+ * Trial state for the paywall UI.
+ *
+ * Allow-expired by necessity: this is what a locked-out workspace renders. It
+ * reports the lock, it does not enforce it — enforcement is in the middleware,
+ * so a client that ignores this response still gets nothing back from any
+ * workspace function.
+ */
+export const getTrialStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuthAllowExpired])
+  .handler(async ({ context }) => {
+    const { getSubscriptionState } = await import("./subscription.server");
+    const state = await getSubscriptionState(context.userId);
+
+    const msRemaining = state.trialEndsAt
+      ? new Date(state.trialEndsAt).getTime() - Date.now()
+      : null;
+
+    return {
+      plan: state.plan,
+      trialEndsAt: state.trialEndsAt,
+      isExpired: state.isExpired && !state.isSuperadmin && !state.isInvitation,
+      daysRemaining:
+        msRemaining === null ? null : Math.max(0, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))),
+    };
+  });
+
 export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuthAllowExpired])
   .validator((d) => z.object({ plan: z.string(), billing: z.enum(["monthly", "yearly"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { userId } = context;
@@ -144,7 +176,7 @@ export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
   });
 
 export const updateSubscriptionPlan = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuthAllowExpired])
   .validator((d) =>
     z
       .object({
@@ -187,11 +219,14 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const orgId = profile.current_organization_id;
     const planUpper = data.plan.toUpperCase();
 
-    // 2. Update organization & studio tables
+    // 2. Update organization & studio tables.
+    // trial_ends_at is cleared here: the trial is over because they paid, and a
+    // stale timestamp would re-lock the workspace the moment it passed.
     const { error: uErr } = await supabase
       .from("organizations")
       .update({
         plan: planUpper,
+        trial_ends_at: null,
         settings: {
           is_paid: true,
         },
@@ -200,6 +235,10 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     if (uErr) {
       throw new Error(`Failed to update organization plan: ${uErr.message}`);
     }
+
+    // The 30s cache would otherwise keep the workspace locked after payment.
+    const { invalidateSubscriptionState } = await import("./subscription.server");
+    invalidateSubscriptionState(userId);
 
     try {
       await supabase.from("studios").update({ plan: planUpper }).eq("id", orgId);

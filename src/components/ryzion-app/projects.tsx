@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { Layout } from "./shell";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   Calendar,
   Users,
@@ -107,6 +108,12 @@ export function ProjectsPage() {
     onSuccess: () => {
       invalidate();
       setShowNew(false);
+    },
+    // Without this the dialog just sat there when the server refused. The plan
+    // cap ("Your FREE plan allows 1 event") is the common case and the user has
+    // no way to guess it — keep the dialog open so nothing they typed is lost.
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Could not create the project.");
     },
   });
 

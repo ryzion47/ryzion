@@ -4,11 +4,16 @@ Ryzion is a premium, multi-tenant Event Business Operating System designed for w
 
 For full features, technical specifications, and setup instructions, please refer to the documentation:
 
-- **Pricing & Billing**: [PRICING.md](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/docs/PRICING.md)
-- **Business Model**: [BUSINESS_MODEL.md](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/docs/BUSINESS_MODEL.md)
-- **Commerce Catalog**: [COMMERCE.md](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/docs/COMMERCE.md)
-- **System Architecture**: [ARCHITECTURE.md](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/ARCHITECTURE.md)
-- **Project Status Audit**: [PROJECT_STATUS.md](file:///Users/riyazjkazarani/Documents/TT/Riyaz_Projects/EventOS/ryzion/docs/PROJECT_STATUS.md)
+- **Pricing & Billing**: [docs/PRICING.md](docs/PRICING.md)
+- **Business Model**: [docs/BUSINESS_MODEL.md](docs/BUSINESS_MODEL.md)
+- **Commerce Catalog**: [docs/COMMERCE.md](docs/COMMERCE.md)
+- **System Architecture**: [ARCHITECTURE.md](ARCHITECTURE.md)
+- **Project Status Audit**: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
+- **Authentication & Access**: [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md), [docs/RBAC_AND_PERMISSIONS.md](docs/RBAC_AND_PERMISSIONS.md)
+- **Schema maintenance & environment rebuilds**: [supabase/maintenance/RUNBOOK.md](supabase/maintenance/RUNBOOK.md)
+- **Changelog**: [docs/CHANGELOG.md](docs/CHANGELOG.md)
+- **Contributing & quality gates**: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)
+- **Everything else**: [docs/README.md](docs/README.md) — the full documentation index
 
 ## Tech Stack
 
