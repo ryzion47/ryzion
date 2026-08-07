@@ -668,7 +668,8 @@ export function SignUpPage() {
                   <p className="mt-1 text-emerald-200/80">
                     We sent a confirmation link to{" "}
                     <span className="font-medium">{confirmSentTo}</span>. Click it to activate your
-                    account, then sign in to finish setting up your invitation.
+                    account, then sign in to finish setting up your{" "}
+                    {isFree ? "workspace" : "invitation"}.
                   </p>
                 </div>
               )}

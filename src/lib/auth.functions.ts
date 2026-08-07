@@ -83,9 +83,15 @@ export const signUpUser = createServerFn({ method: "POST" })
     return { ok: true, userId };
   });
 
+// Kept in step with SELECTABLE_COMPANY_TYPES in onboarding.functions and
+// BUSINESS_TYPES in the welcome form. Only these three verticals have a working
+// workspace; the rest are shown as "coming soon" and refused here as well,
+// because a disabled <option> is a client-side check and this is not.
+const SELECTABLE_BUSINESS_TYPES = ["photography", "planner", "videography"] as const;
+
 const OnboardStudioInput = z.object({
   studioName: z.string().min(2).max(120),
-  businessType: z.string().min(2).max(60),
+  businessType: z.enum(SELECTABLE_BUSINESS_TYPES),
 });
 
 export const onboardStudio = createServerFn({ method: "POST" })
