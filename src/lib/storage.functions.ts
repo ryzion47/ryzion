@@ -83,16 +83,23 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     }> = [];
 
     if (isSuperAdmin) {
-      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }] = await Promise.all([
-        admin.from("studios").select("*"),
-        admin
-          .from("profiles")
-          .select(
-            "id, studio, current_organization_id, company_type, onboarded_at, recommended_plan",
-          )
-          .not("studio", "is", null),
-        admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
-      ]);
+      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }, { data: allOrgs }] =
+        await Promise.all([
+          admin.from("studios").select("*"),
+          admin
+            .from("profiles")
+            .select("id, studio, current_organization_id, company_type, onboarded_at")
+            .not("studio", "is", null),
+          admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
+          admin.from("organizations").select("id, plan"),
+        ]);
+
+      // The organization's actual plan. This used to read
+      // profiles.recommended_plan, which was only ever onboarding's suggestion
+      // and is no longer set at all — every new studio would have shown "STUDIO".
+      const orgPlanMap = new Map<string, string>(
+        (allOrgs || []).map((o: any) => [o.id, String(o.plan || "FREE").toUpperCase()]),
+      );
 
       const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
       (allAssets || []).forEach((a: any) => {
@@ -150,7 +157,7 @@ export const listStorageOverview = createServerFn({ method: "GET" })
           studioMap.set(name.toLowerCase(), {
             organization_id: key,
             name: name,
-            plan: (p.recommended_plan || "STUDIO").toUpperCase(),
+            plan: orgPlanMap.get(p.current_organization_id) || "FREE",
             allocated_gb: Number(allocatedGb.toFixed(1)),
             used_bytes: stats.bytes,
             used_gb: Number(usedGb.toFixed(3)),

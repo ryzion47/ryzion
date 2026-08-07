@@ -41,14 +41,23 @@ function loadRazorpay() {
   });
 }
 
-const BUSINESS_TYPES = [
-  { id: "photography", label: "Photography Studio" },
-  { id: "planner", label: "Wedding Planner" },
-  { id: "venue", label: "Venue / Banquet Hall" },
-  { id: "decor", label: "Decor & Production" },
-  { id: "invitation", label: "Invitations & Stationery" },
-  { id: "catering", label: "Catering Service" },
-  { id: "makeup", label: "Makeup Artist" },
+/**
+ * Business types this form can create a workspace for.
+ *
+ * Must stay in step with COMPANY_TYPES in @/components/ryzion-app/onboarding —
+ * this list used to offer seven verticals, four of which the onboarding wizard
+ * then refused, and only photography is finished. `soon` entries render
+ * disabled so the roadmap is visible without being selectable.
+ */
+const BUSINESS_TYPES: { id: string; label: string; status: "ready" | "beta" | "soon" }[] = [
+  { id: "photography", label: "Photography Studio", status: "ready" },
+  { id: "planner", label: "Wedding Planner", status: "beta" },
+  { id: "videography", label: "Videography Studio", status: "beta" },
+  { id: "venue", label: "Venue / Banquet Hall", status: "soon" },
+  { id: "decor", label: "Decor & Production", status: "soon" },
+  { id: "invitation", label: "Invitations & Stationery", status: "soon" },
+  { id: "catering", label: "Catering Service", status: "soon" },
+  { id: "makeup", label: "Makeup Artist", status: "soon" },
 ];
 
 export function WelcomeSelectionPage() {
@@ -70,10 +79,13 @@ export function WelcomeSelectionPage() {
   const [studioName, setStudioName] = useState("");
   const [businessType, setBusinessType] = useState("photography");
 
-  // Pending plan/billing/storage from sign-up configuration
-  const [pendingPlan, setPendingPlan] = useState<"CREATOR" | "STUDIO" | "STARTER" | "PREMIUM">(
-    "STUDIO",
-  );
+  // Pending plan/billing/storage from sign-up configuration.
+  // FREE is the default: a visitor who signed up for the trial takes no
+  // payment path, and defaulting to STUDIO here met them with a ₹13,482
+  // checkout they never agreed to.
+  const [pendingPlan, setPendingPlan] = useState<
+    "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM"
+  >("FREE");
   const [pendingBilling, setPendingBilling] = useState<"monthly" | "yearly">("yearly");
   const [pendingStorage, setPendingStorage] = useState<string>("");
 
@@ -93,7 +105,10 @@ export function WelcomeSelectionPage() {
 
       if (planVal) {
         const planUpper = planVal.toUpperCase();
-        if (planUpper === "CREATOR" || planUpper === "STUDIO") {
+        if (planUpper === "FREE") {
+          setPendingPlan("FREE");
+          setFlow("studio_form");
+        } else if (planUpper === "CREATOR" || planUpper === "STUDIO") {
           setPendingPlan(planUpper);
           setFlow("studio_form");
         } else if (planUpper === "STARTER" || planUpper === "STANDARD" || planUpper === "PREMIUM") {
@@ -110,11 +125,16 @@ export function WelcomeSelectionPage() {
     }
   }, []);
 
-  // Resolve Pricing details for summary card
-  const pricing = resolvePromotion(
-    pendingPlan.toLowerCase(),
-    pendingPlan === "STARTER" || pendingPlan === "PREMIUM" ? "one-time" : pendingBilling,
-  );
+  // Resolve Pricing details for summary card.
+  // FREE has no pricing.config entry and resolvePromotion throws on an unknown
+  // plan id, so it must not be called on the trial path.
+  const isFreePlan = pendingPlan === "FREE";
+  const pricing = isFreePlan
+    ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
+    : resolvePromotion(
+        pendingPlan.toLowerCase(),
+        pendingPlan === "STARTER" || pendingPlan === "PREMIUM" ? "one-time" : pendingBilling,
+      );
   const storageOpt = STORAGE_TIERS.find((s) => s.id === pendingStorage);
   let storagePrice = 0;
   if (storageOpt && storageOpt.priceMonthly > 0) {
@@ -208,6 +228,31 @@ export function WelcomeSelectionPage() {
     if (!studioName) return setError("Studio Name is required");
     setSubmitting(true);
     setError(null);
+
+    // FREE trial: no order, no Razorpay. onboardStudio creates the organization
+    // on plan FREE and stamps trial_ends_at server-side — the client never says
+    // which plan it gets. Without this branch a trial signup was sent to a
+    // ₹13,482 checkout and could not create a workspace at all.
+    if (isFreePlan) {
+      try {
+        await executeOnboardStudio({
+          data: { studioName: studioName.trim(), businessType },
+        });
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem("ryzion.pending_signup_plan");
+          window.sessionStorage.removeItem("ryzion.pending_signup_billing");
+          window.sessionStorage.removeItem("ryzion.pending_signup_storage");
+          window.sessionStorage.removeItem("ryzion.pending_signup_studio");
+        }
+        toast.success("Workspace created. Your 14-day free trial has started.");
+        window.location.href = "/app/onboarding";
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to create your workspace.");
+        setSubmitting(false);
+      }
+      return;
+    }
+
     try {
       const rzpLoaded = await loadRazorpay();
       if (!rzpLoaded) {
@@ -596,38 +641,62 @@ export function WelcomeSelectionPage() {
                     className="w-full bg-transparent text-sm text-white/80 outline-none p-1.5"
                   >
                     {BUSINESS_TYPES.map((t) => (
-                      <option key={t.id} value={t.id} className="bg-[#141416]">
+                      <option
+                        key={t.id}
+                        value={t.id}
+                        disabled={t.status === "soon"}
+                        className="bg-[#141416]"
+                      >
                         {t.label}
+                        {t.status === "beta" ? " (Beta)" : ""}
+                        {t.status === "soon" ? " — Coming soon" : ""}
                       </option>
                     ))}
                   </select>
                 </div>
               </label>
 
-              {/* Payment Summary Box */}
+              {/* Plan summary. On the trial there is nothing due, so this
+                  states what the trial includes instead of a payment total. */}
               <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-xs space-y-3.5">
                 <div className="flex items-center gap-1.5 text-purple-400 font-bold uppercase tracking-wider text-[10px]">
-                  <Sparkles className="h-3.5 w-3.5" /> Plan Configuration & Onboarding
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {isFreePlan ? "Your Free Trial" : "Plan Configuration & Onboarding"}
                 </div>
 
-                <div className="flex justify-between items-baseline text-white/60">
-                  <span className="capitalize">
-                    {pendingPlan.toLowerCase()} Plan ({pendingBilling}):
-                  </span>
-                  <span className="font-semibold text-white">₹{pricing.finalPrice}</span>
-                </div>
+                {isFreePlan ? (
+                  <>
+                    <div className="text-white/60 leading-relaxed">
+                      14 days free — 1 organization, 1 team member, 1 client, 1 event and 5 GB of
+                      storage. No card required.
+                    </div>
+                    <div className="flex justify-between items-baseline border-t border-white/5 pt-3 font-bold text-white text-sm">
+                      <span>Due today:</span>
+                      <span>₹0</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between items-baseline text-white/60">
+                      <span className="capitalize">
+                        {pendingPlan.toLowerCase()} Plan ({pendingBilling}):
+                      </span>
+                      <span className="font-semibold text-white">₹{pricing.finalPrice}</span>
+                    </div>
 
-                {storageOpt && (
-                  <div className="flex justify-between items-baseline text-white/60">
-                    <span>Extra Storage ({storageOpt.size}):</span>
-                    <span className="font-semibold text-white">+ ₹{storagePrice}</span>
-                  </div>
+                    {storageOpt && (
+                      <div className="flex justify-between items-baseline text-white/60">
+                        <span>Extra Storage ({storageOpt.size}):</span>
+                        <span className="font-semibold text-white">+ ₹{storagePrice}</span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between items-baseline border-t border-white/5 pt-3 font-bold text-white text-sm">
+                      <span>Total Amount Due:</span>
+                      <span>₹{amount}</span>
+                    </div>
+                  </>
                 )}
-
-                <div className="flex justify-between items-baseline border-t border-white/5 pt-3 font-bold text-white text-sm">
-                  <span>Total Amount Due:</span>
-                  <span>₹{amount}</span>
-                </div>
               </div>
 
               {error && (
@@ -651,6 +720,8 @@ export function WelcomeSelectionPage() {
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isFreePlan ? (
+                    <>Create My Workspace</>
                   ) : (
                     <>Pay ₹{amount} & Onboard</>
                   )}

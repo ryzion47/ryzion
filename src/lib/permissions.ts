@@ -110,12 +110,13 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
   let userPlan = "FREE";
   let customStorageMb: number | null = null;
   let isPaid = false;
-  let daysSinceCreation = 0;
+  // NULL means "no trial, never expires" — see 20260807010000_free_trial_plan.
+  let trialEndsAt: string | null = null;
 
   if (profile?.current_organization_id) {
     const { data: org } = await admin
       .from("organizations")
-      .select("plan, created_at, settings")
+      .select("plan, created_at, settings, trial_ends_at")
       .eq("id", profile.current_organization_id)
       .maybeSingle();
     if (org) {
@@ -134,8 +135,7 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
       }
 
       isPaid = org.settings?.is_paid === true;
-      const createdAtTime = org.created_at ? new Date(org.created_at).getTime() : Date.now();
-      daysSinceCreation = (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24);
+      trialEndsAt = org.trial_ends_at ?? null;
     }
   }
 
@@ -175,9 +175,13 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     };
   }
 
-  const isTrialActive = daysSinceCreation < 15;
+  // Read the real trial, not a window inferred from created_at. The old
+  // `daysSinceCreation < 15` disagreed with organizations.trial_ends_at and
+  // silently expired every organization older than 15 days — including the ones
+  // that predate the trial and are supposed to be grandfathered forever.
+  const isTrialActive = trialEndsAt === null || new Date(trialEndsAt).getTime() > Date.now();
 
-  // 15-day free trial logic with 5GB storage cap
+  // Free trial logic with 5GB storage cap
   if (!isPaid) {
     if (isTrialActive) {
       // Limit storage to 5GB (5120MB) during the trial

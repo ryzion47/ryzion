@@ -8,6 +8,14 @@
 - **Some server fns rethrow raw Postgres errors** (`onboarding.functions.ts`, `crm.functions.ts`) — client sees `duplicate key value violates unique constraint` verbatim.
 - **wedding_invites** retains alias columns for backward compat — new code should write to the generic columns but old rows exist without them.
 
+- **`public.user_roles` has SELECT policies and no INSERT policy.** Any write through a
+  user-scoped client is silently refused by RLS. `completeOnboarding` now uses the service-role
+  client and checks the error, but the policy gap remains — audit any other code path that tries
+  to write `user_roles` through `context.supabase`.
+- **Two migrations shipped tables with RLS policies and zero GRANTs** (`superadmin_tables`,
+  the six module-override tables). Both are fixed, but the pattern recurs — check
+  `ungranted_table` in `00-CHECK-schema-state.sql` after adding tables.
+
 ## Missing validations
 
 - `admin-users.createUser`: no server-side validation that the invited email domain is allowed by org policy.
@@ -16,8 +24,12 @@
 
 ## Missing tests
 
-- No automated test suite. All verification has been Playwright manual passes.
+- Vitest suite exists: 12 files, 81 tests (`npx vitest run`). Coverage is uneven — the suite is
+  strongest where a regression already bit us (signup RLS, gallery traversal, subscription gating)
+  and thinnest everywhere else.
 - Storage upload / signed URL / derivative queue path has no integration test.
+- No component-render tests. There is no jsdom or testing-library dependency, so wizard steps and
+  other multi-step UI can only be verified by driving a real browser.
 
 ## Temporary code
 

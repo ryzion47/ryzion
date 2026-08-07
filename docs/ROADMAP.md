@@ -4,7 +4,7 @@
 
 - Multi-tenant schema (organizations + memberships) with RLS across 22 tenant tables.
 - 21 module surfaces live under `/app/*`.
-- Onboarding wizard (6 steps) with module gating.
+- Onboarding wizard (3 steps: Company, Services, Review). Modules moved to Settings.
 - Platform super-admin console + user management (invite/suspend/reset/soft-delete).
 - Environment isolation (dev/staging/prod) with banner + Razorpay live-key guard.
 - Operator design system (tokens, dark/light, density toggle).

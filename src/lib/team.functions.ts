@@ -26,6 +26,9 @@ export const createTeamMember = createServerFn({ method: "POST" })
     }) => data,
   )
   .handler(async ({ data, context }) => {
+    const { assertWithinLimit } = await import("./subscription.server");
+    await assertWithinLimit(context.userId, "team_members");
+
     const { data: row, error } = await context.supabase
       .from("team_members")
       .insert({

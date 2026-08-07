@@ -1864,6 +1864,7 @@ export type Database = {
           status: string;
           storage_config: Json;
           storage_provider: string;
+          trial_ends_at: string | null;
           updated_at: string;
         };
         Insert: {
@@ -1879,6 +1880,7 @@ export type Database = {
           status?: string;
           storage_config?: Json;
           storage_provider?: string;
+          trial_ends_at?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -1894,6 +1896,7 @@ export type Database = {
           status?: string;
           storage_config?: Json;
           storage_provider?: string;
+          trial_ends_at?: string | null;
           updated_at?: string;
         };
         Relationships: [];
