@@ -3,7 +3,7 @@
 --
 -- GENERATED FILE — do not edit by hand.
 --   Regenerate: node src/scripts/build_rebuild_sql.mjs
---   Generated:  2026-08-07 from 55 migrations
+--   Generated:  2026-08-07 from 56 migrations
 --
 -- DESTRUCTIVE. Drops the entire public schema and rebuilds it. Everything in
 -- public is lost: profiles, organizations, invitation accounts, galleries.
@@ -14,7 +14,7 @@
 -- WHAT IT DOES, in one transaction — any failure rolls the whole thing back and
 -- leaves the database exactly as it was:
 --   0. Reset the public schema
---   1. All 55 migrations in version order
+--   1. All 56 migrations in version order
 --   2. Module-access table grants   (no migration covers these)
 --   3. Superadmin table grants      (no migration covers these either)
 --   4. Anonymous column scoping     (no migration covers this)
@@ -66,7 +66,7 @@ $rebuild_cleanup$;
 
 
 -- ============================================================================
--- 1 · MIGRATIONS (55 files, version order)
+-- 1 · MIGRATIONS (56 files, version order)
 -- ============================================================================
 
 
@@ -3563,6 +3563,44 @@ $$;
 GRANT EXECUTE ON FUNCTION public.bump_founder_claim(text) TO service_role;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260807000000_grant_has_role_execute.sql
+-- ----------------------------------------------------------------------------
+-- ============================================================================
+-- Restore EXECUTE on public.has_role to authenticated.
+--
+-- 20260716183222 does:
+--     REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role)
+--       FROM PUBLIC, anon;
+--
+-- PUBLIC is what gave `authenticated` its EXECUTE, so that revoke silently
+-- removed it and nothing ever granted it back. Every other revoked function in
+-- this repo is re-granted in the same migration -- enqueue_derivative_jobs,
+-- rl_hit, rl_prune, claim_jobs -- has_role was the one that was missed.
+--
+-- 64 RLS policies call has_role(). Without EXECUTE, evaluating any of them fails
+-- with 42501 "permission denied for function has_role", and PostgREST returns
+-- 403 for the whole request. The tables involved look correctly granted, which
+-- is what makes this so hard to spot: profiles, user_roles and
+-- organization_members all have their table grants, all have their policies, and
+-- every read still fails.
+--
+-- Found on production 2026-08-07: a superadmin could sign in but every
+-- authenticated read returned 403, stranding them on /app/welcome forever.
+--
+-- anon is deliberately excluded. That revoke was intentional and anonymous
+-- traffic is served through the service-role client, which bypasses RLS.
+-- ============================================================================
+
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated, service_role;
+
+-- Verify: both should be true.
+--   select has_function_privilege('authenticated',
+--            'public.has_role(uuid, public.app_role)', 'EXECUTE') as authenticated,
+--          has_function_privilege('service_role',
+--            'public.has_role(uuid, public.app_role)', 'EXECUTE') as service_role;
+
+
 -- ============================================================================
 -- 2 · MODULE-ACCESS TABLE GRANTS   (from 02-FIX-module-table-grants.sql)
 -- ============================================================================
@@ -3699,7 +3737,7 @@ ON CONFLICT (user_id, role) DO NOTHING;
 -- ============================================================================
 -- 6 · CLI MIGRATION HISTORY
 --
--- Records all 55 migrations as applied. Without this the history is empty
+-- Records all 56 migrations as applied. Without this the history is empty
 -- and the next `supabase db push` tries to replay everything from scratch
 -- against the schema it just built.
 -- ============================================================================
@@ -3766,7 +3804,8 @@ INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES
   ('20260803150000', '20260803150000_platform_grants.sql'),
   ('20260803151000', '20260803151000_wedding_guests.sql'),
   ('20260804200000', '20260804200000_promotions_grants.sql'),
-  ('20260804210000', '20260804210000_bump_founder_claim.sql')
+  ('20260804210000', '20260804210000_bump_founder_claim.sql'),
+  ('20260807000000', '20260807000000_grant_has_role_execute.sql')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
