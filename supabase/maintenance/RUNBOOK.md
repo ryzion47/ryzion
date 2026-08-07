@@ -12,7 +12,7 @@ Verified against **Ryzion-dev** on 2026-08-06 by direct `psql` against `pg_catal
 | Environment | Supabase project                                            | 00-CHECK | 01  | 02  | 03  | 04  | repair | Notes                                       |
 | ----------- | ----------------------------------------------------------- | -------- | --- | --- | --- | --- | ------ | ------------------------------------------- |
 | dev         | `bdjulmenjmdsngmqnwnn` (Ryzion-dev, rjkriyaz's Org)         | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | verified 2026-08-06; on 57 migrations       |
-| test        | `mdfpxvhwhrqbqnndyozw` (ryzion-test, rjkriyaz's Org)        | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | needs a full Path C rebuild. See below.     |
+| test        | `mdfpxvhwhrqbqnndyozw` (ryzion-test, rjkriyaz's Org)        | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | rebuilt via Path C 2026-08-07; 57 tracked   |
 | prod        | `xypwpeplpbzhsniowszk` (ryzion47's Project, ryzion47's Org) | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | rebuilt via Path C 2026-08-06 at `fd4e85b1` |
 
 Tick each box as you complete it.
@@ -23,13 +23,28 @@ Tick each box as you complete it.
 Supabase's _branch_ label and appears on every project, including test. It does not mean you are
 on production.
 
-### Outstanding
+### Path C is execution-proven at 57 migrations
 
-**ryzion-test needs a full rebuild.** `20260807010000_free_trial_plan.sql` was applied to it on
-2026-08-07, so it has `trial_ends_at` and the FREE limits row, but it has not been through Path C
-and is not a faithful production rehearsal. Paste `05-REBUILD-from-scratch.sql` into that project's
-SQL editor. This needs no CLI — there is no stored database password for that project, and the CLI
-falls back to IPv6 and fails.
+`05-REBUILD-from-scratch.sql` was regenerated at 57 migrations and **run end to end on ryzion-test
+on 2026-08-07**. It completed in one transaction and produced exactly the expected state:
+
+```
+tracked = 57   free_row = 1   orgs = 0   trial_ends_at present
+```
+
+`tracked = 57` is the one that matters most: CLI history is populated, so `supabase db push` works
+against that project from here on. This is also the only environment where the current script has
+actually been executed — dev was reconciled via Path B, and production was rebuilt on 2026-08-06
+from the older 55-migration generation.
+
+Regenerate the script after adding any migration, or a rebuild will produce an environment missing
+it — never hand-edit:
+
+```bash
+node src/scripts/build_rebuild_sql.mjs
+```
+
+### Outstanding
 
 **Production's migration history is unreconciled.** As of 2026-08-07 it reports **55** rows in
 `supabase_migrations.schema_migrations` while the repo has 57 files. That is not missing schema:
