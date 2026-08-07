@@ -63,6 +63,12 @@ export const createProject = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     if (!data.name?.trim()) throw new Error("Name required");
+
+    // Server-side cap. Counted here, at the insert, because a client-side check
+    // is bypassable by calling this function directly — that was QA-001.
+    const { assertWithinLimit } = await import("./subscription.server");
+    await assertWithinLimit(context.userId, "events");
+
     const { data: row, error } = await context.supabase
       .from("projects")
       .insert({

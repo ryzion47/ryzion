@@ -29,7 +29,10 @@ export function SignUpPage() {
   // window.location.search here instead made the server always fall through to
   // the STUDIO default — see the note on validateSearch in @/routes/signup.
   const search = Route.useSearch();
-  const selectedPlan = search.plan || "STUDIO";
+  // FREE is the default. It used to be STUDIO, so a bare /signup — and every
+  // "Start Free" button on the site — dropped the visitor onto a ₹13,482
+  // checkout instead of the free trial they were promised.
+  const selectedPlan = search.plan || "FREE";
   const billingCycle = search.billing || "yearly";
   const storageTierId = search.storage || "";
 
@@ -41,11 +44,14 @@ export function SignUpPage() {
         ? "STARTER"
         : selectedPlanUpper === "PREMIUM"
           ? "PREMIUM"
-          : "STUDIO"
-  ) as "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
+          : selectedPlanUpper === "STUDIO"
+            ? "STUDIO"
+            : "FREE"
+  ) as "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
   const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as
     "monthly" | "yearly";
 
+  const isFree = plan === "FREE";
   const isOneTime = plan === "STARTER" || plan === "PREMIUM";
   const planIdForPromo =
     plan === "STARTER" ? "starter" : plan === "PREMIUM" ? "premium" : plan.toLowerCase();
@@ -65,13 +71,17 @@ export function SignUpPage() {
   const completeSignup = useServerFn(completeStudioSignup);
   const navigate = useNavigate();
 
-  // Resolve Pricing using dynamic Promotion engine
-  const pricing = resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
+  // Resolve Pricing using dynamic Promotion engine.
+  // FREE has no pricing.config entry and resolvePromotion throws on an unknown
+  // plan id, so it must not be called on the free path.
+  const pricing = isFree
+    ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
+    : resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
 
   // Resolve storage addon price
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
   let storagePrice = 0;
-  if (!isOneTime && storageOpt && storageOpt.priceMonthly > 0) {
+  if (!isFree && !isOneTime && storageOpt && storageOpt.priceMonthly > 0) {
     if (billing === "yearly") {
       storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
     } else {
@@ -81,13 +91,15 @@ export function SignUpPage() {
 
   const amount = pricing.finalPrice + storagePrice;
 
-  const resolvedPlanName = isOneTime
-    ? plan === "STARTER"
-      ? "Invitation"
-      : "Invitation Pro"
-    : plan === "CREATOR"
-      ? "Creator"
-      : "Studio";
+  const resolvedPlanName = isFree
+    ? "Free Trial"
+    : isOneTime
+      ? plan === "STARTER"
+        ? "Invitation"
+        : "Invitation Pro"
+      : plan === "CREATOR"
+        ? "Creator"
+        : "Studio";
 
   async function handleGoogleSignUp() {
     setError(null);
@@ -120,6 +132,61 @@ export function SignUpPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+
+    // FREE trial: create the account and stop. No Razorpay, no order.
+    // The organization, its FREE plan and its trial_ends_at are all set
+    // server-side by onboardStudio() once the user reaches /app/welcome —
+    // nothing here decides the plan, because the client cannot be trusted to.
+    if (isFree) {
+      if (
+        !firstName.trim() ||
+        !lastName.trim() ||
+        !email.trim() ||
+        !password.trim() ||
+        !studioName.trim()
+      ) {
+        setLoading(false);
+        return setError("All fields are required.");
+      }
+      try {
+        const { data: authUser, error: authErr } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password: password,
+          options: {
+            data: {
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
+              full_name: `${firstName} ${lastName}`,
+              studio_name: studioName.trim(),
+              country: "India",
+            },
+          },
+        });
+
+        if (authErr || !authUser.user) {
+          throw new Error(authErr?.message ?? "Failed to create account");
+        }
+
+        // Email confirmation on: no session yet, so there is nothing to redirect
+        // into. Same branch as the one-time path below.
+        if (!authUser.session) {
+          setConfirmSentTo(email.trim().toLowerCase());
+          setLoading(false);
+          return;
+        }
+
+        if (typeof window !== "undefined" && studioName.trim()) {
+          window.sessionStorage.setItem("ryzion.pending_signup_studio", studioName.trim());
+        }
+
+        toast.success("Account created. Your 14-day free trial has started.");
+        window.location.href = "/app/welcome";
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Registration failed.");
+        setLoading(false);
+      }
+      return;
+    }
 
     if (isOneTime) {
       if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim()) {
@@ -287,8 +354,19 @@ export function SignUpPage() {
     }
   }
 
-  const features =
-    plan === "STUDIO"
+  // Mirrors the FREE row seeded into subscription_limits by
+  // 20260807010000_free_trial_plan.sql. Change both together.
+  const features = isFree
+    ? [
+        "14 days, no card required",
+        "1 organization",
+        "1 team member",
+        "1 client",
+        "1 event",
+        "5 GB storage",
+        "Upgrade any time to unlock more",
+      ]
+    : plan === "STUDIO"
       ? [
           "Up to 10 team seats",
           "Unlimited clients & events",
@@ -359,7 +437,9 @@ export function SignUpPage() {
                   {resolvedPlanName} Plan
                 </h2>
                 <p className="text-white/50 text-sm">
-                  Complete checkout to instant-onboard and unlock your studio workspace dashboard.
+                  {isFree
+                    ? "No card required. Your workspace is ready as soon as you confirm your email."
+                    : "Complete checkout to instant-onboard and unlock your studio workspace dashboard."}
                 </p>
               </div>
 
@@ -368,7 +448,11 @@ export function SignUpPage() {
                   <span>Base Plan ({resolvedPlanName}):</span>
                   <span>
                     ₹{pricing.finalPrice}{" "}
-                    {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}
+                    {isFree
+                      ? "for 14 days"
+                      : isOneTime
+                        ? "one-time"
+                        : `/${billing === "yearly" ? "year" : "mo"}`}
                   </span>
                 </div>
 
@@ -398,7 +482,11 @@ export function SignUpPage() {
                     <span className="text-2xl font-bold text-white">₹{amount}</span>
                     <span className="text-xs text-white/40">
                       {" "}
-                      {isOneTime ? "one-time" : `/${billing === "yearly" ? "year" : "mo"}`}
+                      {isFree
+                        ? "for 14 days"
+                        : isOneTime
+                          ? "one-time"
+                          : `/${billing === "yearly" ? "year" : "mo"}`}
                     </span>
                   </div>
                 </div>
@@ -426,8 +514,9 @@ export function SignUpPage() {
             </div>
 
             <div className="text-[10px] text-white/30 pt-6">
-              Tax included. Secured and processed securely via Razorpay. Billed automatically
-              depending on selected cycle.
+              {isFree
+                ? "Free for 14 days. No card required, and nothing is charged unless you choose a paid plan."
+                : "Tax included. Secured and processed securely via Razorpay. Billed automatically depending on selected cycle."}
             </div>
           </motion.div>
 
@@ -599,9 +688,11 @@ export function SignUpPage() {
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 ) : (
                   <>
-                    {isOneTime
-                      ? "Create Free Account & Design"
-                      : `Pay ₹${amount} & Launch Workspace`}
+                    {isFree
+                      ? "Start 14-Day Free Trial"
+                      : isOneTime
+                        ? "Create Free Account & Design"
+                        : `Pay ₹${amount} & Launch Workspace`}
                   </>
                 )}
               </button>

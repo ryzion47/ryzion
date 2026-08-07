@@ -166,16 +166,18 @@ export function useSessionUser() {
             let impOrgName = null;
             let impOrgCreatedAt = null;
             let impOrgSettings = null;
+            let impOrgTrialEndsAt = null;
             if (impProfile.current_organization_id) {
               const { data: org } = await supabase
                 .from("organizations")
-                .select("name, plan, created_at, settings")
+                .select("name, plan, created_at, settings, trial_ends_at")
                 .eq("id", impProfile.current_organization_id)
                 .maybeSingle();
               if (org?.plan) impPlan = org.plan;
               if (org?.name) impOrgName = org.name;
               if (org?.created_at) impOrgCreatedAt = org.created_at;
               if (org?.settings) impOrgSettings = org.settings;
+              impOrgTrialEndsAt = org?.trial_ends_at ?? null;
             }
 
             cachedUser = {
@@ -194,6 +196,7 @@ export function useSessionUser() {
               organization_name: impOrgName,
               org_created_at: impOrgCreatedAt,
               org_settings: impOrgSettings,
+              org_trial_ends_at: impOrgTrialEndsAt,
             };
             cachedLoading = false;
             cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -214,16 +217,18 @@ export function useSessionUser() {
         let userOrgName = null;
         let userOrgCreatedAt = null;
         let userOrgSettings = null;
+        let userOrgTrialEndsAt = null;
         if (profile?.current_organization_id) {
           const { data: org } = await supabase
             .from("organizations")
-            .select("name, plan, created_at, settings")
+            .select("name, plan, created_at, settings, trial_ends_at")
             .eq("id", profile.current_organization_id)
             .maybeSingle();
           if (org?.plan) userPlan = org.plan;
           if (org?.name) userOrgName = org.name;
           if (org?.created_at) userOrgCreatedAt = org.created_at;
           if (org?.settings) userOrgSettings = org.settings;
+          userOrgTrialEndsAt = org?.trial_ends_at ?? null;
         }
 
         cachedUser = {
@@ -242,6 +247,7 @@ export function useSessionUser() {
           organization_name: userOrgName,
           org_created_at: userOrgCreatedAt,
           org_settings: userOrgSettings,
+          org_trial_ends_at: userOrgTrialEndsAt,
         };
         cachedLoading = false;
         cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -540,13 +546,21 @@ export function Layout({
     (user as any)?.invitation_payment_status === "paid";
   const isPaid = user?.org_settings?.is_paid === true || isInvitationPaid;
   const isSuperadmin = user?.role === "superadmin";
-  const createdAtTime = user?.org_created_at ? new Date(user.org_created_at).getTime() : null;
-  const daysSinceCreation = createdAtTime
-    ? (Date.now() - createdAtTime) / (1000 * 60 * 60 * 24)
-    : 0;
-  const isTrialActive = createdAtTime ? daysSinceCreation < 15 : true;
-  const daysRemaining = createdAtTime ? Math.max(0, Math.ceil(15 - daysSinceCreation)) : 15;
-  const isExpired = !isPaid && !isSuperadmin && !isTrialActive && !path.startsWith("/invitations");
+  // Presentation only. The server decides — assertSubscriptionActive() in the
+  // auth middleware refuses every workspace function once the trial elapses,
+  // whatever this computes. This previously invented its own 15-day window from
+  // org_created_at, which disagreed with the real trial and defaulted to "15
+  // days remaining" for organizations that had none.
+  const trialEndsAtTime = user?.org_trial_ends_at
+    ? new Date(user.org_trial_ends_at).getTime()
+    : null;
+  const msRemaining = trialEndsAtTime === null ? null : trialEndsAtTime - Date.now();
+  // No trial_ends_at means no trial — grandfathered orgs are never in trial mode
+  // and never expired, matching the server.
+  const isTrialActive = msRemaining !== null && msRemaining > 0;
+  const daysRemaining = msRemaining === null ? 0 : Math.max(0, Math.ceil(msRemaining / 86_400_000));
+  const isTrialExpired = msRemaining !== null && msRemaining <= 0;
+  const isExpired = !isPaid && !isSuperadmin && isTrialExpired && !path.startsWith("/invitations");
 
   if (!authChecked || !authed || loading || !user || isRedirecting) {
     return (
@@ -595,14 +609,14 @@ export function Layout({
                         Workspace Suspended
                       </h2>
                       <p className="text-sm text-white/50 leading-relaxed">
-                        Your 15-day free trial has expired. To activate your workspace and continue
-                        using Ryzion, please request a Creator or Studio subscription plan.
+                        Your free trial has expired. To activate your workspace and continue using
+                        Ryzion, please request a Creator or Studio subscription plan.
                       </p>
                     </div>
 
                     <div className="flex flex-col gap-3">
                       <a
-                        href={`mailto:sales@ryzion.site?subject=Activate Ryzion Workspace - ${user?.email}&body=Hello Ryzion team,%0A%0AMy 15-day free trial has expired and I would like to request plan activation.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})%0APreferred Plan: Creator / Studio (please specify)`}
+                        href={`mailto:sales@ryzion.site?subject=Activate Ryzion Workspace - ${user?.email}&body=Hello Ryzion team,%0A%0AMy free trial has expired and I would like to request plan activation.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})%0APreferred Plan: Creator / Studio (please specify)`}
                         className="w-full rounded-xl bg-rose-500 hover:bg-rose-400 text-black py-3.5 text-xs font-bold shadow-lg transition-all"
                       >
                         Request Plan Activation

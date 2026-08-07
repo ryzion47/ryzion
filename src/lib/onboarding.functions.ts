@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  requireSupabaseAuth,
+  requireSupabaseAuthAllowExpired,
+} from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
 import { BUSINESS_TYPES, type BusinessTypeCode } from "./business-engine";
@@ -40,8 +43,11 @@ function stagesForType(type: string) {
   return meta.defaultPipeline;
 }
 
+// Allow-expired: the app shell calls this on every load. If it threw for a
+// locked tenant the whole app would error out instead of rendering the paywall
+// that tells the user how to unlock it.
 export const getOnboardingStatus = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuthAllowExpired])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const [{ data: profile }, { data: roles }] = await Promise.all([
