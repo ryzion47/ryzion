@@ -220,7 +220,10 @@ export function SettingsPage() {
                       </div>
                       <div className="text-xs text-white/50">
                         {profile.email}
-                        {profile.recommended_plan && <> · {profile.recommended_plan} plan</>}
+                        {/* The organization's real plan, not profiles.recommended_plan —
+                            that column only ever held onboarding's suggestion, and
+                            onboarding no longer recommends a plan at all. */}
+                        {currentPlan && <> · {currentPlan} plan</>}
                       </div>
                     </div>
                     <button
