@@ -9,28 +9,74 @@ Verified against **Ryzion-dev** on 2026-08-06 by direct `psql` against `pg_catal
 
 ## Environment status
 
-| Environment | Supabase project                     | 00-CHECK | 01  | 02  | 03  | 04  | repair | Notes                                           |
-| ----------- | ------------------------------------ | -------- | --- | --- | --- | --- | ------ | ----------------------------------------------- |
-| dev         | `bdjulmenjmdsngmqnwnn` (Ryzion-dev)  | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | verified 2026-08-06; on 57 migrations           |
-| test        | `mdfpxvhwhrqbqnndyozw` (ryzion-test) | ☐        | ☐   | ☐   | ☐   | ☐   | ☐      | **stale — still on the old schema.** See below. |
-| prod        | _fill in_                            | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | rebuilt via Path C 2026-08-06 at `fd4e85b1`     |
+| Environment | Supabase project                                            | 00-CHECK | 01  | 02  | 03  | 04  | repair | Notes                                       |
+| ----------- | ----------------------------------------------------------- | -------- | --- | --- | --- | --- | ------ | ------------------------------------------- |
+| dev         | `bdjulmenjmdsngmqnwnn` (Ryzion-dev, rjkriyaz's Org)         | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | verified 2026-08-06; on 57 migrations       |
+| test        | `mdfpxvhwhrqbqnndyozw` (ryzion-test, rjkriyaz's Org)        | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | rebuilt via Path C 2026-08-07; 57 tracked   |
+| prod        | `xypwpeplpbzhsniowszk` (ryzion47's Project, ryzion47's Org) | ✅       | ✅  | ✅  | ✅  | ✅  | ✅     | rebuilt via Path C 2026-08-06 at `fd4e85b1` |
 
 Tick each box as you complete it.
 
+**The three projects live in two different Supabase orgs.** dev and test are under
+`rjkriyaz's Org`; production is under `ryzion47's Org`. Check the project ref in the dashboard URL
+(`/dashboard/project/<ref>/`) before running anything — the breadcrumb's `main PRODUCTION` badge is
+Supabase's _branch_ label and appears on every project, including test. It does not mean you are
+on production.
+
+### Path C is execution-proven at 57 migrations
+
+`05-REBUILD-from-scratch.sql` was regenerated at 57 migrations and **run end to end on ryzion-test
+on 2026-08-07**. It completed in one transaction and produced exactly the expected state:
+
+```
+tracked = 57   free_row = 1   orgs = 0   trial_ends_at present
+```
+
+`tracked = 57` is the one that matters most: CLI history is populated, so `supabase db push` works
+against that project from here on. This is also the only environment where the current script has
+actually been executed — dev was reconciled via Path B, and production was rebuilt on 2026-08-06
+from the older 55-migration generation.
+
+Regenerate the script after adding any migration, or a rebuild will produce an environment missing
+it — never hand-edit:
+
+```bash
+node src/scripts/build_rebuild_sql.mjs
+```
+
 ### Outstanding
 
-**ryzion-test is the only environment still on the old schema**, and its Vercel preview already
-serves new code against it. Rebuild it with Path C: paste `05-REBUILD-from-scratch.sql` into that
-project's SQL editor. This needs no CLI — there is no stored database password for that project,
-and the CLI falls back to IPv6 and fails.
+**Production's migration history is unreconciled.** As of 2026-08-07 it reports **55** rows in
+`supabase_migrations.schema_migrations` while the repo has 57 files. That is not missing schema:
+55 is the count from the 2026-08-06 Path C rebuild, and the two migrations since
+(`20260807000000_grant_has_role_execute`, `20260807010000_free_trial_plan`) were applied by hand in
+the SQL editor, which does not write history rows.
 
-**Production is one migration behind.** It was rebuilt from 56 migrations;
-`20260807010000_free_trial_plan.sql` has not been applied there yet.
+> **Do not run `supabase db push` against production until this is repaired** — it would try to
+> replay migrations that are already applied. Use Step 4 below to mark them applied first.
 
-> **Apply that migration before deploying the code that depends on it.** Without
-> `organizations.trial_ends_at`, the organization lookup in `src/lib/permissions.ts` errors, `org`
-> comes back null, and `userPlan` falls back to `FREE` — every paid studio would resolve to FREE
-> permissions. The trial lock itself fails open, so it degrades safely; plan resolution does not.
+### Deploy ordering (learned the hard way)
+
+**A migration that adds a column read by `src/lib/permissions.ts` must be applied before the code
+that reads it ships.** The organization lookup there selects the new column; if it does not exist
+the query errors, `org` comes back null, and `userPlan` falls through to `FREE` — **every paid
+studio silently loses its plan entitlements**. The FREE-trial lock itself fails open, so that part
+degrades safely. Plan resolution does not.
+
+Verified sequence used for 0.10.0 on 2026-08-07:
+
+1. Apply the migration in the production SQL editor.
+2. Confirm before merging:
+   ```sql
+   select
+     (select count(*) from public.organizations)                                 as total_orgs,
+     (select count(*) from public.organizations where trial_ends_at is not null)  as orgs_with_trial,
+     (select count(*) from public.subscription_limits where plan_code = 'FREE')   as free_row;
+   ```
+   Expect `orgs_with_trial = 0` (every pre-existing org stays grandfathered — NULL never expires)
+   and `free_row = 1`. A non-zero `orgs_with_trial` means live orgs just acquired a trial clock
+   they should not have; stop and investigate.
+3. Only then merge to `main`, which deploys Vercel Production.
 
 ---
 
@@ -211,6 +257,11 @@ supabase db push --dry-run     # expect "Remote database is up to date."
 After this, `db push` behaves normally for all future changes.
 
 **Done on dev 2026-08-06.** All migrations tracked, dry run reports up to date.
+
+**Not done on production.** As of 2026-08-07 it reports 55 tracked rows against 57 files — see
+"Outstanding" above. The two untracked migrations are already applied to the schema, so this is a
+history repair, not a schema change: run the repair loop, then the `--dry-run` check. Linking the
+CLI to production needs that project's database password; this machine only has dev's.
 
 ---
 

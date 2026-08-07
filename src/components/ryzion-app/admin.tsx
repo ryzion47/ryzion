@@ -704,9 +704,9 @@ export function AdminPanel() {
                 <div className="text-2xl font-black text-white mt-2">
                   {stats?.activeUsers ?? "—"}
                 </div>
-                <div className="text-[10px] text-emerald-400 mt-1 flex items-center gap-1">
-                  <TrendingUp className="h-3 w-3" /> +14.2% this month
-                </div>
+                {/* Growth rate is not computed anywhere — this said a fixed
+                    "+14.2% this month" regardless of the real number. */}
+                <div className="text-[10px] text-white/40 mt-1">Registered accounts</div>
               </Card>
 
               <Card>
@@ -717,7 +717,11 @@ export function AdminPanel() {
                 <div className="text-2xl font-black text-white mt-2">
                   {stats?.studiosCount ?? "—"}
                 </div>
-                <div className="text-[10px] text-white/40 mt-1">Multi-tenant instances</div>
+                <div className="text-[10px] text-white/40 mt-1">
+                  {stats
+                    ? `${stats.paidStudiosCount} paid · ${stats.studiosCount - stats.paidStudiosCount} free/trial`
+                    : "Multi-tenant instances"}
+                </div>
               </Card>
 
               <Card>
@@ -729,7 +733,11 @@ export function AdminPanel() {
                   {stats ? inr(stats.mrrTotal) : "—"}
                 </div>
                 <div className="text-[10px] text-amber-400 mt-1">
-                  Total ARR: {stats ? inr(stats.mrrTotal * 12) : "—"}
+                  {stats
+                    ? stats.mrrTotal > 0
+                      ? `Total ARR: ${inr(stats.mrrTotal * 12)}`
+                      : "No paid subscriptions yet"
+                    : "—"}
                 </div>
               </Card>
 
@@ -816,17 +824,27 @@ export function AdminPanel() {
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Activity className="h-4 w-4 text-emerald-400" /> Server & Worker Health
                   </h3>
-                  <span className="text-xs font-bold text-emerald-400">99.98% Uptime</span>
+                  {/* Uptime is not instrumented. This read a fixed "99.98% Uptime",
+                      which is a claim the platform cannot substantiate. */}
+                  <span className="text-xs font-semibold text-white/40">
+                    {stats?.serverHealth != null ? `${stats.serverHealth}% Uptime` : "Uptime n/a"}
+                  </span>
                 </div>
                 <div className="space-y-3 text-xs text-white/70">
                   <div className="flex justify-between">
-                    <span>Active Queues</span>
-                    <span className="font-mono text-emerald-400">12 Workers</span>
+                    <span>Jobs Processing</span>
+                    <span className="font-mono text-emerald-400">{stats?.queues.active ?? 0}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Jobs Queued</span>
+                    <span className="font-mono text-sky-400">{stats?.queues.queued ?? 0}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Failed Jobs</span>
-                    <span className="font-mono text-rose-400">
-                      {stats?.failedJobsCount ?? 0} Jobs
+                    <span
+                      className={`font-mono ${(stats?.failedJobsCount ?? 0) > 0 ? "text-rose-400" : "text-white/50"}`}
+                    >
+                      {stats?.failedJobsCount ?? 0}
                     </span>
                   </div>
                 </div>
@@ -920,14 +938,20 @@ export function AdminPanel() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="px-2 py-0.5 rounded-lg border border-white/10 bg-white/5 text-[11px] font-mono text-emerald-300">
-                            {cust.role}
+                          <span
+                            className={`px-2 py-0.5 rounded-lg border border-white/10 bg-white/5 text-[11px] font-mono ${cust.role ? "text-emerald-300" : "text-white/30"}`}
+                          >
+                            {cust.role ?? "no role"}
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <div className="text-white/90 font-medium">{cust.studio}</div>
+                          <div
+                            className={cust.studio ? "text-white/90 font-medium" : "text-white/30"}
+                          >
+                            {cust.studio ?? "—"}
+                          </div>
                           <div className="text-[10px] text-white/40 uppercase">
-                            {cust.user_type}
+                            {cust.user_type ?? "not onboarded"}
                           </div>
                         </td>
                         <td className="px-6 py-4">
@@ -2500,7 +2524,7 @@ export function AdminPanel() {
                           <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
                             <span className="text-white/40">User Type</span>
                             <p className="font-bold text-white mt-1 uppercase">
-                              {customerDetails?.profile?.user_type || "STUDIO"}
+                              {customerDetails?.profile?.user_type ?? "—"}
                             </p>
                           </div>
                         </div>
