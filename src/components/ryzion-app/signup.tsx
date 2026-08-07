@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { Sparkles, ShieldCheck, Mail, Lock, User, Briefcase, CheckCircle2 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Route } from "@/routes/signup";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,13 +25,13 @@ function loadRazorpay() {
 }
 
 export function SignUpPage() {
-  const searchParams =
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search)
-      : new URLSearchParams();
-  const selectedPlan = searchParams.get("plan") || "STUDIO";
-  const billingCycle = searchParams.get("billing") || "yearly";
-  const storageTierId = searchParams.get("storage") || "";
+  // Router-supplied search, so the server and the client agree. Reading
+  // window.location.search here instead made the server always fall through to
+  // the STUDIO default — see the note on validateSearch in @/routes/signup.
+  const search = Route.useSearch();
+  const selectedPlan = search.plan || "STUDIO";
+  const billingCycle = search.billing || "yearly";
+  const storageTierId = search.storage || "";
 
   const selectedPlanUpper = selectedPlan.toUpperCase();
   const plan = (
