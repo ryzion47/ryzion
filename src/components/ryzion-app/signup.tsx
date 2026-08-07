@@ -56,6 +56,9 @@ export function SignUpPage() {
   const [studioName, setStudioName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set when Supabase has "Confirm email" enabled: signUp() returns a user but no
+  // session, so there is nothing to redirect into until the link is clicked.
+  const [confirmSentTo, setConfirmSentTo] = useState<string | null>(null);
 
   const createOrder = useServerFn(createStudioSignupOrder);
   const completeSignup = useServerFn(completeStudioSignup);
@@ -140,15 +143,28 @@ export function SignUpPage() {
           throw new Error(authErr?.message ?? "Failed to create account");
         }
 
-        // Update the profile the handle_new_user() trigger already created on
-        // auth.users insert. NOT an upsert: PostgREST compiles upsert to
-        // INSERT ... ON CONFLICT, which needs INSERT permission even when the row
-        // exists, and public.profiles has no INSERT policy — only "own profile
-        // read" (SELECT) and "own profile update" (UPDATE). So the upsert was
-        // rejected with `new row violates row-level security policy for table
-        // "profiles"`, that raw Postgres string was rendered into the form, and
-        // every one-time invitation signup dead-ended with an auth account but no
-        // usable profile.
+        // When Supabase has "Confirm email" enabled, signUp() returns a user but
+        // NO session — the account is unusable until the link is clicked. Two
+        // things then cannot work, and both were failing in production:
+        //   - writing to profiles runs unauthenticated, so auth.uid() is null and
+        //     RLS answers 401 "permission denied for table profiles"
+        //   - redirecting into /app/welcome just bounces to /login
+        // So branch on the session rather than assuming one exists.
+        if (!authUser.session) {
+          setConfirmSentTo(email.trim().toLowerCase());
+          setLoading(false);
+          return;
+        }
+
+        // Session present, so email confirmation is disabled. The trigger
+        // handle_new_user() already created the row; update it rather than
+        // upserting, because PostgREST compiles upsert to INSERT ... ON CONFLICT
+        // and public.profiles has no INSERT policy — only "own profile read"
+        // (SELECT) and "own profile update" (UPDATE).
+        //
+        // Non-fatal by design: the profile already exists and onboardInvitation
+        // sets user_type server-side with the service role. Failing the whole
+        // signup over one metadata column is what made this a dead end before.
         const { error: profErr } = await supabase
           .from("profiles")
           .update({
@@ -159,7 +175,7 @@ export function SignUpPage() {
           .eq("id", authUser.user.id);
 
         if (profErr) {
-          throw new Error(profErr.message);
+          console.warn("Could not set profile user_type at signup:", profErr.message);
         }
 
         toast.success("Account created successfully! Welcome to Ryzion.");
@@ -555,6 +571,17 @@ export function SignUpPage() {
                   />
                 </div>
               </div>
+
+              {confirmSentTo && (
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+                  <p className="font-medium">Check your inbox</p>
+                  <p className="mt-1 text-emerald-200/80">
+                    We sent a confirmation link to{" "}
+                    <span className="font-medium">{confirmSentTo}</span>. Click it to activate your
+                    account, then sign in to finish setting up your invitation.
+                  </p>
+                </div>
+              )}
 
               {error && (
                 <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3.5 text-xs text-red-300">
