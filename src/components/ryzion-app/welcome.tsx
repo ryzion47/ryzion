@@ -362,6 +362,9 @@ export function WelcomeSelectionPage() {
     }
   }, [brideName, groomName]);
 
+  // Currently unreferenced. The URL step moved out of creation (#13) and these move with
+  // it to the publish flow (#14), which needs exactly this availability check before it can
+  // offer payment. Kept rather than deleted so that work does not rewrite them.
   const verifyBrideSlug = async () => {
     if (!brideSlug) return;
     setBrideSlugStatus("checking");
@@ -783,100 +786,15 @@ export function WelcomeSelectionPage() {
                 </div>
               </label>
 
-              {pendingPlan === "PREMIUM" ? (
-                <div className="space-y-4">
-                  <label className="block">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[11px] text-white/50">Bride's Website URL</span>
-                      {brideSlugStatus === "available" && (
-                        <span className="text-[10px] text-emerald-400 font-semibold">
-                          Available
-                        </span>
-                      )}
-                      {brideSlugStatus === "taken" && (
-                        <span className="text-[10px] text-rose-400 font-semibold">Unavailable</span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 focus-within:border-rose-500/50">
-                      <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
-                      <input
-                        value={brideSlug}
-                        onChange={(e) => {
-                          setBrideSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""));
-                          setBrideSlugStatus("idle");
-                        }}
-                        placeholder="bride-priya"
-                        className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                      />
-                      <button
-                        type="button"
-                        onClick={verifyBrideSlug}
-                        disabled={brideSlugStatus === "checking"}
-                        className="rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-[10px] font-bold px-2.5 py-1.5 transition shrink-0"
-                      >
-                        {brideSlugStatus === "checking" ? "Checking..." : "Check"}
-                      </button>
-                    </div>
-                    {brideSlugError && (
-                      <p className="text-[10px] text-rose-400 mt-1">{brideSlugError}</p>
-                    )}
-                  </label>
-
-                  <label className="block">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[11px] text-white/50">Groom's Website URL</span>
-                      {groomSlugStatus === "available" && (
-                        <span className="text-[10px] text-emerald-400 font-semibold">
-                          Available
-                        </span>
-                      )}
-                      {groomSlugStatus === "taken" && (
-                        <span className="text-[10px] text-rose-400 font-semibold">Unavailable</span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 focus-within:border-rose-500/50">
-                      <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
-                      <input
-                        value={groomSlug}
-                        onChange={(e) => {
-                          setGroomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""));
-                          setGroomSlugStatus("idle");
-                        }}
-                        placeholder="groom-arjun"
-                        className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                      />
-                      <button
-                        type="button"
-                        onClick={verifyGroomSlug}
-                        disabled={groomSlugStatus === "checking"}
-                        className="rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-[10px] font-bold px-2.5 py-1.5 transition shrink-0"
-                      >
-                        {groomSlugStatus === "checking" ? "Checking..." : "Check"}
-                      </button>
-                    </div>
-                    {groomSlugError && (
-                      <p className="text-[10px] text-rose-400 mt-1">{groomSlugError}</p>
-                    )}
-                  </label>
-                </div>
-              ) : (
-                <label className="block">
-                  <span className="text-[11px] text-white/50">
-                    Choose Wedding Website URL (Optional)
-                  </span>
-                  <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
-                    <span className="text-xs text-white/30 font-medium">{displayHost}/i/</span>
-                    <input
-                      value={slug}
-                      onChange={(e) =>
-                        setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))
-                      }
-                      placeholder="priya-arjun"
-                      className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                    />
-                  </div>
-                </label>
-              )}
+              {/* The wedding website URL used to be chosen here, before the couple had
+                  seen a template or decided to publish. It now happens at publish time,
+                  where availability is checked against what they are actually buying.
+                  slug/brideSlug/groomSlug are optional+nullable server-side, so nothing
+                  downstream needs to change. */}
+              <p className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 text-[11px] leading-relaxed text-white/40">
+                You will pick your website address when you publish — we will check it is available
+                first.
+              </p>
 
               {error && (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
