@@ -16,7 +16,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
 import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
-import { getConfiguredBaseDomain } from "@/lib/env";
+import { getRootDomain } from "@/lib/env";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
@@ -599,7 +599,9 @@ export function Layout({
     });
   };
 
-  const salesAddress = `sales@${getConfiguredBaseDomain() ?? "ryzion.site"}`;
+  // Root domain, not the environment's base — the sales mailbox lives on the apex, so
+  // deriving it from VITE_BASE_DOMAIN gives sales@dev.ryzionos.com on dev.
+  const salesAddress = `sales@${getRootDomain()}`;
 
   const isBuilderPath = path === "/invitations/builder";
 
