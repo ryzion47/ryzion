@@ -151,6 +151,15 @@ export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
           amount: Math.round(amount * 100),
           currency: "INR",
           receipt: `upg_${Math.random().toString(36).substring(2, 10)}`,
+          // Server-authored and unreachable from the browser. updateSubscriptionPlan
+          // reads these back from Razorpay to confirm what was actually bought, rather
+          // than trusting the plan/billing the client hands it. See
+          // assertOrderMatchesPurchase in payments-guard.server.ts.
+          notes: {
+            plan: planId,
+            billing: billingPeriod,
+            user_id: userId,
+          },
         }),
       });
       if (response.ok) {
@@ -192,8 +201,9 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
 
     // 1. Verify Razorpay signature — signature is ALWAYS required (no dev bypass)
-    const { assertPaymentEnv } = await import("./payments-guard.server");
-    const { keySecret } = assertPaymentEnv();
+    const { assertPaymentEnv, assertOrderMatchesPurchase } =
+      await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
 
     if (!data.razorpaySignature) {
       throw new Error("Missing payment signature for verification");
@@ -206,6 +216,61 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     if (expectedSignature !== data.razorpaySignature) {
       throw new Error("Payment signature verification failed");
     }
+
+    // 1b. Verify what was actually bought.
+    // The signature proves the payment is real; it says nothing about the plan. Price
+    // is recomputed here from the client's own plan/billing, so those values have to be
+    // checked against the order Razorpay holds before a single rupee of entitlement is
+    // granted. Resolved up here (rather than at the persistence step below) precisely so
+    // the expected amount exists before anything is written.
+    const planId = data.plan.toLowerCase(); // creator or studio
+    const billingPeriod = data.billing; // monthly or yearly
+    const { resolvePromotion } = await import("./promotion");
+    const pricing = resolvePromotion(planId, billingPeriod);
+    const finalPrice = pricing.finalPrice;
+
+    const rzpAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const orderRes = await fetch(
+      `https://api.razorpay.com/v1/orders/${encodeURIComponent(data.orderId)}`,
+      { headers: { Authorization: `Basic ${rzpAuth}` } },
+    );
+    if (!orderRes.ok) {
+      console.error(
+        `[payments] could not fetch order ${data.orderId} from Razorpay:`,
+        orderRes.status,
+        await orderRes.text(),
+      );
+      // Fail closed. An order we cannot read is an order we cannot trust.
+      throw new Error("Payment could not be verified against the order on record.");
+    }
+    assertOrderMatchesPurchase(await orderRes.json(), {
+      orderId: data.orderId,
+      plan: planId,
+      billing: billingPeriod,
+      userId,
+      amountPaise: Math.round(finalPrice * 100),
+    });
+
+    // Everything below this line is a system-of-record write, so it runs as
+    // service_role rather than on the caller's JWT. The signature above is what
+    // authorises it. Migration 20260808000000 deliberately leaves `plan`,
+    // `trial_ends_at` and the subscriptions/ledger/history tables unwritable by
+    // owners -- otherwise a user could forge the very records that document what
+    // they paid, which is exactly the hole that migration closes.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin;
+
+    // supabase-js resolves with `{ error }` instead of throwing, so the bare
+    // try/catch blocks these writes used to sit in caught nothing and discarded
+    // every failure. 11 captured payments left zero history rows that way.
+    const recordFailures: string[] = [];
+    const record = async (label: string, op: PromiseLike<{ error: unknown }>) => {
+      const { error } = await op;
+      if (error) {
+        recordFailures.push(label);
+        console.error(`[subscriptions] ${label} write failed:`, error);
+      }
+    };
 
     const { data: profile, error: pErr } = await supabase
       .from("profiles")
@@ -222,7 +287,7 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     // 2. Update organization & studio tables.
     // trial_ends_at is cleared here: the trial is over because they paid, and a
     // stale timestamp would re-lock the workspace the moment it passed.
-    const { error: uErr } = await supabase
+    const { error: uErr } = await admin
       .from("organizations")
       .update({
         plan: planUpper,
@@ -240,21 +305,13 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const { invalidateSubscriptionState } = await import("./subscription.server");
     invalidateSubscriptionState(userId);
 
-    try {
-      await supabase.from("studios").update({ plan: planUpper }).eq("id", orgId);
-    } catch {
-      /* ignore */
-    }
+    await record("studios.plan", admin.from("studios").update({ plan: planUpper }).eq("id", orgId));
 
-    // 3. Resolve plan pricing dynamically using promotion module
-    const planId = data.plan.toLowerCase(); // creator or studio
-    const billingPeriod = data.billing; // monthly or yearly
-    const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, billingPeriod);
-    const finalPrice = pricing.finalPrice;
+    // 3. Pricing was resolved in step 1b — the same `pricing` / `finalPrice` that the
+    //    order was verified against, so what gets recorded is what Razorpay confirmed.
 
     // 4. Upsert Active Subscription Record
-    const { data: existingSub } = await supabase
+    const { data: existingSub } = await admin
       .from("subscriptions")
       .select("id")
       .eq("studio_id", orgId)
@@ -289,9 +346,9 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
 
     async function persistSub(payload: any) {
       if (existingSub) {
-        return supabase.from("subscriptions").update(payload).eq("id", existingSub.id);
+        return admin.from("subscriptions").update(payload).eq("id", existingSub.id);
       }
-      return supabase.from("subscriptions").insert(payload);
+      return admin.from("subscriptions").insert(payload);
     }
 
     let subRes = await persistSub(fullSubPayload);
@@ -308,48 +365,46 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     }
 
     // 4. Sync selected_plan in invitation_accounts
-    try {
-      await supabase
+    await record(
+      "invitation_accounts.selected_plan",
+      admin
         .from("invitation_accounts")
         .update({
           selected_plan: planUpper === "CREATOR" ? "STANDARD" : "PREMIUM",
           updated_at: new Date().toISOString(),
         })
-        .eq("user_id", userId);
-    } catch {
-      /* ignore */
-    }
+        .eq("user_id", userId),
+    );
 
     // 5. Subscription History
-    try {
-      await supabase.from("subscription_history").insert({
+    await record(
+      "subscription_history",
+      admin.from("subscription_history").insert({
         studio_id: orgId,
         user_id: userId,
         new_plan: planUpper,
         action: "upgrade",
         reason: "Self-service online checkout",
         performed_by: userId,
-      });
-    } catch {
-      /* ignore */
-    }
+      }),
+    );
 
     // 6. Billing Ledger
-    try {
-      await supabase.from("billing_ledgers").insert({
+    await record(
+      "billing_ledgers",
+      admin.from("billing_ledgers").insert({
         user_id: userId,
         studio_id: orgId,
         amount: finalPrice,
         type: "debit",
         description: `Plan Upgrade Checkout: ${planUpper} Tier`,
-      });
-    } catch {
-      /* ignore */
-    }
+      }),
+    );
 
     // 7. Audit Event
-    try {
-      await supabase.from("audit_events").insert({
+    await record(
+      "audit_events",
+      admin.from("audit_events").insert({
         user_id: userId,
         event_type: "subscription_upgrade",
         details: {
@@ -357,10 +412,17 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
           reason: "Self-service online checkout",
           performed_by: userId,
         },
-      });
-    } catch {
-      /* ignore */
+      }),
+    );
+
+    if (recordFailures.length) {
+      // The plan is live and the money is taken -- do not fail the request. But
+      // these are the rows finance reconciles against, so make the gap loud.
+      console.error(
+        `[subscriptions] plan ${planUpper} activated for org ${orgId} with missing records:`,
+        recordFailures.join(", "),
+      );
     }
 
-    return { ok: true, plan: planUpper };
+    return { ok: true, plan: planUpper, recordFailures };
   });
