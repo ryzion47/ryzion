@@ -16,6 +16,7 @@ import { useNavigate, Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { performRoleBasedRedirect, getDomainUrl } from "../../lib/domain";
+import { authErrorMessage } from "@/lib/auth-error";
 
 const COUNTRIES = [
   { code: "IN", dialCode: "+91", name: "India" },
@@ -197,7 +198,7 @@ export function LoginPage() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
 
-      if (resetErr) return setError(resetErr.message);
+      if (resetErr) return setError(authErrorMessage(resetErr));
       setNotice("Check your inbox for a password reset link. It expires in 1 hour.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the reset link.");

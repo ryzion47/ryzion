@@ -2,17 +2,17 @@
 
 > **Status: IN PROGRESS.** Written 2026-08-07 as a handoff; revised 2026-08-08.
 >
-> | §4 step                             | State                                                  |
-> | ----------------------------------- | ------------------------------------------------------ |
-> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                               |
-> | 2. Decide the shape                 | done — option (c), see §3                              |
-> | 3. Cloudflare zone + nameservers    | done — 20 records, DNSSEC cleared first                |
-> | 4. Vercel domains                   | done — 14/14 serving, three projects                   |
-> | 5. Base domain configurable in code | done — `c7cc59d4`                                      |
-> | 6. External surfaces                | **partial** — Supabase redirect URLs done on all three |
-> | 7. Cut dev over                     | done, verified 2026-08-08                              |
-> | 8. Cut test, then prod              | test done; **prod not started**                        |
-> | 9-10. 301s, docs                    | **not started**                                        |
+> | §4 step                             | State                                                   |
+> | ----------------------------------- | ------------------------------------------------------- |
+> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                                |
+> | 2. Decide the shape                 | done — option (c), see §3                               |
+> | 3. Cloudflare zone + nameservers    | done — 20 records, DNSSEC cleared first                 |
+> | 4. Vercel domains                   | done — 14/14 serving, three projects                    |
+> | 5. Base domain configurable in code | done — `c7cc59d4`                                       |
+> | 6. External surfaces                | **partial** — Supabase + Razorpay done; Resend not done |
+> | 7. Cut dev over                     | done, verified 2026-08-08                               |
+> | 8. Cut test, then prod              | test done; **prod not started**                         |
+> | 9-10. 301s, docs                    | **not started**                                         |
 >
 > **All three environments are live on `ryzionos.com`.** dev and test each serve a single
 > path-routed host; production keeps the subdomain shape (`app.`, `login.`, …). Each verified
@@ -279,6 +279,14 @@ Run both domains in parallel; do not cut over in one step.
 - **Supabase project refs do not change.** dev `bdjulmenjmdsngmqnwnn`, test `mdfpxvhwhrqbqnndyozw`,
   prod `xypwpeplpbzhsniowszk` (see `supabase/maintenance/RUNBOOK.md`).
 - **Razorpay is live-keyed on production.** Changing the webhook URL there affects real payments.
+- **Razorpay was migrated additively on 2026-08-08.** `https://ryzionos.com` was submitted as an
+  _additional_ website (verified immediately, not the advertised 24-48h — the account was already
+  verified against `ryzion.site`) and a _second_ webhook added at
+  `https://ryzionos.com/api/public/webhooks/razorpay`. Both websites and both webhooks stay
+  enabled for the parallel run; editing the approved entry instead would have reopened review.
+  API keys are account-wide, so no key change was needed. The one silent failure mode is the
+  webhook secret: if it does not match `RAZORPAY_WEBHOOK_SECRET` exactly, every delivery 400s and
+  it shows up only in Razorpay's per-webhook delivery log.
 - **A suspended workspace has no checkout.** Verified in the browser on 2026-08-08: when the trial
   expires the entire UI collapses to two controls — _Sign Out_ and _Request Plan Activation_, and
   the second is `mailto:sales@ryzion.site`. There is no way to pay your way out; you email sales.
