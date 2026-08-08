@@ -42,29 +42,52 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       _role: "superadmin",
     });
 
+    // The caller's own organization. Everything below runs as service_role, which bypasses
+    // RLS, so scoping here is the ONLY thing keeping one tenant's storage out of another's
+    // page — the assets query used to have no filter at all and returned the 100 largest
+    // assets across every organization, filenames and paths included, to any signed-in user.
+    const { data: callerProfile } = await admin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const callerOrgId: string | null = callerProfile?.current_organization_id ?? null;
+
+    const scopedAssets = admin
+      .from("storage_assets")
+      .select(
+        "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
+      )
+      .order("bytes", { ascending: false })
+      .limit(100);
+    // Superadmins are the platform view and are meant to see everything. Everyone else is
+    // pinned to their own org, and an org-less account sees nothing rather than everything.
+    if (!isSuperAdmin) {
+      scopedAssets.eq("organization_id", callerOrgId ?? "00000000-0000-0000-0000-000000000000");
+    }
+
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
       admin
         .from("storage_buckets")
         .select("id,code,name,provider,tier,region,price_per_gb_month,active")
         .order("tier"),
-      admin
-        .from("storage_assets")
-        .select(
-          "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
-        )
-        .order("bytes", { ascending: false })
-        .limit(100),
+      scopedAssets,
       admin.from("storage_tier_rules").select("*").eq("enabled", true),
       admin
         .from("storage_pipeline_jobs")
         .select("id,asset_id,kind,status,updated_at")
         .order("updated_at", { ascending: false })
         .limit(20),
+      // Same problem, quieter: this view has one row per organization and was read with
+      // maybeSingle() and no filter, so it returned an arbitrary org's totals (or errored
+      // once there was more than one). That is the "storage shows 10GB then corrects
+      // itself" flicker.
       admin
         .from("storage_usage_by_org")
         .select(
           "organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at",
         )
+        .eq("organization_id", callerOrgId ?? "00000000-0000-0000-0000-000000000000")
         .maybeSingle(),
     ]);
 
