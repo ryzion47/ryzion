@@ -32,6 +32,7 @@ import {
   IndianRupee,
   Send,
   X,
+  ListChecks,
 } from "lucide-react";
 import {
   getUpcomingWeddings,
@@ -62,6 +63,8 @@ import {
   submitAlbumSelection,
 } from "@/lib/storage.functions";
 import { PaymentModal } from "@/components/ryzion-app/payment-modal";
+import { getClientTasks, CLIENT_TASK_COLUMNS, type ClientTask } from "@/lib/tasks.functions";
+import { getStudioBranding } from "@/lib/branding.functions";
 
 function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -147,6 +150,8 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const unlockFn = useServerFn(unlockClientFeatures);
 
   const photosFn = useServerFn(getAlbumPhotos);
+  const clientTasksFn = useServerFn(getClientTasks);
+  const brandingFn = useServerFn(getStudioBranding);
   const togglePhotoSelectionFn = useServerFn(togglePhotoSelection);
   const submitAlbumSelectionFn = useServerFn(submitAlbumSelection);
 
@@ -183,8 +188,24 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
     enabled: !!sessionUser.current_organization_id,
   });
 
+  const { data: clientTasks = [] } = useQuery({
+    queryKey: ["client-tasks"],
+    queryFn: () => clientTasksFn(),
+    enabled: !!sessionUser.current_organization_id,
+  });
+
+  const { data: branding } = useQuery({
+    queryKey: ["client-branding"],
+    queryFn: () => brandingFn(),
+    enabled: !!sessionUser.current_organization_id,
+    // Until 20260808110000_organization_logo is applied, organizations.logo_url does not
+    // exist and this fails. The header falls back to the plain wordmark either way, so
+    // retrying just makes three failed requests instead of one.
+    retry: false,
+  });
+
   // State
-  const [activeTab, setActiveTab] = useState<"dashboard" | "photos">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "photos" | "tasks">("dashboard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCompareMode, setIsCompareMode] = useState(false);
   const [comparePaths, setComparePaths] = useState<string[]>([]);
@@ -329,10 +350,23 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
       {/* Header Navigation */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0a0b]/70 backdrop-blur-xl px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
-            R
+          {/* The studio's identity, not ours — a client signed in here is the studio's
+              customer. Falls back to the workspace initial when no logo is set, and to the
+              old wordmark only when there is no organization at all. */}
+          {branding?.logoUrl ? (
+            <img
+              src={branding.logoUrl}
+              alt={branding.name}
+              className="h-8 w-8 rounded-lg object-cover"
+            />
+          ) : (
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
+              {(branding?.name?.trim()?.[0] ?? "R").toUpperCase()}
+            </span>
+          )}
+          <span className="font-semibold tracking-tight">
+            {branding?.name ? `${branding.name} · Client Workspace` : "Ryzion Client Workspace"}
           </span>
-          <span className="font-semibold tracking-tight">Ryzion Client Workspace</span>
         </div>
 
         {/* Tab switch for linked clients */}
@@ -349,6 +383,12 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               className={`px-4 py-1.5 text-xs rounded-lg font-medium transition ${activeTab === "photos" ? "bg-white text-black" : "text-white/60 hover:text-white"}`}
             >
               Photo Selection
+            </button>
+            <button
+              onClick={() => setActiveTab("tasks")}
+              className={`px-4 py-1.5 text-xs rounded-lg font-medium transition ${activeTab === "tasks" ? "bg-white text-black" : "text-white/60 hover:text-white"}`}
+            >
+              Progress
             </button>
           </div>
         )}
@@ -669,6 +709,85 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               </div>
             </div>
           </div>
+        </main>
+      ) : activeTab === "tasks" ? (
+        /* Progress — the studio's task board, reduced to the three states a client cares
+           about. Read-only by design: this is a status window, not a work queue. */
+        <main className="max-w-7xl mx-auto px-6 py-8">
+          <div className="mb-6">
+            <h2 className="text-lg font-semibold tracking-tight">Your event progress</h2>
+            <p className="mt-1 text-xs text-white/40">
+              Updated by your studio as work moves along.
+            </p>
+          </div>
+
+          {clientTasks.length === 0 ? (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-10 text-center">
+              <ListChecks className="mx-auto h-6 w-6 text-white/20" />
+              <p className="mt-3 text-sm text-white/60">Nothing scheduled yet</p>
+              <p className="mt-1 text-xs text-white/35">
+                Your studio has not added any tasks to your event.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {CLIENT_TASK_COLUMNS.map((col) => {
+                const rows = clientTasks.filter((t: ClientTask) => t.status === col.id);
+                return (
+                  <section
+                    key={col.id}
+                    className="rounded-2xl border border-white/10 bg-white/[0.02] p-4"
+                  >
+                    <header className="mb-3 flex items-center justify-between">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-white/50">
+                        {col.name}
+                      </h3>
+                      <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[11px] tabular-nums text-white/40">
+                        {rows.length}
+                      </span>
+                    </header>
+
+                    <div className="space-y-2">
+                      {rows.length === 0 ? (
+                        <p className="py-6 text-center text-[11px] text-white/25">Nothing here</p>
+                      ) : (
+                        rows.map((t: ClientTask) => (
+                          <article
+                            key={t.id}
+                            className={`rounded-xl border p-3 ${
+                              col.id === "delivered"
+                                ? "border-emerald-400/20 bg-emerald-400/[0.06]"
+                                : "border-white/10 bg-white/[0.03]"
+                            }`}
+                          >
+                            <p className="text-[13px] leading-snug text-white/90">{t.title}</p>
+                            {t.due_date && col.id !== "delivered" && (
+                              <p className="mt-1.5 text-[11px] text-white/40">
+                                Due{" "}
+                                {new Date(t.due_date).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                })}
+                              </p>
+                            )}
+                            {col.id === "delivered" && t.completed_at && (
+                              <p className="mt-1.5 text-[11px] text-emerald-300/60">
+                                Delivered{" "}
+                                {new Date(t.completed_at).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                })}
+                              </p>
+                            )}
+                          </article>
+                        ))
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </main>
       ) : (
         /* Photo Selection Workspace */

@@ -3,7 +3,7 @@
 --
 -- GENERATED FILE — do not edit by hand.
 --   Regenerate: node src/scripts/build_rebuild_sql.mjs
---   Generated:  2026-08-08 from 58 migrations
+--   Generated:  2026-08-08 from 60 migrations
 --
 -- DESTRUCTIVE. Drops the entire public schema and rebuilds it. Everything in
 -- public is lost: profiles, organizations, invitation accounts, galleries.
@@ -14,7 +14,7 @@
 -- WHAT IT DOES, in one transaction — any failure rolls the whole thing back and
 -- leaves the database exactly as it was:
 --   0. Reset the public schema
---   1. All 58 migrations in version order
+--   1. All 60 migrations in version order
 --   2. Module-access table grants   (no migration covers these)
 --   3. Superadmin table grants      (no migration covers these either)
 --   4. Anonymous column scoping     (no migration covers this)
@@ -66,7 +66,7 @@ $rebuild_cleanup$;
 
 
 -- ============================================================================
--- 1 · MIGRATIONS (58 files, version order)
+-- 1 · MIGRATIONS (60 files, version order)
 -- ============================================================================
 
 
@@ -3825,6 +3825,66 @@ GRANT EXECUTE ON FUNCTION public.org_has_role(uuid, uuid, public.org_role_enum[]
   TO authenticated, service_role;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260808100000_proposal_gst_rate.sql
+-- ----------------------------------------------------------------------------
+-- The GST rate was never stored. `crm_proposals` carried `gst_enabled` plus the three money
+-- columns, and the rate itself lived as a literal `0.18` in the proposal builder and as the
+-- string "18%" in three separate views. A studio on a different slab -- 5% and 12% are both
+-- ordinary for event services -- had no way to say so, and a proposal rendered months later
+-- would relabel itself if the literal ever changed.
+--
+-- 18 is the correct backfill, not merely a convenient default: every existing row had its
+-- gst_amount computed at 18% by the old literal, so stamping 18 on them keeps the stored
+-- amount and the stored rate consistent with each other.
+ALTER TABLE public.crm_proposals
+  ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5,2) NOT NULL DEFAULT 18;
+
+-- A percentage, not a multiplier. The builder divides by 100; storing 0.18 here would be a
+-- silent 100x error on every total, so the upper bound is deliberately 100 and not 1.
+ALTER TABLE public.crm_proposals
+  DROP CONSTRAINT IF EXISTS crm_proposals_gst_rate_range;
+ALTER TABLE public.crm_proposals
+  ADD CONSTRAINT crm_proposals_gst_rate_range CHECK (gst_rate >= 0 AND gst_rate <= 100);
+
+COMMENT ON COLUMN public.crm_proposals.gst_rate IS
+  'GST percentage applied when gst_enabled is true, e.g. 18 for 18%. Amounts stay exclusive: subtotal excludes GST, gst_amount is the tax, total_amount is their sum.';
+
+
+-- ----------------------------------------------------------------------------
+-- 20260808110000_organization_logo.sql
+-- ----------------------------------------------------------------------------
+-- Studio branding had nowhere to live. `profiles` carries the studio's business identity
+-- (studio, legal_name, gstin, website) but a profile is one person, and the client portal has
+-- to resolve branding from the *organization* a client belongs to — it has no way to know
+-- which human to ask. So the logo goes on `organizations`, next to name and slug.
+--
+-- This also gives `profiles.preferences.portal_branding` ("Show studio logo") something to
+-- switch. That toggle has shipped since the settings page was written and has never had a
+-- logo to show or hide.
+ALTER TABLE public.organizations
+  ADD COLUMN IF NOT EXISTS logo_url TEXT;
+
+COMMENT ON COLUMN public.organizations.logo_url IS
+  'Public URL of the studio logo in the ryzion-media bucket. Written only by an owner, via updateOrganizationLogo. NULL means fall back to the workspace name.';
+
+-- Deliberately NOT granted to `authenticated`.
+--
+-- 20260808000000 revoked table-wide UPDATE on organizations and re-granted an enumerated
+-- column list, precisely so that "a column added later is not writable by `authenticated`
+-- until it is added here". logo_url is such a column and it stays off that list: the only
+-- write path is updateOrganizationLogo, which runs as service_role and checks that the
+-- caller is the workspace owner.
+--
+-- An owner-only RLS policy was drafted here and removed. It would have been worse than
+-- nothing: `org admins update organizations` (20260718081955) already permits UPDATE for
+-- owner AND admin, and RLS policies are permissive — they OR together. A second policy can
+-- only widen access, never narrow it. So an "owners update organization branding" policy
+-- would enforce nothing while advertising owner-only enforcement, and the moment anyone
+-- added logo_url to the column grant, admins would be able to write it through the older
+-- policy. Owner-only lives in one place, in application code, where it is actually checked.
+
+
 -- ============================================================================
 -- 2 · MODULE-ACCESS TABLE GRANTS   (from 02-FIX-module-table-grants.sql)
 -- ============================================================================
@@ -3961,7 +4021,7 @@ ON CONFLICT (user_id, role) DO NOTHING;
 -- ============================================================================
 -- 6 · CLI MIGRATION HISTORY
 --
--- Records all 58 migrations as applied. Without this the history is empty
+-- Records all 60 migrations as applied. Without this the history is empty
 -- and the next `supabase db push` tries to replay everything from scratch
 -- against the schema it just built.
 -- ============================================================================
@@ -4031,7 +4091,9 @@ INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES
   ('20260804210000', '20260804210000_bump_founder_claim.sql'),
   ('20260807000000', '20260807000000_grant_has_role_execute.sql'),
   ('20260807010000', '20260807010000_free_trial_plan.sql'),
-  ('20260808000000', '20260808000000_subscription_write_path.sql')
+  ('20260808000000', '20260808000000_subscription_write_path.sql'),
+  ('20260808100000', '20260808100000_proposal_gst_rate.sql'),
+  ('20260808110000', '20260808110000_organization_logo.sql')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

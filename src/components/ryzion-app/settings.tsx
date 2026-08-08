@@ -1,9 +1,19 @@
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
+import { planMeetsMinimum } from "@/lib/pricing.config";
+import {
+  getStudioBranding,
+  updateOrganizationLogo,
+  logoPathPrefix,
+  ALLOWED_LOGO_MIME,
+  MAX_LOGO_BYTES,
+  type StudioBranding,
+} from "@/lib/branding.functions";
 import { Layout } from "./shell";
 import {
   getStudioSettings,
@@ -29,6 +39,7 @@ import {
   Globe,
   Loader2,
   LogOut,
+  Image as ImageIcon,
 } from "lucide-react";
 
 type Preferences = {
@@ -55,7 +66,17 @@ type Profile = {
   recommended_plan: string | null;
 };
 
-const groups = [
+// `minPlan` marks a section whose contents are gated, and is the dbKey of the lowest business
+// plan that unlocks it (see BUSINESS_PLANS in pricing.config). A section with no minPlan is
+// on every plan, including FREE. Only boundaries the product already draws are marked here —
+// Integrations stays unmarked because Razorpay is core to every plan while WhatsApp and SMS
+// are Growth, so a single badge on that section would be wrong either way it was written.
+const groups: {
+  icon: typeof Building2;
+  label: string;
+  desc: string;
+  minPlan?: string;
+}[] = [
   { icon: Building2, label: "Studio", desc: "Business info, legal, brand" },
   { icon: User, label: "Account", desc: "Profile, email, session" },
   { icon: Bell, label: "Preferences", desc: "Portal, invoicing, Copilot" },
@@ -64,21 +85,58 @@ const groups = [
   { icon: Shield, label: "Security", desc: "2FA, session logs" },
   { icon: Palette, label: "Appearance", desc: "Theme, density, accent" },
   { icon: Globe, label: "Localization", desc: "Language, currency, timezone" },
-  { icon: Users2, label: "Team & roles", desc: "Members, roles, permissions" },
-  { icon: Key, label: "API & webhooks", desc: "Programmatic access" },
+  // Creator is a single admin seat, so there is nobody to manage until Studio.
+  { icon: Users2, label: "Team & roles", desc: "Members, roles, permissions", minPlan: "STUDIO" },
+  // The section body has said "available on the Growth plan" all along; this makes the nav agree.
+  { icon: Key, label: "API & webhooks", desc: "Programmatic access", minPlan: "GROWTH" },
 ];
 
-const PREF_ROWS: { key: keyof Preferences; label: string; desc: string }[] = [
+// Preferences mixes plans inside one section, so the rows carry their own marks rather than
+// the section carrying a single misleading one.
+const PREF_ROWS: {
+  key: keyof Preferences;
+  label: string;
+  desc: string;
+  minPlan?: string;
+}[] = [
   { key: "two_factor", label: "Two-factor auth", desc: "Required for admins" },
-  { key: "portal_branding", label: "Client portal branding", desc: "Show studio logo" },
+  {
+    key: "portal_branding",
+    label: "Client portal branding",
+    desc: "Show studio logo",
+    minPlan: "STUDIO",
+  },
   { key: "auto_invoicing", label: "Auto-invoicing", desc: "Generate on milestone" },
   {
     key: "marketplace_listing",
     label: "Public marketplace listing",
     desc: "Discoverable by couples",
   },
-  { key: "copilot_enabled", label: "AI Copilot", desc: "Enabled for all seats" },
+  { key: "copilot_enabled", label: "AI Copilot", desc: "Enabled for all seats", minPlan: "STUDIO" },
 ];
+
+/**
+ * Marks a setting with the plan it needs. Renders nothing for ungated settings, a muted tag
+ * when the workspace already has the plan, and a brand-coloured one when it does not — so the
+ * badge reads as information on a plan that has it and as a prompt on a plan that does not.
+ */
+function PlanTag({ required, current }: { required?: string; current: string }) {
+  if (!required) return null;
+  const has = planMeetsMinimum(current, required);
+  const label = required.charAt(0) + required.slice(1).toLowerCase();
+  return (
+    <span
+      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide ${
+        has
+          ? "border-white/10 bg-white/5 text-white/40"
+          : "border-[var(--op-brand)]/30 bg-[var(--op-brand)]/10 text-[#a8bcff]"
+      }`}
+      title={has ? `Included in your ${label} plan` : `Requires the ${label} plan`}
+    >
+      {label}
+    </span>
+  );
+}
 
 export function SettingsPage() {
   const load = useServerFn(getStudioSettings);
@@ -206,8 +264,11 @@ export function SettingsPage() {
               <g.icon
                 className={`mt-0.5 h-4 w-4 ${active === i ? "text-[#a8bcff]" : "text-white/50"}`}
               />
-              <div>
-                <div className="text-sm font-medium">{g.label}</div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">{g.label}</span>
+                  <PlanTag required={g.minPlan} current={currentPlan} />
+                </div>
                 <div className="mt-0.5 text-[11px] text-white/40">{g.desc}</div>
               </div>
             </button>
@@ -248,6 +309,8 @@ export function SettingsPage() {
                       Sign out
                     </button>
                   </div>
+
+                  {active === 0 && <StudioLogoRow />}
 
                   <div className="grid gap-4 md:grid-cols-2">
                     <StudioField
@@ -308,7 +371,10 @@ export function SettingsPage() {
                           className="flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-left transition hover:border-white/20"
                         >
                           <div>
-                            <div>{r.label}</div>
+                            <div className="flex items-center gap-2">
+                              <span>{r.label}</span>
+                              <PlanTag required={r.minPlan} current={currentPlan} />
+                            </div>
                             <div className="text-[11px] text-white/40">{r.desc}</div>
                           </div>
                           <span
@@ -830,6 +896,137 @@ export function SettingsPage() {
         </div>
       </div>
     </Layout>
+  );
+}
+
+/**
+ * Studio logo, on the organization rather than the profile — the client portal resolves
+ * branding from a client's organization and has no way to know which member to ask.
+ *
+ * Owner-only. Non-owners see the logo and a line explaining who can change it, rather than a
+ * control that fails on submit. The `ryzion-media` bucket lets any authenticated user upload,
+ * so the gate that matters is the server function that points the organization at the file.
+ */
+function StudioLogoRow() {
+  const brandingFn = useServerFn(getStudioBranding);
+  const saveLogoFn = useServerFn(updateOrganizationLogo);
+  const [busy, setBusy] = useState(false);
+
+  // useQuery rather than useEffect + setState: it is what the rest of the app uses, it keeps
+  // `brandingFn` out of a dependency array whose identity we do not control, and a rejection
+  // lands in `error` instead of becoming an unhandled promise. Until
+  // 20260808110000_organization_logo is applied, organizations.logo_url does not exist and
+  // this errors — the row then hides itself rather than breaking the settings page.
+  const { data: branding, refetch } = useQuery({
+    queryKey: ["studio-branding"],
+    queryFn: () => brandingFn() as Promise<StudioBranding | null>,
+    retry: false,
+  });
+
+  if (!branding) return null;
+
+  const upload = async (file: File) => {
+    // Checked against the bucket's real allow-list, not `image/*` — the bucket rejects SVG,
+    // and finding that out only after the upload round-trip is a worse experience than the
+    // picker never offering it.
+    if (!(ALLOWED_LOGO_MIME as readonly string[]).includes(file.type)) {
+      toast.error("Logo must be a PNG, JPG, WebP, AVIF or GIF");
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      toast.error("Logo must be under 2 MB");
+      return;
+    }
+    setBusy(true);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      const path = `${logoPathPrefix(branding.organizationId)}logo-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("ryzion-media")
+        .upload(path, file, { upsert: true, contentType: file.type });
+      if (upErr) throw new Error(upErr.message);
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from("ryzion-media").getPublicUrl(path);
+
+      await saveLogoFn({ data: { logoUrl: publicUrl } });
+      await refetch();
+      toast.success("Studio logo updated");
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not update the logo");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await saveLogoFn({ data: { logoUrl: null } });
+      await refetch();
+      toast.success("Studio logo removed");
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not remove the logo");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-6 flex items-center gap-4 rounded-2xl border border-white/5 bg-white/[0.02] p-4">
+      {branding.logoUrl ? (
+        <img
+          src={branding.logoUrl}
+          alt={branding.name}
+          className="h-14 w-14 rounded-xl border border-white/10 object-cover"
+        />
+      ) : (
+        <div className="grid h-14 w-14 place-items-center rounded-xl border border-dashed border-white/15 text-white/25">
+          <ImageIcon className="h-5 w-5" />
+        </div>
+      )}
+
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">Studio logo</div>
+        <div className="mt-0.5 text-[11px] text-white/40">
+          {branding.canEdit
+            ? "Shown to your clients in their portal. PNG, JPG or WebP, under 2 MB."
+            : "Only the workspace owner can change the studio logo."}
+        </div>
+      </div>
+
+      {branding.canEdit && (
+        <div className="flex shrink-0 items-center gap-2">
+          <label
+            className={`cursor-pointer rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs ${busy ? "pointer-events-none opacity-50" : "hover:bg-white/10"}`}
+          >
+            {busy ? "Working…" : branding.logoUrl ? "Replace" : "Upload"}
+            <input
+              type="file"
+              accept={ALLOWED_LOGO_MIME.join(",")}
+              className="hidden"
+              disabled={busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                // Reset so re-picking the same file still fires a change event.
+                e.target.value = "";
+                if (f) void upload(f);
+              }}
+            />
+          </label>
+          {branding.logoUrl && (
+            <button
+              onClick={() => void clear()}
+              disabled={busy}
+              className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-3 py-2 text-xs text-rose-200 hover:bg-rose-400/10 disabled:opacity-50"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

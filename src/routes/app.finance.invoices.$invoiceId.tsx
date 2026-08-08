@@ -1,4 +1,5 @@
 import * as React from "react";
+import { deriveGstRate } from "@/lib/gst";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -48,6 +49,11 @@ function PrintableInvoicePage() {
   const totalInvoiceAmount = Number(invoice.amount) + Number(invoice.tax_amount);
   const totalPaid = payments.reduce((sum: number, p: Payment) => sum + Number(p.amount), 0);
   const balanceDue = Math.max(0, totalInvoiceAmount - totalPaid);
+
+  // `invoices` stores the tax as an amount, not a rate, so the printed rate is derived from
+  // what was actually charged rather than asserted. The label used to read a flat "18%" even
+  // when tax_amount said otherwise — on a zero-tax invoice it claimed 18% on ₹0.00.
+  const gstRatePct = deriveGstRate(Number(invoice.amount), Number(invoice.tax_amount));
 
   const handlePrint = () => {
     window.print();
@@ -186,7 +192,7 @@ function PrintableInvoicePage() {
               </td>
             </tr>
             <tr className="text-white/50 print:text-gray-600">
-              <td className="py-3 text-right pr-4">Output GST (18%)</td>
+              <td className="py-3 text-right pr-4">Output GST ({gstRatePct}%)</td>
               <td className="py-3 text-right font-mono">
                 ₹{Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>

@@ -57,6 +57,7 @@ type Proposal = {
   items: any[];
   milestones: any[];
   gst_enabled: boolean;
+  gst_rate: number;
   subtotal: number;
   gst_amount: number;
   total_amount: number;
@@ -324,7 +325,7 @@ function PublicProposalPage() {
               </div>
               {proposal.gst_enabled && (
                 <div className="flex justify-between text-[13px] text-white/50">
-                  <span>GST (18% output)</span>
+                  <span>GST ({Number(proposal.gst_rate ?? 18)}% output)</span>
                   <span className="font-mono tabular-nums">
                     ₹{proposal.gst_amount.toLocaleString("en-IN")}
                   </span>
