@@ -15,11 +15,14 @@ import {
   type TaskPriority,
 } from "@/lib/tasks.functions";
 
+// Labels only. The stored values stay backlog/in_progress/review/done because they are
+// pinned by a CHECK constraint on tasks.status (20260717001945); renaming the value would
+// need a migration plus a backfill for a change that is purely what the user reads.
 const COLUMNS: { id: TaskStatus; name: string; tint: string }[] = [
-  { id: "backlog", name: "Backlog", tint: "bg-white/5" },
+  { id: "backlog", name: "New", tint: "bg-white/5" },
   { id: "in_progress", name: "In progress", tint: "bg-[var(--op-brand)]/10" },
   { id: "review", name: "Review", tint: "bg-amber-400/10" },
-  { id: "done", name: "Done", tint: "bg-emerald-400/10" },
+  { id: "done", name: "Delivered", tint: "bg-emerald-400/10" },
 ];
 
 const PRIO_STYLE: Record<TaskPriority, string> = {

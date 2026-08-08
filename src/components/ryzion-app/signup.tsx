@@ -117,7 +117,16 @@ export function SignUpPage() {
       }
     }
 
-    const callbackBase = `${window.location.origin}/auth/callback`;
+    // Carry the intent in the URL, not just sessionStorage. OAuth returns to
+    // login.<domain> and performRoleBasedRedirect then hops to app.<domain>; sessionStorage
+    // is per-origin, so on production the chosen plan was dropped and a paid signup landed
+    // on FREE without ever being charged. welcome.tsx already prefers ?plan= over
+    // sessionStorage — it was simply never populated.
+    const callbackParams = new URLSearchParams({ plan, billing });
+    if (storageTierId) callbackParams.set("storage", storageTierId);
+    if (studioName.trim()) callbackParams.set("studio", studioName.trim());
+    const callbackBase = `${window.location.origin}/auth/callback?${callbackParams.toString()}`;
+
     const { error: googleErr } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {

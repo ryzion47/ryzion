@@ -109,7 +109,7 @@ export function Topbar() {
         <div className="mr-2 hidden sm:block">
           <p className="text-sm font-semibold leading-tight">Website Builder</p>
           <p className="text-[10px] text-white/40">
-            {state.doc.settings.seoTitle || "Our Invitation"} ·{" "}
+            {state.doc.settings?.seoTitle || "Our Invitation"} ·{" "}
             {isPreviewMode ? "Preview Mode" : "Draft"}
           </p>
         </div>

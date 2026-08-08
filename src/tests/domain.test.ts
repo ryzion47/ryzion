@@ -6,6 +6,7 @@ import {
   isRedirectAllowed,
   shouldUseSubdomains,
 } from "../lib/domain";
+import { getRootDomain } from "../lib/env";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -127,5 +128,23 @@ describe("isRedirectAllowed", () => {
     expect(isRedirectAllowed("https://example.com/")).toBe(false);
     expect(isRedirectAllowed("not a url")).toBe(false);
     expect(isRedirectAllowed("")).toBe(false);
+  });
+});
+
+describe("getRootDomain", () => {
+  it("strips the environment prefix so company addresses land on the apex", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "dev.ryzionos.com");
+    expect(getRootDomain()).toBe("ryzionos.com");
+    vi.stubEnv("VITE_BASE_DOMAIN", "test.ryzionos.com");
+    expect(getRootDomain()).toBe("ryzionos.com");
+  });
+
+  it("leaves an apex alone", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "ryzionos.com");
+    expect(getRootDomain()).toBe("ryzionos.com");
+  });
+
+  it("falls back to the legacy domain when unconfigured", () => {
+    expect(getRootDomain()).toBe("ryzion.site");
   });
 });

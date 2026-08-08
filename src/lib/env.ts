@@ -66,6 +66,21 @@ export function getSubdomainsEnabled(): boolean | null {
  */
 export const LEGACY_BASE_DOMAINS = ["ryzion.site"] as const;
 
+/**
+ * The registrable domain, with any environment prefix stripped:
+ * `dev.ryzionos.com` -> `ryzionos.com`.
+ *
+ * For things that belong to the company rather than the environment — the sales mailbox
+ * being the one that matters. Deriving those straight from VITE_BASE_DOMAIN produces
+ * `sales@dev.ryzionos.com`, an address nobody reads, on the paywall of a customer who is
+ * actively trying to pay.
+ */
+export function getRootDomain(): string {
+  const base = getConfiguredBaseDomain() ?? "ryzion.site";
+  const parts = base.split(".");
+  return parts.length > 2 ? parts.slice(-2).join(".") : base;
+}
+
 // Validate Supabase environment variables on startup.
 // We check window presence so this only logs on the client side, avoiding double execution.
 if (typeof window !== "undefined") {
