@@ -1,0 +1,131 @@
+import { describe, it, expect, afterEach, vi } from "vitest";
+import {
+  detectDomainContext,
+  getBaseDomain,
+  getDomainUrl,
+  isRedirectAllowed,
+  shouldUseSubdomains,
+} from "../lib/domain";
+
+afterEach(() => vi.unstubAllEnvs());
+
+/**
+ * The refactor's central claim is that an environment with no VITE_BASE_DOMAIN behaves
+ * exactly as it did before the variable existed. These cases are the pre-migration
+ * behaviour, written down so a later cleanup cannot quietly change it.
+ */
+describe("unconfigured — pre-migration behaviour is preserved", () => {
+  it("resolves the environment ladder from the host", () => {
+    expect(getBaseDomain("login.dev.ryzion.site")).toBe("dev.ryzion.site");
+    expect(getBaseDomain("app.testing.ryzion.site")).toBe("testing.ryzion.site");
+    expect(getBaseDomain("app.ryzion.site")).toBe("ryzion.site");
+    expect(getBaseDomain("ryzion.site")).toBe("ryzion.site");
+  });
+
+  it("keeps localhost and vercel.app special", () => {
+    expect(getBaseDomain("localhost")).toBe("localhost");
+    expect(getBaseDomain("app.localhost")).toBe("localhost");
+    expect(getBaseDomain("ryzion-abc123.vercel.app")).toBe("ryzion-abc123.vercel.app");
+  });
+
+  it("still falls back for an unknown host, but says so", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(getBaseDomain("something-else.example.com")).toBe("ryzion.site");
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("enables subdomains only where it used to", () => {
+    expect(shouldUseSubdomains("ryzion.site")).toBe(true);
+    expect(shouldUseSubdomains("login.dev.ryzion.site")).toBe(true);
+    // Three-label apexes are single-host: this is why testing.ryzion.site is path-routed.
+    expect(shouldUseSubdomains("dev.ryzion.site")).toBe(false);
+    expect(shouldUseSubdomains("testing.ryzion.site")).toBe(false);
+    expect(shouldUseSubdomains("localhost")).toBe(false);
+    expect(shouldUseSubdomains("x.vercel.app")).toBe(false);
+  });
+
+  it("builds the same URLs as before", () => {
+    expect(getDomainUrl("marketing", "ryzion.site")).toBe("https://ryzion.site");
+    expect(getDomainUrl("app", "ryzion.site")).toBe("https://app.ryzion.site");
+    expect(getDomainUrl("login", "app.dev.ryzion.site")).toBe("https://login.dev.ryzion.site");
+    // Subdomains off — every context collapses onto the one host.
+    expect(getDomainUrl("login", "testing.ryzion.site")).toBe("https://testing.ryzion.site");
+  });
+});
+
+describe("configured — VITE_BASE_DOMAIN drives every generated link", () => {
+  it("takes the configured domain as authoritative", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "ryzionos.com");
+    expect(getBaseDomain("app.ryzionos.com")).toBe("ryzionos.com");
+    expect(getDomainUrl("login", "app.ryzionos.com")).toBe("https://login.ryzionos.com");
+    expect(getDomainUrl("marketing", "app.ryzionos.com")).toBe("https://ryzionos.com");
+  });
+
+  it("honours VITE_ENABLE_SUBDOMAINS on the client, which it previously did not", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "dev.ryzionos.com");
+    vi.stubEnv("VITE_ENABLE_SUBDOMAINS", "false");
+    expect(shouldUseSubdomains("dev.ryzionos.com")).toBe(false);
+    // This is §3 option (c): one host, contexts on paths.
+    expect(getDomainUrl("login", "dev.ryzionos.com")).toBe("https://dev.ryzionos.com");
+    expect(getDomainUrl("app", "dev.ryzionos.com")).toBe("https://dev.ryzionos.com");
+  });
+
+  it("can force subdomains on where the host shape would not imply them", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "dev.ryzionos.com");
+    vi.stubEnv("VITE_ENABLE_SUBDOMAINS", "true");
+    expect(shouldUseSubdomains("dev.ryzionos.com")).toBe(true);
+    expect(getDomainUrl("login", "dev.ryzionos.com")).toBe("https://login.dev.ryzionos.com");
+  });
+
+  it("leaves localhost alone regardless of configuration", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "ryzionos.com");
+    expect(getBaseDomain("app.localhost")).toBe("localhost");
+    expect(shouldUseSubdomains("localhost")).toBe(false);
+  });
+});
+
+/** Context detection keys off subdomain prefixes and must survive the rename untouched. */
+describe("detectDomainContext is domain-independent", () => {
+  it("reads the prefix, not the domain", () => {
+    for (const domain of ["ryzion.site", "ryzionos.com", "dev.ryzionos.com", "localhost"]) {
+      expect(detectDomainContext(`login.${domain}`)).toBe("login");
+      expect(detectDomainContext(`app.${domain}`)).toBe("app");
+      expect(detectDomainContext(`invitation.${domain}`)).toBe("invitation");
+      expect(detectDomainContext(domain)).toBe("marketing");
+    }
+  });
+
+  it("does not match an environment-prefixed host — why §3 option (a) was rejected", () => {
+    expect(detectDomainContext("dev-login.ryzionos.com")).toBe("marketing");
+    expect(detectDomainContext("dev-app.ryzionos.com")).toBe("marketing");
+  });
+});
+
+describe("isRedirectAllowed", () => {
+  it("allows relative paths and the legacy domain", () => {
+    expect(isRedirectAllowed("/app/projects")).toBe(true);
+    expect(isRedirectAllowed("https://app.ryzion.site/app")).toBe(true);
+    expect(isRedirectAllowed("https://ryzion.site/")).toBe(true);
+  });
+
+  it("allows the configured domain during the parallel run", () => {
+    vi.stubEnv("VITE_BASE_DOMAIN", "ryzionos.com");
+    expect(isRedirectAllowed("https://app.ryzionos.com/app")).toBe(true);
+    // The old domain stays valid: published invitation slugs are still served from it.
+    expect(isRedirectAllowed("https://ryzion.site/i/some-slug")).toBe(true);
+  });
+
+  it("rejects a lookalike domain that the old suffix check accepted", () => {
+    // "evil-ryzion.site".endsWith("ryzion.site") is true — the previous implementation
+    // treated this attacker-registrable domain as first-party.
+    expect(isRedirectAllowed("https://evil-ryzion.site/steal")).toBe(false);
+    expect(isRedirectAllowed("https://notryzion.site/")).toBe(false);
+  });
+
+  it("rejects unrelated hosts and junk", () => {
+    expect(isRedirectAllowed("https://example.com/")).toBe(false);
+    expect(isRedirectAllowed("not a url")).toBe(false);
+    expect(isRedirectAllowed("")).toBe(false);
+  });
+});

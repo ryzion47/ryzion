@@ -19,6 +19,53 @@ export const isProduction = () => getAppEnv() === "production";
 export const isStaging = () => getAppEnv() === "staging";
 export const isDevelopment = () => getAppEnv() === "development";
 
+/** Reads a VITE_* var on either side of the SSR boundary. */
+function readViteVar(name: string): string | undefined {
+  const raw =
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.[name]) ??
+    (typeof process !== "undefined" && process.env?.[name]);
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  return String(raw);
+}
+
+/**
+ * The domain this environment is served from — `dev.ryzion.site`, `ryzionos.com`, and so on.
+ *
+ * Set `VITE_BASE_DOMAIN` per Vercel environment (branch-scoped for Preview, since dev and
+ * test share that scope). Until every environment sets it, an unset value means "fall back
+ * to the legacy hardcoded ladder in domain.ts", which is what keeps this refactor
+ * behaviour-neutral while the domains run in parallel.
+ *
+ * Returns undefined rather than a default on purpose: the old `getBaseDomain()` silently
+ * returned "ryzion.site" for any unrecognised host, which is precisely why a half-migrated
+ * app looked healthy while emitting links to the old domain. Callers have to decide.
+ */
+export function getConfiguredBaseDomain(): string | undefined {
+  return readViteVar("VITE_BASE_DOMAIN")?.toLowerCase();
+}
+
+/**
+ * Whether this environment routes contexts onto subdomains (`app.`, `login.`, …) or serves
+ * everything from one host on paths.
+ *
+ * Returns null when unset, meaning "no explicit answer" — domain.ts then derives it the old
+ * way. Set it to "false" for any single-host environment.
+ */
+export function getSubdomainsEnabled(): boolean | null {
+  const raw = readViteVar("VITE_ENABLE_SUBDOMAINS");
+  if (raw === undefined) return null;
+  return raw.toLowerCase() !== "false";
+}
+
+/**
+ * Domains that stay valid as redirect targets after the move.
+ *
+ * `ryzion.site` is pinned here deliberately and must not be removed when the migration
+ * finishes: published invitation slugs are served from it and only ever 301 to the new
+ * domain, so links back to it remain legitimate.
+ */
+export const LEGACY_BASE_DOMAINS = ["ryzion.site"] as const;
+
 // Validate Supabase environment variables on startup.
 // We check window presence so this only logs on the client side, avoiding double execution.
 if (typeof window !== "undefined") {
