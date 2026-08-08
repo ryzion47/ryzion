@@ -14,11 +14,15 @@
 > | 8. Cut test, then prod              | test done; **prod not started**                        |
 > | 9-10. 301s, docs                    | **not started**                                        |
 >
-> **dev and test are live on the new domain.** `dev.ryzionos.com` and `test.ryzionos.com` each
-> serve a single path-routed host, verified against their own Supabase projects. **Production is
-> untouched** and stays on `ryzion.site` until its `VITE_BASE_DOMAIN` is set — that variable is
-> the switch, not DNS. `ryzionos.com` was bought on GoDaddy (registered 2026-08-07, expires
-> 2027-08-07, auto-renew OFF).
+> **All three environments are live on `ryzionos.com`.** dev and test each serve a single
+> path-routed host; production keeps the subdomain shape (`app.`, `login.`, …). Each verified
+> against its own Supabase project, with no `ryzion.site` links leaking into any page.
+>
+> **`ryzion.site` still serves everything** — apex, `login.`, `app.`, `invitation.`, `client.` all
+> return 200. Both domains run in parallel, which is the intended state and the reason nothing
+> broke. Step 9 (301s) is what ends that, and there is no pressure to do it.
+>
+> `ryzionos.com` registered 2026-08-07, expires 2027-08-07, **auto-renew ON**.
 
 ---
 
@@ -51,7 +55,7 @@ therefore closed on production.
 payment work. But the reason has changed — the payment path is newly fixed and only proven on
 dev, so a failure on test or prod after a domain move is ambiguous between the two.
 
-**Auto-renew is OFF on the new domain.** Turn it on before you build anything on it.
+**Auto-renew is ON** as of 2026-08-08. It was off for the first day of this work.
 
 ---
 
