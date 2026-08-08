@@ -884,6 +884,12 @@ export function applyTemplateToDocument(
     ...currentDoc,
     theme: newTheme,
     sections: updatedSections,
+    // Guarantee settings exists. This spread only carries it through when the incoming
+    // document already had one, and a document arriving without it crashed template
+    // selection outright: the builder topbar, left sidebar and right sidebar all read
+    // `settings.seoTitle` unguarded, so preview and builder both died with
+    // "Cannot read properties of undefined (reading 'seoTitle')".
+    settings: currentDoc.settings ?? {},
   };
 }
 

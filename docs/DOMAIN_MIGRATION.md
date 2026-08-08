@@ -2,18 +2,27 @@
 
 > **Status: IN PROGRESS.** Written 2026-08-07 as a handoff; revised 2026-08-08.
 >
-> | §4 step                             | State                                                   |
-> | ----------------------------------- | ------------------------------------------------------- |
-> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                                |
-> | 2. Decide the shape                 | done — option (c), see §3                               |
-> | 3. Cloudflare zone + nameservers    | **not done**                                            |
-> | 4. Vercel domains                   | **not done**                                            |
-> | 5. Base domain configurable in code | done — `c7cc59d4`, behaviour-neutral until vars are set |
-> | 6-10. External surfaces, cutover    | **not started**                                         |
+> | §4 step                             | State                                                  |
+> | ----------------------------------- | ------------------------------------------------------ |
+> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                               |
+> | 2. Decide the shape                 | done — option (c), see §3                              |
+> | 3. Cloudflare zone + nameservers    | done — 20 records, DNSSEC cleared first                |
+> | 4. Vercel domains                   | done — 14/14 serving, three projects                   |
+> | 5. Base domain configurable in code | done — `c7cc59d4`                                      |
+> | 6. External surfaces                | **partial** — Supabase redirect URLs done on all three |
+> | 7. Cut dev over                     | done, verified 2026-08-08                              |
+> | 8. Cut test, then prod              | test done; **prod not started**                        |
+> | 9-10. 301s, docs                    | **not started**                                        |
 >
-> **No hostname has moved.** Every environment still runs on `ryzion.site` and will keep doing
-> so until `VITE_BASE_DOMAIN` is set. `ryzionos.com` was bought on GoDaddy (registered
-> 2026-08-07, expires 2027-08-07, auto-renew OFF).
+> **All three environments are live on `ryzionos.com`.** dev and test each serve a single
+> path-routed host; production keeps the subdomain shape (`app.`, `login.`, …). Each verified
+> against its own Supabase project, with no `ryzion.site` links leaking into any page.
+>
+> **`ryzion.site` still serves everything** — apex, `login.`, `app.`, `invitation.`, `client.` all
+> return 200. Both domains run in parallel, which is the intended state and the reason nothing
+> broke. Step 9 (301s) is what ends that, and there is no pressure to do it.
+>
+> `ryzionos.com` registered 2026-08-07, expires 2027-08-07, **auto-renew ON**.
 
 ---
 
@@ -37,14 +46,20 @@ verified by execution against dev on 2026-08-08:
 - The Razorpay signature binds `order_id|payment_id` and nothing else, so paying for
   CREATOR/monthly and claiming STUDIO/yearly validated cleanly.
 
-**Migration `20260808000000_subscription_write_path.sql` must reach an environment before that
-code does.** It is applied on dev only. See §6.
+**Migration `20260808000000_subscription_write_path.sql` is applied to all three environments**
+as of 2026-08-08. Each verified the same way — 0 organizations missing a studios row, 0 residual
+plan/trial_ends_at grants to `authenticated`, 0 columns stranded by the explicit GRANT, trigger
+and subscriptions policy present. The plan-forgery hole above is closed everywhere.
+
+Migration history afterwards: dev 58/58, **test 58/58 (fully reconciled)**, prod 56/58 — the prod
+gap is the two 2026-08-07 migrations applied by hand before today, which is RUNBOOK Step 4 and is
+smaller than the 55/57 the original handoff described.
 
 **Still true, and it now cuts the other way:** do not interleave the remaining domain work with
 payment work. But the reason has changed — the payment path is newly fixed and only proven on
 dev, so a failure on test or prod after a domain move is ambiguous between the two.
 
-**Auto-renew is OFF on the new domain.** Turn it on before you build anything on it.
+**Auto-renew is ON** as of 2026-08-08. It was off for the first day of this work.
 
 ---
 
@@ -199,22 +214,28 @@ apex, so the free Universal SSL wildcard covers all of them and nothing needs gr
 
 Mail records must stay **DNS only**; proxying them breaks email.
 
-**Vercel domain → branch:**
+**There are three separate Vercel projects, not one project with branch environments.**
+`docs/VERCEL_SETUP.md` says "`main` → Production, PR branches → Preview", which describes a
+single-project setup and is wrong. Confirmed 2026-08-08: the `ryzion` project holds only the
+production domains, and dev and test are their own projects.
 
-| Domain                                | Branch              |
-| ------------------------------------- | ------------------- |
-| `ryzionos.com` + `www` + the 10 above | Production (`main`) |
-| `dev.ryzionos.com`                    | `develop`           |
-| `test.ryzionos.com`                   | `testing`           |
+That makes the variables simpler than previously written here. Each project has its own
+Production environment, so these are plain variables — **no branch-scoped Preview values**:
 
-**Environment variables.** Vercel has only three env scopes and dev/test both land in Preview,
-so the first two columns must be **branch-scoped Preview** variables, not plain Preview values:
+| Project      | Prod branch | Domain(s)               | `VITE_BASE_DOMAIN`  | `VITE_ENABLE_SUBDOMAINS` | `VITE_APP_ENV` |
+| ------------ | ----------- | ----------------------- | ------------------- | ------------------------ | -------------- |
+| `ryzion`     | `main`      | the 12 production hosts | `ryzionos.com`      | `true`                   | `production`   |
+| dev project  | `develop`   | `dev.ryzionos.com`      | `dev.ryzionos.com`  | `false`                  | `development`  |
+| test project | `testing`   | `test.ryzionos.com`     | `test.ryzionos.com` | `false`                  | `staging`      |
 
-| Variable                 | `develop`          | `testing`           | `main`         |
-| ------------------------ | ------------------ | ------------------- | -------------- |
-| `VITE_BASE_DOMAIN`       | `dev.ryzionos.com` | `test.ryzionos.com` | `ryzionos.com` |
-| `VITE_ENABLE_SUBDOMAINS` | `false`            | `false`             | `true`         |
-| `VITE_APP_ENV`           | `development`      | `staging`           | `production`   |
+**Adding the apex adds `www` automatically.** Listing both in Vercel's Add Domains dialog fails
+with "Domain overlaps another row after adding apex and www variants" — enter the apex only.
+
+**Vercel points the apex at www by default. That is backwards here**, and combined with the
+`www → apex` rule in `vercel.json` it produces an infinite redirect loop (both hosts 308 at each
+other, browsers show ERR_TOO_MANY_REDIRECTS). The correct shape, matching `ryzion.site`: the
+**apex serves Production** and **`www` redirects to the apex**. Fix it in Vercel's domain
+settings, not in `vercel.json`, because the domain-level redirect fires first.
 
 **What changes for dev.** It currently runs nine `*.dev.ryzion.site` hosts with subdomains on.
 Under (c) it collapses to one host with contexts on paths — that is the point of the option, but
@@ -236,7 +257,7 @@ Run both domains in parallel; do not cut over in one step.
 5. Make the base domain configurable in code — including the five surfaces in §2 that the
    occurrence count misses — and **merge it with `VITE_BASE_DOMAIN` still set to `ryzion.site`
    everywhere.** That proves the refactor is behaviour-neutral before a single hostname moves. Then
-   set the variable per environment (branch-scoped for Preview; see §5).
+   set the variable in each project's own environment (see the table in §3).
 6. Update the external surfaces in §1 — Supabase Auth redirect allowlist, Google OAuth origins
    (probably a no-op, see §5), Razorpay webhook URL, Resend DKIM/SPF for the new domain.
 7. Deploy to dev on the new domain. Walk signup → email confirm → login → onboarding end to end.
@@ -271,9 +292,9 @@ Run both domains in parallel; do not cut over in one step.
 - **Google OAuth may need no change at all.** The OAuth callback is Supabase's
   `https://<ref>.supabase.co/auth/v1/callback`, which does not move. Confirm that is what is
   registered before spending time in the Google console.
-- **Vercel has only three env scopes**, and dev and test both land in Preview. `VITE_BASE_DOMAIN`
-  therefore has to be a **branch-scoped Preview variable** (`develop` vs `testing`), not a plain
-  Preview value. `VITE_*` bakes at build time and each branch builds separately, so this works.
+- **Three separate Vercel projects**, one per environment — so each gets a plain Production
+  variable and none of the branch-scoped Preview juggling this document originally described.
+  `docs/VERCEL_SETUP.md` still describes the old single-project shape and needs correcting.
 
 ---
 
@@ -291,6 +312,16 @@ never up).
 
 **Open items, highest first:**
 
+0. **The environment banner does not render.** `ENVIRONMENTS.md` specifies red for DEVELOPMENT,
+   orange for STAGING, hidden for production, and `src/components/env-banner.tsx` exists — but the
+   DOM on `test.ryzionos.com` contains no banner text, and dev and test are visually identical to
+   production, green "Production Services Active" badge included. Likely `VITE_APP_ENV` is unset
+   on the dev and test Vercel projects, so `getAppEnv()` defaults to `development`. This got worse
+   with option (c): the three environments are now `dev.ryzionos.com`, `test.ryzionos.com` and
+   `ryzionos.com` — near-identical strings with no visual differentiator, one of them holding real
+   customer data. `VITE_APP_ENV` also gates the Razorpay live/test key check in
+   `payments-guard.server.ts`, so this is not purely cosmetic.
+
 1. **`20260808000000_subscription_write_path.sql` is applied to dev only.** It must reach an
    environment before `322d46ad` does — the code moves the post-payment writes to `service_role`
    and stops relying on user-scoped writes that the migration revokes. Migration first is also the
@@ -298,8 +329,8 @@ never up).
 2. **A locked workspace still cannot self-serve a payment** — see §5. This is a product gap, not a
    bug, and it collides directly with this migration because the only exit is a `mailto:` on the
    old domain.
-3. **Production migration history unreconciled: 55 tracked vs 58 files** (was 55 vs 57). Item 1
-   makes this worse, not better. `supabase db push` against prod will misbehave until RUNBOOK
+3. **Production migration history: 56 tracked vs 58 files** — the two 2026-08-07 migrations, which
+   need RUNBOOK Step 4. dev and test are both 58/58, so prod is the only unreconciled environment. `supabase db push` against prod will misbehave until RUNBOOK
    Step 4 runs there; applying via the SQL editor does not write a history row. Needs the DB
    password.
 4. **Two `testing` hostnames have no TLS certificate.** Swept 2026-08-08 —

@@ -251,9 +251,28 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
 
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
 
+  // Carry the signup intent across the hop.
+  //
+  // Google signup stashes the chosen plan in sessionStorage, but this function then sends
+  // the user to a DIFFERENT ORIGIN (login.<domain> -> app.<domain>), and sessionStorage is
+  // per-origin, so the plan was silently lost and a paid signup landed on FREE without ever
+  // being charged. welcome.tsx already prefers ?plan= over sessionStorage; it was simply
+  // never populated. Only these four keys travel, and only onto our own generated hosts.
+  const carriedParams = (() => {
+    if (typeof window === "undefined") return "";
+    const src = new URLSearchParams(window.location.search);
+    const out = new URLSearchParams();
+    for (const key of ["plan", "billing", "storage", "studio"]) {
+      const v = src.get(key);
+      if (v) out.set(key, v);
+    }
+    const s = out.toString();
+    return s ? `?${s}` : "";
+  })();
+
   if (shouldUseSubdomains(host)) {
     const getTargetUrl = (context: DomainContext, path: string) => {
-      return getDomainUrl(context, host) + path;
+      return getDomainUrl(context, host) + path + carriedParams;
     };
 
     if (isSuperadmin) {

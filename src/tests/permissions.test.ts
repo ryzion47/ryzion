@@ -14,7 +14,9 @@ describe("Ryzion Centralized Permission System (V3)", () => {
     expect(creator.canUseAutomation).toBe(false);
     expect(creator.canUseAPI).toBe(false);
 
-    expect(creator.maxTeamMembers).toBe(3);
+    // Creator is a solo tier: one seat, the owner/admin. It previously advertised and
+    // granted three, at a plan level with no team features to use them on.
+    expect(creator.maxTeamMembers).toBe(1);
     expect(creator.maxClients).toBe(100);
     expect(creator.maxEvents).toBe(25);
   });

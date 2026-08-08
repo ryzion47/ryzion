@@ -53,9 +53,12 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
 
   // Unified Limits
   const maxOrganizations = plan === "ENTERPRISE" ? 99999 : 1;
+  // Creator is a solo tier: one seat, the owner/admin themselves. It advertised three
+  // seats while the product has no team features at that level, so the extra two could
+  // be filled and then did nothing.
   const maxTeamMembers =
     plan === "CREATOR"
-      ? 3
+      ? 1
       : plan === "STUDIO"
         ? 10
         : plan === "GROWTH"

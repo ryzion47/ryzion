@@ -107,10 +107,10 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
     description: "Perfect for Freelancers and Solo Event Planners.",
     limits: {
       orgs: "1 Organization",
-      team: "3 Team Members",
+      team: "1 Team Member (Admin)",
       clients: "100 Clients",
       events: "25 Active Events",
-      teamLimit: 3,
+      teamLimit: 1,
       eventsLimit: 25,
     },
     storageDesc: "500 GB Included",
@@ -118,7 +118,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
     cta: "Start Creator",
     features: [
       "1 Organization Workspace",
-      "Up to 3 Team Seats",
+      "1 Team Seat (Admin only)",
       "Up to 100 Clients",
       "Up to 25 Active Events",
       "Universal Calendar",
