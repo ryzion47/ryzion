@@ -72,7 +72,8 @@ export function SiteShell({
   className?: string;
   viewType?: "bride" | "groom" | "combined";
 }) {
-  const { theme, settings } = doc;
+  const { theme } = doc;
+  const settings = doc.settings ?? {};
   useSiteFonts(theme);
   const [musicOn, setMusicOn] = React.useState(false);
   const audioRef = React.useRef<HTMLAudioElement>(null);

@@ -95,7 +95,7 @@ import { getEventTypeConfig } from "@/lib/event-types";
 
 function SectionsTab() {
   const { state, dispatch } = useBuilder();
-  const evtCfg = getEventTypeConfig(state.doc.settings.seoTitle);
+  const evtCfg = getEventTypeConfig(state.doc.settings?.seoTitle);
   const supportedTypes = SECTION_TYPES.filter((t) => evtCfg.supportedSections.includes(t));
 
   return (
