@@ -1,3 +1,14 @@
+import { getConfiguredBaseDomain, getSubdomainsEnabled, LEGACY_BASE_DOMAINS } from "./env";
+
+/**
+ * The domain the app falls back to when nothing is configured.
+ *
+ * This is the pre-migration value and exists only so an unconfigured environment keeps
+ * behaving exactly as it did before `VITE_BASE_DOMAIN` was introduced. Once every
+ * environment sets that variable, this constant and the `legacy*` helpers below can go.
+ */
+const LEGACY_DEFAULT_BASE = "ryzion.site";
+
 export type DomainContext =
   | "marketing"
   | "login"
@@ -19,7 +30,8 @@ export function getHostname(hostFromContext?: string): string {
   if (typeof window !== "undefined") {
     return window.location.hostname;
   }
-  return "ryzion.site";
+  // SSR with no request host: the configured domain is the best available answer.
+  return getConfiguredBaseDomain() ?? LEGACY_DEFAULT_BASE;
 }
 
 /**
@@ -57,6 +69,24 @@ export function getBaseDomain(host?: string): string {
     return h;
   }
 
+  // Configured environments are authoritative about their own domain. This is what makes
+  // the app renameable: point VITE_BASE_DOMAIN at the new domain and every generated link
+  // follows, with no per-file edits.
+  const configured = getConfiguredBaseDomain();
+  if (configured) return configured;
+
+  return legacyBaseDomain(h);
+}
+
+/**
+ * The pre-`VITE_BASE_DOMAIN` behaviour, kept verbatim so an unconfigured environment is
+ * unchanged by the refactor. Delete once every environment sets the variable.
+ *
+ * Note this is where the old silent fallback lived: any unrecognised host resolved to
+ * `ryzion.site`, so a half-migrated app emitted old-domain links while looking healthy.
+ * It still does that, but only when nothing is configured, and now it says so.
+ */
+function legacyBaseDomain(h: string): string {
   if (h.endsWith("ryzion.site")) {
     if (h.endsWith("dev.ryzion.site")) return "dev.ryzion.site";
     if (h.endsWith("test.ryzion.site")) return "test.ryzion.site";
@@ -64,7 +94,18 @@ export function getBaseDomain(host?: string): string {
     return "ryzion.site";
   }
 
-  return "ryzion.site";
+  warnUnconfiguredHost(h);
+  return LEGACY_DEFAULT_BASE;
+}
+
+let warnedHost = "";
+function warnUnconfiguredHost(h: string) {
+  if (warnedHost === h) return;
+  warnedHost = h;
+  console.warn(
+    `[domain] Host "${h}" is not recognised and VITE_BASE_DOMAIN is not set, so links will ` +
+      `be generated against "${LEGACY_DEFAULT_BASE}". Set VITE_BASE_DOMAIN for this environment.`,
+  );
 }
 
 /**
@@ -86,15 +127,11 @@ export function shouldUseSubdomains(host?: string): boolean {
     return false;
   }
 
-  if (typeof process !== "undefined" && process.env.VITE_ENABLE_SUBDOMAINS === "false") {
-    return false;
-  }
-  if (
-    typeof window !== "undefined" &&
-    (window as any).__ENV__?.VITE_ENABLE_SUBDOMAINS === "false"
-  ) {
-    return false;
-  }
+  // This used to read `process.env.VITE_ENABLE_SUBDOMAINS` (not substituted into a Vite
+  // client bundle) and `window.__ENV__` (never written anywhere in the repo), so the switch
+  // only ever worked during SSR. It now reads import.meta.env on both sides.
+  const configured = getSubdomainsEnabled();
+  if (configured !== null) return configured;
 
   // If on dev/staging environment, only enforce subdomains if we are already visiting a subdomain host (e.g. login.dev.ryzion.site)
   if (
@@ -148,15 +185,38 @@ export function getDomainUrl(context: DomainContext, currentHost?: string): stri
     return `https://${base}`;
   }
 
-  // 3. Staging & Production domains (e.g. dev.ryzion.site, test.ryzion.site, testing.ryzion.site, ryzion.site)
-  if (base === "ryzion.site") {
-    if (context === "marketing") return "https://ryzion.site";
-    return `https://${context}.ryzion.site`;
-  }
-
-  // Staging environments (e.g. dev.ryzion.site, test.ryzion.site, testing.ryzion.site)
+  // 3. Every real domain — production, staging and dev alike. There used to be a separate
+  //    `base === "ryzion.site"` branch here, but it expanded to exactly these two lines.
   if (context === "marketing") return `https://${base}`;
   return `https://${context}.${base}`;
+}
+
+/**
+ * Open-redirect allowlist for the `?redirectTo=` parameter.
+ *
+ * During the parallel run both the configured domain and the legacy one are legitimate:
+ * old links 301 to the new domain, and published invitation slugs are still served from
+ * `ryzion.site`. Miss the configured domain here and every `redirectTo` pointing at the new
+ * domain is silently rejected, dropping the user on the default route with nothing to
+ * explain it.
+ *
+ * The suffix test is dot-anchored. The previous implementation used a bare
+ * `hostname.endsWith("ryzion.site")`, which also accepts `evil-ryzion.site` — an
+ * attacker-registrable domain, and an open redirect out of the login flow.
+ */
+export function isRedirectAllowed(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith("/")) return true;
+  try {
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+
+    const allowed = [getConfiguredBaseDomain(), ...LEGACY_BASE_DOMAINS].filter(Boolean) as string[];
+    return allowed.some((d) => hostname === d || hostname.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -172,20 +232,7 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
     redirectTo = params.get("redirectTo") || "";
   }
 
-  const isValidRedirect = (url: string) => {
-    if (!url) return false;
-    if (url.startsWith("/")) return true;
-    try {
-      const parsed = new URL(url);
-      return (
-        parsed.hostname === "localhost" ||
-        parsed.hostname === "127.0.0.1" ||
-        parsed.hostname.endsWith("ryzion.site")
-      );
-    } catch {
-      return false;
-    }
-  };
+  const isValidRedirect = isRedirectAllowed;
 
   if (redirectTo && isValidRedirect(redirectTo)) {
     if (typeof window !== "undefined") {
