@@ -46,10 +46,14 @@ verified by execution against dev on 2026-08-08:
 - The Razorpay signature binds `order_id|payment_id` and nothing else, so paying for
   CREATOR/monthly and claiming STUDIO/yearly validated cleanly.
 
-**Migration `20260808000000_subscription_write_path.sql` is applied to dev and to production**
-(prod via the SQL editor on 2026-08-08, verified: 0 missing studios, 0 leaked plan grants, trigger
-and policy present, history 55 -> 56). **Not yet applied to test.** The plan-forgery hole above is
-therefore closed on production.
+**Migration `20260808000000_subscription_write_path.sql` is applied to all three environments**
+as of 2026-08-08. Each verified the same way — 0 organizations missing a studios row, 0 residual
+plan/trial_ends_at grants to `authenticated`, 0 columns stranded by the explicit GRANT, trigger
+and subscriptions policy present. The plan-forgery hole above is closed everywhere.
+
+Migration history afterwards: dev 58/58, **test 58/58 (fully reconciled)**, prod 56/58 — the prod
+gap is the two 2026-08-07 migrations applied by hand before today, which is RUNBOOK Step 4 and is
+smaller than the 55/57 the original handoff described.
 
 **Still true, and it now cuts the other way:** do not interleave the remaining domain work with
 payment work. But the reason has changed — the payment path is newly fixed and only proven on
@@ -325,8 +329,8 @@ never up).
 2. **A locked workspace still cannot self-serve a payment** — see §5. This is a product gap, not a
    bug, and it collides directly with this migration because the only exit is a `mailto:` on the
    old domain.
-3. **Production migration history: 56 tracked vs 58 files.** Applying 20260808000000 through the
-   SQL editor included its own history row, so the gap is the two 2026-08-07 migrations. `supabase db push` against prod will misbehave until RUNBOOK
+3. **Production migration history: 56 tracked vs 58 files** — the two 2026-08-07 migrations, which
+   need RUNBOOK Step 4. dev and test are both 58/58, so prod is the only unreconciled environment. `supabase db push` against prod will misbehave until RUNBOOK
    Step 4 runs there; applying via the SQL editor does not write a history row. Needs the DB
    password.
 4. **Two `testing` hostnames have no TLS certificate.** Swept 2026-08-08 —
