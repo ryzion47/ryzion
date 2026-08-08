@@ -165,6 +165,51 @@ that ladder is replaced by the env var, the flag becomes load-bearing.
 The cost of (c), stated plainly: dev and test stop exercising subdomain routing, so a
 subdomain-specific bug would first appear in prod. `app.localhost` still exercises it locally.
 
+### Decided 2026-08-08: option (c)
+
+Prod keeps subdomains; dev and test each become a single path-routed host. The code side of
+this is done and behaviour-neutral (`c7cc59d4`) — it activates when the variables below are set.
+
+**The prod hostname set is 12, not 9.** Swept on 2026-08-08: apex plus `www`, `login`, `app`,
+`studio`, `client`, `invitation`, `event`, `api`, `docs`, `status`, `cdn` all resolve today and
+all are Cloudflare-proxied. `cdn` is load-bearing — it is in the CSP `img-src`. Miss any of these
+on the new domain and you get a dead link rather than an error.
+
+**Cloudflare records on `ryzionos.com`** — 15 records, every one exactly one label under the
+apex, so the free Universal SSL wildcard covers all of them and nothing needs grey-clouding:
+
+| Name                                                                             | Type  | Content                | Proxy    |
+| -------------------------------------------------------------------------------- | ----- | ---------------------- | -------- |
+| `@`                                                                              | CNAME | `cname.vercel-dns.com` | Proxied  |
+| `www`                                                                            | CNAME | `cname.vercel-dns.com` | Proxied  |
+| `login` `app` `studio` `client` `invitation` `event` `api` `docs` `status` `cdn` | CNAME | `cname.vercel-dns.com` | Proxied  |
+| `dev`                                                                            | CNAME | `cname.vercel-dns.com` | Proxied  |
+| `test`                                                                           | CNAME | `cname.vercel-dns.com` | Proxied  |
+| Resend DKIM / SPF / DMARC                                                        | —     | per Resend             | DNS only |
+
+Mail records must stay **DNS only**; proxying them breaks email.
+
+**Vercel domain → branch:**
+
+| Domain                                | Branch              |
+| ------------------------------------- | ------------------- |
+| `ryzionos.com` + `www` + the 10 above | Production (`main`) |
+| `dev.ryzionos.com`                    | `develop`           |
+| `test.ryzionos.com`                   | `testing`           |
+
+**Environment variables.** Vercel has only three env scopes and dev/test both land in Preview,
+so the first two columns must be **branch-scoped Preview** variables, not plain Preview values:
+
+| Variable                 | `develop`          | `testing`           | `main`         |
+| ------------------------ | ------------------ | ------------------- | -------------- |
+| `VITE_BASE_DOMAIN`       | `dev.ryzionos.com` | `test.ryzionos.com` | `ryzionos.com` |
+| `VITE_ENABLE_SUBDOMAINS` | `false`            | `false`             | `true`         |
+| `VITE_APP_ENV`           | `development`      | `staging`           | `production`   |
+
+**What changes for dev.** It currently runs nine `*.dev.ryzion.site` hosts with subdomains on.
+Under (c) it collapses to one host with contexts on paths — that is the point of the option, but
+it is a real behaviour change for anyone used to `app.dev.…`. Test already behaves this way.
+
 Whichever you pick, decide it _before_ creating records.
 
 ---
