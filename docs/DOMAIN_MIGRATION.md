@@ -1,9 +1,19 @@
 # Domain migration — `ryzion.site` → `ryzionos.com` (brand: **Ryzion OS**)
 
-> **Status: NOT STARTED.** Written 2026-08-07 as a handoff; revised 2026-08-08 after the
-> payment work that §0 made a prerequisite. No hostname has moved and no code in §2 has been
-> written. `ryzionos.com` was bought on GoDaddy (registered 2026-08-07, expires 2027-08-07,
-> auto-renew OFF).
+> **Status: IN PROGRESS.** Written 2026-08-07 as a handoff; revised 2026-08-08.
+>
+> | §4 step                             | State                                                   |
+> | ----------------------------------- | ------------------------------------------------------- |
+> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                                |
+> | 2. Decide the shape                 | done — option (c), see §3                               |
+> | 3. Cloudflare zone + nameservers    | **not done**                                            |
+> | 4. Vercel domains                   | **not done**                                            |
+> | 5. Base domain configurable in code | done — `c7cc59d4`, behaviour-neutral until vars are set |
+> | 6-10. External surfaces, cutover    | **not started**                                         |
+>
+> **No hostname has moved.** Every environment still runs on `ryzion.site` and will keep doing
+> so until `VITE_BASE_DOMAIN` is set. `ryzionos.com` was bought on GoDaddy (registered
+> 2026-08-07, expires 2027-08-07, auto-renew OFF).
 
 ---
 
