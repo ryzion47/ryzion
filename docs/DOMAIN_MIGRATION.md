@@ -42,8 +42,10 @@ verified by execution against dev on 2026-08-08:
 - The Razorpay signature binds `order_id|payment_id` and nothing else, so paying for
   CREATOR/monthly and claiming STUDIO/yearly validated cleanly.
 
-**Migration `20260808000000_subscription_write_path.sql` must reach an environment before that
-code does.** It is applied on dev only. See §6.
+**Migration `20260808000000_subscription_write_path.sql` is applied to dev and to production**
+(prod via the SQL editor on 2026-08-08, verified: 0 missing studios, 0 leaked plan grants, trigger
+and policy present, history 55 -> 56). **Not yet applied to test.** The plan-forgery hole above is
+therefore closed on production.
 
 **Still true, and it now cuts the other way:** do not interleave the remaining domain work with
 payment work. But the reason has changed — the payment path is newly fixed and only proven on
@@ -319,8 +321,8 @@ never up).
 2. **A locked workspace still cannot self-serve a payment** — see §5. This is a product gap, not a
    bug, and it collides directly with this migration because the only exit is a `mailto:` on the
    old domain.
-3. **Production migration history unreconciled: 55 tracked vs 58 files** (was 55 vs 57). Item 1
-   makes this worse, not better. `supabase db push` against prod will misbehave until RUNBOOK
+3. **Production migration history: 56 tracked vs 58 files.** Applying 20260808000000 through the
+   SQL editor included its own history row, so the gap is the two 2026-08-07 migrations. `supabase db push` against prod will misbehave until RUNBOOK
    Step 4 runs there; applying via the SQL editor does not write a history row. Needs the DB
    password.
 4. **Two `testing` hostnames have no TLS certificate.** Swept 2026-08-08 —
