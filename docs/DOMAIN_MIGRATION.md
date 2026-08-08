@@ -6,8 +6,8 @@
 > | ----------------------------------- | ------------------------------------------------------- |
 > | 1. Auto-renew on GoDaddy            | **not done** — still OFF                                |
 > | 2. Decide the shape                 | done — option (c), see §3                               |
-> | 3. Cloudflare zone + nameservers    | **not done**                                            |
-> | 4. Vercel domains                   | **not done**                                            |
+> | 3. Cloudflare zone + nameservers    | **done** — 20 records, DNSSEC cleared first             |
+> | 4. Vercel domains                   | **prod done** (12/12 serving); dev + test not added yet |
 > | 5. Base domain configurable in code | done — `c7cc59d4`, behaviour-neutral until vars are set |
 > | 6-10. External surfaces, cutover    | **not started**                                         |
 >
@@ -199,22 +199,28 @@ apex, so the free Universal SSL wildcard covers all of them and nothing needs gr
 
 Mail records must stay **DNS only**; proxying them breaks email.
 
-**Vercel domain → branch:**
+**There are three separate Vercel projects, not one project with branch environments.**
+`docs/VERCEL_SETUP.md` says "`main` → Production, PR branches → Preview", which describes a
+single-project setup and is wrong. Confirmed 2026-08-08: the `ryzion` project holds only the
+production domains, and dev and test are their own projects.
 
-| Domain                                | Branch              |
-| ------------------------------------- | ------------------- |
-| `ryzionos.com` + `www` + the 10 above | Production (`main`) |
-| `dev.ryzionos.com`                    | `develop`           |
-| `test.ryzionos.com`                   | `testing`           |
+That makes the variables simpler than previously written here. Each project has its own
+Production environment, so these are plain variables — **no branch-scoped Preview values**:
 
-**Environment variables.** Vercel has only three env scopes and dev/test both land in Preview,
-so the first two columns must be **branch-scoped Preview** variables, not plain Preview values:
+| Project      | Prod branch | Domain(s)               | `VITE_BASE_DOMAIN`  | `VITE_ENABLE_SUBDOMAINS` | `VITE_APP_ENV` |
+| ------------ | ----------- | ----------------------- | ------------------- | ------------------------ | -------------- |
+| `ryzion`     | `main`      | the 12 production hosts | `ryzionos.com`      | `true`                   | `production`   |
+| dev project  | `develop`   | `dev.ryzionos.com`      | `dev.ryzionos.com`  | `false`                  | `development`  |
+| test project | `testing`   | `test.ryzionos.com`     | `test.ryzionos.com` | `false`                  | `staging`      |
 
-| Variable                 | `develop`          | `testing`           | `main`         |
-| ------------------------ | ------------------ | ------------------- | -------------- |
-| `VITE_BASE_DOMAIN`       | `dev.ryzionos.com` | `test.ryzionos.com` | `ryzionos.com` |
-| `VITE_ENABLE_SUBDOMAINS` | `false`            | `false`             | `true`         |
-| `VITE_APP_ENV`           | `development`      | `staging`           | `production`   |
+**Adding the apex adds `www` automatically.** Listing both in Vercel's Add Domains dialog fails
+with "Domain overlaps another row after adding apex and www variants" — enter the apex only.
+
+**Vercel points the apex at www by default. That is backwards here**, and combined with the
+`www → apex` rule in `vercel.json` it produces an infinite redirect loop (both hosts 308 at each
+other, browsers show ERR_TOO_MANY_REDIRECTS). The correct shape, matching `ryzion.site`: the
+**apex serves Production** and **`www` redirects to the apex**. Fix it in Vercel's domain
+settings, not in `vercel.json`, because the domain-level redirect fires first.
 
 **What changes for dev.** It currently runs nine `*.dev.ryzion.site` hosts with subdomains on.
 Under (c) it collapses to one host with contexts on paths — that is the point of the option, but
@@ -236,7 +242,7 @@ Run both domains in parallel; do not cut over in one step.
 5. Make the base domain configurable in code — including the five surfaces in §2 that the
    occurrence count misses — and **merge it with `VITE_BASE_DOMAIN` still set to `ryzion.site`
    everywhere.** That proves the refactor is behaviour-neutral before a single hostname moves. Then
-   set the variable per environment (branch-scoped for Preview; see §5).
+   set the variable in each project's own environment (see the table in §3).
 6. Update the external surfaces in §1 — Supabase Auth redirect allowlist, Google OAuth origins
    (probably a no-op, see §5), Razorpay webhook URL, Resend DKIM/SPF for the new domain.
 7. Deploy to dev on the new domain. Walk signup → email confirm → login → onboarding end to end.
@@ -271,9 +277,9 @@ Run both domains in parallel; do not cut over in one step.
 - **Google OAuth may need no change at all.** The OAuth callback is Supabase's
   `https://<ref>.supabase.co/auth/v1/callback`, which does not move. Confirm that is what is
   registered before spending time in the Google console.
-- **Vercel has only three env scopes**, and dev and test both land in Preview. `VITE_BASE_DOMAIN`
-  therefore has to be a **branch-scoped Preview variable** (`develop` vs `testing`), not a plain
-  Preview value. `VITE_*` bakes at build time and each branch builds separately, so this works.
+- **Three separate Vercel projects**, one per environment — so each gets a plain Production
+  variable and none of the branch-scoped Preview juggling this document originally described.
+  `docs/VERCEL_SETUP.md` still describes the old single-project shape and needs correcting.
 
 ---
 
