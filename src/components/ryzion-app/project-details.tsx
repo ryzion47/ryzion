@@ -56,6 +56,9 @@ const TINTS = [
   "from-teal-300 via-sky-300 to-blue-400",
 ];
 
+type UploadState = "pending" | "uploading" | "done" | "failed";
+type UploadItem = { name: string; status: UploadState; error?: string };
+
 function parseProjectNotes(notesStr: string | null) {
   try {
     if (!notesStr) return null;
@@ -123,6 +126,7 @@ export function ProjectDetailsPage() {
   const [albumName, setAlbumName] = useState("");
   const [selectedTint, setSelectedTint] = useState(TINTS[0]);
   const [uploading, setUploading] = useState(0);
+  const [uploadQueue, setUploadQueue] = useState<UploadItem[]>([]);
   const [zipping, setZipping] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -295,9 +299,18 @@ export function ProjectDetailsPage() {
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || !files.length || !activeAlbum) return;
-    setUploading(files.length);
+    const queue = Array.from(files);
+    setUploading(queue.length);
+    // Per-file state for the progress popup. The old UI only knew how many files were in
+    // flight ("Uploading 5 files…") and went quiet for however long they took, with no way
+    // to tell which had landed or which had failed.
+    setUploadQueue(queue.map((f) => ({ name: f.name, status: "pending" as UploadState })));
     try {
-      for (const file of Array.from(files)) {
+      for (let i = 0; i < queue.length; i++) {
+        const file = queue[i];
+        setUploadQueue((prev) =>
+          prev.map((u, idx) => (idx === i ? { ...u, status: "uploading" } : u)),
+        );
         try {
           const uploadRes = await reqUploadUrlFn({
             data: {
@@ -319,11 +332,16 @@ export function ProjectDetailsPage() {
           if (!putRes.ok) throw new Error("Upload failed");
 
           await finalizeUploadFn({ data: { assetId: uploadRes.assetId } });
+          setUploadQueue((prev) =>
+            prev.map((u, idx) => (idx === i ? { ...u, status: "done" } : u)),
+          );
         } catch (err: any) {
+          setUploadQueue((prev) =>
+            prev.map((u, idx) => (idx === i ? { ...u, status: "failed", error: err.message } : u)),
+          );
           toast.error(`Failed to upload ${file.name}: ${err.message}`);
         }
       }
-      toast.success("Images uploaded successfully!");
       loadAssets(activeAlbum.id);
       refetch();
     } finally {
@@ -1243,6 +1261,63 @@ export function ProjectDetailsPage() {
                 {creatingAlbum ? "Creating…" : "Create Folder"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Upload progress. Stays up after the last file so failures remain readable
+          instead of vanishing with the spinner. */}
+      {uploadQueue.length > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 w-80 overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/95 shadow-2xl backdrop-blur-xl">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+            <span className="text-xs font-semibold text-white/80">
+              {uploading > 0
+                ? `Uploading ${uploadQueue.filter((u) => u.status === "done").length}/${uploadQueue.length}`
+                : `${uploadQueue.filter((u) => u.status === "done").length} of ${uploadQueue.length} uploaded`}
+            </span>
+            {uploading === 0 && (
+              <button
+                onClick={() => setUploadQueue([])}
+                className="rounded-lg p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="h-1 w-full bg-white/5">
+            <div
+              className="h-full bg-emerald-400 transition-all duration-300"
+              style={{
+                width: `${(uploadQueue.filter((u) => u.status === "done").length / uploadQueue.length) * 100}%`,
+              }}
+            />
+          </div>
+
+          <div className="max-h-56 overflow-y-auto p-2">
+            {uploadQueue.map((item, i) => (
+              <div key={`${item.name}-${i}`} className="flex items-center gap-2.5 px-2 py-1.5">
+                <span className="shrink-0">
+                  {item.status === "done" ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : item.status === "failed" ? (
+                    <X className="h-3.5 w-3.5 text-rose-400" />
+                  ) : item.status === "uploading" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-white/60" />
+                  ) : (
+                    <span className="block h-1.5 w-1.5 rounded-full bg-white/20" />
+                  )}
+                </span>
+                <span
+                  className={`flex-1 truncate text-[11px] ${
+                    item.status === "failed" ? "text-rose-300" : "text-white/60"
+                  }`}
+                  title={item.error || item.name}
+                >
+                  {item.name}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}
