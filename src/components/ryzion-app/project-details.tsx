@@ -107,6 +107,7 @@ export function ProjectDetailsPage() {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [newAlbumModal, setNewAlbumModal] = useState(false);
+  const [creatingAlbum, setCreatingAlbum] = useState(false);
   const [albumName, setAlbumName] = useState("");
   const [selectedTint, setSelectedTint] = useState(TINTS[0]);
   const [uploading, setUploading] = useState(0);
@@ -243,6 +244,10 @@ export function ProjectDetailsPage() {
   const handleCreateAlbum = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!albumName.trim()) return;
+    // The modal stays open until the insert resolves, so without this a second or third
+    // click fires another createAlbum and you get duplicate folders with the same name.
+    if (creatingAlbum) return;
+    setCreatingAlbum(true);
     try {
       await createAlbumFn({
         data: {
@@ -257,6 +262,8 @@ export function ProjectDetailsPage() {
       refetch();
     } catch (err: any) {
       toast.error(err.message);
+    } finally {
+      setCreatingAlbum(false);
     }
   };
 
@@ -1199,9 +1206,10 @@ export function ProjectDetailsPage() {
               </div>
               <button
                 type="submit"
-                className="w-full rounded-xl bg-white py-2 text-sm font-semibold text-black hover:bg-neutral-200"
+                disabled={creatingAlbum || !albumName.trim()}
+                className="w-full rounded-xl bg-white py-2 text-sm font-semibold text-black hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Create Folder
+                {creatingAlbum ? "Creating…" : "Create Folder"}
               </button>
             </form>
           </div>

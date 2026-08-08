@@ -47,6 +47,9 @@ export const listProjects = createServerFn({ method: "GET" })
     return mapped as ProjectRow[];
   });
 
+/** Mirrors the CHECK constraint on calendar_events.event_type (20260717005624). */
+const CALENDAR_EVENT_TYPES = new Set(["shoot", "meeting", "wedding", "delivery", "call", "other"]);
+
 export const createProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(
@@ -85,6 +88,41 @@ export const createProject = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+
+    // Put the project on the calendar. This never happened before — only the
+    // proposal-to-project path created an event — so a project made directly from the
+    // Projects page simply never appeared in the calendar.
+    if (row?.event_date) {
+      // Don't duplicate. Re-saving a project, or a proposal conversion that already made
+      // the event, must not leave two entries on the same day for the same project.
+      const { data: existing } = await context.supabase
+        .from("calendar_events")
+        .select("id")
+        .eq("owner_id", context.userId)
+        .eq("project_id", row.id)
+        .maybeSingle();
+
+      if (!existing) {
+        const { error: calErr } = await context.supabase.from("calendar_events").insert({
+          owner_id: context.userId,
+          project_id: row.id,
+          title: row.name,
+          description: `${row.type ?? "Event"} — created from Projects.`,
+          // calendar_events.event_type is CHECK-constrained to this exact set, so a
+          // project type like "Portrait" or "Corporate" has to fall back rather than
+          // being passed through and failing the insert.
+          event_type: CALENDAR_EVENT_TYPES.has(String(row.type ?? "").toLowerCase())
+            ? String(row.type).toLowerCase()
+            : "other",
+          starts_at: `${row.event_date}T09:00:00Z`,
+          all_day: true,
+        });
+        // A calendar entry is a convenience, not part of the project's correctness —
+        // surface it but don't fail the create and lose the project the user just made.
+        if (calErr) console.error("[projects] calendar event not created:", calErr);
+      }
+    }
+
     return row as ProjectRow;
   });
 
