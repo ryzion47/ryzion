@@ -401,6 +401,9 @@ export function Layout({
   // shell, so the user cannot reach Settings to pay -- the paywall has to offer it directly,
   // or the only way out is emailing sales.
   const [checkoutPlan, setCheckoutPlan] = useState<PlanCode | null>(null);
+  // #16: the paywall used to hardcode yearly, so a user who wanted to pay monthly had no
+  // way to say so and was charged the annual amount.
+  const [checkoutBilling, setCheckoutBilling] = useState<"monthly" | "yearly">("yearly");
   const createUpgradeOrder = useServerFn(createSubscriptionUpgradeOrder);
   const verifyUpgrade = useServerFn(updateSubscriptionPlan);
   useEffect(() => {
@@ -584,7 +587,7 @@ export function Layout({
     setCheckoutPlan(plan);
     void startPlanCheckout({
       plan,
-      billing: "yearly",
+      billing: checkoutBilling,
       createOrder: createUpgradeOrder,
       verifyPayment: verifyUpgrade,
       prefill: { name: user?.full_name, email: user?.email },
@@ -648,6 +651,23 @@ export function Layout({
                     </div>
 
                     <div className="flex flex-col gap-3">
+                      <div className="mx-auto mb-1 inline-flex rounded-xl border border-white/10 bg-white/[0.03] p-1">
+                        {(["monthly", "yearly"] as const).map((period) => (
+                          <button
+                            key={period}
+                            onClick={() => setCheckoutBilling(period)}
+                            disabled={checkoutPlan !== null}
+                            className={`rounded-lg px-4 py-1.5 text-[11px] font-bold capitalize transition disabled:opacity-50 ${
+                              checkoutBilling === period
+                                ? "bg-white text-black"
+                                : "text-white/50 hover:text-white/80"
+                            }`}
+                          >
+                            {period}
+                            {period === "yearly" ? " · save 20%" : ""}
+                          </button>
+                        ))}
+                      </div>
                       <button
                         onClick={() => beginCheckout("CREATOR")}
                         disabled={checkoutPlan !== null}

@@ -43,6 +43,7 @@ import {
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
+import { getSubscriptionDetails } from "@/lib/settings.functions";
 import JSZip from "jszip";
 import { toast } from "sonner";
 
@@ -81,6 +82,17 @@ export function ProjectDetailsPage() {
   const allocateFn = useServerFn(allocateTeamMemberToProject);
   const deallocateFn = useServerFn(deallocateTeamMember);
   const updateProjectFn = useServerFn(updateProject);
+  const subscriptionFn = useServerFn(getSubscriptionDetails);
+  // Quoting is a Studio-tier feature. Creator and Free see an upgrade panel in its place
+  // rather than a document field they are not entitled to use.
+  const [plan, setPlan] = useState<string>("FREE");
+  const canUseQuotes = ["STUDIO", "GROWTH", "ENTERPRISE"].includes(plan.toUpperCase());
+  useEffect(() => {
+    void subscriptionFn()
+      .then((s: { plan?: string }) => setPlan(s?.plan || "FREE"))
+      .catch(() => setPlan("FREE"));
+  }, [subscriptionFn]);
+
   const createAlbumFn = useServerFn(createAlbum);
   const deleteAlbumFn = useServerFn(deleteAlbum);
   const listAssetsFn = useServerFn(listGalleryAssets);
@@ -669,7 +681,26 @@ export function ProjectDetailsPage() {
           </div>
         )}
 
-        {activeTab === "quote" && (
+        {activeTab === "quote" && !canUseQuotes && (
+          <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-8 backdrop-blur-xl text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-violet-400/20 bg-violet-500/10 text-violet-300">
+              <Lock className="h-5 w-5" />
+            </div>
+            <h3 className="text-lg font-semibold text-white/90">Quotes are a Studio feature</h3>
+            <p className="mx-auto mt-2 max-w-md text-sm text-white/50 leading-relaxed">
+              Attach quote documents to a project and share them with clients from the portal.
+              Available on Studio and above — you are currently on {plan.toUpperCase()}.
+            </p>
+            <Link
+              to="/app/settings"
+              className="mt-5 inline-block rounded-xl bg-violet-500 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-violet-400"
+            >
+              Upgrade to Studio
+            </Link>
+          </div>
+        )}
+
+        {activeTab === "quote" && canUseQuotes && (
           <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
             <h3 className="text-lg font-semibold text-white/80 mb-4">Quote Document</h3>
             <div className="space-y-6">
