@@ -13,6 +13,7 @@ For full features, technical specifications, and setup instructions, please refe
 - **Schema maintenance & environment rebuilds**: [supabase/maintenance/RUNBOOK.md](supabase/maintenance/RUNBOOK.md)
 - **Changelog**: [docs/CHANGELOG.md](docs/CHANGELOG.md)
 - **Contributing & quality gates**: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)
+- **Domain migration (ryzion.site → ryzionos.com)**: [docs/DOMAIN_MIGRATION.md](docs/DOMAIN_MIGRATION.md)
 - **Everything else**: [docs/README.md](docs/README.md) — the full documentation index
 
 ## Tech Stack

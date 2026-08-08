@@ -1225,7 +1225,10 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     }
 
     // 8. Populate public.studios
-    await supabaseAdmin.from("studios").insert({
+    // upsert, not insert: migration 20260808000000 added a trigger that creates a
+    // bare studios row for every organization, so the row already exists by now.
+    // This call is what fills in the fields the trigger cannot know.
+    await supabaseAdmin.from("studios").upsert({
       id: org.id,
       name: signupData.studioName.trim(),
       owner_email: signupData.email.trim().toLowerCase(),
@@ -1557,7 +1560,10 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
     }
 
     // 8. Populate public.studios
-    await supabaseAdmin.from("studios").insert({
+    // upsert, not insert: migration 20260808000000 added a trigger that creates a
+    // bare studios row for every organization, so the row already exists by now.
+    // This call is what fills in the fields the trigger cannot know.
+    await supabaseAdmin.from("studios").upsert({
       id: org.id,
       name: onboardingData.studioName.trim(),
       owner_email: profile.email.trim().toLowerCase(),
