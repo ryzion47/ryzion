@@ -14,6 +14,8 @@ import {
   createSubscriptionUpgradeOrder,
 } from "@/lib/settings.functions";
 
+import { authErrorMessage } from "@/lib/auth-error";
+
 import {
   User,
   Building2,
@@ -865,7 +867,7 @@ function ChangePasswordCard({ email }: { email: string }) {
     }
     const { error } = await supabase.auth.updateUser({ password: next });
     setBusy(false);
-    if (error) return setMsg({ kind: "err", text: error.message });
+    if (error) return setMsg({ kind: "err", text: authErrorMessage(error) });
     setCurrent("");
     setNext("");
     setConfirm("");
