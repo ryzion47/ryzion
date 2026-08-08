@@ -5,6 +5,7 @@ import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { Mail, ArrowRight, Loader2, Sparkles, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
 import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
+import { authErrorMessage } from "@/lib/auth-error";
 
 export const Route = createFileRoute("/forgot-password")({
   beforeLoad: ({ context }) => {
@@ -52,7 +53,7 @@ function ForgotPasswordPage() {
       });
 
       setLoading(false);
-      if (resetErr) return setError(resetErr.message);
+      if (resetErr) return setError(authErrorMessage(resetErr));
       setNotice("Check your inbox for a password reset link. It expires in 1 hour.");
     } catch (err: any) {
       setLoading(false);
