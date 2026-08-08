@@ -2,18 +2,23 @@
 
 > **Status: IN PROGRESS.** Written 2026-08-07 as a handoff; revised 2026-08-08.
 >
-> | §4 step                             | State                                                   |
-> | ----------------------------------- | ------------------------------------------------------- |
-> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                                |
-> | 2. Decide the shape                 | done — option (c), see §3                               |
-> | 3. Cloudflare zone + nameservers    | **done** — 20 records, DNSSEC cleared first             |
-> | 4. Vercel domains                   | **prod done** (12/12 serving); dev + test not added yet |
-> | 5. Base domain configurable in code | done — `c7cc59d4`, behaviour-neutral until vars are set |
-> | 6-10. External surfaces, cutover    | **not started**                                         |
+> | §4 step                             | State                                                  |
+> | ----------------------------------- | ------------------------------------------------------ |
+> | 1. Auto-renew on GoDaddy            | **not done** — still OFF                               |
+> | 2. Decide the shape                 | done — option (c), see §3                              |
+> | 3. Cloudflare zone + nameservers    | done — 20 records, DNSSEC cleared first                |
+> | 4. Vercel domains                   | done — 14/14 serving, three projects                   |
+> | 5. Base domain configurable in code | done — `c7cc59d4`                                      |
+> | 6. External surfaces                | **partial** — Supabase redirect URLs done on all three |
+> | 7. Cut dev over                     | done, verified 2026-08-08                              |
+> | 8. Cut test, then prod              | test done; **prod not started**                        |
+> | 9-10. 301s, docs                    | **not started**                                        |
 >
-> **No hostname has moved.** Every environment still runs on `ryzion.site` and will keep doing
-> so until `VITE_BASE_DOMAIN` is set. `ryzionos.com` was bought on GoDaddy (registered
-> 2026-08-07, expires 2027-08-07, auto-renew OFF).
+> **dev and test are live on the new domain.** `dev.ryzionos.com` and `test.ryzionos.com` each
+> serve a single path-routed host, verified against their own Supabase projects. **Production is
+> untouched** and stays on `ryzion.site` until its `VITE_BASE_DOMAIN` is set — that variable is
+> the switch, not DNS. `ryzionos.com` was bought on GoDaddy (registered 2026-08-07, expires
+> 2027-08-07, auto-renew OFF).
 
 ---
 
@@ -296,6 +301,16 @@ Baselines: tsc 0, vitest 96/96, lint 0 errors / 541 warnings (`--max-warnings 54
 never up).
 
 **Open items, highest first:**
+
+0. **The environment banner does not render.** `ENVIRONMENTS.md` specifies red for DEVELOPMENT,
+   orange for STAGING, hidden for production, and `src/components/env-banner.tsx` exists — but the
+   DOM on `test.ryzionos.com` contains no banner text, and dev and test are visually identical to
+   production, green "Production Services Active" badge included. Likely `VITE_APP_ENV` is unset
+   on the dev and test Vercel projects, so `getAppEnv()` defaults to `development`. This got worse
+   with option (c): the three environments are now `dev.ryzionos.com`, `test.ryzionos.com` and
+   `ryzionos.com` — near-identical strings with no visual differentiator, one of them holding real
+   customer data. `VITE_APP_ENV` also gates the Razorpay live/test key check in
+   `payments-guard.server.ts`, so this is not purely cosmetic.
 
 1. **`20260808000000_subscription_write_path.sql` is applied to dev only.** It must reach an
    environment before `322d46ad` does — the code moves the post-payment writes to `service_role`
