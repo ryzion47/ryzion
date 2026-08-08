@@ -12,7 +12,11 @@ import {
   type BusinessType,
 } from "@/components/ryzion-app/modules";
 
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
+import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
+import { getConfiguredBaseDomain } from "@/lib/env";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
@@ -393,6 +397,12 @@ export function Layout({
 }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [dark, setDarkState] = useState(true);
+  // Checkout for the trial-expired paywall below. A suspended workspace replaces the whole
+  // shell, so the user cannot reach Settings to pay -- the paywall has to offer it directly,
+  // or the only way out is emailing sales.
+  const [checkoutPlan, setCheckoutPlan] = useState<PlanCode | null>(null);
+  const createUpgradeOrder = useServerFn(createSubscriptionUpgradeOrder);
+  const verifyUpgrade = useServerFn(updateSubscriptionPlan);
   useEffect(() => {
     const s = typeof window !== "undefined" ? window.localStorage.getItem("ryzion.op.theme") : null;
     if (s === "light") setDarkState(false);
@@ -570,6 +580,27 @@ export function Layout({
     );
   }
 
+  const beginCheckout = (plan: PlanCode) => {
+    setCheckoutPlan(plan);
+    void startPlanCheckout({
+      plan,
+      billing: "yearly",
+      createOrder: createUpgradeOrder,
+      verifyPayment: verifyUpgrade,
+      prefill: { name: user?.full_name, email: user?.email },
+      onSuccess: () => {
+        toast.success("Payment confirmed. Restoring your workspace…");
+        // getSubscriptionState caches for 30s, and the paywall is decided during render, so
+        // a reload is the honest way to drop it rather than faking local state.
+        setTimeout(() => window.location.reload(), 1200);
+      },
+      onError: (message) => toast.error(message),
+      onFinally: () => setCheckoutPlan(null),
+    });
+  };
+
+  const salesAddress = `sales@${getConfiguredBaseDomain() ?? "ryzion.site"}`;
+
   const isBuilderPath = path === "/invitations/builder";
 
   if (isBuilderPath) {
@@ -609,18 +640,26 @@ export function Layout({
                         Workspace Suspended
                       </h2>
                       <p className="text-sm text-white/50 leading-relaxed">
-                        Your free trial has expired. To activate your workspace and continue using
-                        Ryzion, please request a Creator or Studio subscription plan.
+                        Your free trial has expired. Choose a plan below to restore access — your
+                        data is untouched and comes back the moment payment clears.
                       </p>
                     </div>
 
                     <div className="flex flex-col gap-3">
-                      <a
-                        href={`mailto:sales@ryzion.site?subject=Activate Ryzion Workspace - ${user?.email}&body=Hello Ryzion team,%0A%0AMy free trial has expired and I would like to request plan activation.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})%0APreferred Plan: Creator / Studio (please specify)`}
-                        className="w-full rounded-xl bg-rose-500 hover:bg-rose-400 text-black py-3.5 text-xs font-bold shadow-lg transition-all"
+                      <button
+                        onClick={() => beginCheckout("CREATOR")}
+                        disabled={checkoutPlan !== null}
+                        className="w-full rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 disabled:cursor-wait text-black py-3.5 text-xs font-bold shadow-lg transition-all"
                       >
-                        Request Plan Activation
-                      </a>
+                        {checkoutPlan === "CREATOR" ? "Opening checkout…" : "Upgrade to Creator"}
+                      </button>
+                      <button
+                        onClick={() => beginCheckout("STUDIO")}
+                        disabled={checkoutPlan !== null}
+                        className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-wait py-3.5 text-xs font-bold text-rose-200 transition-all"
+                      >
+                        {checkoutPlan === "STUDIO" ? "Opening checkout…" : "Upgrade to Studio"}
+                      </button>
                       <button
                         onClick={async () => {
                           await performSignOutRedirect(navigate);
@@ -629,6 +668,12 @@ export function Layout({
                       >
                         Sign Out
                       </button>
+                      <a
+                        href={`mailto:${salesAddress}?subject=Ryzion workspace activation - ${user?.email}&body=Hello Ryzion team,%0A%0AI could not complete checkout for my expired trial.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})`}
+                        className="text-[11px] text-white/35 hover:text-white/60 underline underline-offset-4 transition"
+                      >
+                        Trouble paying? Contact {salesAddress}
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -696,12 +741,14 @@ export function Layout({
                               remaining on your free trial (5GB storage cap).
                             </span>
                           </div>
-                          <a
-                            href={`mailto:sales@ryzion.site?subject=Upgrade Ryzion Workspace - ${user?.email}&body=Requesting Creator/Studio plan activation.`}
+                          {/* Was a mailto. This user is not locked out — the plan cards in
+                              Settings work fine for them, so send them there. */}
+                          <Link
+                            to="/app/settings"
                             className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition shrink-0"
                           >
                             Upgrade Plan
-                          </a>
+                          </Link>
                         </div>
                       )}
                     {isFeatureLocked ? (

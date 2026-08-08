@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useSearch } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
 import { Layout } from "./shell";
 import {
   getStudioSettings,
@@ -12,20 +13,6 @@ import {
   updateSubscriptionPlan,
   createSubscriptionUpgradeOrder,
 } from "@/lib/settings.functions";
-
-function loadRazorpay() {
-  return new Promise((resolve) => {
-    if ((window as any).Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
 
 import {
   User,
@@ -110,6 +97,31 @@ export function SettingsPage() {
   // Subscription plan states
   const [currentPlan, setCurrentPlan] = useState("FREE");
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
+
+  // Shared with the trial-expired paywall in shell.tsx. This was two near-identical
+  // 70-line handlers inline in the plan cards before the paywall needed a third copy.
+  const beginUpgrade = (plan: PlanCode) => {
+    setUpdatingPlan(plan);
+    void startPlanCheckout({
+      plan,
+      billing: "yearly",
+      createOrder: createUpgradeOrder,
+      verifyPayment: updateSub,
+      prefill: {
+        name: profile?.full_name || "",
+        email: profile?.email || "",
+        contact: profile?.phone || "",
+      },
+      onSuccess: (upgraded) => {
+        setCurrentPlan(upgraded);
+        toast.success(
+          `Successfully upgraded to ${upgraded === "CREATOR" ? "Creator" : "Studio"} Plan!`,
+        );
+      },
+      onError: (message) => toast.error(message),
+      onFinally: () => setUpdatingPlan(null),
+    });
+  };
 
   useEffect(() => {
     (async () => {
@@ -450,73 +462,7 @@ export function SettingsPage() {
                       </ul>
 
                       <button
-                        onClick={async () => {
-                          setUpdatingPlan("CREATOR");
-                          try {
-                            const rzpLoaded = await loadRazorpay();
-                            if (!rzpLoaded) {
-                              throw new Error("Failed to load Razorpay checkout script.");
-                            }
-
-                            const order = await createUpgradeOrder({
-                              data: {
-                                plan: "CREATOR",
-                                billing: "yearly",
-                              },
-                            });
-
-                            const options = {
-                              key: order.razorpayKeyId,
-                              amount: Math.round(order.amount * 100),
-                              currency: "INR",
-                              name: "Ryzion Event OS",
-                              description: "Upgrade Workspace Plan to Creator (Yearly)",
-                              order_id: order.razorpayOrderId,
-                              handler: async function (response: any) {
-                                try {
-                                  setUpdatingPlan("CREATOR");
-                                  if (
-                                    !response.razorpay_payment_id ||
-                                    !response.razorpay_signature
-                                  ) {
-                                    throw new Error(
-                                      "Razorpay did not return a valid payment id / signature.",
-                                    );
-                                  }
-                                  await updateSub({
-                                    data: {
-                                      plan: "CREATOR",
-                                      billing: "yearly",
-                                      orderId: order.razorpayOrderId,
-                                      razorpayPaymentId: response.razorpay_payment_id,
-                                      razorpaySignature: response.razorpay_signature,
-                                    },
-                                  });
-                                  setCurrentPlan("CREATOR");
-                                  toast.success("Successfully upgraded to Creator Plan!");
-                                } catch (err: any) {
-                                  toast.error("Failed to complete upgrade: " + err.message);
-                                } finally {
-                                  setUpdatingPlan(null);
-                                }
-                              },
-                              prefill: {
-                                name: profile?.full_name || "",
-                                email: profile?.email || "",
-                                contact: profile?.phone || "",
-                              },
-                              theme: {
-                                color: "#5B7FFF",
-                              },
-                            };
-
-                            const rzp = new (window as any).Razorpay(options);
-                            rzp.open();
-                          } catch (err: any) {
-                            toast.error("Failed to upgrade: " + err.message);
-                            setUpdatingPlan(null);
-                          }
-                        }}
+                        onClick={() => beginUpgrade("CREATOR")}
                         disabled={currentPlan.toUpperCase() === "CREATOR" || updatingPlan !== null}
                         className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
                           currentPlan.toUpperCase() === "CREATOR"
@@ -630,73 +576,7 @@ export function SettingsPage() {
                       </ul>
 
                       <button
-                        onClick={async () => {
-                          setUpdatingPlan("STUDIO");
-                          try {
-                            const rzpLoaded = await loadRazorpay();
-                            if (!rzpLoaded) {
-                              throw new Error("Failed to load Razorpay checkout script.");
-                            }
-
-                            const order = await createUpgradeOrder({
-                              data: {
-                                plan: "STUDIO",
-                                billing: "yearly",
-                              },
-                            });
-
-                            const options = {
-                              key: order.razorpayKeyId,
-                              amount: Math.round(order.amount * 100),
-                              currency: "INR",
-                              name: "Ryzion Event OS",
-                              description: "Upgrade Workspace Plan to Studio (Yearly)",
-                              order_id: order.razorpayOrderId,
-                              handler: async function (response: any) {
-                                try {
-                                  setUpdatingPlan("STUDIO");
-                                  if (
-                                    !response.razorpay_payment_id ||
-                                    !response.razorpay_signature
-                                  ) {
-                                    throw new Error(
-                                      "Razorpay did not return a valid payment id / signature.",
-                                    );
-                                  }
-                                  await updateSub({
-                                    data: {
-                                      plan: "STUDIO",
-                                      billing: "yearly",
-                                      orderId: order.razorpayOrderId,
-                                      razorpayPaymentId: response.razorpay_payment_id,
-                                      razorpaySignature: response.razorpay_signature,
-                                    },
-                                  });
-                                  setCurrentPlan("STUDIO");
-                                  toast.success("Successfully upgraded to Studio Plan!");
-                                } catch (err: any) {
-                                  toast.error("Failed to complete upgrade: " + err.message);
-                                } finally {
-                                  setUpdatingPlan(null);
-                                }
-                              },
-                              prefill: {
-                                name: profile?.full_name || "",
-                                email: profile?.email || "",
-                                contact: profile?.phone || "",
-                              },
-                              theme: {
-                                color: "#5B7FFF",
-                              },
-                            };
-
-                            const rzp = new (window as any).Razorpay(options);
-                            rzp.open();
-                          } catch (err: any) {
-                            toast.error("Failed to upgrade: " + err.message);
-                            setUpdatingPlan(null);
-                          }
-                        }}
+                        onClick={() => beginUpgrade("STUDIO")}
                         disabled={currentPlan.toUpperCase() === "STUDIO" || updatingPlan !== null}
                         className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
                           currentPlan.toUpperCase() === "STUDIO"
