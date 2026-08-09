@@ -100,6 +100,26 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
 /**
  * Resolves permissions for a user based on their current profile/org subscription.
  */
+/**
+ * How much storage an organization is allowed, in MB.
+ *
+ * `studios.storage_gb` is a purchased add-on. It is NOT NULL DEFAULT 0 and the trigger from
+ * 20260808000000 creates a row for every organization, so 0 is the ordinary state and means
+ * "no add-on", not "entitled to nothing". Treating 0 as a custom limit is what produced a
+ * hard 402 NO_STORAGE_PLAN on every upload for any paid organization that had not bought
+ * extra storage: `0 ?? planMb` is 0, because `??` only falls through on null and undefined.
+ */
+export function resolveStorageAllowanceMb(
+  studioStorageGb: number | null | undefined,
+  dbPlanMaxStorageMb: number | null | undefined,
+  baseMaxStorageMb: number,
+): number {
+  if (typeof studioStorageGb === "number" && studioStorageGb > 0) {
+    return studioStorageGb * 1024;
+  }
+  return dbPlanMaxStorageMb ?? baseMaxStorageMb;
+}
+
 export async function resolveUserPermissions(userId: string): Promise<UserPermissions> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as any;
@@ -133,7 +153,15 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
         .eq("id", profile.current_organization_id)
         .maybeSingle();
 
-      if (studio && typeof studio.storage_gb === "number") {
+      // `> 0`, not `typeof === "number"`. studios.storage_gb is NOT NULL DEFAULT 0 and the
+      // trigger from 20260808000000 creates a row for every organization, so the common case
+      // is 0 meaning "no storage add-on purchased" — not "this studio is entitled to zero
+      // bytes". The old check accepted 0 as a custom limit, and because `??` only falls
+      // through on null/undefined, `customStorageMb ?? dbPlan.max_storage_mb` then resolved
+      // to 0 rather than the plan's allowance. Any paid organization without an add-on got
+      // maxStorageMb 0 and a 402 NO_STORAGE_PLAN on every upload; trial organizations were
+      // spared only because the trial branch below overwrites the value with 5 GB.
+      if (studio && typeof studio.storage_gb === "number" && studio.storage_gb > 0) {
         customStorageMb = studio.storage_gb * 1024;
       }
 
@@ -164,8 +192,11 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     .eq("code", planCode)
     .maybeSingle();
 
-  const finalMaxStorageMb =
-    customStorageMb ?? dbPlan?.max_storage_mb ?? basePermissions.maxStorageMb;
+  const finalMaxStorageMb = resolveStorageAllowanceMb(
+    customStorageMb === null ? null : customStorageMb / 1024,
+    dbPlan?.max_storage_mb,
+    basePermissions.maxStorageMb,
+  );
 
   let resolvedPermissions = basePermissions;
   if (dbPlan || customStorageMb !== null) {

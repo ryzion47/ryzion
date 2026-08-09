@@ -323,6 +323,17 @@ export function ProjectDetailsPage() {
             },
           });
 
+          // A rejected intent (402 for quota or a missing storage plan) does not reject this
+          // promise — it resolves without an assetId. Marching on meant finalizeUpload got
+          // `undefined` and the user was shown a zod complaint about `assetId` instead of the
+          // real reason, which is the one thing that would have told them what to do.
+          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
+            throw new Error(
+              (uploadRes as { message?: string })?.message ??
+                "The studio's storage plan rejected this upload. Check the storage limit in Settings → Billing.",
+            );
+          }
+
           const putRes = await fetch(uploadRes.uploadUrl, {
             method: "PUT",
             headers: { "content-type": file.type || "image/jpeg" },
