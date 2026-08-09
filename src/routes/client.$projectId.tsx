@@ -41,6 +41,7 @@ function ClientProjectPortalPage() {
   const [project, setProject] = useState<any>(null);
   const [albums, setAlbums] = useState<any[]>([]);
   const [assets, setAssets] = useState<any[]>([]);
+  const [studio, setStudio] = useState<{ name: string; logoUrl: string | null } | null>(null);
   const [activeAlbum, setActiveAlbum] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<
     "photos" | "schedule" | "quote" | "deliverables" | "payments"
@@ -58,6 +59,7 @@ function ClientProjectPortalPage() {
       setProject(data.project);
       setAlbums(data.albums);
       setAssets(data.assets);
+      setStudio(data.studio ?? null);
       setUnlocked(true);
       toast.success("Welcome to your project portal!");
     },
@@ -162,6 +164,25 @@ function ClientProjectPortalPage() {
   return (
     <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-12">
       <div className="mx-auto max-w-6xl">
+        {/* Whose studio this is. The client came here through the studio's own link, so the
+            studio is named above their event rather than Ryzion being named at all. */}
+        {studio?.name && (
+          <div className="mb-6 flex items-center gap-2.5 border-b border-white/[0.07] pb-5">
+            {studio.logoUrl ? (
+              <img
+                src={studio.logoUrl}
+                alt={studio.name}
+                className="h-8 w-8 rounded-lg object-contain"
+              />
+            ) : (
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-[13px] font-semibold">
+                {studio.name.trim().charAt(0).toUpperCase() || "S"}
+              </span>
+            )}
+            <span className="text-sm font-medium tracking-tight text-white/80">{studio.name}</span>
+          </div>
+        )}
+
         {/* Header */}
         <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">

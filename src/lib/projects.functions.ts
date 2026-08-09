@@ -320,10 +320,18 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       }),
     );
 
+    // Whose studio this is. The client reached this page through the studio's own link and
+    // PIN, so the studio's name and logo are exactly what they should see at the top —
+    // before this, every studio's portal was branded "Ryzion". The organization comes off
+    // the project row that the PIN already proved access to, never from the request.
+    const { resolveOrgBranding } = await import("./branding.functions");
+    const studio = await resolveOrgBranding(supabaseAdmin, proj.organization_id);
+
     return {
       project: proj,
       albums,
       assets: signedAssets,
+      studio,
     };
   });
 

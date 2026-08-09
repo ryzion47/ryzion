@@ -131,6 +131,62 @@ export const updateOrganizationLogo = createServerFn({ method: "POST" })
     return { name: row.name as string, logoUrl: (row.logo_url ?? null) as string | null };
   });
 
+/** Studio identity as a client sees it. No ids, nothing internal. */
+export type PublicStudioBranding = {
+  name: string;
+  logoUrl: string | null;
+};
+
+/**
+ * Resolve one organization's public branding, honouring the owner's `portal_branding`
+ * toggle. A plain async function, not a server fn, because the two client-facing surfaces
+ * that need it authenticate completely differently: `/app/client-portal` has a session and a
+ * `current_organization_id`, while `/client/:projectId` is anonymous behind a PIN and knows
+ * only the project. They must not diverge on what a client is shown, so the resolution lives
+ * here once and each caller supplies the organization it has already proven the right to.
+ *
+ * Callers pass a service_role client; there is no RLS between this and the data, so the
+ * organization id must already be established, never taken from user input.
+ */
+export async function resolveOrgBranding(
+  admin: any,
+  orgId: string | null | undefined,
+): Promise<PublicStudioBranding | null> {
+  if (!orgId) return null;
+
+  const { data: org } = await admin
+    .from("organizations")
+    .select("name,logo_url")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (!org) return null;
+
+  // limit(1), not maybeSingle(): nothing stops a workspace having two owner rows, and
+  // maybeSingle throws outright on more than one match.
+  const { data: owners } = await admin
+    .from("organization_members")
+    .select("user_id")
+    .eq("organization_id", orgId)
+    .eq("role", "owner")
+    .limit(1);
+  const ownerId: string | null = owners?.[0]?.user_id ?? null;
+
+  let brandingOn = true;
+  if (ownerId) {
+    const { data: ownerProfile } = await admin
+      .from("profiles")
+      .select("preferences")
+      .eq("id", ownerId)
+      .maybeSingle();
+    brandingOn = ownerProfile?.preferences?.portal_branding !== false;
+  }
+
+  return {
+    name: (org.name ?? "") as string,
+    logoUrl: brandingOn ? ((org.logo_url ?? null) as string | null) : null,
+  };
+}
+
 /**
  * Branding for the caller's own organization, for the client portal header.
  *
@@ -154,12 +210,10 @@ export const getStudioBranding = createServerFn({ method: "GET" })
     const orgId: string | null = profile?.current_organization_id ?? null;
     if (!orgId) return null;
 
-    const { data: org } = await admin
-      .from("organizations")
-      .select("name,logo_url")
-      .eq("id", orgId)
-      .maybeSingle();
-    if (!org) return null;
+    // Same resolution the anonymous PIN portal uses, so the two surfaces cannot drift on
+    // what a client is shown.
+    const branding = await resolveOrgBranding(admin, orgId);
+    if (!branding) return null;
 
     // canEdit is the caller's OWN membership role — the identical check
     // updateOrganizationLogo authorizes on. Deriving it from "whoever the first owner row
@@ -173,34 +227,18 @@ export const getStudioBranding = createServerFn({ method: "GET" })
       .maybeSingle();
     const canEdit = membership?.role === "owner";
 
-    // The owner's toggle governs. `limit(1)` and not `maybeSingle()` on its own: nothing
-    // stops a workspace having two owner rows, and maybeSingle throws outright when it
-    // matches more than one — which would take the whole client portal header down.
-    // No owner row at all (dev has organizations in that state) means no explicit opt-out.
-    const { data: owners } = await admin
-      .from("organization_members")
-      .select("user_id")
-      .eq("organization_id", orgId)
-      .eq("role", "owner")
-      .limit(1);
-    const ownerId: string | null = owners?.[0]?.user_id ?? null;
-
-    let brandingOn = true;
-    if (ownerId) {
-      const { data: ownerProfile } = await admin
-        .from("profiles")
-        .select("preferences")
-        .eq("id", ownerId)
-        .maybeSingle();
-      brandingOn = ownerProfile?.preferences?.portal_branding !== false;
-    }
+    // resolveOrgBranding has already applied the owner's portal_branding toggle. The owner
+    // still needs to see the logo they are editing, so re-read it for them specifically.
+    const { data: raw } = canEdit
+      ? await admin.from("organizations").select("logo_url").eq("id", orgId).maybeSingle()
+      : { data: null };
 
     return {
       organizationId: orgId,
-      name: (org.name ?? "") as string,
+      name: branding.name,
       // The owner still needs to see the logo they are editing even with the client-facing
       // toggle off, so the toggle suppresses it for everyone except the owner.
-      logoUrl: brandingOn || canEdit ? ((org.logo_url ?? null) as string | null) : null,
+      logoUrl: canEdit ? ((raw?.logo_url ?? null) as string | null) : branding.logoUrl,
       canEdit,
     };
   });
