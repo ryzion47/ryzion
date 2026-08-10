@@ -233,6 +233,10 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    // This used to run as six sequential round trips, and queried `studios`
+    // twice — once for the id, once for storage_gb. It is now three: the profile
+    // (which decides how the studio is found), everything keyed on the user id,
+    // then the two queries that genuinely need the studio id.
     const { data: profile, error: pErr } = await admin
       .from("profiles")
       .select("*")
@@ -241,36 +245,34 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
     if (pErr) throw new Error(`Profile not found: ${pErr.message}`);
 
-    let studioId = profile?.current_organization_id;
-    if (profile && !studioId) {
-      const { data: std } = await admin
-        .from("studios")
-        .select("id")
-        .eq("owner_email", profile.email)
-        .maybeSingle();
-      if (std) {
-        studioId = std.id;
-      }
-    }
+    // One studios read, carrying both the id and the allocation.
+    const studioQuery = profile?.current_organization_id
+      ? admin
+          .from("studios")
+          .select("id,storage_gb")
+          .eq("id", profile.current_organization_id)
+          .maybeSingle()
+      : profile?.email
+        ? admin
+            .from("studios")
+            .select("id,storage_gb")
+            .eq("owner_email", profile.email)
+            .maybeSingle()
+        : Promise.resolve({ data: null });
 
     const [
+      { data: studio },
       { data: roles },
-      { data: subscriptions },
       { data: purchases },
       { data: invitations },
       { data: ledgers },
       { data: sessions },
       { data: audits },
       { data: notifications },
+      { data: authUser },
     ] = await Promise.all([
+      studioQuery,
       admin.from("user_roles").select("*").eq("user_id", data.userId),
-      studioId
-        ? admin
-            .from("subscriptions")
-            .select("*")
-            .eq("studio_id", studioId)
-            .order("created_at", { ascending: false })
-        : Promise.resolve({ data: [] }),
       admin
         .from("purchases")
         .select("*")
@@ -299,14 +301,39 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
         .eq("user_id", data.userId)
         .order("created_at", { ascending: false })
         .limit(20),
+      admin.auth.admin.getUserById(data.userId),
     ]);
 
-    const { data: authUser } = await admin.auth.admin.getUserById(data.userId);
+    const studioId = studio?.id ?? profile?.current_organization_id ?? null;
 
-    const { data: assets } = await admin
-      .from("storage_assets")
-      .select("bytes")
-      .or(`organization_id.eq.${studioId || "none"},owner_id.eq.${data.userId}`);
+    // The storage filter used to read
+    //   .or(`organization_id.eq.${studioId || "none"},owner_id.eq.…`)
+    // and for a user with no studio that sent the literal `none` to a uuid
+    // column. Postgres answers `22P02 invalid input syntax for type uuid`, the
+    // error was discarded because only `data` was destructured, and the console
+    // reported 0.0 GB used for every studio-less customer no matter what they
+    // had stored. Verified against dev 2026-08-10.
+    const assetsQuery = studioId
+      ? admin
+          .from("storage_assets")
+          .select("bytes")
+          .or(`organization_id.eq.${studioId},owner_id.eq.${data.userId}`)
+      : admin.from("storage_assets").select("bytes").eq("owner_id", data.userId);
+
+    const [{ data: subscriptions }, { data: assets, error: assetsErr }] = await Promise.all([
+      studioId
+        ? admin
+            .from("subscriptions")
+            .select("*")
+            .eq("studio_id", studioId)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
+      assetsQuery,
+    ]);
+
+    // Surfaced rather than swallowed: a failure here means the number below is
+    // wrong, and a wrong storage figure is worse than a visible error.
+    if (assetsErr) throw new Error(`Failed to total storage: ${assetsErr.message}`);
 
     const usedBytes = (assets || []).reduce(
       (acc: number, curr: any) => acc + (Number(curr.bytes) || 0),
@@ -314,17 +341,7 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     );
     const usedGbValue = usedBytes / (1024 * 1024 * 1024);
 
-    let allocatedGbValue = 10;
-    if (studioId) {
-      const { data: std } = await admin
-        .from("studios")
-        .select("storage_gb")
-        .eq("id", studioId)
-        .maybeSingle();
-      if (std && typeof std.storage_gb === "number") {
-        allocatedGbValue = std.storage_gb;
-      }
-    }
+    const allocatedGbValue = typeof studio?.storage_gb === "number" ? studio.storage_gb : 10;
 
     return {
       profile: {

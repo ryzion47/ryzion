@@ -24,6 +24,43 @@ _None open. TODO-2 through TODO-5 are closed — see Completed._
 - **Files:** `src/lib/org.ts`, various component files
 - **Depends on:** Nothing
 
+## The 10 / 11 / 12 / 15 cluster — sequencing plan
+
+Written 2026-08-10. These four are one refactor of the same three files. Run separately, each
+rewrites `shell.tsx` against a different baseline and the last one to land wins.
+
+**Do them in this order, one merge per step, `develop` green between each.**
+
+**Step 0 — pin the behaviour first.** There are no component tests (no jsdom, no
+testing-library — TODO-19's item 7), so today nothing would catch a regression in a 3,775-line file
+being cut apart. Add jsdom + `@testing-library/react` and cover the three things that actually break
+on refactor: the auth gate redirects an anonymous visitor, a FREE-plan user sees the upgrade state,
+and the client portal rejects a wrong PIN. Without this step the rest is uninstrumented surgery.
+
+**Step 1 — TODO-12, the auth cache, on its own.** `cachedUser`/`cachedLoading` at
+`shell.tsx:64-65` are module-level mutable state read by `shell.tsx`, `welcome.tsx`,
+`client-portal.tsx`, `app.index.tsx` and `domain.ts`. Replace with one `AuthProvider` context +
+React Query. Do this *before* splitting, not after: every extracted component would otherwise need
+rewiring twice. This is the smallest change with the widest blast radius, so it goes early while the
+call sites are still all in one place.
+
+**Step 2 — TODO-10, the 25 client-side queries.** Now that auth state has one owner, move the
+queries in `shell.tsx`, `welcome.tsx` and `org.ts` behind server functions with
+`requireSupabaseAuth`. Doing this *before* the split means moving ~25 call sites once rather than
+chasing them across new files. Note `user_roles` reads are legitimate on the client (SELECT is
+granted, own-rows policy) — moving them is about validation and audit, not a permission fix.
+
+**Step 3 — TODO-11, the split.** Only now, with data access already behind server functions and
+auth behind a provider, do the components decompose cleanly: what is left in the god components is
+mostly rendering. Split by domain, not by size.
+
+**Step 4 — TODO-15, React Query for the rest**, and **TODO-17's UI half** (cursor pagination +
+server-side search in the admin list) in the same pass, since both land in the same freshly-split
+admin components. 478 `useState` will not all go; target the server-fetched ones.
+
+**Budget honestly:** this is multi-session. Step 0 is a session on its own. Do not start it in the
+same branch as the invoices→B2 feature.
+
 ## P2 - Architecture Improvements
 
 ### TODO-11: Extract God Components (D2)
@@ -54,11 +91,42 @@ _None open. TODO-2 through TODO-5 are closed — see Completed._
 - **Files:** God Components (admin.tsx, shell.tsx, client-portal.tsx)
 - **Depends on:** TODO-11 (extract components first)
 
-### TODO-16: Optimize N+1 admin queries (D12)
-- **What:** Consolidate adminGetCustomerDetails (11 queries) and adminListUsers (3 queries) into database views or RPC functions.
-- **Why:** Connection pool pressure grows linearly with concurrent admin users.
-- **Files:** `src/lib/admin-users.functions.ts`, `src/lib/platform-admin.functions.ts`
-- **Depends on:** Nothing
+### TODO-16: Optimize N+1 admin queries (D12) — done 2026-08-10
+- **It was not an N+1.** Neither function queries in a loop; `adminListUsers`' three queries were
+  already in one `Promise.all`. `adminGetCustomerDetails` was a **six-round-trip serial waterfall**
+  around one already-parallel batch, and it queried `studios` **twice** — once for the id, once for
+  `storage_gb`.
+- **Done:** three round trips (profile → everything keyed on user id, including the single `studios`
+  read and `getUserById` → the two queries that genuinely need the studio id), one `studios` query.
+- **Fixed a real bug found on the way, verified against dev:** the storage filter read
+  ``.or(`organization_id.eq.${studioId || "none"},…`)``. With no studio that sends the literal
+  `none` to a uuid column; Postgres answers `22P02 invalid input syntax for type uuid`, and because
+  only `data` was destructured the error was discarded and `usedBytes` fell to 0. **Every
+  studio-less customer showed 0.0 GB used** in the admin console regardless of actual storage. 4 of
+  12 dev profiles hit it. The error is now raised rather than swallowed — a wrong storage figure is
+  worse than a visible failure.
+- **Not done, deliberately:** the DB views / RPC functions the entry asked for. They would mean a
+  new migration, and prod migration history is still unreconciled at 56 tracked vs 61 files
+  (RUNBOOK Step 4). Coupling a schema change to this while `db push` misbehaves on prod is the
+  wrong order. Revisit once Step 4 has run.
+- **Files:** `src/lib/platform-admin.functions.ts`
+
+### TODO-18: Add transaction wrappers to migrations — done 2026-08-10
+- **Done:** `src/scripts/validate_migrations.mjs` (`npm run validate:migrations`) now checks that
+  every migration newer than `TRANSACTION_REQUIRED_AFTER` (`20260810000000`) is wrapped in exactly
+  one top-level `BEGIN;`/`COMMIT;`, and exits non-zero otherwise.
+- **Not retroactive, by design:** all 61 existing files are exempt. They are already applied
+  everywhere, so rewriting them changes nothing live while risking the generated
+  `05-REBUILD-from-scratch.sql`, which is the disaster-recovery path.
+- **Escape hatch:** `-- no-transaction: <reason>` for `CREATE INDEX CONCURRENTLY`, `VACUUM` and
+  friends, which Postgres refuses to run inside a transaction block. The check rejects the marker
+  without a reason, and rejects it on a file that does not need it.
+- **Verified by execution**, five cases: unwrapped-new fails; wrapped-new passes; `CONCURRENTLY`
+  without the marker fails; with it passes; and a `BEGIN` appearing only inside a `$$…$$` function
+  body is correctly *not* counted as transaction control.
+- **Also fixed:** `build_rebuild_sql.mjs` hardcoded `Expect migrations=55` into the generated
+  recovery script's verify block. The repo has 61. An operator running Path C would have verified
+  against a stale number. Now interpolated.
 
 ### TODO-17: Add cursor pagination (D13) — correctness half done 2026-08-10, UI half open
 - **The stated symptom was wrong, and understated.** The profiles list comes from PostgREST and is
@@ -82,19 +150,6 @@ _None open. TODO-2 through TODO-5 are closed — see Completed._
   code also fetches all profiles with no limit, which is the next ceiling.
 - **Files:** `src/components/ryzion-app/admin.tsx` (remaining work)
 - **Depends on:** TODO-11
-
-### TODO-18: Add transaction wrappers to migrations (Outside Voice)
-- **What:** Wrap multi-statement migrations in BEGIN/COMMIT blocks. Apply to all new migrations going forward.
-- **Why:** Partial failures leave schema half-applied.
-- **Measured 2026-08-10:** **48 of 61** files have no `BEGIN`, and recent ones are inconsistent —
-  `20260808000000` and `20260810000000` wrap, `20260807000000`, `20260807010000`, `20260808100000`
-  and `20260808110000` do not. Retrofitting the 48 already-applied files changes nothing in any
-  live environment and risks breaking the generated `05-REBUILD-from-scratch.sql`, which needs
-  exactly one `BEGIN`/`COMMIT` pair. So scope this to **new migrations plus an enforcement check**,
-  not a retrofit.
-- **Files:** New migrations going forward; `src/scripts/validate_migrations.mjs` is the natural
-  place for the check.
-- **Depends on:** Nothing
 
 ## P3 - Test Coverage
 

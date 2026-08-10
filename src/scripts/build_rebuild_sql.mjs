@@ -291,7 +291,7 @@ ON CONFLICT (version) DO NOTHING;
 COMMIT;
 
 -- ============================================================================
--- VERIFY — run after COMMIT. Expect migrations=55, superadmins>=1, ungranted=0.
+-- VERIFY — run after COMMIT. Expect migrations=${files.length}, superadmins>=1, ungranted=0.
 -- (tables is informational — it moves whenever a migration adds one.)
 -- ============================================================================
 -- select (select count(*) from supabase_migrations.schema_migrations)      as migrations,
