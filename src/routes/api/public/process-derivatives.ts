@@ -30,21 +30,31 @@ const drain = async ({ request }: { request: Request }) => {
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });
 
-  const secret = process.env.DERIVATIVES_WORKER_SECRET || process.env.CRON_SECRET;
-  if (!secret) {
+  // EITHER secret is accepted, not the first one that happens to be set.
+  //
+  // Vercel Cron attaches `Authorization: Bearer $CRON_SECRET` on its own and cannot be told
+  // to send anything else. Preferring DERIVATIVES_WORKER_SECRET when both were configured
+  // meant that setting both to different values -- the obvious thing to do, since they read
+  // as unrelated variables -- left the schedule 401ing forever, silently, because nobody
+  // reads cron logs until they wonder why thumbnails never appeared.
+  const secrets = [process.env.DERIVATIVES_WORKER_SECRET, process.env.CRON_SECRET].filter(
+    (s): s is string => !!s && s.length > 0,
+  );
+  if (secrets.length === 0) {
     // Refuse rather than run unauthenticated. A misconfigured deploy should stop producing
     // derivatives, not expose the queue.
     return json({ error: "Worker secret is not configured" }, 503);
   }
 
-  const provided = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  // Length check first: timingSafeEqual throws outright on a length mismatch, which would
-  // turn a wrong-length token into a 500 instead of a 401.
+  const provided = Buffer.from(request.headers.get("authorization") ?? "");
+  // Length check guards each comparison: timingSafeEqual throws outright on a length
+  // mismatch, which would turn a wrong-length token into a 500 instead of a 401.
   const { timingSafeEqual } = await import("node:crypto");
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+  const authorized = secrets.some((s) => {
+    const expected = Buffer.from(`Bearer ${s}`);
+    return provided.length === expected.length && timingSafeEqual(provided, expected);
+  });
+  if (!authorized) {
     return json({ error: "Unauthorized" }, 401);
   }
 
