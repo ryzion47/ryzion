@@ -59,13 +59,47 @@ export class BackblazeStorageProvider implements StorageProvider {
     return this.cfg.bucket;
   }
 
+  /**
+   * The real object URL, always on the B2 endpoint. Everything is signed against this.
+   *
+   * SigV4 covers the Host header (`X-Amz-SignedHeaders=host`) and the path. Signing against
+   * the CDN hostname — which is what this method used to return — produces a signature B2
+   * cannot verify: Cloudflare has to rewrite Host to the bucket endpoint for B2 to route the
+   * request at all, and B2 then recomputes the signature over that host and gets a different
+   * value. Measured against the live bucket:
+   *
+   *   signed over the B2 host,  fetched at B2   -> 200
+   *   signed over a CDN host,   fetched at B2   -> 403   (the old behaviour)
+   *   signed over the B2 host,  query replayed  -> 200   (this behaviour)
+   */
   private objectUrl(objectKey: string): string {
-    const cdn = process.env.CLOUDFLARE_CDN_URL || process.env.BACKBLAZE_CDN_HOST;
-    if (cdn) {
-      const baseUrl = cdn.startsWith("http") ? cdn : `https://${cdn}`;
-      return `${baseUrl.replace(/\/+$/, "")}/${encodeURI(objectKey)}`;
-    }
     return `${this.cfg.endpoint}/${this.cfg.bucket}/${encodeURI(objectKey)}`;
+  }
+
+  /** Configured CDN origin, scheme included, or null when delivery is straight from B2. */
+  private cdnOrigin(): string | null {
+    const cdn = process.env.CLOUDFLARE_CDN_URL || process.env.BACKBLAZE_CDN_HOST;
+    if (!cdn) return null;
+    const withScheme = cdn.startsWith("http") ? cdn : `https://${cdn}`;
+    try {
+      return new URL(withScheme).origin;
+    } catch {
+      // A malformed value must not take down every signed URL in the app.
+      return null;
+    }
+  }
+
+  /**
+   * Swap only the scheme+host of an already-signed URL, leaving path and query byte-for-byte
+   * intact. The path carries `/<bucket>/<key>` and is part of the canonical request, so
+   * rewriting it would invalidate the signature just as surely as changing the host did —
+   * the CDN must therefore be configured to forward the path unchanged.
+   */
+  private toDeliveryUrl(signedUrl: string): string {
+    const origin = this.cdnOrigin();
+    if (!origin) return signedUrl;
+    const u = new URL(signedUrl);
+    return `${origin}${u.pathname}${u.search}`;
   }
 
   async signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl> {
@@ -75,7 +109,9 @@ export class BackblazeStorageProvider implements StorageProvider {
       aws: { signQuery: true },
     });
     return {
-      url: signed.url,
+      // Reads are the only thing that benefits from the CDN, and the only thing worth
+      // caching. This is where free Bandwidth-Alliance egress is actually earned.
+      url: this.toDeliveryUrl(signed.url),
       method: "GET",
       ttlSeconds: ttl,
       expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
@@ -90,6 +126,10 @@ export class BackblazeStorageProvider implements StorageProvider {
       { aws: { signQuery: true } },
     );
     return {
+      // Uploads deliberately bypass the CDN and go straight to B2. There is nothing to cache
+      // on a PUT, a proxy only adds a hop, and Cloudflare caps request bodies (100 MB on the
+      // free plan) well below what a raw wedding photo or a video can be — routing uploads
+      // through it would fail exactly on the largest, most valuable files.
       url: signed.url,
       method: "PUT",
       ttlSeconds: ttl,
@@ -98,6 +138,8 @@ export class BackblazeStorageProvider implements StorageProvider {
   }
 
   async delete(objectKey: string): Promise<void> {
+    // Server-to-B2, never through the CDN: no caching value, and a proxy in the path would
+    // only be another thing that can fail or serve a stale 200.
     const res = await this.client.fetch(this.objectUrl(objectKey), { method: "DELETE" });
     if (!res.ok && res.status !== 404) {
       const body = await res.text().catch(() => "");
