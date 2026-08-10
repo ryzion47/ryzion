@@ -178,19 +178,20 @@ export const adminListCustomers = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const [{ data: profiles }, { data: roles }, { data: studios }, { data: authList }] =
-      await Promise.all([
-        admin.from("profiles").select("*").order("created_at", { ascending: false }),
-        admin.from("user_roles").select("user_id, role"),
-        admin.from("studios").select("*"),
-        admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
-      ]);
+    const { authUsersById } = await import("./auth-users.server");
+
+    // Paged exhaustively: with a single 200-row page, `status` below reported a
+    // suspended account as active and `email_verified` reported a verified one
+    // as unverified for every user past the boundary.
+    const [{ data: profiles }, { data: roles }, { data: studios }, authMap] = await Promise.all([
+      admin.from("profiles").select("*").order("created_at", { ascending: false }),
+      admin.from("user_roles").select("user_id, role"),
+      admin.from("studios").select("*"),
+      authUsersById(admin),
+    ]);
 
     const roleMap = new Map<string, string>();
     (roles || []).forEach((r: any) => roleMap.set(r.user_id, r.role));
-
-    const authMap = new Map<string, any>();
-    (authList?.users || []).forEach((u: any) => authMap.set(u.id, u));
 
     const studioMap = new Map<string, any>();
     (studios || []).forEach((s: any) => studioMap.set(s.id, s));
