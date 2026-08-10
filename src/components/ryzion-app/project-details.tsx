@@ -219,7 +219,11 @@ export function ProjectDetailsPage() {
       setAssets(list);
       const entries = await Promise.all(
         list.map(async (a: any) => {
-          const s = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "original" } });
+          // The grid asks for the thumb, which is the whole point of the derivative
+          // pipeline: this request fires once per photo per page load, and a thumb is a
+          // fraction of the original. Falls back to the original automatically while a
+          // derivative is still queued, so this is safe before the worker has caught up.
+          const s = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "thumb" } });
           return [a.id, s.url ?? ""] as const;
         }),
       );

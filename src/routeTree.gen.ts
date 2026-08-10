@@ -58,6 +58,7 @@ import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.t
 import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
+import { Route as ApiPublicProcessDerivativesRouteImport } from './routes/api/public/process-derivatives'
 import { Route as ApiPublicReadyRouteImport } from './routes/api/public/ready'
 import { Route as ApiPublicSeedDemoRouteImport } from './routes/api/public/seed-demo'
 import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/seed-dev-admin'
@@ -312,6 +313,12 @@ const ApiPublicLiveRoute = ApiPublicLiveRouteImport.update({
   path: '/api/public/live',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicProcessDerivativesRoute =
+  ApiPublicProcessDerivativesRouteImport.update({
+    id: '/api/public/process-derivatives',
+    path: '/api/public/process-derivatives',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicReadyRoute = ApiPublicReadyRouteImport.update({
   id: '/api/public/ready',
   path: '/api/public/ready',
@@ -400,6 +407,7 @@ export interface FileRoutesByFullPath {
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
+  '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -455,6 +463,7 @@ export interface FileRoutesByTo {
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
+  '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -514,6 +523,7 @@ export interface FileRoutesById {
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
+  '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -574,6 +584,7 @@ export interface FileRouteTypes {
     | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
+    | '/api/public/process-derivatives'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -629,6 +640,7 @@ export interface FileRouteTypes {
     | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
+    | '/api/public/process-derivatives'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -687,6 +699,7 @@ export interface FileRouteTypes {
     | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
+    | '/api/public/process-derivatives'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -715,6 +728,7 @@ export interface RootRouteChildren {
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
+  ApiPublicProcessDerivativesRoute: typeof ApiPublicProcessDerivativesRoute
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
@@ -1066,6 +1080,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLiveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/process-derivatives': {
+      id: '/api/public/process-derivatives'
+      path: '/api/public/process-derivatives'
+      fullPath: '/api/public/process-derivatives'
+      preLoaderRoute: typeof ApiPublicProcessDerivativesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ready': {
       id: '/api/public/ready'
       path: '/api/public/ready'
@@ -1243,6 +1264,7 @@ const rootRouteChildren: RootRouteChildren = {
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,
+  ApiPublicProcessDerivativesRoute: ApiPublicProcessDerivativesRoute,
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,

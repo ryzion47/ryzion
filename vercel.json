@@ -170,5 +170,11 @@
       "destination": "https://login.ryzionos.com/$1",
       "permanent": false
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/public/process-derivatives?limit=15",
+      "schedule": "*/10 * * * *"
+    }
   ]
 }
