@@ -787,3 +787,36 @@ export const submitAlbumSelection = createServerFn({ method: "POST" })
     if (error) throw new Error(`Failed to submit selection: ${error.message}`);
     return { ok: true };
   });
+
+/**
+ * Drain a slice of the derivative queue on behalf of a signed-in user.
+ *
+ * The scheduled drain (`/api/public/process-derivatives`) is the steady-state worker, but a
+ * schedule alone is not enough: Vercel's Hobby plan caps cron at once per day, so a studio
+ * would upload a gallery and see full-size originals until tomorrow. Calling this right
+ * after an upload finishes makes thumbnails appear immediately, on any plan, and leaves the
+ * cron as the safety net for anything that failed or was uploaded by another path.
+ *
+ * It drains the shared queue rather than only the caller's own jobs. That is deliberate: the
+ * work is identical to what the cron would do, the response carries nothing but counts, and
+ * the worker only ever moves an asset's bytes between paths it already owns — so processing
+ * a neighbour's job leaks nothing to the caller. Rate limited on the `upload` bucket so it
+ * cannot be used as a compute tap.
+ */
+export const processDerivativesNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ limit: z.number().int().min(1).max(12).default(6) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+
+    const { enforce } = await import("./rate-limit.server");
+    const hit = await enforce("upload", `derivatives:${userId}`);
+    if (!hit.allowed) {
+      // Not an error the UI should shout about — the cron will catch these up.
+      return { claimed: 0, ready: 0, failed: 0, skipped: 0, rateLimited: true };
+    }
+
+    const { drainDerivativeQueue } = await import("./storage/derivatives.server");
+    const result = await drainDerivativeQueue(data.limit);
+    return { ...result, rateLimited: false };
+  });

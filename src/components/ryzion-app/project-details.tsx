@@ -42,7 +42,7 @@ import {
   signAssetUrl,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
+import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
 import JSZip from "jszip";
 import { toast } from "sonner";
@@ -104,6 +104,7 @@ export function ProjectDetailsPage() {
   const deleteAssetFn = useServerFn(deleteAsset);
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
   const finalizeUploadFn = useServerFn(finalizeUpload);
+  const processDerivativesFn = useServerFn(processDerivativesNow);
 
   // Queries
   const { data, isLoading, refetch } = useQuery({
@@ -357,6 +358,14 @@ export function ProjectDetailsPage() {
           toast.error(`Failed to upload ${file.name}: ${err.message}`);
         }
       }
+      // Derivatives are queued by finalizeUpload but nothing renders them until a worker
+      // runs. The cron cannot be the only trigger: Vercel Hobby caps it at once a day, so
+      // the studio would stare at full-size originals until tomorrow. Fire-and-forget --
+      // a failure here costs nothing, the scheduled drain picks the jobs up either way.
+      void processDerivativesFn({ data: { limit: 9 } })
+        .then(() => loadAssets(activeAlbum.id))
+        .catch(() => {});
+
       loadAssets(activeAlbum.id);
       refetch();
     } finally {

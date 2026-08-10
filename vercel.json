@@ -173,8 +173,8 @@
   ],
   "crons": [
     {
-      "path": "/api/public/process-derivatives?limit=15",
-      "schedule": "*/10 * * * *"
+      "path": "/api/public/process-derivatives?limit=25",
+      "schedule": "0 3 * * *"
     }
   ]
 }
