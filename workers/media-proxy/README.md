@@ -1,4 +1,4 @@
-# Ryzion media proxy
+# Ryzion media proxy — end-to-end runbook
 
 Serves **private** Backblaze B2 objects through Cloudflare at `cdn.ryzionos.com`.
 
@@ -6,19 +6,20 @@ Serves **private** Backblaze B2 objects through Cloudflare at `cdn.ryzionos.com`
 guest → cdn.ryzionos.com/<objectKey>?exp=…&token=…  →  Worker  →  B2 (private bucket)
 ```
 
-## Why it exists
+---
 
-Ryzion used to hand the browser a signed B2 URL. That works, but the bytes travel
-browser → Backblaze directly, so:
+## 1. Why bother
 
-- **egress is billed** — the Bandwidth Alliance only waives it when traffic goes _through_
-  Cloudflare;
-- **nothing caches** — an AWS SigV4 signature changes on every request, so every URL is a
-  fresh cache key.
+Without this, Ryzion hands the browser a signed B2 URL and the guest downloads **straight from
+Backblaze**. Backblaze bills egress at **$0.01/GB (~₹0.95/GB)** once you exceed 3× your stored
+volume — so a studio whose clients download galleries repeatedly starts paying for downloads.
 
-Putting a plain CNAME in front does not fix it: Cloudflare must rewrite the `Host` header for
-B2 to route the request, and that invalidates the SigV4 signature. The Host Header override
-is Enterprise-only. Measured against the live bucket:
+Routed through Cloudflare, that egress is **free, permanently**, under the Backblaze–Cloudflare
+Bandwidth Alliance. Storage becomes your only Backblaze cost.
+
+**A plain CNAME cannot do this.** Cloudflare must rewrite the `Host` header for B2 to route the
+request, and that invalidates the AWS SigV4 signature — and the Host Header override is
+Enterprise-only. Measured against the live bucket:
 
 | request                                        | result             |
 | ---------------------------------------------- | ------------------ |
@@ -26,120 +27,165 @@ is Enterprise-only. Measured against the live bucket:
 | signed over `cdn.ryzionos.com`, replayed at B2 | 403                |
 | `Host: cdn.ryzionos.com` sent to B2            | 400 `Bad hostname` |
 
-The Worker sidesteps all of it. It signs the request to B2 itself, using B2's own hostname,
-so the signature is correct by construction — and the B2 key never leaves Cloudflare.
+The Worker sidesteps it: it signs the request to B2 itself, using B2's own hostname, so the
+signature is correct by construction and the B2 key never leaves Cloudflare.
 
-## Access control
+**When it is NOT worth doing:** below a few hundred GB stored, the free 3× allowance covers
+everything and this buys nothing. It is future-proofing.
 
-The browser gets a short-lived HMAC token instead of an AWS signature:
+---
 
+## 2. What you need first
+
+Two Backblaze keys per environment. They do different jobs and must not be shared:
+
+| Key name                 | Bucket             | Access             | Used by                         |
+| ------------------------ | ------------------ | ------------------ | ------------------------------- |
+| `Ryzion-Dev`             | `ryzion-media-dev` | **Read and Write** | the app — uploads, deletes      |
+| `Ryzion-Media-Proxy-Dev` | `ryzion-media-dev` | **Read Only**      | the Worker — serving bytes only |
+
+Create both at Backblaze → B2 → Application Keys → **Add a New Application Key**.
+Leave _Duration_ blank (a duration silently expires the key) and _Allow List All Bucket Names_
+unchecked. **Each `applicationKey` is shown once.**
+
+Deleting the app key breaks uploads and galleries immediately — it is what `.env` and Vercel use.
+
+---
+
+## 3. Where every secret lives, and why
+
+This is the part that causes confusion. Your password manager holds the master copy of
+everything. The other columns are **runtime** copies — each process can only read from its own.
+
+| Secret                   | Password manager | `.env` (local)     | Vercel  | Cloudflare Worker |
+| ------------------------ | ---------------- | ------------------ | ------- | ----------------- |
+| `BACKBLAZE_KEY_ID` + key | master copy      | only for local dev | **yes** | no                |
+| Proxy key ID + key       | master copy      | no                 | no      | **yes**           |
+| `MEDIA_TOKEN_SECRET`     | master copy      | only for local dev | **yes** | **yes**           |
+
+- **`.env` is optional.** It is read only when you run the app on your own machine
+  (`npm run dev`). If you test on `dev.ryzionos.com`, Vercel's variables are what matter.
+- **Vercel** is how the deployed app reads config. Without it the app cannot reach B2 or mint
+  media tokens.
+- **Cloudflare** is how the Worker reads config. It never reads `.env` or Vercel.
+- `MEDIA_TOKEN_SECRET` must be **identical** in Vercel and Cloudflare — the app signs with it,
+  the Worker verifies with it. A mismatch is a 403 on every image.
+
+---
+
+## 4. Deploy, step by step
+
+Everything runs from `workers/media-proxy/`.
+
+```bash
+cd workers/media-proxy
+npm install
 ```
-https://cdn.ryzionos.com/tenant/<org>/gallery/album/<id>/photo.jpg?exp=<unix>&token=<hex>
+
+**1. Authenticate.** `--browser=false` prints the URL so you can open it in a private window
+(useful when your default browser is signed into a different Cloudflare account):
+
+```bash
+npx wrangler login --browser=false
 ```
 
-Signed over `objectKey + "\n" + exp` with `MEDIA_TOKEN_SECRET`, so a token minted for one
-photo cannot be replayed against another and the expiry cannot be extended by editing the
-query string. Implementation and tests: `src/lib/media-token.ts`, `src/tests/media-token.test.ts`.
+**2. Confirm the account** owns `ryzionos.com`:
 
-The token is verified and then **stripped from the cache key**, so one object is fetched from
-B2 once and every later guest is served from the edge. That is the whole reason this caches
-where signed B2 URLs could not.
+```bash
+npx wrangler whoami
+```
 
-## What you must do in Cloudflare
+**3. Set the three secrets.** The word after `secret put` is the **name** — type it literally.
+The value is entered at the prompt, never on the command line:
 
-1. **DNS** — `cdn.ryzionos.com` must exist and be **Proxied** (orange cloud). It already does.
-   The record's target no longer matters, because the Worker builds the B2 URL itself and
-   never forwards the incoming request; Cloudflare just needs a record to bind a route to.
+```bash
+npx wrangler secret put B2_APPLICATION_KEY_ID     # proxy key's keyID
+npx wrangler secret put B2_APPLICATION_KEY        # proxy key's applicationKey
+npx wrangler secret put MEDIA_TOKEN_SECRET        # openssl rand -hex 32
+```
 
-2. **Create a read-only B2 application key.** Backblaze → B2 → Application Keys → Add a New
-   Application Key. Scope it to the single bucket and grant **readFiles** only. This Worker
-   never writes. Do not reuse the app's read-write key. The secret is shown once.
+To avoid paste errors entirely, pipe from a file instead — this is also the CI pattern:
 
-3. **Install and authenticate** — everything below runs from `workers/media-proxy/`:
+```bash
+umask 077 && printf '%s' 'THE_VALUE' > /tmp/s
+npx wrangler secret put MEDIA_TOKEN_SECRET < /tmp/s
+rm -f /tmp/s
+```
 
-   ```bash
-   npm install
-   npx wrangler login
-   ```
+**4. Verify the names** — exactly these three, nothing else:
 
-   `wrangler login` opens a browser and asks you to authorise the CLI against your
-   Cloudflare account. You do **not** create the Worker in the dashboard — `wrangler deploy`
-   creates it. Clicking "Create Worker" there first just leaves an empty one to delete.
+```bash
+npx wrangler secret list
+```
 
-4. **Set the three secrets** (encrypted at rest, never in git):
+**5. Deploy.** This creates the Worker and binds the route; there is nothing to click in the
+Cloudflare dashboard:
 
-   ```bash
-   npx wrangler secret put B2_APPLICATION_KEY_ID
-   npx wrangler secret put B2_APPLICATION_KEY
-   npx wrangler secret put MEDIA_TOKEN_SECRET
-   ```
+```bash
+npx wrangler deploy
+```
 
-   `MEDIA_TOKEN_SECRET` is one you invent — `openssl rand -hex 32` — and it must be **the
-   same value** set on Vercel, or every media URL Ryzion mints will 403.
+**6. Wait ~30 seconds.** Secret and route changes take that long to reach every edge machine.
+Requests during that window return a mix of old and new behaviour — retry before debugging.
 
-5. **Deploy:**
+**7. Set the same `MEDIA_TOKEN_SECRET` in Vercel** (`ryzion-dev` → Environment Variables,
+marked Sensitive), then `CLOUDFLARE_CDN_URL=https://cdn.ryzionos.com`.
 
-   ```bash
-   npx wrangler deploy
-   ```
+---
 
-   The route in `wrangler.toml` (`cdn.ryzionos.com/*`) binds on deploy. No Origin Rule, no
-   Transform Rule, no Page Rule — delete the ones from earlier attempts if any were saved.
-
-6. **Vercel** — set `MEDIA_TOKEN_SECRET` (same value) and `CLOUDFLARE_CDN_URL=https://cdn.ryzionos.com`.
-   Leave `CLOUDFLARE_CDN_URL` unset until the check below passes.
-
-## Verifying
+## 5. Verify
 
 ```bash
 # 403 — no token
 curl -s -o /dev/null -w "%{http_code}\n" https://cdn.ryzionos.com/tenant/x/y.jpg
-
-# 200 + x-ryzion-cache: MISS, then HIT on a repeat, with a real token
-curl -sI "https://cdn.ryzionos.com/<key>?exp=<unix>&token=<hex>" | grep -i "x-ryzion-cache\|HTTP"
 ```
 
-`wrangler tail` streams live logs while you test.
-
-Validate config without deploying anything:
+For a real object, mint a token with the same secret and fetch it. `x-ryzion-cache` reports the
+Worker's own cache result:
 
 ```bash
-npx wrangler deploy --dry-run --outdir=/tmp/wdry
+npx wrangler tail          # live logs while testing
 ```
 
-## Troubleshooting
+Expected: **403** without a token, **403** with a tampered token, **200 + correct byte count**
+with a valid one.
 
-**"Found both a user configuration file at wrangler.toml and a deploy configuration file
-at ../../.wrangler/deploy/config.json"**
+---
 
-Building the main app locally without `VERCEL` set makes nitro fall back to its
-`cloudflare-module` preset (see `vite.config.ts`), which writes `.wrangler/deploy/config.json`
-and `.output/server/wrangler.json` at the repo root. Wrangler walks up the tree, finds that
-file, and refuses to guess which config applies. Both are gitignored build artefacts and
-deleting them is safe:
+## 6. Troubleshooting
 
-```bash
-rm -rf ../../.wrangler ../../.output
-```
+| Symptom                                  | Cause                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| `Required Worker name missing`           | Wrong directory — run from `workers/media-proxy/`                 |
+| `403 Forbidden` on a valid-looking URL   | `MEDIA_TOKEN_SECRET` differs between Vercel/`.env` and Cloudflare |
+| `403 Link expired`                       | No token, or `exp` in the past                                    |
+| `503 Media proxy is not configured`      | A secret is missing or misnamed                                   |
+| Alternating 200/403 right after a change | Propagation — wait 30s                                            |
+| `Found both a user configuration file…`  | `rm -rf ../../.wrangler ../../.output` — nitro build artefacts    |
 
-It comes back every time someone runs `vite build` locally, so expect to do this again
-rather than assuming the deploy is broken.
+Building the app locally without `VERCEL` set makes nitro write `.wrangler/deploy/config.json`
+at the repo root; wrangler finds it and refuses to guess which config applies. It comes back
+after every local `vite build`.
 
-## Cost
+---
 
-| item                        | cost                                         |
-| --------------------------- | -------------------------------------------- |
-| B2 storage                  | ~₹662/TB/month                               |
-| B2 egress via Cloudflare    | ₹0                                           |
-| B2 class A/B/C transactions | ₹0                                           |
-| Cloudflare bandwidth        | ₹0                                           |
-| Workers                     | free ≤100K req/day, then ~₹476/month for 10M |
+## 7. Cost
 
-Note the ceiling is **requests, not gigabytes** — the Worker runs on cache hits too, so a
-1,000-photo gallery viewed by 80 guests is ~80,000 invocations.
+| item                        | cost                                          |
+| --------------------------- | --------------------------------------------- |
+| B2 storage                  | ~₹662/TB/month — **the only guaranteed cost** |
+| B2 egress via Cloudflare    | ₹0                                            |
+| B2 class A/B/C transactions | ₹0                                            |
+| Cloudflare bandwidth        | ₹0                                            |
+| Workers                     | free ≤100K req/day, then ~₹476/month for 10M  |
 
-## Environments
+The ceiling is **requests, not gigabytes** — the Worker runs on every request, cache hit or not.
 
-`wrangler.toml` points at `ryzion-media-dev`. Production needs its own Worker (a separate
-`name` and `B2_BUCKET`, e.g. via `wrangler.toml` environments) so a dev deploy can never
-serve — or be pointed at — real customer galleries.
+---
+
+## 8. Production later
+
+Production is a **separate Backblaze account**, so it needs its own Worker with its own
+secrets — same Cloudflare account is fine. Add a `[env.production]` block to `wrangler.toml`
+with its own `name`, `B2_BUCKET` and route, then `wrangler deploy --env production`. A dev key
+must never be able to reach the production bucket.
