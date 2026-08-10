@@ -32,6 +32,20 @@ function createSupabaseAdminClient() {
   });
 }
 
+/**
+ * The service-role client's type, for helpers that take it as a parameter.
+ *
+ * Safe to `import type` from anywhere, including `*.functions.ts` and route
+ * files: a type-only import is erased at build time, so it does not pull this
+ * module — or the service-role key it reads — into the client bundle. A *value*
+ * import from here still must not appear outside `.server.ts`; see the note on
+ * `supabaseAdmin` below.
+ *
+ * Replaces the `admin: any` parameters that were spreading through the server
+ * helpers because there was no name for this type.
+ */
+export type SupabaseAdminClient = ReturnType<typeof createSupabaseAdminClient>;
+
 let _supabaseAdmin: ReturnType<typeof createSupabaseAdminClient> | undefined;
 
 // Server-side Supabase client with service role - bypasses RLS

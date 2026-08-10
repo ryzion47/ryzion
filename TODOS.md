@@ -6,7 +6,7 @@ Branch: develop
 > **Audited 2026-08-10 at `2777a063`.** Of the 19 open entries, 9 were already fixed —
 > TODO-2 through TODO-9 plus TODO-1 — and have moved to **Completed** below with the commit or
 > line that closed each. TODO-13 and TODO-20 were done in that audit. What remains is TODO-10,
-> 11, 12, 14, 15, 16, 17, 18 and 19.
+> 11, 12, 14, 15, 17 (UI half) and 19 — plus TODO-21, opened during the audit.
 >
 > **TODO-10, 11, 12 and 15 are one interlocking refactor**, not four independent items: 12 and 15
 > both name 11 as a dependency, and 10 rewrites the same three files 11 splits. Sequencing them
@@ -78,11 +78,47 @@ same branch as the invoices→B2 feature.
 - **Files:** `src/components/ryzion-app/shell.tsx:51-54`
 - **Depends on:** TODO-11 (extract components first)
 
-### TODO-14: Fix `any` type abuse (D7)
-- **What:** Fix 10 worst files with file-level `eslint-disable @typescript-eslint/no-explicit-any` and add lint rule.
-- **Why:** Disables TypeScript's value proposition across entire files.
-- **Files:** `src/components/ryzion-app/admin.tsx`, `src/lib/admin-users.functions.ts`, and 8+ others
-- **Depends on:** Nothing
+### TODO-14: Fix `any` type abuse (D7) — 2 of 6 done 2026-08-10, rest blocked on TODO-21
+- **Root cause found:** most `supabaseAdmin as any` casts are **cargo-culted, not needed** — all 13
+  tables checked are present in the generated types. But some are load-bearing, because
+  `src/integrations/supabase/types.ts` is **stale** (see TODO-21). Removing the cast in
+  `branding.functions.ts` surfaced `column 'logo_url' does not exist on 'organizations'` — the
+  column is real, the *types* predate it. So the file-level disables are partly hiding stale types,
+  which is why this entry cannot be finished as a pure typing exercise.
+- **Done:**
+  - `subscription.server.ts` — file-level disable removed, 3 `any` gone. `getPlanLimits` now returns
+    the real `subscription_limits` row type instead of `Record<string, number>`, which the row never
+    actually satisfied (it has string columns).
+  - `module-access.server.ts` — file-level disable removed, all 10 `any` gone. Two findings worth
+    keeping: an untyped `Promise<any>[]` built by pushing erased the row types of both results (now
+    a tuple), and `profiles.disabled_modules` is a `Json` column that was being read straight into a
+    `string[]` — it is now narrowed through `toStringArray`, so a non-string entry can no longer
+    reach the module resolver.
+  - `client.server.ts` exports `SupabaseAdminClient`, so helpers taking the service-role client as a
+    parameter have a name for it instead of `admin: any`. Safe to `import type` anywhere — a
+    type-only import is erased and does not pull the service-role key into the client bundle.
+- **Left:** `branding.functions.ts` (blocked on TODO-21), `admin-users.functions.ts` (13),
+  `platform-admin.functions.ts` (34), `admin.tsx` (70 — do it inside TODO-11, not before).
+- **Note on the lint number:** these fixes do **not** move the warning count. The `any`s were inside
+  file-level disables, so they were never counted. Do not treat 511 as evidence this item is
+  untouched.
+
+### TODO-21: Regenerate `src/integrations/supabase/types.ts` — NEW, found 2026-08-10
+- **What:** The generated Supabase types are stale. `organizations.logo_url` — added by
+  `20260808110000_organization_logo.sql` and in active use — **does not appear in types.ts at all**
+  (`grep -c logo_url` returns 0). types.ts was last regenerated at `3774808a`, before that
+  migration.
+- **Why it matters:** every query touching a post-`3774808a` column must be cast to `any` to
+  compile, which switches off checking for the *whole* query, not just the new column. That is what
+  blocks TODO-14, and it means a typo in any of those queries fails at runtime rather than at build.
+- **Blocked on:** the Supabase CLI is linked to **test** (`mdfpxvhwhrqbqnndyozw`) and there is no
+  `SUPABASE_ACCESS_TOKEN` on this machine, so types cannot be generated against dev without
+  re-linking or logging in. Generating against test would bake in whatever test's schema happens to
+  be.
+- **How:** `supabase gen types typescript --project-id bdjulmenjmdsngmqnwnn > src/integrations/supabase/types.ts`,
+  then re-run `npx tsc --noEmit` — expect *new* errors wherever an `as any` was hiding a genuine
+  mismatch. That is the point of doing it.
+- **Depends on:** dev CLI link. Do it before finishing TODO-14.
 
 ### TODO-15: Migrate server state to React Query (D14)
 - **What:** Replace manual useState+useEffect patterns for server-fetched data with useQuery/useMutation.

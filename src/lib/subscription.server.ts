@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Server-side subscription enforcement: plan caps and FREE-trial expiry.
  *
@@ -24,6 +23,12 @@
  * allowing one extra record.
  */
 
+import type { Database } from "@/integrations/supabase/types";
+
+/** A row of `subscription_limits`. Mixed string and number columns, which is why
+ *  the consumer below checks `typeof max === "number"` before comparing. */
+type PlanLimitsRow = Database["public"]["Tables"]["subscription_limits"]["Row"];
+
 export const TRIAL_DAYS = 14;
 
 /** Thrown when the FREE trial has elapsed. Callers match on `code`. */
@@ -43,7 +48,7 @@ function subscriptionError(code: string, message: string): SubscriptionError {
 export type LimitedResource =
   "organizations" | "team_members" | "clients" | "events" | "storage_mb";
 
-const LIMIT_COLUMN: Record<LimitedResource, string> = {
+const LIMIT_COLUMN: Record<LimitedResource, keyof PlanLimitsRow> = {
   organizations: "max_organizations",
   team_members: "max_team_members",
   clients: "max_clients",
@@ -86,7 +91,7 @@ export function invalidateSubscriptionState(userId?: string) {
 }
 
 const LIMITS_TTL_MS = 300_000;
-let limitsCache: { at: number; value: Map<string, Record<string, number>> } | null = null;
+let limitsCache: { at: number; value: Map<string, PlanLimitsRow> } | null = null;
 
 /**
  * Plan caps from `subscription_limits`.
@@ -94,18 +99,18 @@ let limitsCache: { at: number; value: Map<string, Record<string, number>> } | nu
  * A plan with no row is unlimited. Only FREE is seeded today, so CREATOR,
  * STUDIO and PREMIUM behave exactly as they did before this module existed.
  */
-async function getPlanLimits(plan: string): Promise<Record<string, number> | null> {
+async function getPlanLimits(plan: string): Promise<PlanLimitsRow | null> {
   if (limitsCache && Date.now() - limitsCache.at < LIMITS_TTL_MS) {
     return limitsCache.value.get(plan) ?? null;
   }
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await (supabaseAdmin as any).from("subscription_limits").select("*");
+  const { data, error } = await supabaseAdmin.from("subscription_limits").select("*");
 
   // Fail open: an unreadable limits table must not block every create in the app.
   if (error || !data) return null;
 
-  const map = new Map<string, Record<string, number>>();
+  const map = new Map<string, PlanLimitsRow>();
   for (const row of data) map.set(String(row.plan_code).toUpperCase(), row);
   limitsCache = { at: Date.now(), value: map };
   return map.get(plan) ?? null;
@@ -116,7 +121,7 @@ export async function getSubscriptionState(userId: string): Promise<Subscription
   if (cached && Date.now() - cached.at < STATE_TTL_MS) return cached.value;
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const admin = supabaseAdmin as any;
+  const admin = supabaseAdmin;
 
   const [{ data: profile }, { data: superadminRole }] = await Promise.all([
     admin.from("profiles").select("current_organization_id").eq("id", userId).maybeSingle(),
@@ -178,7 +183,7 @@ async function countExisting(
   resource: LimitedResource,
 ): Promise<number | null> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const admin = supabaseAdmin as any;
+  const admin = supabaseAdmin;
   const orgId = state.orgId;
 
   const head = { count: "exact" as const, head: true };
