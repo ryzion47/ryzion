@@ -135,20 +135,46 @@ marked Sensitive), then `CLOUDFLARE_CDN_URL=https://cdn.ryzionos.com`.
 
 ## 5. Verify
 
-```bash
-# 403 — no token
-curl -s -o /dev/null -w "%{http_code}\n" https://cdn.ryzionos.com/tenant/x/y.jpg
-```
-
-For a real object, mint a token with the same secret and fetch it. `x-ryzion-cache` reports the
-Worker's own cache result:
+One command, from `workers/media-proxy/`. Needs no Backblaze credentials — it exercises the
+same path a guest's browser takes, so a pass means real traffic works:
 
 ```bash
-npx wrangler tail          # live logs while testing
+npm run verify
 ```
 
-Expected: **403** without a token, **403** with a tampered token, **200 + correct byte count**
-with a valid one.
+To also test a real object end to end, pass its key (from `storage_assets.path`):
+
+```bash
+npm run verify -- 'tenant/<org>/gallery/album/<album>/photo.jpg'
+```
+
+A healthy run:
+
+```
+  PASS  Worker is serving the route  — HTTP 403
+  PASS  rejects requests with no token
+  PASS  CORS present on errors
+  PASS  answers CORS preflight  — HTTP 204
+  PASS  rejects a forged token  — HTTP 403
+  PASS  serves the object  — HTTP 200, 163548 bytes
+  PASS  byte count is stable across requests
+  PASS  edge cache serves repeats  — HIT → HIT → HIT
+```
+
+`HIT` on repeats is the one worth watching: it proves the token is stripped from the cache key,
+so one object is fetched from B2 once no matter how many guests view it.
+
+Live request logs while you click around the app:
+
+```bash
+npx wrangler tail
+```
+
+### In the browser
+
+Open a gallery, DevTools → Network, filter `cdn.ryzionos.com`. Every image should be **200**
+with `exp` and `token` in the query. If they are on `s3.…backblazeb2.com` instead, the app is
+not routing through the Worker — check `CLOUDFLARE_CDN_URL` is set on Vercel and redeployed.
 
 ---
 
