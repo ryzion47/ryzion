@@ -37,17 +37,49 @@ export interface Env {
 
 const DEFAULT_CACHE_TTL = 86_400; // 1 day — a gallery's viewing burst is measured in hours
 
+/**
+ * `<img>` needs no CORS, but `fetch()` does — and the gallery's "Download Selected (ZIP)"
+ * fetches each original to build the archive in the browser. Without these headers the
+ * thumbnails render perfectly while the download silently fails, which is a miserable bug to
+ * diagnose. `*` matches the CORS rule already on the bucket, and costs nothing here: the
+ * token in the URL is what authorises the request, not the origin it came from.
+ */
+function withCors(headers: Headers): Headers {
+  headers.set("access-control-allow-origin", "*");
+  headers.set("access-control-expose-headers", "content-length, content-type, etag");
+  return headers;
+}
+
 function deny(status: number, reason: string): Response {
   // Deliberately terse and uniform: a guest poking at URLs should not learn whether an object
-  // exists, only that they are not allowed to have it.
+  // exists, only that they are not allowed to have it. CORS headers are present on errors too,
+  // so a failure surfaces in the browser as its real status rather than an opaque CORS error.
   return new Response(reason, {
     status,
-    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    headers: withCors(
+      new Headers({ "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }),
+    ),
   });
 }
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // A cross-origin fetch() for a range request or with custom headers triggers a preflight.
+    // Answer it before the auth check: a preflight carries no token and rejecting it would
+    // make the real request never happen.
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: withCors(
+          new Headers({
+            "access-control-allow-methods": "GET, HEAD, OPTIONS",
+            "access-control-allow-headers": "range, content-type",
+            "access-control-max-age": "86400",
+          }),
+        ),
+      });
+    }
+
     if (request.method !== "GET" && request.method !== "HEAD") {
       return deny(405, "Method not allowed");
     }
@@ -87,6 +119,7 @@ export default {
     if (cached) {
       const hit = new Response(cached.body, cached);
       hit.headers.set("x-ryzion-cache", "HIT");
+      withCors(hit.headers);
       return hit;
     }
 
@@ -116,7 +149,7 @@ export default {
     }
 
     const ttl = Number(env.MEDIA_CACHE_TTL ?? DEFAULT_CACHE_TTL) || DEFAULT_CACHE_TTL;
-    const headers = new Headers(originRes.headers);
+    const headers = withCors(new Headers(originRes.headers));
     headers.set("cache-control", `public, max-age=${ttl}`);
     headers.set("x-ryzion-cache", "MISS");
     // B2 echoes internal identifiers that are no business of the browser's.
