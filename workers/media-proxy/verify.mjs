@@ -74,6 +74,21 @@ if (!objectKey) {
   console.log(
     "\n  (pass an object key to also test a real fetch, e.g.\n   npm run verify -- tenant/<org>/gallery/album/<id>/photo.jpg)",
   );
+} else if (objectKey.includes("<") || objectKey.includes(">")) {
+  // The README example uses placeholders. Passing it verbatim produces a 404 that reads like
+  // a broken CDN, so say what actually happened instead.
+  console.log(
+    [
+      "",
+      "  That key still contains placeholders. Substitute a real path from storage_assets.path:",
+      "    npm run verify -- 'tenant/4acc6b9b-.../gallery/album/8140ff85-.../photo.jpg'",
+      "",
+      "  Get one straight from the database:",
+      "    psql/supabase: select path from storage_assets limit 1;",
+      "",
+      "  The checks above already confirm the Worker itself is healthy.",
+    ].join("\n"),
+  );
 } else if (!secret) {
   console.log("\n  MEDIA_TOKEN_SECRET not found in env or ../../.env — skipping the real fetch");
   failures++;
