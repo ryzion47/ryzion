@@ -1,0 +1,23 @@
+name = "ryzion-media-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-08-10"
+
+# cdn.ryzionos.com must exist as a PROXIED DNS record in the ryzionos.com zone for this route
+# to bind. Its target no longer matters — the Worker constructs the B2 URL itself and never
+# forwards the incoming request — but Cloudflare still requires a record to attach a route to.
+[[routes]]
+pattern = "cdn.ryzionos.com/*"
+zone_name = "ryzionos.com"
+
+# Non-secret configuration. The two keys are NOT here on purpose; they are set with
+# `wrangler secret put` so they are encrypted at rest and never enter git.
+[vars]
+B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
+B2_REGION = "us-east-005"
+B2_BUCKET = "ryzion-media-dev"
+MEDIA_CACHE_TTL = "86400"
+
+# Secrets to set before the first deploy (see README):
+#   wrangler secret put B2_APPLICATION_KEY_ID
+#   wrangler secret put B2_APPLICATION_KEY
+#   wrangler secret put MEDIA_TOKEN_SECRET

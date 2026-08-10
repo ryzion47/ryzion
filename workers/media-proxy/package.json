@@ -1,0 +1,18 @@
+{
+  "name": "ryzion-media-proxy",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cloudflare Worker serving private Backblaze B2 media for Ryzion.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250204.0",
+    "wrangler": "^3.99.0"
+  }
+}
