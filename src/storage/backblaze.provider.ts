@@ -90,28 +90,38 @@ export class BackblazeStorageProvider implements StorageProvider {
   }
 
   /**
-   * Swap only the scheme+host of an already-signed URL, leaving path and query byte-for-byte
-   * intact. The path carries `/<bucket>/<key>` and is part of the canonical request, so
-   * rewriting it would invalidate the signature just as surely as changing the host did —
-   * the CDN must therefore be configured to forward the path unchanged.
+   * Reads go through the media Worker when — and only when — BOTH the CDN origin and the
+   * shared token secret are configured. Either one alone falls back to a direct B2 URL.
+   *
+   * That "both or neither" rule is not defensiveness, it is the failure we already shipped:
+   * setting CLOUDFLARE_CDN_URL on its own used to hand the browser an AWS-signed URL on the
+   * CDN hostname, and the Worker — which looks for `exp` and `token` — rejected every one of
+   * them with 403, so the entire gallery went blank. There is deliberately no code path left
+   * that can produce a SigV4 URL pointing at the CDN.
+   *
+   * Uploads, HEAD and DELETE never use this; see signPut below.
    */
-  private toDeliveryUrl(signedUrl: string): string {
-    const origin = this.cdnOrigin();
-    if (!origin) return signedUrl;
-    const u = new URL(signedUrl);
-    return `${origin}${u.pathname}${u.search}`;
-  }
-
   async signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl> {
     const ttl = clampTtl(ttlSeconds);
+    const origin = this.cdnOrigin();
+    const secret = process.env.MEDIA_TOKEN_SECRET;
+
+    if (origin && secret) {
+      const { buildMediaUrl } = await import("../lib/media-token");
+      return {
+        url: await buildMediaUrl(origin, secret, objectKey, ttl),
+        method: "GET",
+        ttlSeconds: ttl,
+        expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
+      };
+    }
+
     const url = `${this.objectUrl(objectKey)}?X-Amz-Expires=${ttl}`;
     const signed = await this.client.sign(new Request(url, { method: "GET" }), {
       aws: { signQuery: true },
     });
     return {
-      // Reads are the only thing that benefits from the CDN, and the only thing worth
-      // caching. This is where free Bandwidth-Alliance egress is actually earned.
-      url: this.toDeliveryUrl(signed.url),
+      url: signed.url,
       method: "GET",
       ttlSeconds: ttl,
       expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
