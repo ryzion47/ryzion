@@ -9,7 +9,7 @@ import { planMeetsMinimum } from "@/lib/pricing.config";
 import {
   getStudioBranding,
   updateOrganizationLogo,
-  logoPathPrefix,
+  requestLogoUploadUrl,
   ALLOWED_LOGO_MIME,
   MAX_LOGO_BYTES,
   type StudioBranding,
@@ -910,6 +910,7 @@ export function SettingsPage() {
 function StudioLogoRow() {
   const brandingFn = useServerFn(getStudioBranding);
   const saveLogoFn = useServerFn(updateOrganizationLogo);
+  const requestLogoUploadFn = useServerFn(requestLogoUploadUrl);
   const [busy, setBusy] = useState(false);
 
   // useQuery rather than useEffect + setState: it is what the rest of the app uses, it keeps
@@ -939,18 +940,25 @@ function StudioLogoRow() {
     }
     setBusy(true);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-      const path = `${logoPathPrefix(branding.organizationId)}logo-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("ryzion-media")
-        .upload(path, file, { upsert: true, contentType: file.type });
-      if (upErr) throw new Error(upErr.message);
+      // Straight to Backblaze, same as gallery photos. The server builds the key from the
+      // caller's own organization, so the browser cannot aim the upload at another studio.
+      const intent = await requestLogoUploadFn({
+        data: { contentType: file.type as (typeof ALLOWED_LOGO_MIME)[number], size: file.size },
+      });
+      if (!intent?.uploadUrl || !intent?.key) {
+        throw new Error("Could not start the upload");
+      }
 
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("ryzion-media").getPublicUrl(path);
+      const put = await fetch(intent.uploadUrl, {
+        method: "PUT",
+        headers: { "content-type": file.type },
+        body: file,
+      });
+      if (!put.ok) throw new Error(`Upload failed (${put.status})`);
 
-      await saveLogoFn({ data: { logoUrl: publicUrl } });
+      // Only the key is stored. The read path signs it per request, so a private bucket needs
+      // no public URL and the logo is delivered through the same CDN as the photos.
+      await saveLogoFn({ data: { logoKey: intent.key } });
       await refetch();
       toast.success("Studio logo updated");
     } catch (e: unknown) {
@@ -963,7 +971,7 @@ function StudioLogoRow() {
   const clear = async () => {
     setBusy(true);
     try {
-      await saveLogoFn({ data: { logoUrl: null } });
+      await saveLogoFn({ data: { logoKey: null } });
       await refetch();
       toast.success("Studio logo removed");
     } catch (e: unknown) {

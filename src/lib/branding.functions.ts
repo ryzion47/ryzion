@@ -15,21 +15,25 @@ export type StudioBranding = {
 };
 
 /**
- * The bucket that holds studio logos. Note its storage policies are deliberately permissive
- * ("Authenticated upload on ryzion-media", no path predicate — see
- * 20260803000000_create_ryzion_media_bucket.sql), so uploading a file is NOT the privileged
- * step and cannot be made one from here. What is privileged is pointing the organization at
- * a file, and that goes through updateOrganizationLogo below.
+ * Logos live in Backblaze alongside gallery photos, not in Supabase storage.
+ *
+ * They used to be uploaded to the public `ryzion-media` Supabase bucket and stored as a
+ * permanent public URL. That split media across two providers for no reason, and the bucket's
+ * policies are permissive enough that the URL had to be validated by string prefix. B2 is
+ * already where every photo lives, it is private, and reads now go through the media Worker
+ * with free egress — so the logo gets the same treatment as everything else.
+ *
+ * `organizations.logo_url` therefore holds an OBJECT KEY, not a URL. Rows written before this
+ * change still hold an `https://…supabase.co/…` URL and are passed through untouched, so no
+ * backfill is needed and an old logo keeps rendering until it is replaced.
  */
-const MEDIA_BUCKET = "ryzion-media";
 
 /** Folder inside the bucket. Logos are grouped per organization beneath it. */
-export const LOGO_FOLDER = "org-logos";
+export const LOGO_FOLDER = "branding";
 
 /**
- * Image types the bucket will actually accept. This is a subset of `allowed_mime_types` on
- * the ryzion-media bucket (20260803000000) — notably SVG is NOT there, so offering it in the
- * file picker would let a user choose a file the upload then rejects.
+ * Image types accepted for a logo. Deliberately excludes SVG: it can carry script, and it
+ * would be rendered into a client portal that other people's customers visit.
  */
 export const ALLOWED_LOGO_MIME = [
   "image/png",
@@ -39,41 +43,29 @@ export const ALLOWED_LOGO_MIME = [
   "image/gif",
 ] as const;
 
-/** 2 MB. The bucket's own ceiling is 500 MB, which is sized for wedding video, not a logo. */
+/** 2 MB. A logo larger than this is a mistake, not a requirement. */
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 /** The org-scoped prefix a logo must live under. Shared by the uploader and the check. */
 export function logoPathPrefix(orgId: string): string {
-  return `${LOGO_FOLDER}/${orgId}/`;
+  return `tenant/${orgId}/${LOGO_FOLDER}/`;
+}
+
+/** True for values written before logos moved to B2. */
+function isLegacySupabaseUrl(value: string): boolean {
+  return value.startsWith("http://") || value.startsWith("https://");
 }
 
 /**
- * A logo URL must be a file in our own bucket, under this organization's own folder.
+ * A logo key must sit under this organization's own branding prefix.
  *
- * Without the bucket check, `logo_url` becomes an arbitrary URL rendered into the client
- * portal — an open door to off-site image loads and tracking pixels aimed at someone else's
- * clients. Without the org-folder check, an owner could point their portal at another
- * studio's uploaded asset.
+ * Without it, an owner could point their portal at another studio's object — the read path
+ * signs whatever key is stored, so this check is the only thing scoping it.
  */
-function assertOwnLogoUrl(url: string, orgId: string) {
-  // The client builds this URL with getPublicUrl(), which uses VITE_SUPABASE_URL, while the
-  // server reads SUPABASE_URL. They are the same project today but are separate variables on
-  // each Vercel project and can drift, so accept either rather than rejecting every upload
-  // with a message that points nowhere near the real cause.
-  const hosts = [process.env.SUPABASE_URL, process.env.VITE_SUPABASE_URL]
-    .filter((h): h is string => !!h)
-    .map((h) => h.replace(/\/$/, ""));
-  if (hosts.length === 0) {
-    // Failing open here would let any host through, so fail loudly instead.
-    throw new Response("Server is missing SUPABASE_URL; cannot validate the logo location", {
-      status: 500,
-    });
-  }
-  const ok = hosts.some((h) =>
-    url.startsWith(`${h}/storage/v1/object/public/${MEDIA_BUCKET}/${logoPathPrefix(orgId)}`),
-  );
-  if (!ok) {
-    throw new Response("Logo must be a file uploaded to this workspace's own media folder", {
+function assertOwnLogoKey(key: string, orgId: string) {
+  const prefix = logoPathPrefix(orgId);
+  if (!key.startsWith(prefix) || key.includes("..")) {
+    throw new Response("Logo must be a file uploaded to this workspace's own folder", {
       status: 400,
     });
   }
@@ -93,7 +85,7 @@ function assertOwnLogoUrl(url: string, orgId: string) {
  */
 export const updateOrganizationLogo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => z.object({ logoUrl: z.string().url().max(1000).nullable() }).parse(d))
+  .validator((d: unknown) => z.object({ logoKey: z.string().max(1024).nullable() }).parse(d))
   .handler(async ({ data, context }) => {
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -117,18 +109,18 @@ export const updateOrganizationLogo = createServerFn({ method: "POST" })
       throw new Response("Only the workspace owner can change the studio logo", { status: 403 });
     }
 
-    if (data.logoUrl) {
-      assertOwnLogoUrl(data.logoUrl, orgId);
+    if (data.logoKey) {
+      assertOwnLogoKey(data.logoKey, orgId);
     }
 
     const { data: row, error } = await admin
       .from("organizations")
-      .update({ logo_url: data.logoUrl })
+      .update({ logo_url: data.logoKey })
       .eq("id", orgId)
       .select("id,name,logo_url")
       .single();
     if (error) throw new Response(error.message, { status: 400 });
-    return { name: row.name as string, logoUrl: (row.logo_url ?? null) as string | null };
+    return { name: row.name as string, logoKey: (row.logo_url ?? null) as string | null };
   });
 
 /** Studio identity as a client sees it. No ids, nothing internal. */
@@ -181,10 +173,29 @@ export async function resolveOrgBranding(
     brandingOn = ownerProfile?.preferences?.portal_branding !== false;
   }
 
-  return {
-    name: (org.name ?? "") as string,
-    logoUrl: brandingOn ? ((org.logo_url ?? null) as string | null) : null,
-  };
+  const stored = brandingOn ? ((org.logo_url ?? null) as string | null) : null;
+  return { name: (org.name ?? "") as string, logoUrl: await toLogoUrl(stored) };
+}
+
+/**
+ * Turn what is stored into something a browser can load.
+ *
+ * A B2 object key is signed on every read — through the media Worker when the CDN is
+ * configured, direct from B2 otherwise. Legacy Supabase URLs are already public and are
+ * returned unchanged, so logos uploaded before the move keep working without a backfill.
+ * A signing failure yields null rather than throwing: a missing logo is a cosmetic problem
+ * and must not take down the client portal that renders it.
+ */
+export async function toLogoUrl(stored: string | null): Promise<string | null> {
+  if (!stored) return null;
+  if (isLegacySupabaseUrl(stored)) return stored;
+  try {
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    return (await provider.signGet(stored, 900)).url;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -229,6 +240,8 @@ export const getStudioBranding = createServerFn({ method: "GET" })
 
     // resolveOrgBranding has already applied the owner's portal_branding toggle. The owner
     // still needs to see the logo they are editing, so re-read it for them specifically.
+    // The owner sees their own logo even with the client-facing toggle off, so re-read the
+    // raw value for them specifically rather than the toggle-filtered one.
     const { data: raw } = canEdit
       ? await admin.from("organizations").select("logo_url").eq("id", orgId).maybeSingle()
       : { data: null };
@@ -238,7 +251,62 @@ export const getStudioBranding = createServerFn({ method: "GET" })
       name: branding.name,
       // The owner still needs to see the logo they are editing even with the client-facing
       // toggle off, so the toggle suppresses it for everyone except the owner.
-      logoUrl: canEdit ? ((raw?.logo_url ?? null) as string | null) : branding.logoUrl,
+      logoUrl: canEdit
+        ? await toLogoUrl((raw?.logo_url ?? null) as string | null)
+        : branding.logoUrl,
       canEdit,
     };
+  });
+
+/**
+ * Signed PUT for a new logo, straight to Backblaze.
+ *
+ * Owner-only, same check as updateOrganizationLogo — because unlike the old Supabase bucket
+ * (whose policies let any authenticated user write anywhere in it), this returns a URL that
+ * writes into a specific organization's folder. The key is built here from the caller's own
+ * organization and never taken from the request, so it cannot be aimed at another studio.
+ */
+export const requestLogoUploadUrl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        contentType: z.enum(ALLOWED_LOGO_MIME),
+        size: z.number().int().positive().max(MAX_LOGO_BYTES),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const orgId: string | null = profile?.current_organization_id ?? null;
+    if (!orgId) throw new Response("No active organization", { status: 400 });
+
+    const { data: membership } = await admin
+      .from("organization_members")
+      .select("role")
+      .eq("organization_id", orgId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (membership?.role !== "owner") {
+      throw new Response("Only the workspace owner can change the studio logo", { status: 403 });
+    }
+
+    const ext = data.contentType.split("/")[1].replace("jpeg", "jpg");
+    // Timestamped so replacing a logo is a new object: the old URL may still be cached at the
+    // edge for up to a day, and reusing the key would serve the previous image until it aged out.
+    const key = `${logoPathPrefix(orgId)}logo-${Date.now()}.${ext}`;
+
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    const signed = await provider.signPut(key, data.contentType, 900);
+
+    return { uploadUrl: signed.url, key, contentType: data.contentType };
   });
