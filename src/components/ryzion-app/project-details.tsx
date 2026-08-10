@@ -409,9 +409,13 @@ export function ProjectDetailsPage() {
     try {
       const zip = new JSZip();
       for (const a of starred) {
-        const url = urls[a.id];
-        if (!url) continue;
-        const res = await fetch(url);
+        // Sign the ORIGINAL for every file rather than reusing `urls`, which holds the grid's
+        // thumbnails. Reusing it would put 480px WebPs into the ZIP under their original .jpg
+        // names — the studio's deliverable, silently degraded, with nothing on screen to say
+        // so. This is the one place that must not get the derivative.
+        const signed = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "original" } });
+        if (!signed?.url) continue;
+        const res = await fetch(signed.url);
         const blob = await res.blob();
         zip.file(a.original_name || `${a.id}.jpg`, blob);
       }
