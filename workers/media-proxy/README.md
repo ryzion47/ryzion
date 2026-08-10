@@ -55,11 +55,16 @@ where signed B2 URLs could not.
    Application Key. Scope it to the single bucket and grant **readFiles** only. This Worker
    never writes. Do not reuse the app's read-write key. The secret is shown once.
 
-3. **Authenticate wrangler** — from `workers/media-proxy/`:
+3. **Install and authenticate** — everything below runs from `workers/media-proxy/`:
 
    ```bash
+   npm install
    npx wrangler login
    ```
+
+   `wrangler login` opens a browser and asks you to authorise the CLI against your
+   Cloudflare account. You do **not** create the Worker in the dashboard — `wrangler deploy`
+   creates it. Clicking "Create Worker" there first just leaves an empty one to delete.
 
 4. **Set the three secrets** (encrypted at rest, never in git):
 
@@ -95,6 +100,30 @@ curl -sI "https://cdn.ryzionos.com/<key>?exp=<unix>&token=<hex>" | grep -i "x-ry
 ```
 
 `wrangler tail` streams live logs while you test.
+
+Validate config without deploying anything:
+
+```bash
+npx wrangler deploy --dry-run --outdir=/tmp/wdry
+```
+
+## Troubleshooting
+
+**"Found both a user configuration file at wrangler.toml and a deploy configuration file
+at ../../.wrangler/deploy/config.json"**
+
+Building the main app locally without `VERCEL` set makes nitro fall back to its
+`cloudflare-module` preset (see `vite.config.ts`), which writes `.wrangler/deploy/config.json`
+and `.output/server/wrangler.json` at the repo root. Wrangler walks up the tree, finds that
+file, and refuses to guess which config applies. Both are gitignored build artefacts and
+deleting them is safe:
+
+```bash
+rm -rf ../../.wrangler ../../.output
+```
+
+It comes back every time someone runs `vite build` locally, so expect to do this again
+rather than assuming the deploy is broken.
 
 ## Cost
 
