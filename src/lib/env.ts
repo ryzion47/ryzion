@@ -102,6 +102,29 @@ export function getContactEmail(): string {
   return `hello@${getRootDomain()}`;
 }
 
+/**
+ * Whether to offer "Sign in with Google" on the auth screens.
+ *
+ * Off by default, and deliberately so. The OAuth consent screen currently reads
+ * "to continue to <project-ref>.supabase.co", because that is the redirect host
+ * and Google will only show a branded name for a domain you can prove you own.
+ * Asking someone to hand over their Google account to a string of random
+ * characters is a worse first impression than not offering the button at all.
+ *
+ * This hides the button only. The provider stays enabled and `signInWithGoogle`
+ * stays wired, so flipping this back on is a one-line env change with no code to
+ * re-add. Email + password and phone OTP are unaffected.
+ *
+ * Turn on with VITE_ENABLE_GOOGLE_AUTH="true" once either the Supabase custom
+ * domain is in place or the ID-token flow lands. Accounts will not fork when it
+ * comes back: Supabase links a Google identity to the existing user when the
+ * email matches AND that email is already confirmed — so keep "Confirm email"
+ * enabled in Supabase Auth, or linking is refused for unverified addresses.
+ */
+export function isGoogleAuthEnabled(): boolean {
+  return readViteVar("VITE_ENABLE_GOOGLE_AUTH")?.toLowerCase() === "true";
+}
+
 // Validate Supabase environment variables on startup.
 // We check window presence so this only logs on the client side, avoiding double execution.
 if (typeof window !== "undefined") {

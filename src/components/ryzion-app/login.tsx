@@ -14,6 +14,7 @@ import {
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { RyzionLogo } from "@/components/brand/logo";
+import { isGoogleAuthEnabled } from "@/lib/env";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { performRoleBasedRedirect, getDomainUrl } from "../../lib/domain";
@@ -468,8 +469,9 @@ export function LoginPage() {
             </div>
           )}
 
-          {/* Google Sign In (only for normal password/phone signin, not forgot) */}
-          {mode !== "forgot" && (
+          {/* Google Sign In (only for normal password/phone signin, not forgot).
+              Gated on VITE_ENABLE_GOOGLE_AUTH — see isGoogleAuthEnabled(). */}
+          {mode !== "forgot" && isGoogleAuthEnabled() && (
             <>
               <div className="relative my-6 flex items-center justify-center">
                 <span className="absolute inset-x-0 h-px bg-white/10" />
