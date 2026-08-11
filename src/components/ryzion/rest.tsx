@@ -15,7 +15,11 @@ export function Analytics() {
     ["Growth", "3.2×", "YoY"],
     ["Storage", "128 TB", "in-cloud"],
     ["AI Credits", "24.5k", "used"],
-    ["Performance", "99.98%", "uptime"],
+    // Was ["Performance", "99.98%", "uptime"]. Every other tile here is a
+    // customer's own number in a sample dashboard; that one read as a platform
+    // promise, and the Terms now state plainly that no uptime SLA is offered.
+    // Marketing that outruns the contract is the thing to avoid.
+    ["Invoices", "₹8.4L", "outstanding"],
   ] as const;
 
   return (
@@ -296,7 +300,12 @@ const faqs = [
   },
   {
     q: "Is my data secure?",
-    a: "Bank-grade encryption, SOC 2 aligned infrastructure, role-based access, and 99.99% uptime. Your clients' data is safer with Ryzion OS than in a spreadsheet.",
+    // Was: "Bank-grade encryption, SOC 2 aligned infrastructure … 99.99% uptime."
+    // No SOC 2 audit has been carried out, and no uptime SLA is offered, so both
+    // claims are gone rather than softened. The Terms and the security page say
+    // the same thing; marketing that promises more than the contract is the
+    // problem worth avoiding, not the wording.
+    a: "Encrypted in transit and at rest, role-based access enforced server-side, and private media served through short-lived signed links rather than public URLs. Our security page sets out exactly what we do and what we have not been audited for.",
   },
   {
     q: "Can I white-label Ryzion OS?",

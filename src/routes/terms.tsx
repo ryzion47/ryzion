@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -26,10 +26,10 @@ function TermsOfService() {
     >
       <Section id="agreement" heading="1. The agreement">
         <p>
-          These terms are between you (or the business you represent) and{" "}
-          <Fill>your full legal name, trading as Ryzion OS</Fill> ("Ryzion OS", "we", "us"). By
-          creating an account or using the service you accept them. If you are agreeing on behalf of
-          a business, you confirm you have authority to bind it.
+          These terms are between you (or the business you represent) and Riyazat Jaffar Kazarani,
+          trading as Ryzion OS ("Ryzion OS", "we", "us"). By creating an account or using the
+          service you accept them. If you are agreeing on behalf of a business, you confirm you have
+          authority to bind it.
         </p>
         <p>
           If you do not accept these terms, do not use the service. Our{" "}
@@ -44,8 +44,8 @@ function TermsOfService() {
           at <ContactEmail /> if you suspect unauthorised access.
         </p>
         <p>
-          You must be at least <Fill>minimum age, e.g. 18</Fill> and legally able to enter a
-          contract. One person may not maintain multiple free trial accounts to extend a trial.
+          You must be at least 18 and legally able to enter a contract. One person may not maintain
+          multiple free trial accounts to extend a trial.
         </p>
       </Section>
 
@@ -53,9 +53,8 @@ function TermsOfService() {
         <ul>
           <li>
             <strong>Charges.</strong> Fees are those shown on our{" "}
-            <a href="/pricing">pricing page</a> at the time you subscribe, in{" "}
-            <Fill>billing currency, e.g. INR</Fill>, exclusive of taxes unless stated. Applicable
-            taxes are added at checkout.
+            <a href="/pricing">pricing page</a> at the time you subscribe, in INR, exclusive of
+            taxes unless stated. Applicable taxes are added at checkout.
           </li>
           <li>
             <strong>Renewal.</strong> Subscriptions renew automatically at the end of each billing
@@ -66,17 +65,17 @@ function TermsOfService() {
             continues to the end of the paid period. We do not pro-rate partial periods.
           </li>
           <li>
-            <strong>Refunds.</strong>{" "}
-            <Fill>
-              refund terms — confirm the money-back guarantee period and conditions advertised on
-              the site
-            </Fill>
-            .
+            <strong>Refunds.</strong> Subscription plans carry a 30-day money-back guarantee:
+            request a refund within 30 days of your first payment on a plan and we refund it in
+            full, no reason required. It applies once per customer, to first purchases rather than
+            renewals. One-off event and invitation purchases are refundable until the event site is
+            published, after which they are not, because the deliverable has been made public.
+            Refunds return to the original payment method and typically clear within 5–10 business
+            days depending on your bank.
           </li>
           <li>
-            <strong>Price changes.</strong> We may change prices with at least{" "}
-            <Fill>price change notice period, e.g. 30 days</Fill> notice before they apply to your
-            next renewal.
+            <strong>Price changes.</strong> We may change prices with at least 30 days notice before
+            they apply to your next renewal.
           </li>
           <li>
             <strong>Non-payment.</strong> If payment fails we may suspend the workspace after
@@ -158,11 +157,10 @@ function TermsOfService() {
           notice of planned downtime where practicable.
         </p>
         <p>
-          <Fill>
-            uptime commitment — state a contractual SLA and its remedy here, or say plainly that no
-            SLA is offered on standard plans. Note the marketing site currently advertises 99.99%
-            uptime; these terms must not promise less than the site advertises
-          </Fill>
+          We do not offer a contractual uptime SLA or service credits on standard plans. We work to
+          keep the service available and publish live component health, but we will not promise a
+          number we cannot guarantee. If you need a contractual availability commitment, contact us
+          about an enterprise arrangement.
         </p>
       </Section>
 
@@ -200,8 +198,7 @@ function TermsOfService() {
         </p>
         <p>
           Our total aggregate liability arising out of or relating to the service is limited to the
-          amounts you paid us in the <Fill>liability cap period, e.g. 12 months</Fill> preceding the
-          event giving rise to the claim.
+          amounts you paid us in the 12 months preceding the event giving rise to the claim.
         </p>
         <p>
           These limits do not apply to liability for death or personal injury caused by negligence,
@@ -219,20 +216,18 @@ function TermsOfService() {
 
       <Section id="changes" heading="13. Changes to these terms">
         <p>
-          We may amend these terms. For material changes we will give at least{" "}
-          <Fill>terms change notice period, e.g. 30 days</Fill> notice by email or in the
-          application. Continuing to use the service after changes take effect means you accept
-          them; if you do not, you may cancel.
+          We may amend these terms. For material changes we will give at least 30 days notice by
+          email or in the application. Continuing to use the service after changes take effect means
+          you accept them; if you do not, you may cancel.
         </p>
       </Section>
 
       <Section id="law" heading="14. Governing law and disputes">
         <p>
-          These terms are governed by the laws of <Fill>governing jurisdiction</Fill>, without
-          regard to conflict-of-laws rules. The courts of{" "}
-          <Fill>courts with exclusive jurisdiction</Fill> have exclusive jurisdiction, except that
-          either party may seek injunctive relief in any competent court to protect its intellectual
-          property or confidential information.
+          These terms are governed by the laws of India, without regard to conflict-of-laws rules.
+          The courts of Hyderabad, Telangana have exclusive jurisdiction, except that either party
+          may seek injunctive relief in any competent court to protect its intellectual property or
+          confidential information.
         </p>
       </Section>
 

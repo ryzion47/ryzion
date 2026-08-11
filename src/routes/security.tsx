@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -67,20 +67,18 @@ function SecurityOverview() {
       <Section id="availability" heading="Availability and backups">
         <p>
           Live component health is published on our <a href="/status">status page</a>. Databases are
-          backed up on a{" "}
-          <Fill>backup frequency and retention, e.g. daily with 35-day retention</Fill> schedule,
-          with restores tested <Fill>restore test cadence, e.g. quarterly</Fill>.
+          backed up daily and retained for 7 days, and we test a restore at least once a year.
         </p>
       </Section>
 
       <Section id="compliance" heading="Compliance">
         <p>
-          <Fill>
-            compliance posture — state only what is actually held. The marketing site currently says
-            "SOC 2 aligned infrastructure"; "aligned" is not the same as audited or certified, and
-            this page must not imply a certification that has not been issued. If no audit has been
-            completed, say so plainly here
-          </Fill>
+          We hold no third-party security certification. No SOC 2, ISO 27001 or equivalent audit has
+          been carried out, and we will not imply one. The controls described on this page are ours,
+          implemented and operated by us, and you are welcome to assess them on their merits. Our
+          infrastructure providers hold their own certifications, which cover their platforms rather
+          than this application. If a certification becomes a requirement for you, ask — we would
+          rather hear it than have you assume.
         </p>
         <p>
           We support customers subject to GDPR and comparable regimes through our{" "}
@@ -92,8 +90,7 @@ function SecurityOverview() {
         <p>
           If you believe you have found a security issue, please report it to <ContactEmail />{" "}
           before disclosing it publicly. Include enough detail to reproduce the issue. We aim to
-          acknowledge reports within <Fill>acknowledgement window, e.g. 3 business days</Fill> and
-          will keep you updated while we investigate.
+          acknowledge reports within 3 business days and will keep you updated while we investigate.
         </p>
         <p>
           We ask that you avoid privacy violations, data destruction, and any disruption to the
