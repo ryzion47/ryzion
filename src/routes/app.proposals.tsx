@@ -40,7 +40,7 @@ import {
 export const Route = createFileRoute("/app/proposals")({
   head: () => ({
     meta: [
-      { title: "Proposals — Ryzion Studio" },
+      { title: "Proposals — Ryzion OS Studio" },
       {
         name: "description",
         content:
@@ -178,7 +178,7 @@ function ProposalsPage() {
   const [selectedLeadId, setSelectedLeadId] = useState("");
   const [title, setTitle] = useState("Premium Wedding Photography Proposal");
   const [compName, setCompName] = useState(
-    user?.studio || user?.organization_name || "Ryzion Studio",
+    user?.studio || user?.organization_name || "Ryzion OS Studio",
   );
   const [compAddress, setCompAddress] = useState("");
   const [compGstin, setCompGstin] = useState("");
@@ -251,7 +251,7 @@ function ProposalsPage() {
     setEditingProposal(null);
     setSelectedLeadId("");
     setTitle("Premium Wedding Photography Proposal");
-    setCompName(user?.studio || user?.organization_name || "Ryzion Studio");
+    setCompName(user?.studio || user?.organization_name || "Ryzion OS Studio");
     setCompAddress("");
     setCompGstin("");
     setClientName("");

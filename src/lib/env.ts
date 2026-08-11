@@ -74,9 +74,17 @@ export const LEGACY_BASE_DOMAINS = ["ryzion.site"] as const;
  * being the one that matters. Deriving those straight from VITE_BASE_DOMAIN produces
  * `sales@dev.ryzionos.com`, an address nobody reads, on the paywall of a customer who is
  * actively trying to pay.
+ *
+ * The unconfigured fallback is the *current* domain, not the legacy one. It used to be
+ * `ryzion.site`, which meant a missing VITE_BASE_DOMAIN silently advertised
+ * `sales@ryzion.site` in the footer and on the trial paywall. ryzion.site now only 301s
+ * to ryzionos.com, and a redirect does nothing for email — mail to that address depends
+ * on MX records for a domain being retired. Wrong-but-reachable beats wrong-and-bouncing.
+ * `LEGACY_BASE_DOMAINS` is unaffected: the old domain remains a valid redirect target,
+ * which is a separate question from what we default to when told nothing.
  */
 export function getRootDomain(): string {
-  const base = getConfiguredBaseDomain() ?? "ryzion.site";
+  const base = getConfiguredBaseDomain() ?? "ryzionos.com";
   const parts = base.split(".");
   return parts.length > 2 ? parts.slice(-2).join(".") : base;
 }

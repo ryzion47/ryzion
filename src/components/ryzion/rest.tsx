@@ -2,6 +2,8 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import { Check, Plus, Minus, Star, ArrowRight } from "lucide-react";
 import { SectionEyebrow, SectionHeadline } from "./sections";
+import { RyzionLogo } from "@/components/brand/logo";
+import { getRootDomain } from "@/lib/env";
 
 /* ---------- Analytics ---------- */
 export function Analytics() {
@@ -19,7 +21,7 @@ export function Analytics() {
   return (
     <section className="py-32 bg-[#050505] text-white relative overflow-hidden">
       <div className="absolute inset-0 grid-lines-dark opacity-60 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]" />
-      <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[500px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.25),transparent)]" />
+      <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[500px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.25),transparent)]" />
 
       <div className="relative mx-auto max-w-7xl px-6">
         <p className="text-center text-[11px] uppercase tracking-[0.28em] text-white/40">
@@ -33,7 +35,7 @@ export function Analytics() {
         >
           The numbers behind
           <br />
-          <span className="italic font-serif font-normal bg-gradient-to-r from-[#a5b8ff] via-white to-[#d4b8ff] bg-clip-text text-transparent">
+          <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
             every decision.
           </span>
         </motion.h2>
@@ -50,7 +52,7 @@ export function Analytics() {
             >
               <div className="text-[11px] uppercase tracking-widest text-white/40">{l}</div>
               <div className="mt-3 text-4xl font-semibold tracking-tight">{v}</div>
-              <div className="mt-1 text-[12px] text-[#a5b8ff]">{d}</div>
+              <div className="mt-1 text-[12px] text-[#9BA5F4]">{d}</div>
             </motion.div>
           ))}
         </div>
@@ -70,7 +72,7 @@ export function Pricing() {
         <SectionHeadline>
           Flexible options.
           <br />
-          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] bg-clip-text text-transparent">
+          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] bg-clip-text text-transparent">
             Transparent growth.
           </span>
         </SectionHeadline>
@@ -99,15 +101,15 @@ export function Pricing() {
               </div>
               <ul className="mt-8 space-y-3 text-sm text-black/70">
                 <li className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#5B7FFF] shrink-0" />
+                  <Check className="h-4 w-4 text-[#4A5BE0] shrink-0" />
                   <span>1 Event Website + RSVP</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#5B7FFF] shrink-0" />
+                  <Check className="h-4 w-4 text-[#4A5BE0] shrink-0" />
                   <span>Guest & QR Check-in Management</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#5B7FFF] shrink-0" />
+                  <Check className="h-4 w-4 text-[#4A5BE0] shrink-0" />
                   <span>Interactive Photo Gallery & Invites</span>
                 </li>
               </ul>
@@ -121,11 +123,11 @@ export function Pricing() {
           </div>
 
           {/* Business teaser */}
-          <div className="rounded-3xl border-2 border-[#a855f7]/20 bg-black text-white p-8 md:p-10 flex flex-col justify-between relative overflow-hidden shadow-[0_30px_60px_-15px_rgba(91,127,255,0.15)]">
-            <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.15),transparent)] pointer-events-none" />
+          <div className="rounded-3xl border-2 border-[#7F45DA]/20 bg-black text-white p-8 md:p-10 flex flex-col justify-between relative overflow-hidden shadow-[0_30px_60px_-15px_rgba(74,91,224,0.15)]">
+            <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.15),transparent)] pointer-events-none" />
             <div>
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3 py-1 text-xs font-semibold text-white">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-3 py-1 text-xs font-semibold text-white">
                   For Businesses
                 </span>
                 <span className="text-xs font-medium text-purple-300">Save 20% Yearly</span>
@@ -143,15 +145,15 @@ export function Pricing() {
               </div>
               <ul className="mt-8 space-y-3 text-sm text-white/80">
                 <li className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#a5b8ff] shrink-0" />
+                  <Check className="h-4 w-4 text-[#9BA5F4] shrink-0" />
                   <span>Team CRM, Invoices & Workspace Tasks</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#a5b8ff] shrink-0" />
+                  <Check className="h-4 w-4 text-[#9BA5F4] shrink-0" />
                   <span>Client & Staff Portals with Uptime SLA</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#a5b8ff] shrink-0" />
+                  <Check className="h-4 w-4 text-[#9BA5F4] shrink-0" />
                   <span>Ryzion AI Assistant & White Label Options</span>
                 </li>
               </ul>
@@ -183,11 +185,11 @@ export function Pricing() {
 const tData = [
   {
     quote:
-      "Ryzion replaced seven tools in a weekend. Our studio ships faster, invoices sooner, and our clients think we're a billion-dollar brand.",
+      "Ryzion OS replaced seven tools in a weekend. Our studio ships faster, invoices sooner, and our clients think we're a billion-dollar brand.",
     name: "Aditi Kapoor",
     role: "Founder, Kapoor Studios",
     avatar: "AK",
-    tint: "from-[#5B7FFF] to-[#a855f7]",
+    tint: "from-[#4A5BE0] to-[#7F45DA]",
   },
   {
     quote:
@@ -203,10 +205,10 @@ const tData = [
     name: "Neha R.",
     role: "Creative Director, Bloom Decor",
     avatar: "NR",
-    tint: "from-[#a855f7] to-[#5B7FFF]",
+    tint: "from-[#7F45DA] to-[#4A5BE0]",
   },
   {
-    quote: "We shot 42 weddings last season with the same team. Ryzion made it feel like 20.",
+    quote: "We shot 42 weddings last season with the same team. Ryzion OS made it feel like 20.",
     name: "Rohan Desai",
     role: "Cinematographer",
     avatar: "RD",
@@ -218,7 +220,7 @@ const tData = [
     name: "Priya Menon",
     role: "Bride · Udaipur '25",
     avatar: "PM",
-    tint: "from-[#5B7FFF] to-black",
+    tint: "from-[#4A5BE0] to-black",
   },
 ];
 
@@ -245,7 +247,7 @@ export function Testimonials() {
                 i === 0 ? "lg:col-span-2 lg:row-span-1" : ""
               }`}
             >
-              <div className="flex gap-0.5 text-[#5B7FFF]">
+              <div className="flex gap-0.5 text-[#4A5BE0]">
                 {[...Array(5)].map((_, s) => (
                   <Star key={s} className="h-3.5 w-3.5 fill-current" />
                 ))}
@@ -277,12 +279,12 @@ export function Testimonials() {
 /* ---------- FAQ ---------- */
 const faqs = [
   {
-    q: "What exactly is Ryzion?",
-    a: "Ryzion is the event business operating system — one AI-powered platform that connects event planners, photography studios, videographers, decorators, creative agencies, freelancers, and clients in a single workspace.",
+    q: "What exactly is Ryzion OS?",
+    a: "Ryzion OS is the event business operating system — one AI-powered platform that connects event planners, photography studios, videographers, decorators, creative agencies, freelancers, and clients in a single workspace.",
   },
   {
-    q: "How is Ryzion different from a generic CRM?",
-    a: "Generic CRMs weren't built for creative and event businesses. Ryzion understands shoots, timelines, guest lists, RSVPs, deliverables, seasons, and vendor networks. Every module is purpose-built for the event industry.",
+    q: "How is Ryzion OS different from a generic CRM?",
+    a: "Generic CRMs weren't built for creative and event businesses. Ryzion OS understands shoots, timelines, guest lists, RSVPs, deliverables, seasons, and vendor networks. Every module is purpose-built for the event industry.",
   },
   {
     q: "Is there a free tier or trial?",
@@ -294,10 +296,10 @@ const faqs = [
   },
   {
     q: "Is my data secure?",
-    a: "Bank-grade encryption, SOC 2 aligned infrastructure, role-based access, and 99.99% uptime. Your clients' data is safer with Ryzion than in a spreadsheet.",
+    a: "Bank-grade encryption, SOC 2 aligned infrastructure, role-based access, and 99.99% uptime. Your clients' data is safer with Ryzion OS than in a spreadsheet.",
   },
   {
-    q: "Can I white-label Ryzion?",
+    q: "Can I white-label Ryzion OS?",
     a: "Yes — the Enterprise plan includes full white-label, custom domain, and API access.",
   },
 ];
@@ -355,12 +357,12 @@ export function FinalCTA() {
     <section className="relative py-40 bg-[#050505] text-white overflow-hidden">
       <div className="absolute inset-0 grid-lines-dark [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
       <motion.div
-        className="absolute -top-40 left-1/2 -translate-x-1/2 h-[600px] w-[1000px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]"
+        className="absolute -top-40 left-1/2 -translate-x-1/2 h-[600px] w-[1000px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]"
         animate={{ scale: [1, 1.1, 1] }}
         transition={{ duration: 8, repeat: Infinity }}
       />
       <motion.div
-        className="absolute -bottom-40 left-1/2 -translate-x-1/2 h-[400px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.3),transparent)]"
+        className="absolute -bottom-40 left-1/2 -translate-x-1/2 h-[400px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.3),transparent)]"
         animate={{ scale: [1.1, 1, 1.1] }}
         transition={{ duration: 8, repeat: Infinity }}
       />
@@ -374,7 +376,7 @@ export function FinalCTA() {
         >
           Ready to transform
           <br />
-          <span className="italic font-serif font-normal bg-gradient-to-r from-[#a5b8ff] via-white to-[#d4b8ff] bg-clip-text text-transparent">
+          <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
             your wedding business?
           </span>
         </motion.h2>
@@ -386,7 +388,7 @@ export function FinalCTA() {
           transition={{ delay: 0.2 }}
           className="mt-8 text-white/60 text-lg max-w-xl mx-auto"
         >
-          Join the wedding businesses building the future — on Ryzion.
+          Join the wedding businesses building the future — on Ryzion OS.
         </motion.p>
 
         <motion.div
@@ -421,27 +423,57 @@ export function FinalCTA() {
 }
 
 /* ---------- Footer ---------- */
+
+/**
+ * Social accounts. Fill in a URL and the link appears; leave it empty and it is
+ * omitted rather than rendered as a dead "#".
+ */
+const SOCIALS: { label: string; href: string }[] = [
+  { label: "Twitter", href: "" },
+  { label: "Instagram", href: "" },
+  { label: "LinkedIn", href: "" },
+  { label: "YouTube", href: "" },
+];
+
 export function Footer() {
-  const cols = [
+  // Every entry here goes somewhere real. Careers, Press, Blog, Changelog,
+  // Partners and About were listed before but pointed at "#" — on a launch page a
+  // link that does nothing costs more trust than an absent one, so they are out
+  // until there is a page behind them.
+  const cols: { title: string; items: { label: string; href: string }[] }[] = [
     {
       title: "Product",
-      items: ["Platform", "AI", "Website Builder", "Gallery", "Client Portal", "Marketplace"],
+      items: [
+        { label: "Platform", href: "/#platform" },
+        { label: "Solutions", href: "/#solutions" },
+        { label: "Industries", href: "/#industries" },
+        { label: "Pricing", href: "/pricing" },
+      ],
     },
-    { title: "Company", items: ["About", "Careers", "Press", "Contact", "Partners"] },
-    { title: "Resources", items: ["Docs", "Blog", "Guides", "Changelog", "Status"] },
-    { title: "Legal", items: ["Privacy", "Terms", "Security", "DPA"] },
+    {
+      title: "Resources",
+      items: [
+        { label: "FAQ", href: "/#resources" },
+        { label: "System status", href: "/status" },
+        { label: "Contact sales", href: `mailto:sales@${getRootDomain()}` },
+      ],
+    },
+    {
+      title: "Legal",
+      items: [
+        { label: "Privacy", href: "/privacy" },
+        { label: "Terms", href: "/terms" },
+        { label: "Security", href: "/security" },
+        { label: "DPA", href: "/dpa" },
+      ],
+    },
   ];
   return (
     <footer className="bg-black text-white pt-24 pb-10">
       <div className="mx-auto max-w-7xl px-6">
-        <div className="grid md:grid-cols-6 gap-10">
+        <div className="grid md:grid-cols-5 gap-10">
           <div className="md:col-span-2">
-            <div className="flex items-center gap-2">
-              <div className="relative h-8 w-8 rounded-lg bg-white grid place-items-center">
-                <span className="text-black font-black text-sm">R</span>
-              </div>
-              <span className="text-[16px] font-semibold tracking-tight">RYZION</span>
-            </div>
+            <RyzionLogo size={42} tone="dark" className="text-white" />
             <p className="mt-5 text-[14px] text-white/50 max-w-xs leading-relaxed">
               The Operating System for the Wedding Industry.
             </p>
@@ -466,12 +498,12 @@ export function Footer() {
               <div className="text-[11px] uppercase tracking-widest text-white/40">{c.title}</div>
               <ul className="mt-4 space-y-2.5">
                 {c.items.map((i) => (
-                  <li key={i}>
+                  <li key={i.label}>
                     <a
-                      href="#"
+                      href={i.href}
                       className="text-[13.5px] text-white/70 hover:text-white transition-colors"
                     >
-                      {i}
+                      {i.label}
                     </a>
                   </li>
                 ))}
@@ -482,21 +514,20 @@ export function Footer() {
 
         <div className="mt-16 pt-8 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
           <div className="text-[12px] text-white/40">
-            © {new Date().getFullYear()} Ryzion, Inc. All rights reserved.
+            © {new Date().getFullYear()} Ryzion OS, Inc. All rights reserved.
           </div>
           <div className="flex items-center gap-4 text-[12px] text-white/50">
-            <a href="#" className="hover:text-white">
-              Twitter
-            </a>
-            <a href="#" className="hover:text-white">
-              Instagram
-            </a>
-            <a href="#" className="hover:text-white">
-              LinkedIn
-            </a>
-            <a href="#" className="hover:text-white">
-              YouTube
-            </a>
+            {SOCIALS.filter((s) => s.href).map((s) => (
+              <a
+                key={s.label}
+                href={s.href}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="hover:text-white"
+              >
+                {s.label}
+              </a>
+            ))}
           </div>
         </div>
       </div>
@@ -508,7 +539,7 @@ export function Footer() {
 export function ScrollProgress() {
   return (
     <motion.div
-      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#5B7FFF] z-[60] origin-left"
+      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#4A5BE0] via-[#7F45DA] to-[#4A5BE0] z-[60] origin-left"
       style={{ scaleX: 0 }}
       // set via useScroll below
       id="scroll-progress"

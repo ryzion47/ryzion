@@ -273,7 +273,7 @@ export function WelcomeSelectionPage() {
         key: order.razorpayKeyId,
         amount: Math.round(order.amount * 100),
         currency: "INR",
-        name: "Ryzion Event OS",
+        name: "Ryzion OS",
         description: `${pendingPlan} Workspace Google Registration - ${pendingBilling}`,
         order_id: order.razorpayOrderId,
         handler: async function (response: any) {
@@ -304,7 +304,7 @@ export function WelcomeSelectionPage() {
               window.sessionStorage.removeItem("ryzion.pending_signup_studio");
             }
 
-            toast.success("Workspace created successfully! Welcome to Ryzion.");
+            toast.success("Workspace created successfully! Welcome to Ryzion OS.");
             window.location.href = "/app/onboarding";
           } catch (err: any) {
             setError(err.message || "Failed to complete onboarding payment.");
@@ -317,7 +317,7 @@ export function WelcomeSelectionPage() {
           contact: "",
         },
         theme: {
-          color: "#5B7FFF",
+          color: "#4A5BE0",
         },
       };
 
@@ -446,7 +446,7 @@ export function WelcomeSelectionPage() {
           key: order.razorpayKeyId,
           amount: Math.round(order.amount * 100),
           currency: "INR",
-          name: "Ryzion Event OS",
+          name: "Ryzion OS",
           description: `Invitation Pro (Premium) Setup Onboarding`,
           order_id: order.razorpayOrderId,
           handler: async function (response: any) {
@@ -491,7 +491,7 @@ export function WelcomeSelectionPage() {
             contact: "",
           },
           theme: {
-            color: "#5B7FFF",
+            color: "#4A5BE0",
           },
         };
 
@@ -539,11 +539,11 @@ export function WelcomeSelectionPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 flex items-center justify-center p-6">
       {/* Background decoration */}
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.18),transparent)]" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.15),transparent)]" />
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.18),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.15),transparent)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]" />
       </div>
 
@@ -552,8 +552,8 @@ export function WelcomeSelectionPage() {
           <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-base font-semibold text-black mb-4">
             R
           </div>
-          <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion</h1>
-          <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion?</p>
+          <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion OS</h1>
+          <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion OS?</p>
         </div>
 
         <AnimatePresence mode="wait">
@@ -567,7 +567,7 @@ export function WelcomeSelectionPage() {
               {/* Studio Card */}
               <div className="group relative rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl flex flex-col justify-between hover:border-white/20 transition-all">
                 <div>
-                  <div className="h-12 w-12 rounded-2xl bg-[#5B7FFF]/10 flex items-center justify-center text-[#5B7FFF] mb-6">
+                  <div className="h-12 w-12 rounded-2xl bg-[#4A5BE0]/10 flex items-center justify-center text-[#737FEA] mb-6">
                     <Building2 className="h-6 w-6" />
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-white">Business / Studio</h3>
@@ -624,7 +624,7 @@ export function WelcomeSelectionPage() {
 
               <label className="block">
                 <span className="text-[11px] text-white/50">Studio / Business Name</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <Building2 className="h-4 w-4 text-white/40" />
                   <input
                     value={studioName}
@@ -637,7 +637,7 @@ export function WelcomeSelectionPage() {
 
               <label className="block">
                 <span className="text-[11px] text-white/50">Business Type</span>
-                <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.02] px-2 py-1.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.02] px-2 py-1.5 focus-within:border-[#4A5BE0]/50">
                   <select
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value)}
@@ -719,7 +719,7 @@ export function WelcomeSelectionPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#5B7FFF] py-2.5 text-sm font-bold text-white transition hover:bg-[#4669eb] disabled:opacity-60"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A5BE0] py-2.5 text-sm font-bold text-white transition hover:bg-[#4669eb] disabled:opacity-60"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

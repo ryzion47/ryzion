@@ -100,33 +100,34 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     const host = context?.host || getHostname();
     const domainContext = detectDomainContext(host);
 
-    let title = "Ryzion — AI-powered CRM & Event Management Platform";
+    let title = "Ryzion OS — AI-powered CRM & Event Management Platform";
     let description =
-      "Ryzion is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
+      "Ryzion OS is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
 
     if (context === "app") {
-      title = "CRM Workspace · Ryzion";
+      title = "CRM Workspace · Ryzion OS";
       description =
-        "Access your Ryzion CRM workspace to manage leads, invoices, calendars, and clients.";
+        "Access your Ryzion OS CRM workspace to manage leads, invoices, calendars, and clients.";
     } else if (context === "studio") {
-      title = "Studio Dashboard · Ryzion";
-      description = "Manage your photography or design studio with Ryzion's AI-powered dashboard.";
+      title = "Studio Dashboard · Ryzion OS";
+      description =
+        "Manage your photography or design studio with Ryzion OS's AI-powered dashboard.";
     } else if (context === "client") {
-      title = "Client Portal · Ryzion";
+      title = "Client Portal · Ryzion OS";
       description =
         "Access your studio client portal to view galleries, download photos/videos, sign contracts, and pay invoices.";
     } else if (context === "invitation") {
-      title = "Invitation Builder · Ryzion";
+      title = "Invitation Builder · Ryzion OS";
       description =
         "Design, build, and publish your custom digital event invitations and wedding websites.";
     } else if (context === "docs") {
-      title = "Documentation · Ryzion";
-      description = "Read guide docs and developer API references for Ryzion.";
+      title = "Documentation · Ryzion OS";
+      description = "Read guide docs and developer API references for Ryzion OS.";
     } else if (context === "status") {
-      title = "System Status · Ryzion";
-      description = "Check real-time uptime status and system response statistics for Ryzion.";
+      title = "System Status · Ryzion OS";
+      description = "Check real-time uptime status and system response statistics for Ryzion OS.";
     } else if (context === "event") {
-      title = "Event Portal · Ryzion";
+      title = "Event Portal · Ryzion OS";
       description =
         "View custom event websites, RSVP details, guest directories, and seating layouts.";
     }
@@ -137,16 +138,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         { name: "viewport", content: "width=device-width, initial-scale=1" },
         { title },
         { name: "description", content: description },
-        { name: "author", content: "Ryzion" },
+        { name: "author", content: "Ryzion OS" },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
-        { property: "og:site_name", content: "Ryzion" },
+        { property: "og:site_name", content: "Ryzion OS" },
         { name: "twitter:card", content: "summary_large_image" },
+        { name: "theme-color", content: "#4A5BE0" },
       ],
       links: [
         { rel: "stylesheet", href: appCss },
-        { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+        { rel: "icon", href: "/favicon.ico", sizes: "48x48 32x32 16x16" },
+        { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+        { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
         { rel: "manifest", href: "/manifest.json" },
         { rel: "preconnect", href: "https://fonts.googleapis.com" },
         { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

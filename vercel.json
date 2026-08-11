@@ -65,10 +65,109 @@
       "has": [
         {
           "type": "host",
+          "value": "app.ryzion.site"
+        }
+      ],
+      "destination": "https://app.ryzionos.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "invitation.ryzion.site"
+        }
+      ],
+      "destination": "https://invitation.ryzionos.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "client.ryzion.site"
+        }
+      ],
+      "destination": "https://client.ryzionos.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "login.ryzion.site"
+        }
+      ],
+      "destination": "https://login.ryzionos.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/app/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "ryzion.site"
+        }
+      ],
+      "destination": "https://app.ryzionos.com/app/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/invitations/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "ryzion.site"
+        }
+      ],
+      "destination": "https://invitation.ryzionos.com/invitations/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/client/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "ryzion.site"
+        }
+      ],
+      "destination": "https://client.ryzionos.com/client/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/(login|signup|forgot-password|reset-password|verify-email|verify-phone|logout|auth/callback)",
+      "has": [
+        {
+          "type": "host",
+          "value": "ryzion.site"
+        }
+      ],
+      "destination": "https://login.ryzionos.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "ryzion.site"
+        }
+      ],
+      "destination": "https://ryzionos.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
           "value": "www.ryzion.site"
         }
       ],
-      "destination": "https://ryzion.site/$1",
+      "destination": "https://ryzionos.com/$1",
       "permanent": true
     },
     {
@@ -87,32 +186,10 @@
       "has": [
         {
           "type": "host",
-          "value": "ryzion.site"
-        }
-      ],
-      "destination": "https://app.ryzion.site/app/:path*",
-      "permanent": false
-    },
-    {
-      "source": "/app/:path*",
-      "has": [
-        {
-          "type": "host",
           "value": "ryzionos.com"
         }
       ],
       "destination": "https://app.ryzionos.com/app/:path*",
-      "permanent": false
-    },
-    {
-      "source": "/invitations/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "ryzion.site"
-        }
-      ],
-      "destination": "https://invitation.ryzion.site/invitations/:path*",
       "permanent": false
     },
     {
@@ -131,32 +208,10 @@
       "has": [
         {
           "type": "host",
-          "value": "ryzion.site"
-        }
-      ],
-      "destination": "https://client.ryzion.site/client/:path*",
-      "permanent": false
-    },
-    {
-      "source": "/client/:path*",
-      "has": [
-        {
-          "type": "host",
           "value": "ryzionos.com"
         }
       ],
       "destination": "https://client.ryzionos.com/client/:path*",
-      "permanent": false
-    },
-    {
-      "source": "/(login|signup|forgot-password|reset-password|verify-email|verify-phone|logout|auth/callback)",
-      "has": [
-        {
-          "type": "host",
-          "value": "ryzion.site"
-        }
-      ],
-      "destination": "https://login.ryzion.site/$1",
       "permanent": false
     },
     {

@@ -170,7 +170,7 @@ async function handle() {
 
   // Seed default stages
   const DEFAULT_STAGES = [
-    { name: "New Enquiry", color: "#5B7FFF", position: 0, is_won: false, is_lost: false },
+    { name: "New Enquiry", color: "#4A5BE0", position: 0, is_won: false, is_lost: false },
     { name: "Qualified", color: "#8B5CF6", position: 1, is_won: false, is_lost: false },
     { name: "Proposal Sent", color: "#EC4899", position: 2, is_won: false, is_lost: false },
     { name: "Negotiation", color: "#F59E0B", position: 3, is_won: false, is_lost: false },

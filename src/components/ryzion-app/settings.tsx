@@ -80,7 +80,7 @@ const groups: {
   { icon: Building2, label: "Studio", desc: "Business info, legal, brand" },
   { icon: User, label: "Account", desc: "Profile, email, session" },
   { icon: Bell, label: "Preferences", desc: "Portal, invoicing, Copilot" },
-  { icon: CreditCard, label: "Billing & plan", desc: "Ryzion subscription" },
+  { icon: CreditCard, label: "Billing & plan", desc: "Ryzion OS subscription" },
   { icon: Plug, label: "Integrations", desc: "Razorpay, WhatsApp, Zoom" },
   { icon: Shield, label: "Security", desc: "2FA, session logs" },
   { icon: Palette, label: "Appearance", desc: "Theme, density, accent" },
@@ -550,7 +550,7 @@ export function SettingsPage() {
                     <div
                       className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
                         currentPlan.toUpperCase() === "STUDIO"
-                          ? "border-purple-500 bg-purple-500/[0.03] shadow-[0_0_35px_-5px_rgba(168,85,247,0.15)]"
+                          ? "border-purple-500 bg-purple-500/[0.03] shadow-[0_0_35px_-5px_rgba(127,69,218,0.15)]"
                           : "border-purple-500/25 bg-white/[0.01] hover:border-purple-500/50 hover:bg-white/[0.02]"
                       }`}
                     >

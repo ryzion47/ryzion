@@ -404,7 +404,7 @@ function CountdownRibbon({ leads }: { leads: Lead[] }) {
             key={l.id}
             className="shrink-0 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-2 flex items-center gap-2.5 min-w-[220px]"
           >
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#a855f7]/40 grid place-items-center">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#7F45DA]/40 grid place-items-center">
               <Heart className="h-3.5 w-3.5 text-rose-300" />
             </div>
             <div className="min-w-0">
@@ -583,7 +583,7 @@ function LeadDrawer({
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
         className="fixed top-0 right-0 z-50 h-screen w-full sm:w-[520px] bg-[#0d0d0f] border-l border-[var(--op-line-strong)] overflow-y-auto"
       >
-        <div className="relative h-32 bg-gradient-to-br from-[var(--op-brand)]/40 via-[#a855f7]/30 to-transparent">
+        <div className="relative h-32 bg-gradient-to-br from-[var(--op-brand)]/40 via-[#7F45DA]/30 to-transparent">
           <button
             onClick={onClose}
             className="absolute top-3 right-3 h-8 w-8 grid place-items-center rounded-lg bg-black/30 hover:bg-black/50 text-white/80"
@@ -592,7 +592,7 @@ function LeadDrawer({
           </button>
         </div>
         <div className="px-6 -mt-8 relative pb-10">
-          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[var(--op-brand)] to-[#a855f7] ring-4 ring-[#0d0d0f] grid place-items-center text-[22px] font-semibold">
+          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[var(--op-brand)] to-[#7F45DA] ring-4 ring-[#0d0d0f] grid place-items-center text-[22px] font-semibold">
             {lead.couple_name.slice(0, 1)}
           </div>
           <h2 className="mt-3 text-[22px] font-semibold tracking-tight">{lead.couple_name}</h2>
@@ -772,7 +772,7 @@ function LeadDrawer({
             )}
           </div>
 
-          <div className="mt-6 rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/12 via-transparent to-[#a855f7]/8 p-4">
+          <div className="mt-6 rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/12 via-transparent to-[#7F45DA]/8 p-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-3.5 w-3.5 text-[#a3b8ff]" />
               <span className="text-[11.5px] font-medium">AI insight</span>

@@ -7,7 +7,7 @@ import { getInvoiceWithPayments, type Invoice, type Payment } from "@/lib/financ
 import { Loader2, Printer, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/app/finance/invoices/$invoiceId")({
-  head: () => ({ meta: [{ title: "Print Invoice · Ryzion" }] }),
+  head: () => ({ meta: [{ title: "Print Invoice · Ryzion OS" }] }),
   component: PrintableInvoicePage,
 });
 

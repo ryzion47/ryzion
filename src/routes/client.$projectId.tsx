@@ -17,7 +17,7 @@ import {
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/client/$projectId")({
-  head: () => ({ meta: [{ title: "Client Portal · Ryzion" }] }),
+  head: () => ({ meta: [{ title: "Client Portal · Ryzion OS" }] }),
   component: ClientProjectPortalPage,
 });
 
@@ -165,7 +165,7 @@ function ClientProjectPortalPage() {
     <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-12">
       <div className="mx-auto max-w-6xl">
         {/* Whose studio this is. The client came here through the studio's own link, so the
-            studio is named above their event rather than Ryzion being named at all. */}
+            studio is named above their event rather than Ryzion OS being named at all. */}
         {studio?.name && (
           <div className="mb-6 flex items-center gap-2.5 border-b border-white/[0.07] pb-5">
             {studio.logoUrl ? (

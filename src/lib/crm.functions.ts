@@ -30,7 +30,7 @@ function cleanWeddingDate(dateStr: string | null | undefined): string | null {
 }
 
 const DEFAULT_STAGES = [
-  { name: "New Enquiry", color: "#5B7FFF", position: 0 },
+  { name: "New Enquiry", color: "#4A5BE0", position: 0 },
   { name: "Qualified", color: "#8B5CF6", position: 1 },
   { name: "Proposal Sent", color: "#EC4899", position: 2 },
   { name: "Negotiation", color: "#F59E0B", position: 3 },

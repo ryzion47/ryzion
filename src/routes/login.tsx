@@ -14,6 +14,6 @@ export const Route = createFileRoute("/login")({
       throw redirect({ href: `${loginUrl}/login${redirectParam}` });
     }
   },
-  head: () => ({ meta: [{ title: "Sign in · Ryzion" }] }),
+  head: () => ({ meta: [{ title: "Sign in · Ryzion OS" }] }),
   component: LoginPage,
 });

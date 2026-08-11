@@ -409,7 +409,7 @@ export function StoragePage() {
                 <div>
                   <div className="flex items-center gap-2 text-sm font-medium text-white">
                     <Cloud className="h-4 w-4 text-amber-400" />
-                    Ryzion Cloud Storage
+                    Ryzion OS Cloud Storage
                   </div>
                   <div className="mt-0.5 text-[11px] text-white/40">
                     Primary Studio Storage Quota (Galleries, Client Portals & Media)

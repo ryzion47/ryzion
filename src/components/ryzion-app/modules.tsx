@@ -37,7 +37,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 
 /* ============================================================
-   RYZION MODULE REGISTRY — Phase 2 (Wedding OS runtime gate)
+   RYZION OS MODULE REGISTRY — Phase 2 (Wedding OS runtime gate)
    ------------------------------------------------------------
    Single source of truth for workspace navigation. Every module
    declares:

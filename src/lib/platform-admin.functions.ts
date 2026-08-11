@@ -615,7 +615,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     await admin.from("notifications").insert({
       user_id: data.userId,
       title: `Subscription Updated: ${data.action.toUpperCase()}`,
-      message: `Your Ryzion subscription plan has been updated to ${newPlan}. Reason: ${data.reason}`,
+      message: `Your Ryzion OS subscription plan has been updated to ${newPlan}. Reason: ${data.reason}`,
       type: "subscription",
     });
 

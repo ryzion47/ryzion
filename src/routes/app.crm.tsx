@@ -13,7 +13,7 @@ function CRMPage() {
 export const Route = createFileRoute("/app/crm")({
   head: () => ({
     meta: [
-      { title: "CRM — Ryzion Studio" },
+      { title: "CRM — Ryzion OS Studio" },
       {
         name: "description",
         content:

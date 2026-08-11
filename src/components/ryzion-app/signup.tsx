@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { Sparkles, ShieldCheck, Mail, Lock, User, Briefcase, CheckCircle2 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { RyzionLogo } from "@/components/brand/logo";
 import { Route } from "@/routes/signup";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -255,7 +256,7 @@ export function SignUpPage() {
           console.warn("Could not set profile user_type at signup:", profErr.message);
         }
 
-        toast.success("Account created successfully! Welcome to Ryzion.");
+        toast.success("Account created successfully! Welcome to Ryzion OS.");
         window.location.href = "/app/welcome";
       } catch (err: any) {
         setError(err.message || "Registration failed.");
@@ -299,7 +300,7 @@ export function SignUpPage() {
         key: order.razorpayKeyId,
         amount: Math.round(order.amount * 100),
         currency: "INR",
-        name: "Ryzion Event OS",
+        name: "Ryzion OS",
         description: `${plan} Workspace Registration - ${billing}`,
         order_id: order.razorpayOrderId,
         handler: async function (response: any) {
@@ -336,7 +337,7 @@ export function SignUpPage() {
               toast.success("Registration completed! Please sign in.");
               navigate({ to: "/login" });
             } else {
-              toast.success("Workspace created successfully! Welcome to Ryzion.");
+              toast.success("Workspace created successfully! Welcome to Ryzion OS.");
               window.location.href = "/app";
             }
           } catch (err: any) {
@@ -350,7 +351,7 @@ export function SignUpPage() {
           contact: "",
         },
         theme: {
-          color: "#5B7FFF",
+          color: "#4A5BE0",
         },
       };
 
@@ -412,11 +413,11 @@ export function SignUpPage() {
             ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12 relative overflow-hidden flex items-center justify-center">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 relative overflow-hidden flex items-center justify-center">
       {/* Background decoration */}
       <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.08),transparent)]" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.07),transparent)]" />
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.08),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.07),transparent)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.01)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.01)_1px,transparent_1px)] bg-[size:60px_60px]" />
       </div>
 
@@ -430,13 +431,7 @@ export function SignUpPage() {
             className="lg:col-span-5 flex flex-col justify-between rounded-3xl border border-white/10 bg-white/[0.02] p-8 backdrop-blur-2xl space-y-8"
           >
             <div className="space-y-6">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
-                  R
-                </span>
-                <span className="font-semibold text-white">Ryzion</span>
-                <span className="text-white/40">· Event OS</span>
-              </div>
+              <RyzionLogo size={34} tone="dark" className="text-white" />
 
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">
@@ -538,10 +533,10 @@ export function SignUpPage() {
           >
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#5B7FFF]" /> Secure Checkout & Account
+                <ShieldCheck className="h-3.5 w-3.5 text-[#737FEA]" /> Secure Checkout & Account
                 Creation
               </div>
-              <Link to="/login" className="text-xs text-[#5B7FFF] hover:underline">
+              <Link to="/login" className="text-xs text-[#737FEA] hover:underline">
                 Sign in instead →
               </Link>
             </div>
@@ -595,7 +590,7 @@ export function SignUpPage() {
                       onChange={(e) => setFirstName(e.target.value)}
                       placeholder="Jane"
                       disabled={loading}
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                     />
                   </div>
                 </div>
@@ -612,7 +607,7 @@ export function SignUpPage() {
                       onChange={(e) => setLastName(e.target.value)}
                       placeholder="Doe"
                       disabled={loading}
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                     />
                   </div>
                 </div>
@@ -631,7 +626,7 @@ export function SignUpPage() {
                       onChange={(e) => setStudioName(e.target.value)}
                       placeholder="Epic Frames Photography"
                       disabled={loading}
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                     />
                   </div>
                 </div>
@@ -649,7 +644,7 @@ export function SignUpPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="jane@example.com"
                     disabled={loading}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                   />
                 </div>
               </div>
@@ -666,7 +661,7 @@ export function SignUpPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     disabled={loading}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#5B7FFF] focus:outline-none transition"
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                   />
                 </div>
               </div>
@@ -692,7 +687,7 @@ export function SignUpPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-[#5B7FFF] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2"
+                className="w-full rounded-xl bg-[#4A5BE0] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />

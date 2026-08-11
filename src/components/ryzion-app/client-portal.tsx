@@ -340,11 +340,11 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 pb-20">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 pb-20">
       {/* Background decoration */}
       <div className="pointer-events-none fixed inset-0 opacity-40">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.22),transparent)]" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.18),transparent)]" />
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.22),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.18),transparent)]" />
       </div>
 
       {/* Header Navigation */}
@@ -365,7 +365,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
             </span>
           )}
           <span className="font-semibold tracking-tight">
-            {branding?.name ? `${branding.name} · Client Workspace` : "Ryzion Client Workspace"}
+            {branding?.name ? `${branding.name} · Client Workspace` : "Ryzion OS Client Workspace"}
           </span>
         </div>
 
@@ -445,7 +445,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                 <select
                   value={featured?.id ?? ""}
                   onChange={(e) => setSelectedId(e.target.value)}
-                  className="appearance-none rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 pr-8 text-xs text-white outline-none focus:border-[#5B7FFF]/50"
+                  className="appearance-none rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 pr-8 text-xs text-white outline-none focus:border-[#4A5BE0]/50"
                 >
                   {upcoming?.map((u) => (
                     <option key={u.id} value={u.id} className="bg-[#141416]">
@@ -463,7 +463,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
             </div>
           )}
 
-          <div className="mb-8 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#5B7FFF]/15 via-purple-500/10 to-rose-400/10 p-8 backdrop-blur-xl">
+          <div className="mb-8 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#4A5BE0]/15 via-purple-500/10 to-rose-400/10 p-8 backdrop-blur-xl">
             <div className="flex flex-wrap items-end justify-between gap-6">
               <div>
                 <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] backdrop-blur">
@@ -545,7 +545,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                         initial={{ opacity: 0, x: -8 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: i * 0.04 }}
-                        className={`flex items-center gap-3 rounded-2xl border p-3 ${m.active ? "border-[#5B7FFF]/40 bg-[#5B7FFF]/10" : "border-white/5 bg-white/[0.02]"}`}
+                        className={`flex items-center gap-3 rounded-2xl border p-3 ${m.active ? "border-[#4A5BE0]/40 bg-[#4A5BE0]/10" : "border-white/5 bg-white/[0.02]"}`}
                       >
                         <span
                           className={`inline-flex h-6 w-6 items-center justify-center rounded-full ${m.done ? "bg-emerald-400 text-black" : m.active ? "text-white" : "border border-white/15 bg-black text-white/40"}`}
@@ -795,7 +795,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
           {/* Sticky Stats Header */}
           <div className="sticky top-[73px] z-20 mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#0a0a0b]/80 backdrop-blur-xl p-4 shadow-lg">
             <div className="flex items-center gap-3">
-              <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-[#5B7FFF]/10 border border-[#5B7FFF]/25 text-[11.5px] font-semibold text-[#5b7fff] tabular-nums">
+              <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-[#4A5BE0]/10 border border-[#4A5BE0]/25 text-[11.5px] font-semibold text-[#737FEA] tabular-nums">
                 {selectedPhotosCount} / {totalPhotosCount} Selected
               </span>
               <span className="text-xs text-white/40 hidden sm:inline">
