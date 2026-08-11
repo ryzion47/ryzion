@@ -5,8 +5,12 @@
   "description": "Cloudflare Worker serving private Backblaze B2 media for Ryzion.",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "predeploy": "node scripts/preflight.mjs",
+    "deploy": "wrangler deploy --env=\"\"",
+    "predeploy:prod": "node scripts/preflight.mjs production",
+    "deploy:prod": "wrangler deploy --env production",
     "tail": "wrangler tail",
+    "tail:prod": "wrangler tail --env production",
     "verify": "node verify.mjs"
   },
   "dependencies": {
