@@ -27,9 +27,9 @@ function TermsOfService() {
       <Section id="agreement" heading="1. The agreement">
         <p>
           These terms are between you (or the business you represent) and{" "}
-          <Fill>registered legal entity name</Fill> ("Ryzion OS", "we", "us"). By creating an
-          account or using the service you accept them. If you are agreeing on behalf of a business,
-          you confirm you have authority to bind it.
+          <Fill>your full legal name, trading as Ryzion OS</Fill> ("Ryzion OS", "we", "us"). By
+          creating an account or using the service you accept them. If you are agreeing on behalf of
+          a business, you confirm you have authority to bind it.
         </p>
         <p>
           If you do not accept these terms, do not use the service. Our{" "}

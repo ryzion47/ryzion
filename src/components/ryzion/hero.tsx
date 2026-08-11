@@ -1,5 +1,6 @@
 import { motion, useScroll, useTransform, useMotionValue, useSpring } from "motion/react";
 import { useEffect, useRef } from "react";
+import { getContactEmail } from "@/lib/env";
 import {
   Calendar,
   BarChart3,
@@ -92,16 +93,14 @@ export function Hero() {
           <MagneticButton href="/pricing" primary>
             Start Free →
           </MagneticButton>
-          <MagneticButton href="#demo">Book a Demo</MagneticButton>
-          <a
-            href="#demo"
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-[14px] text-black/60 hover:text-black transition-colors"
-          >
-            <span className="grid h-8 w-8 place-items-center rounded-full border border-black/15 bg-white/60">
-              ▶
-            </span>
-            Watch demo · 2 min
-          </a>
+          {/* Was href="#demo" — an anchor that does not exist on this page, so the
+              secondary CTA sat beside "Start Free" doing nothing. A mailto is a real
+              destination today; swap it for a booking page when there is one. */}
+          <MagneticButton href={`mailto:${getContactEmail()}?subject=Demo%20request`}>
+            Book a Demo
+          </MagneticButton>
+          {/* "Watch demo · 2 min" is gone rather than repointed: it promised a
+              two-minute video that does not exist. Put it back with the real URL. */}
         </motion.div>
 
         {/* Dashboard mockup */}

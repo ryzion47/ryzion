@@ -405,8 +405,9 @@ export function FinalCTA() {
             Start Free
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
           </a>
+          {/* Same dead #demo anchor as the hero — see the note there. */}
           <a
-            href="#demo"
+            href={`mailto:${getContactEmail()}?subject=Demo%20request`}
             className="rounded-full border border-white/20 bg-white/5 backdrop-blur px-7 py-3.5 text-[15px] font-medium text-white hover:bg-white/10 transition-colors"
           >
             Book a Demo
@@ -514,7 +515,9 @@ export function Footer() {
 
         <div className="mt-16 pt-8 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
           <div className="text-[12px] text-white/40">
-            © {new Date().getFullYear()} Ryzion OS, Inc. All rights reserved.
+            {/* No "Inc." — there is no incorporated entity, and claiming one on a
+                site that takes payments is not a cosmetic detail. */}
+            © {new Date().getFullYear()} Ryzion OS. All rights reserved.
           </div>
           <div className="flex items-center gap-4 text-[12px] text-white/50">
             {SOCIALS.filter((s) => s.href).map((s) => (
