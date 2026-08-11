@@ -21,3 +21,37 @@ MEDIA_CACHE_TTL = "86400"
 #   wrangler secret put B2_APPLICATION_KEY_ID
 #   wrangler secret put B2_APPLICATION_KEY
 #   wrangler secret put MEDIA_TOKEN_SECRET
+
+# ---------------------------------------------------------------------------
+# Production
+# ---------------------------------------------------------------------------
+# A SECOND Worker, not a promotion of the one above. Production lives in its own
+# Backblaze account, so it gets its own name, bucket, route and secrets — a dev
+# key must never be able to read the production bucket.
+#
+# Deploy with:  npx wrangler deploy --env production
+# Secrets are per-environment and do NOT inherit; set them with --env production
+# or the Worker deploys with none and returns 403 on every image.
+#
+# ROUTE COLLISION — resolve before deploying. The default (dev) worker above
+# already claims cdn.ryzionos.com/*, and Cloudflare will not bind the same
+# pattern twice. Decide which host each environment owns. The convention used
+# everywhere else in this project puts dev on a dev. prefix, which would mean
+# moving the block above to cdn.dev.ryzionos.com and leaving the apex to
+# production — that is a dev route change, so it needs a dev redeploy and a
+# matching CLOUDFLARE_CDN_URL update in the dev Vercel project.
+#
+# Fill the three values below from the PRODUCTION Backblaze account before the
+# first deploy. They are not secrets, which is why they belong here.
+[env.production]
+name = "ryzion-media-proxy-prod"
+
+[[env.production.routes]]
+pattern = "FILL_cdn_hostname/*"          # e.g. cdn.ryzionos.com, once dev has moved off it
+zone_name = "ryzionos.com"
+
+[env.production.vars]
+B2_ENDPOINT = "FILL_prod_b2_endpoint"    # e.g. https://s3.us-east-005.backblazeb2.com
+B2_REGION = "FILL_prod_b2_region"        # must match the endpoint's region
+B2_BUCKET = "FILL_prod_bucket_name"      # the production bucket, NOT ryzion-media-dev
+MEDIA_CACHE_TTL = "86400"
