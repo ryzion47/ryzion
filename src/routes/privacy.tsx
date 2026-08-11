@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -32,9 +32,9 @@ function PrivacyPolicy() {
           and guest portals, and published event sites.
         </p>
         <p>
-          Ryzion OS is a service operated by <Fill>your full legal name</Fill>, a sole proprietor
-          trading as Ryzion OS, based in <Fill>city, state, country</Fill>. That individual is the
-          data controller for the purposes described below.
+          Ryzion OS is a service operated by Riyazat Jaffar Kazarani, a sole proprietor trading as
+          Ryzion OS, based in Hyderabad, Telangana, India. That individual is the data controller
+          for the purposes described below.
         </p>
         <p>
           For privacy questions or to exercise any right described below, contact <ContactEmail />.
@@ -161,8 +161,8 @@ function PrivacyPolicy() {
         <p>
           Our providers may process data in countries other than your own. Where personal data
           protected by UK or EU law is transferred outside those jurisdictions, we rely on Standard
-          Contractual Clauses or another approved safeguard. Our primary hosting region is{" "}
-          <Fill>primary hosting region, e.g. Asia South (Mumbai)</Fill>.
+          Contractual Clauses or another approved safeguard. Our primary hosting region is Asia
+          South (Mumbai), ap-south-1.
         </p>
       </Section>
 
@@ -170,21 +170,19 @@ function PrivacyPolicy() {
         <ul>
           <li>
             <strong>Account and workspace data</strong> — for as long as your account is open. After
-            closure we delete or irreversibly anonymise it within{" "}
-            <Fill>retention window after account closure, e.g. 90 days</Fill>, except where we must
-            keep records longer by law.
+            closure we delete or irreversibly anonymise it within 90 days, except where we must keep
+            records longer by law.
           </li>
           <li>
             <strong>Billing and tax records</strong> — retained for the period required by
-            applicable tax law in <Fill>country you are tax-resident in</Fill>.
+            applicable tax law in India.
           </li>
           <li>
-            <strong>Security and audit logs</strong> — retained for{" "}
-            <Fill>log retention period, e.g. 12 months</Fill>.
+            <strong>Security and audit logs</strong> — retained for 12 months.
           </li>
           <li>
             <strong>Backups</strong> — deleted content persists in encrypted backups until they
-            expire on their normal cycle, within <Fill>backup retention period, e.g. 35 days</Fill>.
+            expire on their normal cycle, within 7 days.
           </li>
         </ul>
       </Section>
@@ -197,9 +195,8 @@ function PrivacyPolicy() {
           workspace settings.
         </p>
         <p>
-          To make a request, contact <ContactEmail />. We respond within{" "}
-          <Fill>statutory response window, e.g. 30 days</Fill>. If you are unhappy with our
-          response, you may complain to your local data protection authority.
+          To make a request, contact <ContactEmail />. We respond within 30 days. If you are unhappy
+          with our response, you may complain to your local data protection authority.
         </p>
         <p>
           Where the data concerns you as a client or guest of a business using Ryzion OS, that
@@ -228,8 +225,8 @@ function PrivacyPolicy() {
       <Section id="children" heading="12. Children">
         <p>
           Ryzion OS is a business tool and is not directed at children. We do not knowingly collect
-          personal data from anyone under <Fill>minimum age, e.g. 18</Fill>. If you believe a child
-          has provided us data, contact us and we will delete it.
+          personal data from anyone under 18. If you believe a child has provided us data, contact
+          us and we will delete it.
         </p>
       </Section>
 
@@ -242,9 +239,9 @@ function PrivacyPolicy() {
 
       <Section id="contact" heading="14. Contact">
         <p>
-          <Fill>your full legal name, trading as Ryzion OS</Fill>
+          Riyazat Jaffar Kazarani, trading as Ryzion OS
           <br />
-          <Fill>business contact address</Fill>
+          Hyderabad, Telangana, India
           <br />
           <ContactEmail />
         </p>

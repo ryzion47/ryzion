@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -27,9 +27,8 @@ function Dpa() {
       <Section id="scope" heading="1. Scope and roles">
         <p>
           This addendum forms part of the <a href="/terms">Terms of Service</a> between you
-          ("Customer") and <Fill>your full legal name, trading as Ryzion OS</Fill> ("Ryzion OS").
-          Where it conflicts with those terms on the subject of data protection, this addendum
-          prevails.
+          ("Customer") and Riyazat Jaffar Kazarani, trading as Ryzion OS ("Ryzion OS"). Where it
+          conflicts with those terms on the subject of data protection, this addendum prevails.
         </p>
         <p>
           For workspace content, the Customer is the <strong>controller</strong> and Ryzion OS is
@@ -110,9 +109,8 @@ function Dpa() {
         </p>
         <p>
           A current list of sub-processors is available on request from <ContactEmail />. Ryzion OS
-          will give at least <Fill>sub-processor change notice period, e.g. 30 days</Fill> notice
-          before adding or replacing one, during which the Customer may object on reasonable data
-          protection grounds.
+          will give at least 30 days notice before adding or replacing one, during which the
+          Customer may object on reasonable data protection grounds.
         </p>
       </Section>
 
@@ -130,10 +128,9 @@ function Dpa() {
         <p>
           Ryzion OS will make available the information reasonably necessary to demonstrate
           compliance with this addendum, and will allow for and contribute to audits conducted by
-          the Customer or an independent auditor it mandates. Audits are limited to{" "}
-          <Fill>audit frequency, e.g. once per year</Fill> unless required by a supervisory
-          authority, must be requested with reasonable notice, and must not unreasonably disrupt the
-          service.
+          the Customer or an independent auditor it mandates. Audits are limited to once per year
+          unless required by a supervisory authority, must be requested with reasonable notice, and
+          must not unreasonably disrupt the service.
         </p>
       </Section>
 
