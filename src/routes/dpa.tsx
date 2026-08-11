@@ -27,8 +27,9 @@ function Dpa() {
       <Section id="scope" heading="1. Scope and roles">
         <p>
           This addendum forms part of the <a href="/terms">Terms of Service</a> between you
-          ("Customer") and <Fill>registered legal entity name</Fill> ("Ryzion OS"). Where it
-          conflicts with those terms on the subject of data protection, this addendum prevails.
+          ("Customer") and <Fill>your full legal name, trading as Ryzion OS</Fill> ("Ryzion OS").
+          Where it conflicts with those terms on the subject of data protection, this addendum
+          prevails.
         </p>
         <p>
           For workspace content, the Customer is the <strong>controller</strong> and Ryzion OS is

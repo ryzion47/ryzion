@@ -32,10 +32,9 @@ function PrivacyPolicy() {
           and guest portals, and published event sites.
         </p>
         <p>
-          The data controller is <Fill>registered legal entity name</Fill>, a company registered in{" "}
-          <Fill>country of incorporation</Fill> under company number{" "}
-          <Fill>company registration number</Fill>, with its registered office at{" "}
-          <Fill>registered office address</Fill>.
+          Ryzion OS is a service operated by <Fill>your full legal name</Fill>, a sole proprietor
+          trading as Ryzion OS, based in <Fill>city, state, country</Fill>. That individual is the
+          data controller for the purposes described below.
         </p>
         <p>
           For privacy questions or to exercise any right described below, contact <ContactEmail />.
@@ -177,7 +176,7 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>Billing and tax records</strong> — retained for the period required by
-            applicable tax law in <Fill>country of incorporation</Fill>.
+            applicable tax law in <Fill>country you are tax-resident in</Fill>.
           </li>
           <li>
             <strong>Security and audit logs</strong> — retained for{" "}
@@ -243,9 +242,9 @@ function PrivacyPolicy() {
 
       <Section id="contact" heading="14. Contact">
         <p>
-          <Fill>registered legal entity name</Fill>
+          <Fill>your full legal name, trading as Ryzion OS</Fill>
           <br />
-          <Fill>registered office address</Fill>
+          <Fill>business contact address</Fill>
           <br />
           <ContactEmail />
         </p>
