@@ -6,13 +6,16 @@ compatibility_date = "2026-08-10"
 # Its target no longer matters — the Worker constructs the B2 URL itself and never forwards the
 # incoming request — but Cloudflare still requires a record to attach a route to.
 #
-# Moved off cdn.ryzionos.com so production can have it: this Worker serves the DEV bucket, and
+# Single-label host on purpose: Cloudflare Universal SSL on the free plan covers
+# ryzionos.com and *.ryzionos.com only. cdn.dev.ryzionos.com is two labels deep,
+# has no certificate, and fails the TLS handshake before a request is made —
+# multi-level wildcards need Advanced Certificate Manager. Moved off cdn.ryzionos.com so production can have it: this Worker serves the DEV bucket, and
 # it was answering on the hostname customers will hit. Deploying this change needs
-# cdn.dev.ryzionos.com created as a proxied record FIRST, then CLOUDFLARE_CDN_URL updated in
+# cdn-dev.ryzionos.com created as a proxied record FIRST, then CLOUDFLARE_CDN_URL updated in
 # the dev Vercel project — the app builds media URLs from that variable at read time, so dev
 # galleries keep resolving against whichever host it names.
 [[routes]]
-pattern = "cdn.dev.ryzionos.com/*"
+pattern = "cdn-dev.ryzionos.com/*"
 zone_name = "ryzionos.com"
 
 # Non-secret configuration. The two keys are NOT here on purpose; they are set with
@@ -42,7 +45,7 @@ MEDIA_CACHE_TTL = "86400"
 # ORDER MATTERS. cdn.ryzionos.com is claimed by the dev Worker until the block
 # above is redeployed — Cloudflare will not bind one pattern to two Workers, so
 # deploying this first either fails or takes the route and breaks dev media.
-# Redeploy dev onto cdn.dev.ryzionos.com first, then deploy this.
+# Redeploy dev onto cdn-dev.ryzionos.com first, then deploy this.
 #
 # Fill the three B2 values below from the PRODUCTION Backblaze account before the
 # first deploy. They are not secrets, which is why they belong here.
