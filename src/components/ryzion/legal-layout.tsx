@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Nav } from "./nav";
 import { Footer } from "./rest";
+import { getContactEmail } from "@/lib/env";
 
 /**
  * Shared chrome for the policy pages (/privacy, /terms, /security, /dpa).
@@ -21,6 +22,15 @@ export function Fill({ children }: { children: ReactNode }) {
       [FILL: {children}]
     </mark>
   );
+}
+
+/**
+ * The company mailbox, as a live link. Policies name a real, monitored inbox
+ * rather than role addresses like privacy@ or security@ that would bounce.
+ */
+export function ContactEmail() {
+  const email = getContactEmail();
+  return <a href={`mailto:${email}`}>{email}</a>;
 }
 
 export function LegalPage({

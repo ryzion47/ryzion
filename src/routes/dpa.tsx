@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -108,10 +108,10 @@ function Dpa() {
           less protective than this addendum, and remains liable for their performance.
         </p>
         <p>
-          A current list of sub-processors is available on request from{" "}
-          <Fill>privacy contact email</Fill>. Ryzion OS will give at least{" "}
-          <Fill>sub-processor change notice period, e.g. 30 days</Fill> notice before adding or
-          replacing one, during which the Customer may object on reasonable data protection grounds.
+          A current list of sub-processors is available on request from <ContactEmail />. Ryzion OS
+          will give at least <Fill>sub-processor change notice period, e.g. 30 days</Fill> notice
+          before adding or replacing one, during which the Customer may object on reasonable data
+          protection grounds.
         </p>
       </Section>
 
@@ -140,7 +140,7 @@ function Dpa() {
         <p>
           This addendum takes effect automatically for Customers subject to GDPR, UK GDPR or a
           comparable regime, on acceptance of the Terms of Service. A countersigned copy for
-          procurement purposes can be requested from <Fill>legal contact email</Fill>.
+          procurement purposes can be requested from <ContactEmail />.
         </p>
       </Section>
     </LegalPage>

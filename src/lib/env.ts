@@ -70,14 +70,14 @@ export const LEGACY_BASE_DOMAINS = ["ryzion.site"] as const;
  * The registrable domain, with any environment prefix stripped:
  * `dev.ryzionos.com` -> `ryzionos.com`.
  *
- * For things that belong to the company rather than the environment — the sales mailbox
+ * For things that belong to the company rather than the environment — the contact mailbox
  * being the one that matters. Deriving those straight from VITE_BASE_DOMAIN produces
- * `sales@dev.ryzionos.com`, an address nobody reads, on the paywall of a customer who is
+ * `hello@dev.ryzionos.com`, an address nobody reads, on the paywall of a customer who is
  * actively trying to pay.
  *
  * The unconfigured fallback is the *current* domain, not the legacy one. It used to be
- * `ryzion.site`, which meant a missing VITE_BASE_DOMAIN silently advertised
- * `sales@ryzion.site` in the footer and on the trial paywall. ryzion.site now only 301s
+ * `ryzion.site`, which meant a missing VITE_BASE_DOMAIN silently advertised a mailbox on
+ * the retired domain in the footer and on the trial paywall. ryzion.site now only 301s
  * to ryzionos.com, and a redirect does nothing for email — mail to that address depends
  * on MX records for a domain being retired. Wrong-but-reachable beats wrong-and-bouncing.
  * `LEGACY_BASE_DOMAINS` is unaffected: the old domain remains a valid redirect target,
@@ -87,6 +87,19 @@ export function getRootDomain(): string {
   const base = getConfiguredBaseDomain() ?? "ryzionos.com";
   const parts = base.split(".");
   return parts.length > 2 ? parts.slice(-2).join(".") : base;
+}
+
+/**
+ * The one mailbox that exists. Sales, support, privacy, security and legal all
+ * land here, so everything customer-facing points at the same place rather than
+ * inventing role addresses (`privacy@`, `security@`) that nobody receives — a
+ * policy naming an unmonitored address is worse than one naming a real inbox.
+ *
+ * Built on getRootDomain() so it stays `hello@ryzionos.com` on dev, rather than
+ * `hello@dev.ryzionos.com`.
+ */
+export function getContactEmail(): string {
+  return `hello@${getRootDomain()}`;
 }
 
 // Validate Supabase environment variables on startup.

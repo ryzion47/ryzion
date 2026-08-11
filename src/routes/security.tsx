@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -90,11 +90,10 @@ function SecurityOverview() {
 
       <Section id="reporting" heading="Reporting a vulnerability">
         <p>
-          If you believe you have found a security issue, please report it to{" "}
-          <Fill>security contact email</Fill> before disclosing it publicly. Include enough detail
-          to reproduce the issue. We aim to acknowledge reports within{" "}
-          <Fill>acknowledgement window, e.g. 3 business days</Fill> and will keep you updated while
-          we investigate.
+          If you believe you have found a security issue, please report it to <ContactEmail />{" "}
+          before disclosing it publicly. Include enough detail to reproduce the issue. We aim to
+          acknowledge reports within <Fill>acknowledgement window, e.g. 3 business days</Fill> and
+          will keep you updated while we investigate.
         </p>
         <p>
           We ask that you avoid privacy violations, data destruction, and any disruption to the

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -41,7 +41,7 @@ function TermsOfService() {
         <p>
           You must provide accurate registration details and keep them current. You are responsible
           for your account credentials and for everything done under your account. Tell us promptly
-          at <Fill>support contact email</Fill> if you suspect unauthorised access.
+          at <ContactEmail /> if you suspect unauthorised access.
         </p>
         <p>
           You must be at least <Fill>minimum age, e.g. 18</Fill> and legally able to enter a
@@ -244,7 +244,7 @@ function TermsOfService() {
           may assign it in connection with a merger, acquisition or sale of assets.
         </p>
         <p>
-          Questions about these terms: <Fill>legal contact email</Fill>.
+          Questions about these terms: <ContactEmail />.
         </p>
       </Section>
     </LegalPage>

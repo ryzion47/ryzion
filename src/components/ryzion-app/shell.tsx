@@ -16,7 +16,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
 import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
-import { getRootDomain } from "@/lib/env";
+import { getContactEmail } from "@/lib/env";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
@@ -602,9 +602,11 @@ export function Layout({
     });
   };
 
-  // Root domain, not the environment's base — the sales mailbox lives on the apex, so
-  // deriving it from VITE_BASE_DOMAIN gives sales@dev.ryzionos.com on dev.
-  const salesAddress = `sales@${getRootDomain()}`;
+  // The company mailbox, which lives on the apex — deriving it from
+  // VITE_BASE_DOMAIN would give an address on dev.ryzionos.com. This used to be
+  // sales@, a role address with no mailbox behind it, on the one screen where a
+  // customer is actively trying to pay us.
+  const salesAddress = getContactEmail();
 
   const isBuilderPath = path === "/invitations/builder";
 

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Check, Plus, Minus, Star, ArrowRight } from "lucide-react";
 import { SectionEyebrow, SectionHeadline } from "./sections";
 import { RyzionLogo } from "@/components/brand/logo";
-import { getRootDomain } from "@/lib/env";
+import { getContactEmail } from "@/lib/env";
 
 /* ---------- Analytics ---------- */
 export function Analytics() {
@@ -455,7 +455,7 @@ export function Footer() {
       items: [
         { label: "FAQ", href: "/#resources" },
         { label: "System status", href: "/status" },
-        { label: "Contact sales", href: `mailto:sales@${getRootDomain()}` },
+        { label: "Contact us", href: `mailto:${getContactEmail()}` },
       ],
     },
     {

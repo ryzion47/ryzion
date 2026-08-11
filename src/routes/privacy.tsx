@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-11";
 
@@ -38,8 +38,7 @@ function PrivacyPolicy() {
           <Fill>registered office address</Fill>.
         </p>
         <p>
-          For privacy questions or to exercise any right described below, contact{" "}
-          <Fill>privacy contact email</Fill>.
+          For privacy questions or to exercise any right described below, contact <ContactEmail />.
         </p>
       </Section>
 
@@ -141,7 +140,7 @@ function PrivacyPolicy() {
             storage, content delivery, database, email, SMS, payment and analytics providers to run
             the service. They act on our instructions under written contracts, may process data only
             for the purposes we specify, and may not use it for their own ends. A current list of
-            our sub-processors is available on request at <Fill>privacy contact email</Fill>.
+            our sub-processors is available on request at <ContactEmail />.
           </li>
           <li>
             <strong>Within your workspace.</strong> Content is visible to the team members, clients
@@ -199,7 +198,7 @@ function PrivacyPolicy() {
           workspace settings.
         </p>
         <p>
-          To make a request, contact <Fill>privacy contact email</Fill>. We respond within{" "}
+          To make a request, contact <ContactEmail />. We respond within{" "}
           <Fill>statutory response window, e.g. 30 days</Fill>. If you are unhappy with our
           response, you may complain to your local data protection authority.
         </p>
@@ -248,7 +247,7 @@ function PrivacyPolicy() {
           <br />
           <Fill>registered office address</Fill>
           <br />
-          <Fill>privacy contact email</Fill>
+          <ContactEmail />
         </p>
       </Section>
     </LegalPage>
