@@ -14,6 +14,7 @@ import { reportError } from "../lib/error-reporting";
 import { EnvBanner } from "../components/env-banner";
 import { Toaster } from "../components/ui/sonner";
 import { getHostname, detectDomainContext } from "../lib/domain";
+import { getRootDomain } from "../lib/env";
 import { getRequestHost } from "../lib/auth.functions";
 
 function NotFoundComponent() {
@@ -100,6 +101,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     const host = context?.host || getHostname();
     const domainContext = detectDomainContext(host);
 
+    // og:image must be absolute — crawlers do not resolve relative paths, and a
+    // relative one silently yields no card at all. Prefer the real request host
+    // so a link shared from dev previews dev.
+    //
+    // Deliberately NOT derived from `host` above: getHostname() falls back to
+    // LEGACY_DEFAULT_BASE when VITE_BASE_DOMAIN is unset, which still resolves to
+    // the retired ryzion.site — that fallback put the old domain into og:image on
+    // every unconfigured render. A stale card is not a visible failure, so it
+    // would have gone unnoticed. Fall back to the canonical apex instead.
+    const ogOrigin = context?.host ? `https://${context.host}` : `https://${getRootDomain()}`;
+
     let title = "Ryzion OS — AI-powered CRM & Event Management Platform";
     let description =
       "Ryzion OS is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
@@ -143,7 +155,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
         { property: "og:site_name", content: "Ryzion OS" },
+        { property: "og:image", content: `${ogOrigin}/og.png` },
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
+        { property: "og:image:type", content: "image/png" },
+        {
+          property: "og:image:alt",
+          content: "Ryzion OS — one platform for every event business",
+        },
+        // summary_large_image was already declared but had no image to show, so
+        // every share rendered as a bare link.
         { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:image", content: `${ogOrigin}/og.png` },
         { name: "theme-color", content: "#4A5BE0" },
       ],
       links: [
