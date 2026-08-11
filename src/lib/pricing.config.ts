@@ -285,3 +285,33 @@ export const ADDONS: AddonConfig[] = [
   },
   { id: "ai", name: "AI credits", isUsageBased: true, type: "usage", displayPrice: "Usage Based" },
 ];
+
+/**
+ * Plan ordering, for "this needs at least X" checks.
+ *
+ * The ladder is FREE → CREATOR → STUDIO → GROWTH → ENTERPRISE. `STARTER` and `PREMIUM` are
+ * the one-time personal invitation plans, not rungs on the business ladder — they are
+ * deliberately absent, and an unknown key ranks as 0 so a plan this table has never heard of
+ * is treated as the least privileged rather than the most.
+ */
+export const BUSINESS_PLAN_RANK: Record<string, number> = {
+  FREE: 0,
+  CREATOR: 1,
+  STUDIO: 2,
+  GROWTH: 3,
+  ENTERPRISE: 4,
+};
+
+export function planRank(plan: string | null | undefined): number {
+  if (!plan) return 0;
+  return BUSINESS_PLAN_RANK[plan.toUpperCase()] ?? 0;
+}
+
+/** True when `current` is at or above `required` on the business ladder. */
+export function planMeetsMinimum(
+  current: string | null | undefined,
+  required: string | null | undefined,
+): boolean {
+  if (!required) return true;
+  return planRank(current) >= planRank(required);
+}

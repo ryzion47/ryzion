@@ -24,7 +24,7 @@ import {
   signAssetUrl,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
+import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -56,6 +56,7 @@ export function GalleryPage() {
   const _delAsset = useServerFn(deleteAsset);
   const _requestUploadUrl = useServerFn(requestUploadUrl);
   const _finalizeUpload = useServerFn(finalizeUpload);
+  const _processDerivatives = useServerFn(processDerivativesNow);
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -142,6 +143,16 @@ export function GalleryPage() {
             },
           });
 
+          // A rejected intent (402 for quota or a missing storage plan) resolves without an
+          // assetId rather than rejecting, so check before using it — otherwise the failure
+          // surfaces as a zod complaint about `assetId` several steps later.
+          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
+            throw new Error(
+              (uploadRes as { message?: string })?.message ??
+                "NO_STORAGE_PLAN: the storage plan rejected this upload.",
+            );
+          }
+
           // 2. Direct upload to B2 / storage provider
           const putRes = await fetch(uploadRes.uploadUrl, {
             method: "PUT",
@@ -181,6 +192,14 @@ export function GalleryPage() {
         }
       }
       await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
+
+      // Same reason as the project photos tab: finalizeUpload queues the derivative jobs
+      // but nothing renders them until a worker runs, and the cron is daily on a Hobby
+      // plan. Fire-and-forget — if it fails or the rate limit trips, the jobs simply wait
+      // for the scheduled drain.
+      void _processDerivatives({ data: { limit: 9 } })
+        .then(() => refreshAssets(activeAlbum?.id ?? null))
+        .catch(() => {});
     } finally {
       setUploading(0);
       if (fileRef.current) fileRef.current.value = "";

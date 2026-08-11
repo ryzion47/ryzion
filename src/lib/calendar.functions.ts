@@ -81,7 +81,7 @@ export const createEvent = createServerFn({ method: "POST" })
         ends_at: data.ends_at ?? null,
         all_day: data.all_day ?? false,
         location: data.location ?? null,
-        color: data.color ?? "#5B7FFF",
+        color: data.color ?? "#4A5BE0",
         project_id: data.project_id ?? null,
       })
       .select("*")

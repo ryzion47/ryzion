@@ -84,7 +84,11 @@ async function handle() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const results: Array<{ email: string; role: string; status: string }> = [];
 
-  const { data: list } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 });
+  // Every page, not the first 200 — otherwise re-seeding a project that has
+  // grown past the boundary stops recognising the demo accounts it created and
+  // tries to create them again.
+  const { listAllAuthUsers } = await import("@/lib/auth-users.server");
+  const list = { users: await listAllAuthUsers(supabaseAdmin) };
 
   // 1. Create or update the shared studio organization first
   // Find owner user first to set as creator
@@ -166,7 +170,7 @@ async function handle() {
 
   // Seed default stages
   const DEFAULT_STAGES = [
-    { name: "New Enquiry", color: "#5B7FFF", position: 0, is_won: false, is_lost: false },
+    { name: "New Enquiry", color: "#4A5BE0", position: 0, is_won: false, is_lost: false },
     { name: "Qualified", color: "#8B5CF6", position: 1, is_won: false, is_lost: false },
     { name: "Proposal Sent", color: "#EC4899", position: 2, is_won: false, is_lost: false },
     { name: "Negotiation", color: "#F59E0B", position: 3, is_won: false, is_lost: false },
@@ -198,9 +202,11 @@ async function handle() {
 
   // 3. Register and configure all the seeded users
   for (const u of USERS) {
-    let existing = list?.users?.find((x) => x.email?.toLowerCase() === u.email);
+    // Only the id is used below, and the two sources for it (the listing and a
+    // freshly created user) have different shapes — so narrow to the id here.
+    let userId = list.users.find((x) => x.email?.toLowerCase() === u.email)?.id;
 
-    if (!existing) {
+    if (!userId) {
       const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
         email: u.email,
         password: u.password,
@@ -211,17 +217,17 @@ async function handle() {
         results.push({ email: u.email, role: u.role, status: `error: ${error.message}` });
         continue;
       }
-      existing = created.user!;
+      userId = created.user!.id;
     } else {
       // Ensure password matches spec
-      await supabaseAdmin.auth.admin.updateUserById(existing.id, { password: u.password });
+      await supabaseAdmin.auth.admin.updateUserById(userId, { password: u.password });
     }
 
     const isStudioMember = u.email !== "admin@eternalinvite.com" && u.email !== "couple@demo.com";
 
     // Set profile info (using upsert on primary key 'id' which always works)
     await supabaseAdmin.from("profiles").upsert({
-      id: existing.id,
+      id: userId,
       email: u.email,
       full_name: u.full_name,
       studio: isStudioMember ? "Lens & Light Studios" : u.studio,
@@ -234,12 +240,12 @@ async function handle() {
     const { data: hasRole } = await supabaseAdmin
       .from("user_roles")
       .select("role")
-      .eq("user_id", existing.id)
+      .eq("user_id", userId)
       .eq("role", u.role)
       .maybeSingle();
 
     if (!hasRole) {
-      await supabaseAdmin.from("user_roles").insert({ user_id: existing.id, role: u.role });
+      await supabaseAdmin.from("user_roles").insert({ user_id: userId, role: u.role });
     }
 
     // Link Studio users as organization members
@@ -255,13 +261,13 @@ async function handle() {
         .from("organization_members")
         .select("id")
         .eq("organization_id", org.id)
-        .eq("user_id", existing.id)
+        .eq("user_id", userId)
         .maybeSingle();
 
       if (!hasMem) {
         await supabaseAdmin.from("organization_members").insert({
           organization_id: org.id,
-          user_id: existing.id,
+          user_id: userId,
           role: orgRole,
           accepted_at: new Date().toISOString(),
         });

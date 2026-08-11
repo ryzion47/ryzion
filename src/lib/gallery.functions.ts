@@ -195,9 +195,8 @@ export const signAssetUrl = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!asset) return { url: null as string | null };
 
-    const derivatives = (asset.derivatives ?? {}) as Record<string, string | undefined>;
-    const objectPath =
-      data.variant === "original" ? asset.path : (derivatives[data.variant] ?? asset.path);
+    const { resolveVariantPath } = await import("../storage/provider");
+    const objectPath = resolveVariantPath(asset.path, asset.derivatives, data.variant);
 
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();

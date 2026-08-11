@@ -28,10 +28,10 @@ export const Route = createFileRoute("/$public_slug")({
   },
   head: ({ params }) => ({
     meta: [
-      { title: `${params.public_slug} — Wedding Invitation | Ryzion` },
+      { title: `${params.public_slug} — Wedding Invitation | Ryzion OS` },
       {
         name: "description",
-        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion.`,
+        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion OS.`,
       },
       {
         property: "og:title",
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/$public_slug")({
       },
       {
         property: "og:description",
-        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion.`,
+        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion OS.`,
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -108,7 +108,7 @@ function PublicWeddingPage() {
               to="/"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
             >
-              Go to Ryzion <ArrowRight className="h-4 w-4" />
+              Go to Ryzion OS <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -134,7 +134,7 @@ function PublicWeddingPage() {
               to="/"
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/5"
             >
-              Visit Ryzion
+              Visit Ryzion OS
             </Link>
           </div>
         </div>

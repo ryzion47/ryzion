@@ -16,7 +16,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
 import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
-import { getRootDomain } from "@/lib/env";
+import { getContactEmail } from "@/lib/env";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
@@ -602,9 +602,11 @@ export function Layout({
     });
   };
 
-  // Root domain, not the environment's base — the sales mailbox lives on the apex, so
-  // deriving it from VITE_BASE_DOMAIN gives sales@dev.ryzionos.com on dev.
-  const salesAddress = `sales@${getRootDomain()}`;
+  // The company mailbox, which lives on the apex — deriving it from
+  // VITE_BASE_DOMAIN would give an address on dev.ryzionos.com. This used to be
+  // sales@, a role address with no mailbox behind it, on the one screen where a
+  // customer is actively trying to pay us.
+  const salesAddress = getContactEmail();
 
   const isBuilderPath = path === "/invitations/builder";
 
@@ -691,7 +693,7 @@ export function Layout({
                         Sign Out
                       </button>
                       <a
-                        href={`mailto:${salesAddress}?subject=Ryzion workspace activation - ${user?.email}&body=Hello Ryzion team,%0A%0AI could not complete checkout for my expired trial.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})`}
+                        href={`mailto:${salesAddress}?subject=Ryzion OS workspace activation - ${user?.email}&body=Hello Ryzion OS team,%0A%0AI could not complete checkout for my expired trial.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})`}
                         className="text-[11px] text-white/35 hover:text-white/60 underline underline-offset-4 transition"
                       >
                         Trouble paying? Contact {salesAddress}
@@ -985,14 +987,14 @@ function Sidebar({ activePath }: { activePath: string }) {
           className="w-full flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.04] transition"
         >
           <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
-            <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#a855f7_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
+            <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#7F45DA_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
             <span className="relative text-white text-[14px] font-black tracking-tighter">
               {(activeOrg?.name ?? "R").slice(0, 1).toUpperCase()}
             </span>
           </div>
           <div className="min-w-0 flex-1 text-left">
             <div className="text-[13.5px] font-semibold tracking-tight truncate">
-              {activeOrg?.name ?? "Ryzion Studio"}
+              {activeOrg?.name ?? "Ryzion OS Studio"}
             </div>
             <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
               {activeOrg?.role ?? role ?? "…"}
@@ -1211,7 +1213,7 @@ function Sidebar({ activePath }: { activePath: string }) {
           )}
         </AnimatePresence>
 
-        <div className="rounded-2xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/15 via-transparent to-[#a855f7]/10 p-3">
+        <div className="rounded-2xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/15 via-transparent to-[#7F45DA]/10 p-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 text-[#a3b8ff]" />
             <span className="text-[11.5px] font-medium">Ryzion AI Pro</span>
@@ -1395,7 +1397,7 @@ function NotificationsMenu({ user }: { user: any }) {
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
-                  className="text-[10px] text-[#8FA7FF] hover:text-[#a855f7] transition-colors"
+                  className="text-[10px] text-[#9BA5F4] hover:text-[#A66EE8] transition-colors"
                 >
                   Mark all as read
                 </button>
@@ -1465,12 +1467,12 @@ function UserChip() {
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 hover:bg-white/5"
       >
-        <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[var(--op-brand)] to-[#a855f7] ring-2 ring-white/10 grid place-items-center text-[11px] font-semibold">
+        <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[var(--op-brand)] to-[#7F45DA] ring-2 ring-white/10 grid place-items-center text-[11px] font-semibold">
           {user.initials}
         </span>
         <span className="hidden md:flex flex-col items-start leading-tight">
           <span className="text-[12px] text-white/90">{user.full_name}</span>
-          <span className="text-[10px] uppercase tracking-widest text-[#8FA7FF]">{user.role}</span>
+          <span className="text-[10px] uppercase tracking-widest text-[#9BA5F4]">{user.role}</span>
         </span>
       </button>
       {open && (
@@ -1478,7 +1480,7 @@ function UserChip() {
           <div className="px-3 py-2">
             <div className="text-[12px] font-medium text-white/90">{user.full_name}</div>
             <div className="text-[11px] text-white/40">{user.email}</div>
-            <div className="mt-1.5 inline-flex rounded bg-[var(--op-brand)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8FA7FF]">
+            <div className="mt-1.5 inline-flex rounded bg-[var(--op-brand)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9BA5F4]">
               {user.role}
             </div>
           </div>
@@ -1520,7 +1522,7 @@ function DashboardContent() {
         name: "Proposal",
         count: 0,
         value: "₹0.0L",
-        tone: "from-[#a855f7]/25",
+        tone: "from-[#7F45DA]/25",
         rawItems: [] as any[],
       },
       { name: "Won", count: 0, value: "₹0.0L", tone: "from-emerald-500/25", rawItems: [] as any[] },
@@ -1628,7 +1630,7 @@ function DashboardContent() {
             name: "Proposal",
             count: 0,
             value: 0,
-            tone: "from-[#a855f7]/25",
+            tone: "from-[#7F45DA]/25",
             rawItems: [] as any[],
           },
           { name: "Won", count: 0, value: 0, tone: "from-emerald-500/25", rawItems: [] as any[] },
@@ -1957,7 +1959,7 @@ function DashboardContent() {
                           <tr key={i} className="hover:bg-white/[0.03] transition group">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2.5">
-                                <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#a855f7]/40 ring-1 ring-white/10" />
+                                <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#7F45DA]/40 ring-1 ring-white/10" />
                                 <span className="text-white/90">{p.name}</span>
                               </div>
                             </td>
@@ -2009,7 +2011,7 @@ function DashboardContent() {
 
             {/* AI + storage */}
             <Card className="col-span-12 lg:col-span-4 relative overflow-hidden">
-              <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]" />
+              <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]" />
               <CardHeader eyebrow="AI Copilot" title="Today's brief" />
               <p className="text-[13px] leading-relaxed text-white/70">
                 {stats.shootsCount > 0
@@ -2035,7 +2037,7 @@ function DashboardContent() {
                     initial={{ width: 0 }}
                     animate={{ width: stats.storageBytes > 0 ? "40%" : "0%" }}
                     transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#a855f7]"
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#7F45DA]"
                   />
                 </div>
               </div>
@@ -2151,11 +2153,11 @@ function Kpi({
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-2 h-10 w-full">
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#5B7FFF" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#5B7FFF" stopOpacity="0" />
+            <stop offset="0%" stopColor="#4A5BE0" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#4A5BE0" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <polyline points={points} fill="none" stroke="#5B7FFF" strokeWidth="1.5" />
+        <polyline points={points} fill="none" stroke="#4A5BE0" strokeWidth="1.5" />
         <polygon points={`0,100 ${points} 100,100`} fill={`url(#${gid})`} />
       </svg>
     </Card>

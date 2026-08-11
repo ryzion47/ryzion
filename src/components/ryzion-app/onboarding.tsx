@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "@tanstack/react-router";
+import { RyzionLogo } from "@/components/brand/logo";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Camera,
@@ -338,12 +339,7 @@ export function OnboardingWizard() {
         <div className="mx-auto max-w-3xl px-6 py-10 md:py-16">
           {/* Header */}
           <div className="mb-8 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm opacity-70">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-fuchsia-500 to-indigo-500 grid place-items-center text-white font-semibold">
-                R
-              </div>
-              RYZION
-            </div>
+            <RyzionLogo size={34} tone="dark" className="text-white" />
             <div className="text-xs opacity-60">
               Step {step + 1} of {STEPS.length}
             </div>
@@ -376,7 +372,7 @@ export function OnboardingWizard() {
               {step === 0 && (
                 <section>
                   <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
-                    Welcome to Ryzion.
+                    Welcome to Ryzion OS.
                   </h1>
                   <p className="mt-2 opacity-70">
                     Tell us about your business so we can tailor the workspace.

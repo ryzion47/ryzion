@@ -1,7 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 
-/** Deep health probe — DB, storage config, rate-limit table. */
+/**
+ * Deep health probe — DB, storage config, rate-limit table.
+ *
+ * This route is public and unauthenticated, so it reports whether a component is
+ * reachable and how long it took, and nothing else. It previously echoed the
+ * storage provider and bucket name, plus raw Postgres error strings, straight to
+ * any caller — infrastructure detail that tells an attacker where to aim and is
+ * of no use to a monitor. `detail` is now a fixed vocabulary; anything
+ * diagnostic belongs in the authenticated admin health view.
+ */
 export const Route = createFileRoute("/api/public/health")({
   server: {
     handlers: {
@@ -39,11 +48,11 @@ export const Route = createFileRoute("/api/public/health")({
             .limit(1);
           checks.database = {
             ok: !error,
-            detail: error?.message || undefined,
+            detail: error ? "unreachable" : undefined,
             ms: Math.round(performance.now() - t0),
           };
-        } catch (e) {
-          checks.database = { ok: false, detail: e instanceof Error ? e.message : "unknown" };
+        } catch {
+          checks.database = { ok: false, detail: "unreachable" };
         }
 
         // 3. rate_limits table reachable
@@ -56,21 +65,18 @@ export const Route = createFileRoute("/api/public/health")({
               .limit(1);
             checks.rate_limits = {
               ok: !error,
-              detail: error?.message || undefined,
+              detail: error ? "unreachable" : undefined,
               ms: Math.round(performance.now() - t0),
             };
-          } catch (e) {
-            checks.rate_limits = { ok: false, detail: e instanceof Error ? e.message : "unknown" };
+          } catch {
+            checks.rate_limits = { ok: false, detail: "unreachable" };
           }
         }
 
-        // 4. storage config
+        // 4. storage config — reported as configured or not, never which provider
         checks.storage = {
           ok: true,
-          detail:
-            (process.env.STORAGE_PROVIDER ?? "supabase") +
-            " / " +
-            (process.env.VITE_STORAGE_BUCKET ?? "ryzion-media"),
+          detail: process.env.VITE_STORAGE_BUCKET ? "configured" : "default",
         };
 
         // 5. auth (best-effort)

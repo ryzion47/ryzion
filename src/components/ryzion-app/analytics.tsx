@@ -254,8 +254,8 @@ export function AnalyticsPage() {
                     initial={{ width: 0 }}
                     animate={{ width: `${(f.value / funnelMax) * 100}%` }}
                     transition={{ delay: i * 0.08, duration: 0.7 }}
-                    className="h-full rounded-lg shadow-[0_0_20px_rgba(91,127,255,0.3)]"
-                    style={{ background: `linear-gradient(90deg, ${f.color}, #a855f7)` }}
+                    className="h-full rounded-lg shadow-[0_0_20px_rgba(74,91,224,0.3)]"
+                    style={{ background: `linear-gradient(90deg, ${f.color}, #7F45DA)` }}
                   />
                 </div>
               </div>
@@ -289,7 +289,7 @@ export function AnalyticsPage() {
               <div
                 key={i}
                 className="aspect-square rounded-sm"
-                style={{ backgroundColor: `rgba(91,127,255,${0.08 + v * 0.85})` }}
+                style={{ backgroundColor: `rgba(74,91,224,${0.08 + v * 0.85})` }}
               />
             ))}
           </div>

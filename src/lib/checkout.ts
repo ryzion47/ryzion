@@ -90,7 +90,7 @@ export async function startPlanCheckout(args: {
       key: order.razorpayKeyId,
       amount: Math.round(order.amount * 100),
       currency: "INR",
-      name: "Ryzion Event OS",
+      name: "Ryzion OS",
       description: `Upgrade Workspace Plan to ${label} (${period})`,
       order_id: order.razorpayOrderId,
       handler: async (response: { razorpay_payment_id?: string; razorpay_signature?: string }) => {
@@ -126,7 +126,7 @@ export async function startPlanCheckout(args: {
         email: prefill?.email || "",
         contact: prefill?.contact || "",
       },
-      theme: { color: "#5B7FFF" },
+      theme: { color: "#4A5BE0" },
       modal: {
         // Without this the caller's pending state never clears when checkout is closed.
         ondismiss: () => onFinally?.(),

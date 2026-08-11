@@ -138,7 +138,7 @@ export function Problem() {
             className="relative rounded-3xl bg-black text-white p-8 min-h-[360px] overflow-hidden"
           >
             <div className="text-[11px] uppercase tracking-[0.2em] text-white/40">After</div>
-            <div className="mt-1 text-2xl font-semibold">Ryzion</div>
+            <div className="mt-1 text-2xl font-semibold">Ryzion OS</div>
 
             <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur p-5">
               <div className="flex items-center gap-2 text-[12px] text-white/60">
@@ -165,11 +165,11 @@ export function Problem() {
                 ))}
               </div>
               <div className="mt-4 flex items-center gap-2 text-[11px] text-white/60">
-                <SparklesIcon className="h-3 w-3 text-[#a5b8ff]" /> One login. One workspace. One
+                <SparklesIcon className="h-3 w-3 text-[#9BA5F4]" /> One login. One workspace. One
                 truth.
               </div>
             </div>
-            <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-[#5B7FFF]/25 blur-3xl" />
+            <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-[#4A5BE0]/25 blur-3xl" />
           </motion.div>
         </div>
       </div>
@@ -216,14 +216,14 @@ export function PlatformOverview() {
             whileInView={{ scale: 1, opacity: 1 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-40 w-40 rounded-full bg-black text-white grid place-items-center shadow-[0_30px_60px_-15px_rgba(91,127,255,0.6)]"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-40 w-40 rounded-full bg-black text-white grid place-items-center shadow-[0_30px_60px_-15px_rgba(74,91,224,0.6)]"
           >
             <div className="text-center">
               <div className="text-[10px] uppercase tracking-[0.2em] text-white/50">Core</div>
-              <div className="mt-1 text-xl font-semibold">Ryzion</div>
+              <div className="mt-1 text-xl font-semibold">Ryzion OS</div>
               <div className="mt-1 text-[10px] text-white/50">AI Engine</div>
             </div>
-            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#5B7FFF]/40 via-transparent to-[#a855f7]/40 blur-xl -z-10" />
+            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#4A5BE0]/40 via-transparent to-[#7F45DA]/40 blur-xl -z-10" />
           </motion.div>
 
           {modules.map(([name, Icon], i) => {
@@ -270,8 +270,8 @@ export function PlatformOverview() {
             })}
             <defs>
               <linearGradient id="g" x1="0" x2="1">
-                <stop offset="0" stopColor="#5B7FFF" stopOpacity="0.6" />
-                <stop offset="1" stopColor="#a855f7" stopOpacity="0" />
+                <stop offset="0" stopColor="#4A5BE0" stopOpacity="0.6" />
+                <stop offset="1" stopColor="#7F45DA" stopOpacity="0" />
               </linearGradient>
             </defs>
           </svg>
@@ -312,7 +312,7 @@ export function Industries() {
         <SectionHeadline>
           Whatever you run,
           <br />
-          <span className="italic font-serif font-normal">Ryzion runs it.</span>
+          <span className="italic font-serif font-normal">Ryzion OS runs it.</span>
         </SectionHeadline>
 
         <div className="mt-16 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -330,10 +330,10 @@ export function Industries() {
               </div>
               <div className="mt-5 text-[17px] font-semibold tracking-tight">{title}</div>
               <div className="mt-1.5 text-[13.5px] text-black/55 leading-relaxed">{desc}</div>
-              <div className="mt-5 flex items-center gap-1 text-[12px] text-black/40 group-hover:text-[#5B7FFF] transition-colors">
+              <div className="mt-5 flex items-center gap-1 text-[12px] text-black/40 group-hover:text-[#4A5BE0] transition-colors">
                 Explore <ArrowRight className="h-3.5 w-3.5" />
               </div>
-              <div className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-[#5B7FFF]/0 group-hover:bg-[#5B7FFF]/15 blur-3xl transition-all duration-500" />
+              <div className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-[#4A5BE0]/0 group-hover:bg-[#4A5BE0]/15 blur-3xl transition-all duration-500" />
             </motion.div>
           ))}
         </div>
@@ -359,7 +359,7 @@ const featureSections = [
       "Payroll",
       "Analytics",
     ],
-    tint: "from-[#5B7FFF]/10 to-transparent",
+    tint: "from-[#4A5BE0]/10 to-transparent",
     Icon: BarChart3,
   },
   {
@@ -377,7 +377,7 @@ const featureSections = [
       "Invitations",
       "Vendors",
     ],
-    tint: "from-[#a855f7]/12 to-transparent",
+    tint: "from-[#7F45DA]/12 to-transparent",
     Icon: Brain,
   },
   {
@@ -393,7 +393,7 @@ const featureSections = [
       "Custom Domain",
       "SEO Ready",
     ],
-    tint: "from-[#5B7FFF]/12 to-transparent",
+    tint: "from-[#4A5BE0]/12 to-transparent",
     Icon: LayoutTemplate,
   },
   {
@@ -409,7 +409,7 @@ const featureSections = [
       "Downloads",
       "Password Protect",
     ],
-    tint: "from-[#a855f7]/10 to-transparent",
+    tint: "from-[#7F45DA]/10 to-transparent",
     Icon: Images,
   },
   {
@@ -418,7 +418,7 @@ const featureSections = [
     title: "The wedding, in the palm of their hand.",
     desc: "A luxurious client portal with countdown, timeline, payments, contracts, messages, guests, RSVP, gallery, invoices and their wedding website.",
     bullets: ["Countdown", "Timeline", "RSVP", "Payments", "Messages", "Guests", "Gallery"],
-    tint: "from-[#5B7FFF]/12 to-transparent",
+    tint: "from-[#4A5BE0]/12 to-transparent",
     Icon: Sparkle,
   },
   {
@@ -427,14 +427,14 @@ const featureSections = [
     title: "Your team, aligned and accountable.",
     desc: "Attendance, payroll, tasks, projects, calendar, notifications, performance and a friendly leaderboard. Everything your crew needs to win.",
     bullets: ["Attendance", "Payroll", "Tasks", "Calendar", "Performance", "Leaderboard"],
-    tint: "from-[#a855f7]/10 to-transparent",
+    tint: "from-[#7F45DA]/10 to-transparent",
     Icon: UserRound,
   },
   {
     id: "marketplace",
     tag: "Marketplace",
     title: "The world's wedding network. Wired.",
-    desc: "Discover and collaborate with venues, decorators, freelancers, bands, DJs, makeup artists, transportation and caterers — all inside Ryzion.",
+    desc: "Discover and collaborate with venues, decorators, freelancers, bands, DJs, makeup artists, transportation and caterers — all inside Ryzion OS.",
     bullets: [
       "Venues",
       "Decorators",
@@ -445,7 +445,7 @@ const featureSections = [
       "Cakes",
       "Freelancers",
     ],
-    tint: "from-[#5B7FFF]/10 to-transparent",
+    tint: "from-[#4A5BE0]/10 to-transparent",
     Icon: Store,
   },
 ];
@@ -486,7 +486,7 @@ function FeatureStack({
             <div
               className={`absolute inset-0 bg-gradient-to-br ${data.tint} pointer-events-none`}
             />
-            <div className="absolute top-0 right-0 h-64 w-64 bg-gradient-to-br from-[#5B7FFF]/20 to-transparent blur-3xl" />
+            <div className="absolute top-0 right-0 h-64 w-64 bg-gradient-to-br from-[#4A5BE0]/20 to-transparent blur-3xl" />
 
             <div className="relative grid lg:grid-cols-2 gap-10 p-8 sm:p-12 lg:p-16 min-h-[560px]">
               <div className="flex flex-col justify-center">
@@ -517,7 +517,7 @@ function FeatureStack({
                 <div className="mt-8">
                   <a
                     href="/pricing"
-                    className="inline-flex items-center gap-1.5 text-[14px] font-medium text-black hover:text-[#5B7FFF] transition-colors"
+                    className="inline-flex items-center gap-1.5 text-[14px] font-medium text-black hover:text-[#4A5BE0] transition-colors"
                   >
                     Explore {data.tag} <ArrowRight className="h-4 w-4" />
                   </a>
@@ -549,7 +549,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
                 whileInView={{ height: `${h}%` }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.05, duration: 0.6 }}
-                className="flex-1 rounded-md bg-gradient-to-t from-black to-[#5B7FFF]"
+                className="flex-1 rounded-md bg-gradient-to-t from-black to-[#4A5BE0]"
               />
             ))}
           </div>
@@ -567,7 +567,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
                 whileInView={{ width: `${[40, 55, 70, 90][i]}%` }}
                 viewport={{ once: true }}
                 transition={{ duration: 1 }}
-                className="h-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7]"
+                className="h-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA]"
               />
             </div>
           </div>
@@ -580,7 +580,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="w-full max-w-md rounded-3xl bg-black text-white p-6 shadow-2xl float-y">
           <div className="flex items-center gap-2 text-[12px] text-white/60">
-            <SparklesIcon className="h-3.5 w-3.5 text-[#a5b8ff]" /> Ryzion AI
+            <SparklesIcon className="h-3.5 w-3.5 text-[#9BA5F4]" /> Ryzion AI
           </div>
           <div className="mt-4 space-y-2">
             {[
@@ -629,7 +629,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
             className={`rounded-lg bg-gradient-to-br ${
               [
                 "from-neutral-800 to-neutral-600",
-                "from-[#5B7FFF]/40 to-[#a855f7]/40",
+                "from-[#4A5BE0]/40 to-[#7F45DA]/40",
                 "from-neutral-200 to-neutral-400",
                 "from-black to-neutral-700",
               ][i % 4]
@@ -691,7 +691,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
                 key={i}
                 className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 text-[13px]"
               >
-                <Ico className="h-4 w-4 text-[#a5b8ff]" />
+                <Ico className="h-4 w-4 text-[#9BA5F4]" />
                 {l}
               </div>
             ))}
@@ -726,7 +726,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
                   whileInView={{ width: `${v}%` }}
                   viewport={{ once: true }}
                   transition={{ duration: 1, delay: i * 0.1 }}
-                  className="h-full bg-gradient-to-r from-black to-[#5B7FFF]"
+                  className="h-full bg-gradient-to-r from-black to-[#4A5BE0]"
                 />
               </div>
               <div className="w-8 text-right text-[12px] font-mono text-black/60">{v}</div>
@@ -758,7 +758,7 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
             transition={{ delay: i * 0.05 }}
             className="rounded-xl border border-black/10 bg-white p-3 flex flex-col justify-between"
           >
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#5B7FFF] to-[#a855f7]" />
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#4A5BE0] to-[#7F45DA]" />
             <div>
               <div className="text-[12px] font-medium truncate">{v}</div>
               <div className="text-[10px] text-black/40 flex items-center gap-1">

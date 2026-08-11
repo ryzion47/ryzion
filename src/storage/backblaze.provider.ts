@@ -59,17 +59,63 @@ export class BackblazeStorageProvider implements StorageProvider {
     return this.cfg.bucket;
   }
 
+  /**
+   * The real object URL, always on the B2 endpoint. Everything is signed against this.
+   *
+   * SigV4 covers the Host header (`X-Amz-SignedHeaders=host`) and the path. Signing against
+   * the CDN hostname — which is what this method used to return — produces a signature B2
+   * cannot verify: Cloudflare has to rewrite Host to the bucket endpoint for B2 to route the
+   * request at all, and B2 then recomputes the signature over that host and gets a different
+   * value. Measured against the live bucket:
+   *
+   *   signed over the B2 host,  fetched at B2   -> 200
+   *   signed over a CDN host,   fetched at B2   -> 403   (the old behaviour)
+   *   signed over the B2 host,  query replayed  -> 200   (this behaviour)
+   */
   private objectUrl(objectKey: string): string {
-    const cdn = process.env.CLOUDFLARE_CDN_URL || process.env.BACKBLAZE_CDN_HOST;
-    if (cdn) {
-      const baseUrl = cdn.startsWith("http") ? cdn : `https://${cdn}`;
-      return `${baseUrl.replace(/\/+$/, "")}/${encodeURI(objectKey)}`;
-    }
     return `${this.cfg.endpoint}/${this.cfg.bucket}/${encodeURI(objectKey)}`;
   }
 
+  /** Configured CDN origin, scheme included, or null when delivery is straight from B2. */
+  private cdnOrigin(): string | null {
+    const cdn = process.env.CLOUDFLARE_CDN_URL || process.env.BACKBLAZE_CDN_HOST;
+    if (!cdn) return null;
+    const withScheme = cdn.startsWith("http") ? cdn : `https://${cdn}`;
+    try {
+      return new URL(withScheme).origin;
+    } catch {
+      // A malformed value must not take down every signed URL in the app.
+      return null;
+    }
+  }
+
+  /**
+   * Reads go through the media Worker when — and only when — BOTH the CDN origin and the
+   * shared token secret are configured. Either one alone falls back to a direct B2 URL.
+   *
+   * That "both or neither" rule is not defensiveness, it is the failure we already shipped:
+   * setting CLOUDFLARE_CDN_URL on its own used to hand the browser an AWS-signed URL on the
+   * CDN hostname, and the Worker — which looks for `exp` and `token` — rejected every one of
+   * them with 403, so the entire gallery went blank. There is deliberately no code path left
+   * that can produce a SigV4 URL pointing at the CDN.
+   *
+   * Uploads, HEAD and DELETE never use this; see signPut below.
+   */
   async signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl> {
     const ttl = clampTtl(ttlSeconds);
+    const origin = this.cdnOrigin();
+    const secret = process.env.MEDIA_TOKEN_SECRET;
+
+    if (origin && secret) {
+      const { buildMediaUrl } = await import("../lib/media-token");
+      return {
+        url: await buildMediaUrl(origin, secret, objectKey, ttl),
+        method: "GET",
+        ttlSeconds: ttl,
+        expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
+      };
+    }
+
     const url = `${this.objectUrl(objectKey)}?X-Amz-Expires=${ttl}`;
     const signed = await this.client.sign(new Request(url, { method: "GET" }), {
       aws: { signQuery: true },
@@ -90,6 +136,10 @@ export class BackblazeStorageProvider implements StorageProvider {
       { aws: { signQuery: true } },
     );
     return {
+      // Uploads deliberately bypass the CDN and go straight to B2. There is nothing to cache
+      // on a PUT, a proxy only adds a hop, and Cloudflare caps request bodies (100 MB on the
+      // free plan) well below what a raw wedding photo or a video can be — routing uploads
+      // through it would fail exactly on the largest, most valuable files.
       url: signed.url,
       method: "PUT",
       ttlSeconds: ttl,
@@ -98,6 +148,8 @@ export class BackblazeStorageProvider implements StorageProvider {
   }
 
   async delete(objectKey: string): Promise<void> {
+    // Server-to-B2, never through the CDN: no caching value, and a proxy in the path would
+    // only be another thing that can fail or serve a stale 200.
     const res = await this.client.fetch(this.objectUrl(objectKey), { method: "DELETE" });
     if (!res.ok && res.status !== 404) {
       const body = await res.text().catch(() => "");

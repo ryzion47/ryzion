@@ -42,7 +42,7 @@ import {
   signAssetUrl,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
+import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
 import JSZip from "jszip";
 import { toast } from "sonner";
@@ -104,6 +104,7 @@ export function ProjectDetailsPage() {
   const deleteAssetFn = useServerFn(deleteAsset);
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
   const finalizeUploadFn = useServerFn(finalizeUpload);
+  const processDerivativesFn = useServerFn(processDerivativesNow);
 
   // Queries
   const { data, isLoading, refetch } = useQuery({
@@ -219,7 +220,11 @@ export function ProjectDetailsPage() {
       setAssets(list);
       const entries = await Promise.all(
         list.map(async (a: any) => {
-          const s = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "original" } });
+          // The grid asks for the thumb, which is the whole point of the derivative
+          // pipeline: this request fires once per photo per page load, and a thumb is a
+          // fraction of the original. Falls back to the original automatically while a
+          // derivative is still queued, so this is safe before the worker has caught up.
+          const s = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "thumb" } });
           return [a.id, s.url ?? ""] as const;
         }),
       );
@@ -323,6 +328,17 @@ export function ProjectDetailsPage() {
             },
           });
 
+          // A rejected intent (402 for quota or a missing storage plan) does not reject this
+          // promise — it resolves without an assetId. Marching on meant finalizeUpload got
+          // `undefined` and the user was shown a zod complaint about `assetId` instead of the
+          // real reason, which is the one thing that would have told them what to do.
+          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
+            throw new Error(
+              (uploadRes as { message?: string })?.message ??
+                "The studio's storage plan rejected this upload. Check the storage limit in Settings → Billing.",
+            );
+          }
+
           const putRes = await fetch(uploadRes.uploadUrl, {
             method: "PUT",
             headers: { "content-type": file.type || "image/jpeg" },
@@ -342,6 +358,14 @@ export function ProjectDetailsPage() {
           toast.error(`Failed to upload ${file.name}: ${err.message}`);
         }
       }
+      // Derivatives are queued by finalizeUpload but nothing renders them until a worker
+      // runs. The cron cannot be the only trigger: Vercel Hobby caps it at once a day, so
+      // the studio would stare at full-size originals until tomorrow. Fire-and-forget --
+      // a failure here costs nothing, the scheduled drain picks the jobs up either way.
+      void processDerivativesFn({ data: { limit: 9 } })
+        .then(() => loadAssets(activeAlbum.id))
+        .catch(() => {});
+
       loadAssets(activeAlbum.id);
       refetch();
     } finally {
@@ -385,9 +409,13 @@ export function ProjectDetailsPage() {
     try {
       const zip = new JSZip();
       for (const a of starred) {
-        const url = urls[a.id];
-        if (!url) continue;
-        const res = await fetch(url);
+        // Sign the ORIGINAL for every file rather than reusing `urls`, which holds the grid's
+        // thumbnails. Reusing it would put 480px WebPs into the ZIP under their original .jpg
+        // names — the studio's deliverable, silently degraded, with nothing on screen to say
+        // so. This is the one place that must not get the derivative.
+        const signed = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "original" } });
+        if (!signed?.url) continue;
+        const res = await fetch(signed.url);
         const blob = await res.blob();
         zip.file(a.original_name || `${a.id}.jpg`, blob);
       }

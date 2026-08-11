@@ -144,7 +144,10 @@ describe("getRootDomain", () => {
     expect(getRootDomain()).toBe("ryzionos.com");
   });
 
-  it("falls back to the legacy domain when unconfigured", () => {
-    expect(getRootDomain()).toBe("ryzion.site");
+  it("falls back to the current domain when unconfigured, not the retired one", () => {
+    // A missing VITE_BASE_DOMAIN used to yield ryzion.site, which put
+    // sales@ryzion.site in the footer and on the trial paywall. That domain now
+    // only 301s to ryzionos.com and a redirect does not forward email.
+    expect(getRootDomain()).toBe("ryzionos.com");
   });
 });

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
+import { RyzionLogo } from "@/components/brand/logo";
+import { isGoogleAuthEnabled } from "@/lib/env";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { performRoleBasedRedirect, getDomainUrl } from "../../lib/domain";
@@ -208,11 +210,11 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30">
       {/* Background patterns */}
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.22),transparent)]" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.18),transparent)]" />
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.22),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.18),transparent)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:60px_60px]" />
       </div>
 
@@ -225,26 +227,20 @@ export function LoginPage() {
         >
           {/* Brand header */}
           <div className="mb-6 flex items-center justify-between text-sm">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
-                R
-              </span>
-              <span className="font-medium">Ryzion</span>
-              <span className="text-white/40">· Event OS</span>
-            </div>
+            <RyzionLogo size={34} tone="dark" className="text-white" />
             <Link to="/" className="text-xs text-white/50 hover:text-white transition">
               ← Go home
             </Link>
           </div>
 
           <div className="mb-4 inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-            <Sparkles className="h-3 w-3 text-[#5B7FFF]" /> {mode === "password" && "Welcome back"}
+            <Sparkles className="h-3 w-3 text-[#737FEA]" /> {mode === "password" && "Welcome back"}
             {mode === "phone" && "OTP Sign In"}
             {mode === "forgot" && "Reset Password"}
           </div>
 
           <h2 className="text-3xl font-semibold tracking-tight">
-            {mode === "password" && "Sign in to Ryzion"}
+            {mode === "password" && "Sign in to Ryzion OS"}
             {mode === "phone" && "Login with Phone"}
             {mode === "forgot" && "Forgot your password?"}
           </h2>
@@ -262,7 +258,7 @@ export function LoginPage() {
             <form onSubmit={signIn} className="mt-6 space-y-3">
               <label className="block">
                 <span className="text-[11px] text-white/50">Email</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <Mail className="h-4 w-4 text-white/40" />
                   <input
                     type="email"
@@ -277,7 +273,7 @@ export function LoginPage() {
 
               <label className="block">
                 <span className="text-[11px] text-white/50">Password</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <Lock className="h-4 w-4 text-white/40" />
                   <input
                     type={showPassword ? "text" : "password"}
@@ -302,7 +298,7 @@ export function LoginPage() {
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="rounded border-white/10 bg-white/5 text-[#5B7FFF]"
+                    className="rounded border-white/10 bg-white/5 text-[#737FEA]"
                   />
                   <span className="text-xs text-white/40">Remember me</span>
                 </label>
@@ -348,7 +344,7 @@ export function LoginPage() {
 
                     <label className="col-span-7 block">
                       <span className="text-[11px] text-white/50">Phone Number</span>
-                      <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                      <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                         <Phone className="h-4 w-4 text-white/40" />
                         <input
                           type="tel"
@@ -381,7 +377,7 @@ export function LoginPage() {
                 <form onSubmit={verifyOtp} className="space-y-3">
                   <label className="block">
                     <span className="text-[11px] text-white/50">Verification Code</span>
-                    <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                    <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                       <KeyRound className="h-4 w-4 text-white/40" />
                       <input
                         type="text"
@@ -398,7 +394,7 @@ export function LoginPage() {
                       type="button"
                       onClick={sendOtp}
                       disabled={cooldown > 0}
-                      className="text-[#5B7FFF] hover:underline disabled:opacity-50"
+                      className="text-[#737FEA] hover:underline disabled:opacity-50"
                     >
                       Resend code {cooldown > 0 ? `(${cooldown}s)` : ""}
                     </button>
@@ -433,7 +429,7 @@ export function LoginPage() {
             <form onSubmit={sendReset} className="mt-6 space-y-3">
               <label className="block">
                 <span className="text-[11px] text-white/50">Email Address</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <Mail className="h-4 w-4 text-white/40" />
                   <input
                     type="email"
@@ -473,8 +469,9 @@ export function LoginPage() {
             </div>
           )}
 
-          {/* Google Sign In (only for normal password/phone signin, not forgot) */}
-          {mode !== "forgot" && (
+          {/* Google Sign In (only for normal password/phone signin, not forgot).
+              Gated on VITE_ENABLE_GOOGLE_AUTH — see isGoogleAuthEnabled(). */}
+          {mode !== "forgot" && isGoogleAuthEnabled() && (
             <>
               <div className="relative my-6 flex items-center justify-center">
                 <span className="absolute inset-x-0 h-px bg-white/10" />
@@ -519,7 +516,7 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setMode("phone")}
-                    className="text-[#5B7FFF] hover:underline"
+                    className="text-[#737FEA] hover:underline"
                   >
                     Login with Phone OTP
                   </button>
@@ -534,7 +531,7 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setMode("password")}
-                    className="text-[#5B7FFF] hover:underline"
+                    className="text-[#737FEA] hover:underline"
                   >
                     Sign in with Email & Password
                   </button>
@@ -547,7 +544,7 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setMode("password")}
-                    className="text-[#5B7FFF] hover:underline"
+                    className="text-[#737FEA] hover:underline"
                   >
                     Back to sign in
                   </button>

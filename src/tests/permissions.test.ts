@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getPermissionsForPlan } from "../lib/permissions";
+import { getPermissionsForPlan, resolveStorageAllowanceMb } from "../lib/permissions";
 
 describe("Ryzion Centralized Permission System (V3)", () => {
   it("should return correct capabilities for Creator plan", () => {
@@ -59,5 +59,38 @@ describe("Ryzion Centralized Permission System (V3)", () => {
     expect(enterprise.canUsePayroll).toBe(true);
     expect(enterprise.maxTeamMembers).toBe(99999);
     expect(enterprise.maxOrganizations).toBe(99999);
+  });
+});
+
+describe("storage allowance", () => {
+  // Regression: every paid organization without a storage add-on got maxStorageMb 0 and a
+  // hard 402 NO_STORAGE_PLAN on every upload. studios.storage_gb is NOT NULL DEFAULT 0 and a
+  // trigger creates a row per organization, so 0 was the ordinary case — and `0 ?? planMb`
+  // is 0, not planMb. Five of seven organizations on dev were sitting at 0.
+  const CREATOR_PLAN_MB = 10240;
+  const BASE_MB = 500 * 1024;
+
+  it("falls back to the plan allowance when no add-on is purchased", () => {
+    expect(resolveStorageAllowanceMb(0, CREATOR_PLAN_MB, BASE_MB)).toBe(CREATOR_PLAN_MB);
+  });
+
+  it("never resolves to zero just because storage_gb is zero", () => {
+    // The exact shape of the bug: a real plan allowance existed and was discarded.
+    expect(resolveStorageAllowanceMb(0, CREATOR_PLAN_MB, BASE_MB)).not.toBe(0);
+  });
+
+  it("honours a purchased add-on", () => {
+    expect(resolveStorageAllowanceMb(500, CREATOR_PLAN_MB, BASE_MB)).toBe(500 * 1024);
+  });
+
+  it("falls back for null, undefined and negative add-ons", () => {
+    expect(resolveStorageAllowanceMb(null, CREATOR_PLAN_MB, BASE_MB)).toBe(CREATOR_PLAN_MB);
+    expect(resolveStorageAllowanceMb(undefined, CREATOR_PLAN_MB, BASE_MB)).toBe(CREATOR_PLAN_MB);
+    expect(resolveStorageAllowanceMb(-5, CREATOR_PLAN_MB, BASE_MB)).toBe(CREATOR_PLAN_MB);
+  });
+
+  it("falls back to the base allowance when the plans table has no row", () => {
+    expect(resolveStorageAllowanceMb(0, null, BASE_MB)).toBe(BASE_MB);
+    expect(resolveStorageAllowanceMb(0, undefined, BASE_MB)).toBe(BASE_MB);
   });
 });

@@ -17,4 +17,4 @@ const envBucket =
 export const MEDIA_BUCKET = envBucket;
 
 /** Human-readable label for UI surfaces. */
-export const MEDIA_BUCKET_LABEL = "Ryzion Media";
+export const MEDIA_BUCKET_LABEL = "Ryzion OS Media";

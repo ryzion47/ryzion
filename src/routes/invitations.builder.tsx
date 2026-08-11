@@ -8,6 +8,6 @@ const builderSearchSchema = z.object({
 
 export const Route = createFileRoute("/invitations/builder")({
   validateSearch: (search) => builderSearchSchema.parse(search),
-  head: () => ({ meta: [{ title: "Builder — Ryzion Wedding" }] }),
+  head: () => ({ meta: [{ title: "Builder — Ryzion OS Wedding" }] }),
   component: InvitationBuilder,
 });

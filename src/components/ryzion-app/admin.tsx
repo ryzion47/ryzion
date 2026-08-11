@@ -640,7 +640,7 @@ export function AdminPanel() {
                   Platform Administration Console
                 </h1>
                 <p className="text-xs text-white/50">
-                  Operating system for Ryzion SaaS production services
+                  Operating system for Ryzion OS SaaS production services
                 </p>
               </div>
             </div>
@@ -807,7 +807,7 @@ export function AdminPanel() {
                     />
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span>Ryzion Cloud Storage</span>
+                    <span>Ryzion OS Cloud Storage</span>
                     <span>
                       {stats
                         ? stats.storageUsedGb > 0
@@ -2421,14 +2421,14 @@ export function AdminPanel() {
               <div className="space-y-4 text-xs">
                 <div className="flex justify-between py-2 border-b border-white/5">
                   <span className="text-white/70">Application Name</span>
-                  <span className="font-bold text-white">Ryzion Event OS</span>
+                  <span className="font-bold text-white">Ryzion OS</span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/5">
                   <span className="text-white/70">Razorpay Payment Gateway</span>
                   <span className="text-emerald-400 font-bold">Connected (Production)</span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/5">
-                  <span className="text-white/70">Ryzion Cloud Storage</span>
+                  <span className="text-white/70">Ryzion OS Cloud Storage</span>
                   <span className="text-emerald-400 font-bold">Connected (Active)</span>
                 </div>
               </div>
@@ -2726,7 +2726,7 @@ export function AdminPanel() {
                                     {inv.bride_name || "Bride"} & {inv.groom_name || "Groom"}
                                   </div>
                                   <div className="text-white/40 text-[11px] mt-0.5">
-                                    URL: ryzion.app/{inv.slug || "invite"} • Event Date:{" "}
+                                    URL: ryzionos.com/{inv.slug || "invite"} • Event Date:{" "}
                                     {inv.event_date || "Not set"}
                                   </div>
                                 </div>
@@ -3117,7 +3117,7 @@ export function AdminPanel() {
                       value={createFullName}
                       onChange={(e) => setCreateFullName(e.target.value)}
                       placeholder="e.g. Riyaz K"
-                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#4A5BE0]/50"
                     />
                   </label>
 
@@ -3133,7 +3133,7 @@ export function AdminPanel() {
                         value={createEmail}
                         onChange={(e) => setCreateEmail(e.target.value)}
                         placeholder="e.g. riyaz@gg.co"
-                        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#4A5BE0]/50"
                       />
                     </label>
                     <label className="block space-y-1">
@@ -3146,7 +3146,7 @@ export function AdminPanel() {
                         value={createPassword}
                         onChange={(e) => setCreatePassword(e.target.value)}
                         placeholder="Min 8 chars"
-                        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#4A5BE0]/50"
                       />
                     </label>
                   </div>
@@ -3162,7 +3162,7 @@ export function AdminPanel() {
                       value={createStudioName}
                       onChange={(e) => setCreateStudioName(e.target.value)}
                       placeholder="e.g. Riyaz Studios"
-                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#5B7FFF]/50"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#4A5BE0]/50"
                     />
                   </label>
 
@@ -3178,7 +3178,7 @@ export function AdminPanel() {
                           onClick={() => setCreatePlan("creator")}
                           className={`flex-1 rounded-xl py-2.5 text-xs font-bold border transition ${
                             createPlan === "creator"
-                              ? "border-[#5B7FFF] bg-[#5B7FFF]/10 text-white"
+                              ? "border-[#4A5BE0] bg-[#4A5BE0]/10 text-white"
                               : "border-white/10 bg-white/5 text-white/50 hover:bg-white/10"
                           }`}
                         >
@@ -3189,7 +3189,7 @@ export function AdminPanel() {
                           onClick={() => setCreatePlan("studio")}
                           className={`flex-1 rounded-xl py-2.5 text-xs font-bold border transition ${
                             createPlan === "studio"
-                              ? "border-[#a855f7] bg-[#a855f7]/10 text-white"
+                              ? "border-[#7F45DA] bg-[#7F45DA]/10 text-white"
                               : "border-white/10 bg-white/5 text-white/50 hover:bg-white/10"
                           }`}
                         >

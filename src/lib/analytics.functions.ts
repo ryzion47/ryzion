@@ -117,7 +117,7 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
       .map((s: any) => ({
         stage: s.name,
         value: createdNow.filter((l: any) => l.stage_id === s.id).length,
-        color: s.color || "#5B7FFF",
+        color: s.color || "#4A5BE0",
       }));
 
     // Sources

@@ -106,7 +106,7 @@ export function MarketplacePage() {
   };
 
   return (
-    <Layout activePath="/app/marketplace" breadcrumb={["Ryzion", "Marketplace"]}>
+    <Layout activePath="/app/marketplace" breadcrumb={["Ryzion OS", "Marketplace"]}>
       <div className="relative mb-10 overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/20 via-purple-500/10 to-rose-400/10 p-10 backdrop-blur-xl">
         <div className="max-w-2xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] backdrop-blur">
@@ -125,7 +125,8 @@ export function MarketplacePage() {
             needs.
           </h1>
           <p className="mt-4 max-w-lg text-sm text-white/60">
-            Curated by studios, rated by real couples. Book, pay and coordinate — all inside Ryzion.
+            Curated by studios, rated by real couples. Book, pay and coordinate — all inside Ryzion
+            OS.
           </p>
           <form
             onSubmit={submitSearch}
@@ -201,7 +202,7 @@ export function MarketplacePage() {
             onClick={() => setPill("pro")}
             className={`rounded-full px-3 py-1 ${pill === "pro" ? "bg-white text-black" : "border border-[var(--op-line-strong)]"}`}
           >
-            Ryzion Pro
+            Ryzion OS Pro
           </button>
         </div>
       </div>
@@ -232,7 +233,7 @@ export function MarketplacePage() {
                   {v.is_pro ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] text-white backdrop-blur">
                       <Verified className="h-3 w-3 text-[var(--op-brand)]" />
-                      Ryzion Pro
+                      Ryzion OS Pro
                     </span>
                   ) : (
                     <span />
