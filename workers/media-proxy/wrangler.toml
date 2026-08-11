@@ -2,11 +2,17 @@ name = "ryzion-media-proxy"
 main = "src/index.ts"
 compatibility_date = "2026-08-10"
 
-# cdn.ryzionos.com must exist as a PROXIED DNS record in the ryzionos.com zone for this route
-# to bind. Its target no longer matters — the Worker constructs the B2 URL itself and never
-# forwards the incoming request — but Cloudflare still requires a record to attach a route to.
+# The host must exist as a PROXIED DNS record in the ryzionos.com zone for this route to bind.
+# Its target no longer matters — the Worker constructs the B2 URL itself and never forwards the
+# incoming request — but Cloudflare still requires a record to attach a route to.
+#
+# Moved off cdn.ryzionos.com so production can have it: this Worker serves the DEV bucket, and
+# it was answering on the hostname customers will hit. Deploying this change needs
+# cdn.dev.ryzionos.com created as a proxied record FIRST, then CLOUDFLARE_CDN_URL updated in
+# the dev Vercel project — the app builds media URLs from that variable at read time, so dev
+# galleries keep resolving against whichever host it names.
 [[routes]]
-pattern = "cdn.ryzionos.com/*"
+pattern = "cdn.dev.ryzionos.com/*"
 zone_name = "ryzionos.com"
 
 # Non-secret configuration. The two keys are NOT here on purpose; they are set with
@@ -33,21 +39,18 @@ MEDIA_CACHE_TTL = "86400"
 # Secrets are per-environment and do NOT inherit; set them with --env production
 # or the Worker deploys with none and returns 403 on every image.
 #
-# ROUTE COLLISION — resolve before deploying. The default (dev) worker above
-# already claims cdn.ryzionos.com/*, and Cloudflare will not bind the same
-# pattern twice. Decide which host each environment owns. The convention used
-# everywhere else in this project puts dev on a dev. prefix, which would mean
-# moving the block above to cdn.dev.ryzionos.com and leaving the apex to
-# production — that is a dev route change, so it needs a dev redeploy and a
-# matching CLOUDFLARE_CDN_URL update in the dev Vercel project.
+# ORDER MATTERS. cdn.ryzionos.com is claimed by the dev Worker until the block
+# above is redeployed — Cloudflare will not bind one pattern to two Workers, so
+# deploying this first either fails or takes the route and breaks dev media.
+# Redeploy dev onto cdn.dev.ryzionos.com first, then deploy this.
 #
-# Fill the three values below from the PRODUCTION Backblaze account before the
+# Fill the three B2 values below from the PRODUCTION Backblaze account before the
 # first deploy. They are not secrets, which is why they belong here.
 [env.production]
 name = "ryzion-media-proxy-prod"
 
 [[env.production.routes]]
-pattern = "FILL_cdn_hostname/*"          # e.g. cdn.ryzionos.com, once dev has moved off it
+pattern = "cdn.ryzionos.com/*"
 zone_name = "ryzionos.com"
 
 [env.production.vars]
