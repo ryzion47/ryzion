@@ -530,17 +530,49 @@ export function ProjectDetailsPage() {
   };
 
   // Calculations for Payments
-  const calcInclTax = () => {
-    const total = notesData.payments.total_amount;
-    const tax = total * (notesData.payments.tax_pct / 100);
-    return total + tax;
+  const calcTaxAmounts = () => {
+    const rawTotal = Number(notesData.payments?.total_amount || 0);
+    const taxPct = Number(notesData.payments?.tax_pct ?? 18);
+    const gstType = notesData.payments?.gst_type || notesData.gst_type || "exclusive";
+
+    if (gstType === "none" || taxPct <= 0) {
+      return {
+        baseAmount: rawTotal,
+        taxAmount: 0,
+        totalWithTax: rawTotal,
+        gstType: "none",
+        taxPct: 0,
+      };
+    }
+
+    if (gstType === "inclusive") {
+      const base = rawTotal / (1 + taxPct / 100);
+      const tax = rawTotal - base;
+      return {
+        baseAmount: Math.round(base * 100) / 100,
+        taxAmount: Math.round(tax * 100) / 100,
+        totalWithTax: rawTotal,
+        gstType: "inclusive",
+        taxPct,
+      };
+    }
+
+    // Exclusive
+    const tax = rawTotal * (taxPct / 100);
+    return {
+      baseAmount: rawTotal,
+      taxAmount: Math.round(tax * 100) / 100,
+      totalWithTax: Math.round((rawTotal + tax) * 100) / 100,
+      gstType: "exclusive",
+      taxPct,
+    };
   };
 
   const calcBalance = () => {
-    const totalWithTax = calcInclTax();
-    const received = notesData.payments.splits
+    const { totalWithTax } = calcTaxAmounts();
+    const received = (notesData.payments?.splits || [])
       .filter((s: any) => s.status === "Received")
-      .reduce((acc: number, s: any) => acc + s.amount, 0);
+      .reduce((acc: number, s: any) => acc + Number(s.amount || 0), 0);
     return totalWithTax - received;
   };
 
@@ -842,7 +874,13 @@ export function ProjectDetailsPage() {
               <div>
                 <h3 className="text-lg font-semibold text-white/80">Payment Overview</h3>
                 <p className="text-xs text-white/40 mt-1">
-                  Tax rate: {notesData.payments.tax_pct}%
+                  Tax rate: {notesData.payments?.tax_pct ?? 18}% (
+                  {notesData.payments?.gst_type === "inclusive"
+                    ? "GST Inclusive"
+                    : notesData.payments?.gst_type === "none"
+                      ? "No GST"
+                      : "GST Exclusive"}
+                  )
                 </p>
               </div>
               <button
@@ -853,32 +891,45 @@ export function ProjectDetailsPage() {
               </button>
             </div>
 
-            <div className="grid gap-4 grid-cols-2 md:grid-cols-4 mb-8">
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Total Amount</span>
-                <span className="font-bold text-lg">
-                  ₹{Number(notesData.payments.total_amount).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Tax (18%)</span>
-                <span className="font-bold text-lg">
-                  ₹{Number(notesData.payments.total_amount * 0.18).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Total Incl. Tax</span>
-                <span className="font-bold text-lg">
-                  ₹{Number(calcInclTax()).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Balance Due</span>
-                <span className="font-bold text-lg text-amber-400">
-                  ₹{Number(calcBalance()).toLocaleString("en-IN")}
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const { baseAmount, taxAmount, totalWithTax, gstType, taxPct } = calcTaxAmounts();
+              return (
+                <div className="grid gap-4 grid-cols-2 md:grid-cols-4 mb-8">
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">Base Amount</span>
+                    <span className="font-bold text-lg">
+                      ₹{Number(baseAmount).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">
+                      GST ({taxPct}%{" "}
+                      {gstType === "inclusive"
+                        ? "Incl."
+                        : gstType === "exclusive"
+                          ? "Excl."
+                          : "None"}
+                      )
+                    </span>
+                    <span className="font-bold text-lg text-indigo-300">
+                      ₹{Number(taxAmount).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">Total Project Value</span>
+                    <span className="font-bold text-lg text-emerald-400">
+                      ₹{Number(totalWithTax).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">Balance Due</span>
+                    <span className="font-bold text-lg text-amber-400">
+                      ₹{Number(calcBalance()).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="overflow-hidden rounded-2xl border border-white/5">
               <table className="w-full text-sm text-left">

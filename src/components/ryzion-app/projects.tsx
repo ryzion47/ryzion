@@ -104,14 +104,12 @@ export function ProjectsPage() {
       budget_inr: number;
       status: string;
       accent: string;
+      notes?: string | null;
     }) => createFn({ data: input }),
     onSuccess: () => {
       invalidate();
       setShowNew(false);
     },
-    // Without this the dialog just sat there when the server refused. The plan
-    // cap ("Your FREE plan allows 1 event") is the common case and the user has
-    // no way to guess it — keep the dialog open so nothing they typed is lost.
     onError: (err: unknown) => {
       toast.error(err instanceof Error ? err.message : "Could not create the project.");
     },
@@ -200,71 +198,61 @@ export function ProjectsPage() {
           ))}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
-          <table className="w-full text-sm">
-            <thead className="bg-white/[0.03] text-[11px] uppercase tracking-widest text-white/40">
+        <div className="overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--op-line-strong)] text-[11px] uppercase tracking-widest text-white/40">
               <tr>
-                <th className="px-5 py-3 text-left font-medium">Project</th>
-                <th className="px-5 py-3 text-left font-medium">Type</th>
-                <th className="px-5 py-3 text-left font-medium">Event date</th>
-                <th className="px-5 py-3 text-left font-medium">Progress</th>
-                <th className="px-5 py-3 text-left font-medium">Team</th>
-                <th className="px-5 py-3 text-left font-medium">Budget</th>
-                <th className="px-5 py-3 text-left font-medium">Status</th>
-                <th className="px-5 py-3" />
+                <th className="py-3 pl-6">Project</th>
+                <th className="py-3">Type</th>
+                <th className="py-3">Event Date</th>
+                <th className="py-3">Budget</th>
+                <th className="py-3">Status</th>
+                <th className="py-3">Progress</th>
+                <th className="py-3 pr-6 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-[var(--op-line-strong)]">
               {projects.map((p) => (
-                <tr key={p.id} className="border-t border-white/5 transition hover:bg-white/[0.03]">
-                  <td className="px-5 py-3">
+                <tr key={p.id} className="hover:bg-white/[0.02]">
+                  <td className="py-4 pl-6">
                     <Link
                       to="/app/projects/$projectId"
                       params={{ projectId: p.id }}
-                      className="flex items-center gap-2 hover:underline"
+                      className="font-medium hover:underline flex items-center gap-2"
                     >
                       <span
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${p.accent}`}
-                      >
-                        <Heart className="h-3.5 w-3.5 text-black/70" />
-                      </span>
-                      <span className="font-medium">{p.name}</span>
+                        className={`h-2.5 w-2.5 rounded-full bg-gradient-to-br ${p.accent}`}
+                      />
+                      {p.name}
                     </Link>
                   </td>
-                  <td className="px-5 py-3 text-white/60">{p.type}</td>
-                  <td className="px-5 py-3 text-white/60">{fmtDate(p.event_date)}</td>
-                  <td className="px-5 py-3">
+                  <td className="py-4 text-white/70">{p.type}</td>
+                  <td className="py-4 text-white/70">{fmtDate(p.event_date)}</td>
+                  <td className="py-4 font-mono">{fmtBudget(p.budget_inr)}</td>
+                  <td className="py-4">
+                    <span className="rounded-md border border-[var(--op-line-strong)] bg-white/5 px-2 py-0.5 text-xs">
+                      {p.status}
+                    </span>
+                  </td>
+                  <td className="py-4">
                     <div className="flex items-center gap-2">
-                      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/5">
+                      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/10">
                         <div
-                          className={`h-full bg-gradient-to-r ${p.accent}`}
+                          className="h-full bg-white transition-all"
                           style={{ width: `${p.progress}%` }}
                         />
                       </div>
-                      <span className="text-xs text-white/60">{p.progress}%</span>
+                      <span className="text-xs text-white/50">{p.progress}%</span>
                     </div>
                   </td>
-                  <td className="px-5 py-3 text-white/60">{p.team_size}</td>
-                  <td className="px-5 py-3 text-white/60">{fmtBudget(Number(p.budget_inr))}</td>
-                  <td className="px-5 py-3">
-                    <select
-                      value={p.status}
-                      onChange={(e) => updateMut.mutate({ id: p.id, status: e.target.value })}
-                      className="rounded-full border border-[var(--op-line-strong)] bg-white/5 px-2 py-0.5 text-[10px] text-white/80"
-                    >
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s} className="bg-neutral-900">
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-5 py-3 text-right">
+                  <td className="py-4 pr-6 text-right">
                     <button
-                      onClick={() => confirm(`Delete "${p.name}"?`) && deleteMut.mutate(p.id)}
-                      className="text-white/40 hover:text-rose-400"
+                      onClick={() => {
+                        if (confirm(`Delete "${p.name}"?`)) deleteMut.mutate(p.id);
+                      }}
+                      className="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </td>
                 </tr>
@@ -273,33 +261,6 @@ export function ProjectsPage() {
           </table>
         </div>
       )}
-
-      <div className="mt-8 grid gap-5 md:grid-cols-3">
-        <InsightCard
-          icon={Sparkles}
-          title="AI Milestone Planner"
-          body="Auto-generate a timeline from event date, guest count, and vendor list — available in the AI Studio."
-        />
-        <InsightCard
-          icon={Calendar}
-          title="Upcoming events"
-          body={
-            projects
-              .filter((p) => {
-                const d = daysUntil(p.event_date);
-                return d !== null && d >= 0 && d <= 30;
-              })
-              .slice(0, 3)
-              .map((p) => `${p.name} · ${daysUntil(p.event_date)}d`)
-              .join(" · ") || "No events in the next 30 days."
-          }
-        />
-        <InsightCard
-          icon={Users}
-          title="Team allocation"
-          body={`${totals.team} allocations across ${totals.active} active projects.`}
-        />
-      </div>
 
       {showNew && (
         <NewProjectModal
@@ -321,129 +282,106 @@ function ProjectCard({
 }: {
   p: ProjectRow;
   i: number;
-  onProgress: (n: number) => void;
-  onStatus: (s: string) => void;
+  onProgress: (v: number) => void;
+  onStatus: (v: string) => void;
   onDelete: () => void;
 }) {
-  const [menu, setMenu] = useState(false);
   const days = daysUntil(p.event_date);
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: i * 0.04 }}
-      className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl transition hover:border-white/20 hover:bg-white/[0.05]"
+      transition={{ delay: i * 0.03 }}
+      className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 transition hover:border-white/20 hover:bg-white/[0.04]"
     >
       <div
-        className={`absolute -top-24 -right-24 h-56 w-56 rounded-full bg-gradient-to-br ${p.accent} opacity-20 blur-3xl transition group-hover:opacity-40`}
+        className={`absolute -right-16 -top-16 h-36 w-36 rounded-full bg-gradient-to-br ${p.accent} opacity-10 blur-2xl transition group-hover:opacity-20`}
       />
-      <div className="relative">
+
+      <div>
         <div className="flex items-start justify-between">
-          <Link
-            to="/app/projects/$projectId"
-            params={{ projectId: p.id }}
-            className="flex items-center gap-2 hover:underline"
-          >
-            <span
-              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${p.accent} text-black/70`}
+          <span className="rounded-md border border-[var(--op-line-strong)] bg-white/5 px-2 py-0.5 text-[11px] uppercase tracking-wider text-white/70">
+            {p.type}
+          </span>
+          <div className="flex items-center gap-1">
+            <select
+              value={p.status}
+              onChange={(e) => onStatus(e.target.value)}
+              className="rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-xs text-white/70 outline-none"
             >
-              <Heart className="h-4 w-4" />
-            </span>
-            <div>
-              <div className="text-sm font-medium">{p.name}</div>
-              <div className="text-[11px] text-white/40">{p.type}</div>
-            </div>
-          </Link>
-          <div className="relative">
+              {STATUSES.map((s) => (
+                <option key={s} value={s} className="bg-neutral-900">
+                  {s}
+                </option>
+              ))}
+            </select>
             <button
-              className="text-white/40 hover:text-white/70"
-              onClick={() => setMenu((v) => !v)}
+              onClick={onDelete}
+              className="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
             >
-              <MoreHorizontal className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
-            {menu && (
-              <div className="absolute right-0 top-6 z-10 w-40 overflow-hidden rounded-xl border border-[var(--op-line-strong)] bg-neutral-950 py-1 text-xs shadow-2xl">
-                {STATUSES.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => {
-                      onStatus(s);
-                      setMenu(false);
-                    }}
-                    className="block w-full px-3 py-1.5 text-left text-white/70 hover:bg-white/5"
-                  >
-                    {s}
-                  </button>
-                ))}
-                <button
-                  onClick={() => {
-                    setMenu(false);
-                    onDelete();
-                  }}
-                  className="block w-full border-t border-white/5 px-3 py-1.5 text-left text-rose-400 hover:bg-white/5"
-                >
-                  Delete project
-                </button>
-              </div>
-            )}
           </div>
         </div>
-        <div className="mt-5 flex items-center gap-4 text-xs text-white/50">
+
+        <Link
+          to="/app/projects/$projectId"
+          params={{ projectId: p.id }}
+          className="mt-4 block text-xl font-medium tracking-tight hover:underline"
+        >
+          {p.name}
+        </Link>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-white/60">
           <span className="inline-flex items-center gap-1">
             <Calendar className="h-3.5 w-3.5" />
             {fmtDate(p.event_date)}
           </span>
           {days !== null && (
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" />
-              {days >= 0 ? `${days}d left` : `${-days}d ago`}
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                days < 0
+                  ? "bg-white/5 text-white/40"
+                  : days < 14
+                    ? "bg-rose-500/20 text-rose-300"
+                    : days < 45
+                      ? "bg-amber-500/20 text-amber-300"
+                      : "bg-emerald-500/20 text-emerald-300"
+              }`}
+            >
+              {days < 0 ? `${Math.abs(days)}d ago` : days === 0 ? "Today" : `in ${days}d`}
             </span>
           )}
-          <span className="inline-flex items-center gap-1">
-            <Users className="h-3.5 w-3.5" />
-            {p.team_size}
-          </span>
         </div>
-        <div className="mt-5">
-          <div className="flex items-center justify-between text-[11px] text-white/50">
-            <span>Progress</span>
-            <span className="text-white/80">{p.progress}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={p.progress}
-            onChange={(e) => onProgress(Number(e.target.value))}
-            className="mt-2 w-full accent-white"
-          />
+      </div>
+
+      <div className="mt-6 border-t border-[var(--op-line-strong)] pt-4">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-white/50">Progress</span>
+          <span className="font-mono text-white/70">{p.progress}%</span>
         </div>
-        <div className="mt-5 flex items-center justify-between border-t border-white/5 pt-4">
-          <span className="text-xs text-white/50">{fmtBudget(Number(p.budget_inr))} budget</span>
-          <span className="rounded-full border border-[var(--op-line-strong)] bg-white/5 px-2 py-0.5 text-[10px] text-white/70">
-            {p.status}
-          </span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={p.progress}
+          onChange={(e) => onProgress(Number(e.target.value))}
+          className="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-white"
+        />
+
+        <div className="mt-4 flex items-center justify-between text-xs">
+          <span className="font-mono text-white/90">{fmtBudget(p.budget_inr)}</span>
+          <Link
+            to="/app/projects/$projectId"
+            params={{ projectId: p.id }}
+            className="text-white/50 hover:text-white"
+          >
+            Open workspace →
+          </Link>
         </div>
       </div>
     </motion.div>
-  );
-}
-
-function InsightCard({
-  icon: Icon,
-  title,
-  body,
-}: {
-  icon: typeof Sparkles;
-  title: string;
-  body: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-5 backdrop-blur-xl">
-      <Icon className="h-4 w-4 text-[var(--op-brand)]" />
-      <div className="mt-3 text-sm font-medium">{title}</div>
-      <div className="mt-1 text-xs leading-relaxed text-white/50">{body}</div>
-    </div>
   );
 }
 
@@ -480,22 +418,38 @@ function NewProjectModal({
     budget_inr: number;
     status: string;
     accent: string;
+    notes?: string;
   }) => void;
   submitting: boolean;
 }) {
   const [name, setName] = useState("");
   const [type, setType] = useState("Wedding");
   const [eventDate, setEventDate] = useState("");
-  const [team, setTeam] = useState(2);
   const [budget, setBudget] = useState(500_000);
+  const [gstType, setGstType] = useState<"exclusive" | "inclusive" | "none">("exclusive");
+  const [gstRate, setGstRate] = useState<number>(18);
   const [status, setStatus] = useState("Planning");
   const [accent, setAccent] = useState(ACCENTS[0]);
 
+  // Real-time tax breakdown
+  const taxAmount =
+    gstType === "none"
+      ? 0
+      : gstType === "inclusive"
+        ? Math.round((budget - budget / (1 + gstRate / 100)) * 100) / 100
+        : Math.round(budget * (gstRate / 100) * 100) / 100;
+
+  const totalPayable =
+    gstType === "inclusive" ? budget : gstType === "exclusive" ? budget + taxAmount : budget;
+
+  const baseAmount =
+    gstType === "inclusive" ? Math.round((budget / (1 + gstRate / 100)) * 100) / 100 : budget;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-[var(--op-line-strong)] bg-neutral-950 p-6">
+      <div className="w-full max-w-lg rounded-3xl border border-[var(--op-line-strong)] bg-neutral-950 p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
-          <div className="text-lg font-medium">New project</div>
+          <div className="text-lg font-medium text-white">New project</div>
           <button onClick={onClose} className="text-white/50 hover:text-white">
             <X className="h-4 w-4" />
           </button>
@@ -504,14 +458,34 @@ function NewProjectModal({
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
+
+            const notesData = {
+              legacyText: "",
+              client_pin: "0000",
+              schedule: [],
+              quote_url: "",
+              deliverables: [],
+              gst_type: gstType,
+              gst_rate: gstType === "none" ? 0 : gstRate,
+              gst_amount: taxAmount,
+              payments: {
+                total_amount: budget,
+                tax_pct: gstType === "none" ? 0 : gstRate,
+                gst_type: gstType,
+                gst_amount: taxAmount,
+                splits: [],
+              },
+            };
+
             onSubmit({
               name: name.trim(),
               type,
               event_date: eventDate || null,
-              team_size: team,
+              team_size: 1, // Single team for Creator
               budget_inr: budget,
               status,
               accent,
+              notes: JSON.stringify(notesData),
             });
           }}
           className="mt-5 space-y-4"
@@ -522,7 +496,7 @@ function NewProjectModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Aarav × Sneha"
-              className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none focus:border-white/30"
+              className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -530,7 +504,7 @@ function NewProjectModal({
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
               >
                 {TYPES.map((t) => (
                   <option key={t} value={t} className="bg-neutral-900">
@@ -544,33 +518,104 @@ function NewProjectModal({
                 type="date"
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
-                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
               />
             </Field>
-            <Field label="Team size">
-              <input
-                type="number"
-                min={0}
-                value={team}
-                onChange={(e) => setTeam(Number(e.target.value))}
-                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
-              />
-            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Budget (₹)">
               <input
                 type="number"
                 min={0}
-                step={10000}
+                step={5000}
                 value={budget}
                 onChange={(e) => setBudget(Number(e.target.value))}
-                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
               />
             </Field>
+
+            <Field label="GST Tax Mode">
+              <select
+                value={gstType}
+                onChange={(e) => setGstType(e.target.value as any)}
+                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
+              >
+                <option value="exclusive" className="bg-neutral-900">
+                  GST Exclusive (+ Tax)
+                </option>
+                <option value="inclusive" className="bg-neutral-900">
+                  GST Inclusive (Tax Included)
+                </option>
+                <option value="none" className="bg-neutral-900">
+                  No GST (0%)
+                </option>
+              </select>
+            </Field>
+          </div>
+
+          {gstType !== "none" && (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] uppercase tracking-widest text-white/50">
+                  GST Rate (%)
+                </label>
+                <div className="flex gap-1.5">
+                  {[18, 12, 5, 0].map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => setGstRate(rate)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
+                        gstRate === rate
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "bg-white/5 hover:bg-white/10 text-white/60"
+                      }`}
+                    >
+                      {rate}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={gstRate}
+                  onChange={(e) => setGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
+                  className="w-24 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white outline-none focus:border-indigo-500 font-mono"
+                />
+                <span className="text-xs text-white/40">% Tax applied to project financials</span>
+              </div>
+
+              <div className="pt-2 border-t border-white/5 flex items-center justify-between text-xs text-white/60">
+                <span>
+                  Base: <strong className="text-white font-mono">₹{baseAmount.toLocaleString("en-IN")}</strong>
+                </span>
+                <span>
+                  GST ({gstRate}%):{" "}
+                  <strong className="text-indigo-300 font-mono">
+                    ₹{taxAmount.toLocaleString("en-IN")}
+                  </strong>
+                </span>
+                <span>
+                  Total:{" "}
+                  <strong className="text-emerald-400 font-mono">
+                    ₹{totalPayable.toLocaleString("en-IN")}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Status">
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
               >
                 {STATUSES.map((s) => (
                   <option key={s} value={s} className="bg-neutral-900">
@@ -598,14 +643,14 @@ function NewProjectModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[var(--op-line-strong)] px-3 py-2 text-xs text-white/70"
+              className="rounded-xl border border-[var(--op-line-strong)] px-3 py-2 text-xs text-white/70 hover:bg-white/5"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || !name.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-medium text-black hover:bg-neutral-200 disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
