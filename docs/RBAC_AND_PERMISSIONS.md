@@ -63,8 +63,26 @@ Hierarchy is not currently automated — each policy names roles explicitly.
 
 ## Backend Guards
 
-- `requireSupabaseAuth` middleware attaches a user-scoped Supabase client. Every query then respects RLS.
+- `requireSupabaseAuth` middleware attaches a user-scoped Supabase client (every query then
+  respects RLS) **and enforces the FREE-trial lock** via `assertSubscriptionActive()`.
+- `requireSupabaseAuthAllowExpired` is the same middleware without the trial lock. Use it only for
+  routes a locked-out user needs in order to stop being locked out (view the plan, pay, record the
+  payment, render the shell). Gating is default-deny: a new server function is locked unless
+  someone deliberately moves it to this middleware, and `src/tests/subscription.wiring.test.ts`
+  fails if the allowlist grows. See [PRICING.md](PRICING.md) for the full contract.
 - Admin-only server functions (`admin-users.functions.ts`) call `has_role(auth.uid(), 'superadmin')` explicitly before importing `supabaseAdmin`.
+
+## Role Assignment at Onboarding
+
+The first user of a workspace is always its owner. `completeOnboarding` assigns the platform role
+`admin` by default — onboarding no longer asks the user to pick a role, and staff arrive later by
+invitation.
+
+This write uses the **service-role client**. `public.user_roles` has SELECT policies and no INSERT
+policy, so writing it through the user's own client is refused by RLS. That write previously went
+unchecked, so onboarding reported success and left the owner with no role at all. Escalation stays
+impossible by type: the assignable set does not contain `superadmin`, so a privilege escalation is
+a compile error rather than a runtime check.
 
 ## Permission Flow
 

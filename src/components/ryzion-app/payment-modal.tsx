@@ -107,7 +107,7 @@ export function PaymentModal({
           milestones: milestones,
           isFeaturesUnlocked: isFeaturesUnlocked,
           clientId: lead?.client_user_id || clientId || null,
-        }
+        },
       });
     },
     onSuccess: () => {
@@ -217,19 +217,25 @@ export function PaymentModal({
               {/* Financial Dashboard Summary */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                  <span className="text-[9px] uppercase tracking-wider text-white/40 block">Total Contract</span>
+                  <span className="text-[9px] uppercase tracking-wider text-white/40 block">
+                    Total Contract
+                  </span>
                   <span className="text-[15px] font-bold text-white font-mono block mt-1">
                     ₹{summary.total.toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-4 text-center">
-                  <span className="text-[9px] uppercase tracking-wider text-emerald-400 font-semibold block">Total Received</span>
+                  <span className="text-[9px] uppercase tracking-wider text-emerald-400 font-semibold block">
+                    Total Received
+                  </span>
                   <span className="text-[15px] font-bold text-emerald-400 font-mono block mt-1">
                     ₹{summary.received.toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                  <span className="text-[9px] uppercase tracking-wider text-white/40 block">Balance Due</span>
+                  <span className="text-[9px] uppercase tracking-wider text-white/40 block">
+                    Balance Due
+                  </span>
                   <span className="text-[15px] font-bold text-[#a3b8ff] font-mono block mt-1">
                     ₹{summary.balance.toLocaleString("en-IN")}
                   </span>
@@ -273,7 +279,8 @@ export function PaymentModal({
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/40 bg-white/5 border border-white/5 px-2.5 py-0.5 rounded-full">
-                                <Clock className="h-3.5 w-3.5" /> Pending (₹{(m.amount - m.amount_received).toLocaleString("en-IN")} due)
+                                <Clock className="h-3.5 w-3.5" /> Pending (₹
+                                {(m.amount - m.amount_received).toLocaleString("en-IN")} due)
                               </span>
                             )
                           ) : (
@@ -284,7 +291,9 @@ export function PaymentModal({
                                 onChange={(e) => handleMilestonePaidChange(idx, e.target.checked)}
                                 className="rounded border-white/10 bg-white/5 text-emerald-500 focus:ring-emerald-500 h-4 w-4"
                               />
-                              <span className="text-[11px] text-white/60 select-none">Mark Paid</span>
+                              <span className="text-[11px] text-white/60 select-none">
+                                Mark Paid
+                              </span>
                             </label>
                           )}
                         </div>
@@ -298,11 +307,15 @@ export function PaymentModal({
                             </span>
                           ) : (
                             <div className="relative max-w-[160px] flex-1">
-                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11.5px] text-white/40 font-mono">₹</span>
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11.5px] text-white/40 font-mono">
+                                ₹
+                              </span>
                               <input
                                 type="number"
                                 value={m.amount_received}
-                                onChange={(e) => handleMilestoneAmtChange(idx, Number(e.target.value))}
+                                onChange={(e) =>
+                                  handleMilestoneAmtChange(idx, Number(e.target.value))
+                                }
                                 max={m.amount}
                                 className="w-full h-8 bg-white/[0.03] border border-white/10 rounded-lg text-[12.5px] text-white pl-6 pr-2 outline-none font-mono focus:border-white/20"
                               />
@@ -319,9 +332,12 @@ export function PaymentModal({
                   <div className="flex gap-2.5 items-start">
                     <AlertCircle className="h-5 w-5 text-yellow-400 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="text-[12.5px] font-bold text-white">No active proposal initialized</h4>
+                      <h4 className="text-[12.5px] font-bold text-white">
+                        No active proposal initialized
+                      </h4>
                       <p className="text-[11px] text-white/50 leading-relaxed mt-1">
-                        We did not find an accepted quotation proposal for this client. You can record flat contracts and received deposits below.
+                        We did not find an accepted quotation proposal for this client. You can
+                        record flat contracts and received deposits below.
                       </p>
                     </div>
                   </div>
@@ -335,7 +351,9 @@ export function PaymentModal({
                         </span>
                       ) : (
                         <div className="relative max-w-[180px]">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11.5px] text-white/40 font-mono">₹</span>
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11.5px] text-white/40 font-mono">
+                            ₹
+                          </span>
                           <input
                             type="number"
                             value={flatBudget}
@@ -354,7 +372,9 @@ export function PaymentModal({
                         </span>
                       ) : (
                         <div className="relative max-w-[180px]">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11.5px] text-white/40 font-mono">₹</span>
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11.5px] text-white/40 font-mono">
+                            ₹
+                          </span>
                           <input
                             type="number"
                             value={flatReceived}
@@ -377,7 +397,9 @@ export function PaymentModal({
               <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 space-y-2">
                 <div className="flex justify-between items-center">
                   <div>
-                    <span className="text-[13px] font-bold text-white block">Client Portal Checklist Access</span>
+                    <span className="text-[13px] font-bold text-white block">
+                      Client Portal Checklist Access
+                    </span>
                     <span className="text-[11px] text-white/40 mt-0.5 block leading-normal">
                       Toggle to unlock checklist website configurations for this couple.
                     </span>
@@ -413,7 +435,9 @@ export function PaymentModal({
                     <div className="flex items-center gap-2">
                       <KeyRound className="h-3.5 w-3.5 text-sky-400" />
                       <div>
-                        <span className="text-[13px] font-bold text-white block">Client Portal Login</span>
+                        <span className="text-[13px] font-bold text-white block">
+                          Client Portal Login
+                        </span>
                         <span className="text-[11px] text-white/40 mt-0.5 block leading-normal">
                           Share these credentials with the client to access their portal.
                         </span>
@@ -424,7 +448,11 @@ export function PaymentModal({
                       onClick={() => setShowCredentials(!showCredentials)}
                       className="flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300 transition font-semibold"
                     >
-                      {showCredentials ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                      {showCredentials ? (
+                        <EyeOff className="h-3 w-3" />
+                      ) : (
+                        <Eye className="h-3 w-3" />
+                      )}
                       {showCredentials ? "Hide" : "Show"}
                     </button>
                   </div>
@@ -433,8 +461,12 @@ export function PaymentModal({
                     <div className="space-y-2 bg-white/[0.02] rounded-lg p-3 border border-white/5">
                       <div className="flex items-center justify-between">
                         <div>
-                          <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium block">Email</span>
-                          <span className="text-[13px] text-white font-mono mt-0.5 block">{clientEmail}</span>
+                          <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium block">
+                            Email
+                          </span>
+                          <span className="text-[13px] text-white font-mono mt-0.5 block">
+                            {clientEmail}
+                          </span>
                         </div>
                         <button
                           type="button"
@@ -449,13 +481,19 @@ export function PaymentModal({
                       </div>
                       <div className="flex items-center justify-between">
                         <div>
-                          <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium block">Default Password</span>
-                          <span className="text-[13px] text-white font-mono mt-0.5 block">Client@ryzion</span>
+                          <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium block">
+                            Default Password
+                          </span>
+                          <span className="text-[13px] text-white font-mono mt-0.5 block">
+                            Client@ryzion
+                          </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            navigator.clipboard.writeText(`Email: ${clientEmail}\nPassword: Client@ryzion`);
+                            navigator.clipboard.writeText(
+                              `Email: ${clientEmail}\nPassword: Client@ryzion`,
+                            );
                             toast.success("Credentials copied!");
                           }}
                           className="h-7 w-7 flex items-center justify-center rounded-md border border-white/10 hover:bg-white/5 transition"

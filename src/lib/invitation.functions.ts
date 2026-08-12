@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const getInvitationAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => {
+  .validator((d: unknown) => {
     if (typeof d === "string") return d;
     if (d && typeof d === "object") {
       if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
@@ -15,9 +15,23 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
   })
   .handler(async ({ data: targetUserId, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const uid = targetUserId || context.userId;
+    // supabaseAdmin bypasses RLS. targetUserId is caller-supplied, so every lookup
+    // below is pinned to context.userId — the caller may address their own account
+    // by either its id or their user id, and nothing else.
+    const uid = context.userId;
 
     try {
+      if (targetUserId && targetUserId !== context.userId) {
+        const { data: byId } = await supabaseAdmin
+          .from("invitation_accounts")
+          .select("*")
+          .eq("id", targetUserId)
+          .eq("user_id", context.userId)
+          .maybeSingle();
+
+        if (byId) return byId;
+      }
+
       const { data } = await supabaseAdmin
         .from("invitation_accounts")
         .select("*")
@@ -41,7 +55,7 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           .maybeSingle();
 
         const coupleNameStr = lead?.couple_name || profile.full_name || "Bride & Groom";
-        
+
         let bride = "Bride";
         let groom = "Groom";
         const clean = coupleNameStr.trim();
@@ -69,10 +83,11 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           }
         }
 
-        let baseSlug = coupleNameStr
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/(^-|-$)/g, "") || "wedding";
+        const baseSlug =
+          coupleNameStr
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/(^-|-$)/g, "") || "wedding";
         let slug = baseSlug;
         let slugExists = true;
         let counter = 1;
@@ -90,7 +105,9 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
           }
         }
 
-        const eventDate = lead?.wedding_date || new Date(Date.now() + 365*24*60*60*1000).toISOString().slice(0, 10);
+        const eventDate =
+          lead?.wedding_date ||
+          new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
         const isPaid = lead?.is_features_unlocked || false;
 
         const { data: newAccount, error: createErr } = await supabaseAdmin
@@ -142,7 +159,7 @@ const UpdateInvitationInput = z.object({
 
 export const updateInvitationAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => UpdateInvitationInput.parse(d))
+  .validator((d: unknown) => UpdateInvitationInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -201,7 +218,7 @@ const CreateOrderInput = z.object({
 
 export const createInvitationOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => CreateOrderInput.parse(d))
+  .validator((d: unknown) => CreateOrderInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -218,38 +235,52 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
 
     const planId = data.plan === "STANDARD" ? "starter" : "premium";
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, "one-time", { couponCode: data.promoCode });
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(
+      planId,
+      "one-time",
+      { couponCode: data.promoCode },
+      offerActive,
+      promotions,
+    );
     const amount = pricing.finalPrice;
-    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
-    if (keyId && keySecret) {
-      try {
-        const auth = btoa(`${keyId}:${keySecret}`);
-        const response = await fetch("https://api.razorpay.com/v1/orders", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Basic ${auth}`,
-          },
-          body: JSON.stringify({
-            amount: amount * 100,
-            currency: "INR",
-            receipt: `rcpt_${acc.id.slice(0, 8)}`,
-          }),
-        });
-        if (response.ok) {
-          const rzpOrder = await response.json();
-          if (rzpOrder?.id) {
-            razorpayOrderId = rzpOrder.id;
-          }
-        } else {
-          console.warn("[razorpay] Failed to create Razorpay server order:", await response.text());
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keyId, keySecret } = assertPaymentEnv();
+
+    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+
+    try {
+      const auth =
+        typeof btoa !== "undefined"
+          ? btoa(`${keyId}:${keySecret}`)
+          : Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${auth}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(amount * 100),
+          currency: "INR",
+          receipt: `rcpt_${acc.id.slice(0, 8)}`,
+        }),
+      });
+      if (response.ok) {
+        const rzpOrder = await response.json();
+        if (rzpOrder?.id) {
+          razorpayOrderId = rzpOrder.id;
         }
-      } catch (err: any) {
-        console.warn("[razorpay] Error calling Razorpay API:", err.message);
+      } else {
+        const errText = await response.text();
+        console.warn("[razorpay] Failed to create Razorpay server order:", errText);
+        throw new Error(`Razorpay order creation failed: ${errText}`);
       }
+    } catch (err: any) {
+      console.error("[razorpay] Error calling Razorpay API:", err.message);
+      throw err;
     }
 
     const { data: order, error: orderErr } = await supabaseAdmin
@@ -270,19 +301,19 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
 
     return {
       ...order,
-      razorpayKeyId: keyId ?? "rzp_test_placeholder",
+      razorpayKeyId: keyId,
     };
   });
 
 const VerifyPaymentInput = z.object({
   orderId: z.string(),
   razorpayPaymentId: z.string(),
-  razorpaySignature: z.string().optional(),
+  razorpaySignature: z.string(),
 });
 
 export const verifyInvitationPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => VerifyPaymentInput.parse(d))
+  .validator((d: unknown) => VerifyPaymentInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -304,27 +335,20 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
       throw new Error("Access denied: Order ownership mismatch");
     }
 
-    // Verify payment signature in production or if keys/signature are present
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    // Verify payment signature — signature is ALWAYS required (no dev bypass)
+    const { assertPaymentEnv } = await import("./payments-guard.server");
+    const { keySecret } = assertPaymentEnv();
 
-    if (keyId && keySecret) {
-      const isLive = keyId.startsWith("rzp_live_");
-      const isProd = (process.env.VITE_APP_ENV ?? "development").toLowerCase() === "production";
-
-      if (isLive || isProd || data.razorpaySignature) {
-        if (!data.razorpaySignature) {
-          throw new Error("Missing payment signature for verification");
-        }
-        const crypto = await import("crypto");
-        const expectedSignature = crypto
-          .createHmac("sha256", keySecret)
-          .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
-          .digest("hex");
-        if (expectedSignature !== data.razorpaySignature) {
-          throw new Error("Payment signature verification failed");
-        }
-      }
+    if (!data.razorpaySignature) {
+      throw new Error("Missing payment signature for verification");
+    }
+    const crypto = await import("crypto");
+    const expectedSignature = crypto
+      .createHmac("sha256", keySecret)
+      .update(order.razorpay_order_id + "|" + data.razorpayPaymentId)
+      .digest("hex");
+    if (expectedSignature !== data.razorpaySignature) {
+      throw new Error("Payment signature verification failed");
     }
 
     // Update order
@@ -472,7 +496,7 @@ const CheckSlugInput = z.object({ slug: z.string().min(1) });
 
 export const checkSlugAvailability = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => CheckSlugInput.parse(d))
+  .validator((d: unknown) => CheckSlugInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -481,14 +505,15 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
     const v = validateSlug(slug);
     if (!v.ok) return { available: false, slug, error: v.error, suggestions: [] };
 
-    // Check if slug is taken by another user (defensive query)
     let existing = null;
     let queryField = "public_slug";
     try {
       const { data: res, error } = await supabaseAdmin
         .from("invitation_accounts")
         .select("id, user_id")
-        .eq("public_slug", slug)
+        .or(
+          `public_slug.eq.${slug},slug.eq.${slug},builder_document->>bride_slug.eq.${slug},builder_document->>groom_slug.eq.${slug}`,
+        )
         .maybeSingle();
       if (!error) {
         existing = res;
@@ -554,7 +579,7 @@ const UpdateSlugInput = z.object({
 
 export const updateInvitationSlug = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => UpdateSlugInput.parse(d))
+  .validator((d: unknown) => UpdateSlugInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -628,20 +653,31 @@ export const updateInvitationSlug = createServerFn({ method: "POST" })
    PUBLIC INVITATION LOOKUP (unauthenticated)
    ============================================================ */
 
-const GetPublicInput = z.object({ slug: z.string().min(1) });
+// The handler interpolates this value into a raw PostgREST .or() filter string.
+// Constrain it to the same charset cleanSlug() produces, so a slug can never
+// carry filter metacharacters (, . ( ) :) that would rewrite the predicate.
+const GetPublicInput = z.object({
+  slug: z
+    .string()
+    .min(1)
+    .max(50)
+    .regex(/^[a-z0-9-]+$/, "Invalid slug"),
+});
 
 export const getPublicInvitation = createServerFn({ method: "GET" })
-  .inputValidator((d: unknown) => GetPublicInput.parse(d))
+  .validator((d: unknown) => GetPublicInput.parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Try public_slug first (defensively), then fall back to legacy slug field
+    // Try public_slug and JSON paths first (defensively), then fall back to legacy slug field
     let result = { data: null, error: null };
     try {
       const res = await supabaseAdmin
         .from("invitation_accounts")
         .select("*")
-        .eq("public_slug", data.slug)
+        .or(
+          `public_slug.eq.${data.slug},slug.eq.${data.slug},builder_document->>bride_slug.eq.${data.slug},builder_document->>groom_slug.eq.${data.slug}`,
+        )
         .maybeSingle();
       result = res as any;
     } catch {
@@ -666,7 +702,7 @@ const SelectTemplateInput = z.object({
 
 export const selectInvitationTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => SelectTemplateInput.parse(d))
+  .validator((d: unknown) => SelectTemplateInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -702,7 +738,7 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
 
 export const getBuilderDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => {
+  .validator((d: unknown) => {
     if (typeof d === "string") return d;
     if (d && typeof d === "object") {
       if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
@@ -720,22 +756,99 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
     let prof: any = null;
 
     try {
-      const [{ data: accRes }, { data: profRes }] = await Promise.all([
-        supabaseAdmin
+      const { data: byInviteId } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, user_id, bride_name, groom_name, event_date, venue_address, builder_document")
+        .eq("id", uid)
+        .maybeSingle();
+
+      if (byInviteId) {
+        acc = byInviteId;
+        const { data: profRes } = await supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", byInviteId.user_id)
+          .maybeSingle();
+        prof = profRes;
+      } else {
+        const { data: byUserId } = await supabaseAdmin
           .from("invitation_accounts")
-          .select("id, bride_name, groom_name, event_date, venue_address, builder_document")
+          .select(
+            "id, user_id, bride_name, groom_name, event_date, venue_address, builder_document",
+          )
           .eq("user_id", uid)
-          .maybeSingle(),
-        supabaseAdmin.from("profiles").select("full_name, email").eq("id", uid).maybeSingle(),
-      ]);
-      acc = accRes;
-      prof = profRes;
-    } catch {
-      /* ignore error */
+          .maybeSingle();
+        acc = byUserId;
+        const { data: profRes } = await supabaseAdmin
+          .from("profiles")
+          .select("full_name, email")
+          .eq("id", uid)
+          .maybeSingle();
+        prof = profRes;
+      }
+    } catch (e) {
+      console.error("Error in getBuilderDocument lookup:", e);
+    }
+
+    // supabaseAdmin bypasses RLS, so the caller-supplied id must be checked here.
+    // Without this, any authenticated user could read another couple's site
+    // document by passing their invitation account id.
+    if (acc && acc.user_id !== context.userId) {
+      throw new Error("Forbidden — this invitation account belongs to another user");
     }
 
     if (acc?.builder_document) {
-      return acc.builder_document as any;
+      const doc = JSON.parse(JSON.stringify(acc.builder_document));
+      if (doc && doc.sections) {
+        doc.sections = doc.sections.map((sec: any) => {
+          if (sec.type === "HERO") {
+            const nameA = String(sec.data?.nameA || "").trim();
+            const nameB = String(sec.data?.nameB || "").trim();
+            const dateLabel = String(sec.data?.dateLabel || "").trim();
+            const venueLine = String(sec.data?.venueLine || "").trim();
+
+            if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
+              if (sec.data) sec.data.nameA = acc.bride_name || "Bride";
+            }
+            if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
+              if (sec.data) sec.data.nameB = acc.groom_name || "Groom";
+            }
+            if (
+              !dateLabel ||
+              dateLabel === "Select Wedding Date" ||
+              dateLabel === "Friday, November 20, 2026"
+            ) {
+              const formattedDate = acc.event_date
+                ? new Date(acc.event_date).toLocaleDateString(undefined, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })
+                : "Select Wedding Date";
+              if (sec.data) sec.data.dateLabel = formattedDate;
+            }
+            if (
+              !venueLine ||
+              venueLine === "Enter Venue" ||
+              venueLine === "The Leela Palace, Bengaluru"
+            ) {
+              if (sec.data) sec.data.venueLine = acc.venue_address || "The Leela Palace, Bengaluru";
+            }
+          }
+          if (sec.type === "COUPLE") {
+            const people = sec.data?.people || [];
+            if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
+              people[0].name = acc.bride_name || "Bride";
+            }
+            if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
+              people[1].name = acc.groom_name || "Groom";
+            }
+          }
+          return sec;
+        });
+      }
+      return doc as any;
     }
 
     const brideName =
@@ -755,16 +868,19 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
 
 const UpdateBuilderDocumentInput = z.object({
   doc: z.any(),
+  invitationId: z.string().optional(),
 });
 
 export const updateBuilderDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => UpdateBuilderDocumentInput.parse(d))
+  .validator((d: unknown) => UpdateBuilderDocumentInput.parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
     const heroSec = data.doc?.sections?.find((s: any) => s.type === "HERO");
+    const countSec = data.doc?.sections?.find((s: any) => s.type === "COUNTDOWN");
+
     const updatePayload: any = {
       builder_document: data.doc,
       updated_at: new Date().toISOString(),
@@ -775,15 +891,52 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     if (heroSec?.data?.venueLine)
       updatePayload.venue_address = String(heroSec.data.venueLine).trim();
 
-    try {
+    if (countSec?.data?.target) {
+      updatePayload.event_date = String(countSec.data.target).trim();
+    } else if (heroSec?.data?.dateLabel) {
+      const rawDateStr = String(heroSec.data.dateLabel).trim();
+      const parsedDate = new Date(rawDateStr);
+      if (!isNaN(parsedDate.getTime())) {
+        updatePayload.event_date = parsedDate.toISOString().slice(0, 10);
+      }
+    }
+
+    let updated = false;
+
+    if (data.invitationId) {
+      // Scope by owner as well as id. supabaseAdmin bypasses RLS, so without the
+      // user_id filter any authenticated caller could overwrite another couple's
+      // site by passing their invitationId. Mirrors the "Users can manage their
+      // own invitation accounts" policy (auth.uid() = user_id).
+      const { data: rows, error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update(updatePayload)
+        .eq("id", data.invitationId)
+        .eq("user_id", userId)
+        .select("id");
+      if (!error && rows && rows.length > 0) updated = true;
+    }
+
+    if (!updated) {
       const { error } = await supabaseAdmin
         .from("invitation_accounts")
         .update(updatePayload)
         .eq("user_id", userId);
+      if (error) {
+        console.error("updateBuilderDocument failed for user_id:", error.message);
+      }
+    }
 
-      if (error) throw error;
+    try {
+      await supabaseAdmin
+        .from("wedding_invites")
+        .update({
+          couple_a: updatePayload.bride_name,
+          couple_b: updatePayload.groom_name,
+        })
+        .eq("owner_id", userId);
     } catch {
-      /* fallback if user_id match isn't found */
+      /* ignore */
     }
 
     return { ok: true };
@@ -796,23 +949,26 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("user_id", userId)
       .maybeSingle();
-      
+
     if (!acc) return [];
-    
+
     const { data: guests, error } = await supabaseAdmin
       .from("wedding_guests")
       .select("*")
       .eq("invitation_account_id", acc.id)
       .order("created_at", { ascending: false });
-      
+
     if (error) {
-      console.warn("wedding_guests table query failed (likely table not migrated yet):", error.message);
+      console.warn(
+        "wedding_guests table query failed (likely table not migrated yet):",
+        error.message,
+      );
       return [];
     }
     return guests || [];
@@ -820,26 +976,28 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
 
 export const addInvitationGuest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
-    z.object({
-      name: z.string(),
-      email: z.string().optional(),
-      side: z.enum(["Bride", "Groom", "Both"]),
-      rsvpStatus: z.enum(["Pending", "Going", "Not Going", "Maybe"]),
-    }).parse(d)
+  .validator((d: unknown) =>
+    z
+      .object({
+        name: z.string(),
+        email: z.string().optional(),
+        side: z.enum(["Bride", "Groom", "Both"]),
+        rsvpStatus: z.enum(["Pending", "Going", "Not Going", "Maybe"]),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("user_id", userId)
       .maybeSingle();
-      
+
     if (!acc) throw new Error("No invitation account found");
-    
+
     const { data: newGuest, error } = await supabaseAdmin
       .from("wedding_guests")
       .insert({
@@ -851,38 +1009,38 @@ export const addInvitationGuest = createServerFn({ method: "POST" })
       })
       .select()
       .single();
-      
+
     if (error) throw new Error(error.message);
     return newGuest;
   });
 
 export const deleteInvitationGuest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("user_id", userId)
       .maybeSingle();
-      
+
     if (!acc) throw new Error("No invitation account found");
-    
+
     const { error } = await supabaseAdmin
       .from("wedding_guests")
       .delete()
       .eq("id", data.id)
       .eq("invitation_account_id", acc.id);
-      
+
     if (error) throw new Error(error.message);
     return { success: true };
   });
 
 export const getWeddingGuestForRsvp = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ guestId: z.string() }).parse(d))
+  .validator((d: unknown) => z.object({ guestId: z.string() }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: guest, error } = await supabaseAdmin
@@ -898,29 +1056,32 @@ export const getWeddingGuestForRsvp = createServerFn({ method: "POST" })
   });
 
 export const submitWeddingRsvp = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) =>
-    z.object({
-      slug: z.string(),
-      guestId: z.string().optional(),
-      name: z.string().optional(),
-      status: z.enum(["ACCEPTED", "DECLINED", "MAYBE"]),
-      foodPreference: z.string().optional(),
-      notes: z.string().optional(),
-    }).parse(d)
+  .validator((d: unknown) =>
+    z
+      .object({
+        slug: z.string(),
+        guestId: z.string().optional(),
+        name: z.string().optional(),
+        status: z.enum(["ACCEPTED", "DECLINED", "MAYBE"]),
+        foodPreference: z.string().optional(),
+        notes: z.string().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    
+
     const { data: acc } = await supabaseAdmin
       .from("invitation_accounts")
       .select("id")
       .eq("slug", data.slug)
       .maybeSingle();
-      
+
     if (!acc) throw new Error("Wedding website not found");
-    
-    const mappedStatus = data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";
-    
+
+    const mappedStatus =
+      data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";
+
     if (data.guestId) {
       const { error } = await supabaseAdmin
         .from("wedding_guests")
@@ -932,22 +1093,20 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
         })
         .eq("id", data.guestId)
         .eq("invitation_account_id", acc.id);
-         
+
       if (error) throw new Error(error.message);
     } else {
       const nameVal = data.name?.trim() || "Anonymous Guest";
-      const { error } = await supabaseAdmin
-        .from("wedding_guests")
-        .insert({
-          invitation_account_id: acc.id,
-          name: nameVal,
-          rsvp_status: mappedStatus,
-          food_preference: data.foodPreference || null,
-          notes: data.notes || null,
-        });
-         
+      const { error } = await supabaseAdmin.from("wedding_guests").insert({
+        invitation_account_id: acc.id,
+        name: nameVal,
+        rsvp_status: mappedStatus,
+        food_preference: data.foodPreference || null,
+        notes: data.notes || null,
+      });
+
       if (error) throw new Error(error.message);
     }
-    
+
     return { success: true };
   });

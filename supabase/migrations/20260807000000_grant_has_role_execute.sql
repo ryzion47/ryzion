@@ -1,0 +1,33 @@
+-- ============================================================================
+-- Restore EXECUTE on public.has_role to authenticated.
+--
+-- 20260716183222 does:
+--     REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role)
+--       FROM PUBLIC, anon;
+--
+-- PUBLIC is what gave `authenticated` its EXECUTE, so that revoke silently
+-- removed it and nothing ever granted it back. Every other revoked function in
+-- this repo is re-granted in the same migration -- enqueue_derivative_jobs,
+-- rl_hit, rl_prune, claim_jobs -- has_role was the one that was missed.
+--
+-- 64 RLS policies call has_role(). Without EXECUTE, evaluating any of them fails
+-- with 42501 "permission denied for function has_role", and PostgREST returns
+-- 403 for the whole request. The tables involved look correctly granted, which
+-- is what makes this so hard to spot: profiles, user_roles and
+-- organization_members all have their table grants, all have their policies, and
+-- every read still fails.
+--
+-- Found on production 2026-08-07: a superadmin could sign in but every
+-- authenticated read returned 403, stranding them on /app/welcome forever.
+--
+-- anon is deliberately excluded. That revoke was intentional and anonymous
+-- traffic is served through the service-role client, which bypasses RLS.
+-- ============================================================================
+
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated, service_role;
+
+-- Verify: both should be true.
+--   select has_function_privilege('authenticated',
+--            'public.has_role(uuid, public.app_role)', 'EXECUTE') as authenticated,
+--          has_function_privilege('service_role',
+--            'public.has_role(uuid, public.app_role)', 'EXECUTE') as service_role;

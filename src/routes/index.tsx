@@ -10,7 +10,15 @@ import {
   Features,
   Integrations,
 } from "@/components/ryzion/sections";
-import { Analytics, Pricing, Testimonials, FAQ, FinalCTA, Footer } from "@/components/ryzion/rest";
+import {
+  Analytics,
+  Pricing,
+  Testimonials,
+  FAQ,
+  FinalCTA,
+  AboutAndDataUse,
+  Footer,
+} from "@/components/ryzion/rest";
 import { getHostname, detectDomainContext } from "../lib/domain";
 
 export const Route = createFileRoute("/")({
@@ -40,14 +48,14 @@ function ScrollProgress() {
   return (
     <motion.div
       style={{ scaleX }}
-      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#5B7FFF] z-[60] origin-left"
+      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#4A5BE0] via-[#7F45DA] to-[#4A5BE0] z-[60] origin-left"
     />
   );
 }
 
 function RyzionLanding() {
   return (
-    <div className="min-h-screen bg-white text-black antialiased selection:bg-[#5B7FFF]/20">
+    <div className="min-h-screen bg-white text-black antialiased selection:bg-[#4A5BE0]/20">
       <ScrollProgress />
       <Nav />
       <main>
@@ -63,6 +71,7 @@ function RyzionLanding() {
         <Testimonials />
         <FAQ />
         <FinalCTA />
+        <AboutAndDataUse />
       </main>
       <Footer />
     </div>

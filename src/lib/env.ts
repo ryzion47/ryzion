@@ -19,6 +19,113 @@ export const isProduction = () => getAppEnv() === "production";
 export const isStaging = () => getAppEnv() === "staging";
 export const isDevelopment = () => getAppEnv() === "development";
 
+/** Reads a VITE_* var on either side of the SSR boundary. */
+function readViteVar(name: string): string | undefined {
+  const raw =
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.[name]) ??
+    (typeof process !== "undefined" && process.env?.[name]);
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  return String(raw);
+}
+
+/**
+ * The domain this environment is served from — `dev.ryzionos.com`, `ryzionos.com`, and so on.
+ *
+ * Set `VITE_BASE_DOMAIN` per Vercel environment (branch-scoped for Preview, since dev and
+ * test share that scope). Until every environment sets it, an unset value means "fall back
+ * to the legacy hardcoded ladder in domain.ts", which is what keeps this refactor
+ * behaviour-neutral while the domains run in parallel.
+ *
+ * Returns undefined rather than a default on purpose: the old `getBaseDomain()` silently
+ * returned the legacy domain for any unrecognised host, which is precisely why a half-migrated
+ * app looked healthy while emitting links to the old domain. Callers have to decide.
+ */
+export function getConfiguredBaseDomain(): string | undefined {
+  return readViteVar("VITE_BASE_DOMAIN")?.toLowerCase();
+}
+
+/**
+ * Whether this environment routes contexts onto subdomains (`app.`, `login.`, …) or serves
+ * everything from one host on paths.
+ *
+ * Returns null when unset, meaning "no explicit answer" — domain.ts then derives it the old
+ * way. Set it to "false" for any single-host environment.
+ */
+export function getSubdomainsEnabled(): boolean | null {
+  const raw = readViteVar("VITE_ENABLE_SUBDOMAINS");
+  if (raw === undefined) return null;
+  return raw.toLowerCase() !== "false";
+}
+
+/**
+ * Extra domains accepted as redirect targets beyond the configured base.
+ *
+ * Empty, and it should stay that way unless a domain is genuinely being run in
+ * parallel. This existed to keep the previous domain accepted during the migration.
+ * That domain is now retired — every host on it answers 308 to its ryzionos.com
+ * counterpart — so a `redirectTo` pointing at it would bounce the user through a
+ * dead hop, and leaving it whitelisted only widens the open-redirect surface that
+ * `isRedirectAllowed` exists to narrow.
+ */
+export const LEGACY_BASE_DOMAINS = [] as const as readonly string[];
+
+/**
+ * The registrable domain, with any environment prefix stripped:
+ * `dev.ryzionos.com` -> `ryzionos.com`.
+ *
+ * For things that belong to the company rather than the environment — the contact mailbox
+ * being the one that matters. Deriving those straight from VITE_BASE_DOMAIN produces
+ * `hello@dev.ryzionos.com`, an address nobody reads, on the paywall of a customer who is
+ * actively trying to pay.
+ *
+ * The unconfigured fallback is the *current* domain, not the legacy one. It used to be
+ * the legacy domain, which meant a missing VITE_BASE_DOMAIN silently advertised a mailbox
+ * on a retired host in the footer and on the trial paywall. That domain now only 308s
+ * to ryzionos.com, and a redirect does nothing for email — mail to that address depends
+ * on MX records for a domain being retired. Wrong-but-reachable beats wrong-and-bouncing.
+ */
+export function getRootDomain(): string {
+  const base = getConfiguredBaseDomain() ?? "ryzionos.com";
+  const parts = base.split(".");
+  return parts.length > 2 ? parts.slice(-2).join(".") : base;
+}
+
+/**
+ * The one mailbox that exists. Sales, support, privacy, security and legal all
+ * land here, so everything customer-facing points at the same place rather than
+ * inventing role addresses (`privacy@`, `security@`) that nobody receives — a
+ * policy naming an unmonitored address is worse than one naming a real inbox.
+ *
+ * Built on getRootDomain() so it stays `hello@ryzionos.com` on dev, rather than
+ * `hello@dev.ryzionos.com`.
+ */
+export function getContactEmail(): string {
+  return `hello@${getRootDomain()}`;
+}
+
+/**
+ * Whether to offer "Sign in with Google" on the auth screens.
+ *
+ * Off by default, and deliberately so. The OAuth consent screen currently reads
+ * "to continue to <project-ref>.supabase.co", because that is the redirect host
+ * and Google will only show a branded name for a domain you can prove you own.
+ * Asking someone to hand over their Google account to a string of random
+ * characters is a worse first impression than not offering the button at all.
+ *
+ * This hides the button only. The provider stays enabled and `signInWithGoogle`
+ * stays wired, so flipping this back on is a one-line env change with no code to
+ * re-add. Email + password and phone OTP are unaffected.
+ *
+ * Turn on with VITE_ENABLE_GOOGLE_AUTH="true" once either the Supabase custom
+ * domain is in place or the ID-token flow lands. Accounts will not fork when it
+ * comes back: Supabase links a Google identity to the existing user when the
+ * email matches AND that email is already confirmed — so keep "Confirm email"
+ * enabled in Supabase Auth, or linking is refused for unverified addresses.
+ */
+export function isGoogleAuthEnabled(): boolean {
+  return readViteVar("VITE_ENABLE_GOOGLE_AUTH")?.toLowerCase() === "true";
+}
+
 // Validate Supabase environment variables on startup.
 // We check window presence so this only logs on the client side, avoiding double execution.
 if (typeof window !== "undefined") {

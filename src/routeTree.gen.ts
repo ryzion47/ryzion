@@ -12,12 +12,21 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as Public_slugRouteImport } from './routes/$public_slug'
 import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
+import { Route as AppRouteImport } from './routes/app'
+import { Route as DpaRouteImport } from './routes/dpa'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as InvitationsRouteImport } from './routes/invitations'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as StatusRouteImport } from './routes/status'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as VerifyPhoneRouteImport } from './routes/verify-phone'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAiRouteImport } from './routes/app.ai'
@@ -40,6 +49,7 @@ import { Route as AppTasksRouteImport } from './routes/app.tasks'
 import { Route as AppTeamRouteImport } from './routes/app.team'
 import { Route as AppVendorRouteImport } from './routes/app.vendor'
 import { Route as AppWelcomeRouteImport } from './routes/app.welcome'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ClientProjectIdRouteImport } from './routes/client.$projectId'
 import { Route as InvitationsIndexRouteImport } from './routes/invitations.index'
 import { Route as InvitationsBillingRouteImport } from './routes/invitations.billing'
@@ -53,6 +63,7 @@ import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.t
 import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
+import { Route as ApiPublicProcessDerivativesRouteImport } from './routes/api/public/process-derivatives'
 import { Route as ApiPublicReadyRouteImport } from './routes/api/public/ready'
 import { Route as ApiPublicSeedDemoRouteImport } from './routes/api/public/seed-demo'
 import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/seed-dev-admin'
@@ -76,6 +87,16 @@ const AcceptInviteRoute = AcceptInviteRouteImport.update({
   path: '/accept-invite',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppRoute = AppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DpaRoute = DpaRouteImport.update({
+  id: '/dpa',
+  path: '/dpa',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
@@ -91,9 +112,19 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LogoutRoute = LogoutRouteImport.update({
+  id: '/logout',
+  path: '/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -101,119 +132,149 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SecurityRoute = SecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppIndexRoute = AppIndexRouteImport.update({
-  id: '/app/',
-  path: '/app/',
+const StatusRoute = StatusRouteImport.update({
+  id: '/status',
+  path: '/status',
   getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyPhoneRoute = VerifyPhoneRouteImport.update({
+  id: '/verify-phone',
+  path: '/verify-phone',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAdminRoute = AppAdminRouteImport.update({
-  id: '/app/admin',
-  path: '/app/admin',
-  getParentRoute: () => rootRouteImport,
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAiRoute = AppAiRouteImport.update({
-  id: '/app/ai',
-  path: '/app/ai',
-  getParentRoute: () => rootRouteImport,
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
-  id: '/app/analytics',
-  path: '/app/analytics',
-  getParentRoute: () => rootRouteImport,
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppBuilderRoute = AppBuilderRouteImport.update({
-  id: '/app/builder',
-  path: '/app/builder',
-  getParentRoute: () => rootRouteImport,
+  id: '/builder',
+  path: '/builder',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCalendarRoute = AppCalendarRouteImport.update({
-  id: '/app/calendar',
-  path: '/app/calendar',
-  getParentRoute: () => rootRouteImport,
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppClientPortalRoute = AppClientPortalRouteImport.update({
-  id: '/app/client-portal',
-  path: '/app/client-portal',
-  getParentRoute: () => rootRouteImport,
+  id: '/client-portal',
+  path: '/client-portal',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCrmRoute = AppCrmRouteImport.update({
-  id: '/app/crm',
-  path: '/app/crm',
-  getParentRoute: () => rootRouteImport,
+  id: '/crm',
+  path: '/crm',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceRoute = AppFinanceRouteImport.update({
-  id: '/app/finance',
-  path: '/app/finance',
-  getParentRoute: () => rootRouteImport,
+  id: '/finance',
+  path: '/finance',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppGalleryRoute = AppGalleryRouteImport.update({
-  id: '/app/gallery',
-  path: '/app/gallery',
-  getParentRoute: () => rootRouteImport,
+  id: '/gallery',
+  path: '/gallery',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppGuestRoute = AppGuestRouteImport.update({
-  id: '/app/guest',
-  path: '/app/guest',
-  getParentRoute: () => rootRouteImport,
+  id: '/guest',
+  path: '/guest',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppInvitesRoute = AppInvitesRouteImport.update({
-  id: '/app/invites',
-  path: '/app/invites',
-  getParentRoute: () => rootRouteImport,
+  id: '/invites',
+  path: '/invites',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppMarketplaceRoute = AppMarketplaceRouteImport.update({
-  id: '/app/marketplace',
-  path: '/app/marketplace',
-  getParentRoute: () => rootRouteImport,
+  id: '/marketplace',
+  path: '/marketplace',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppOnboardingRoute = AppOnboardingRouteImport.update({
-  id: '/app/onboarding',
-  path: '/app/onboarding',
-  getParentRoute: () => rootRouteImport,
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsRoute = AppProjectsRouteImport.update({
-  id: '/app/projects',
-  path: '/app/projects',
-  getParentRoute: () => rootRouteImport,
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppProposalsRoute = AppProposalsRouteImport.update({
-  id: '/app/proposals',
-  path: '/app/proposals',
-  getParentRoute: () => rootRouteImport,
+  id: '/proposals',
+  path: '/proposals',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
-  id: '/app/settings',
-  path: '/app/settings',
-  getParentRoute: () => rootRouteImport,
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppStorageRoute = AppStorageRouteImport.update({
-  id: '/app/storage',
-  path: '/app/storage',
-  getParentRoute: () => rootRouteImport,
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppTasksRoute = AppTasksRouteImport.update({
-  id: '/app/tasks',
-  path: '/app/tasks',
-  getParentRoute: () => rootRouteImport,
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppTeamRoute = AppTeamRouteImport.update({
-  id: '/app/team',
-  path: '/app/team',
-  getParentRoute: () => rootRouteImport,
+  id: '/team',
+  path: '/team',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppVendorRoute = AppVendorRouteImport.update({
-  id: '/app/vendor',
-  path: '/app/vendor',
-  getParentRoute: () => rootRouteImport,
+  id: '/vendor',
+  path: '/vendor',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppWelcomeRoute = AppWelcomeRouteImport.update({
-  id: '/app/welcome',
-  path: '/app/welcome',
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => AppRoute,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientProjectIdRoute = ClientProjectIdRouteImport.update({
@@ -282,6 +343,12 @@ const ApiPublicLiveRoute = ApiPublicLiveRouteImport.update({
   path: '/api/public/live',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicProcessDerivativesRoute =
+  ApiPublicProcessDerivativesRouteImport.update({
+    id: '/api/public/process-derivatives',
+    path: '/api/public/process-derivatives',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicReadyRoute = ApiPublicReadyRouteImport.update({
   id: '/api/public/ready',
   path: '/api/public/ready',
@@ -324,12 +391,21 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
+  '/app': typeof AppRouteWithChildren
+  '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
+  '/status': typeof StatusRoute
+  '/terms': typeof TermsRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/verify-phone': typeof VerifyPhoneRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ai': typeof AppAiRoute
   '/app/analytics': typeof AppAnalyticsRoute
@@ -351,6 +427,7 @@ export interface FileRoutesByFullPath {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
@@ -365,6 +442,7 @@ export interface FileRoutesByFullPath {
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
+  '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -377,11 +455,19 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
+  '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
+  '/status': typeof StatusRoute
+  '/terms': typeof TermsRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/verify-phone': typeof VerifyPhoneRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ai': typeof AppAiRoute
   '/app/analytics': typeof AppAnalyticsRoute
@@ -402,6 +488,7 @@ export interface FileRoutesByTo {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
@@ -416,6 +503,7 @@ export interface FileRoutesByTo {
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
+  '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -429,12 +517,21 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
+  '/app': typeof AppRouteWithChildren
+  '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/invitations': typeof InvitationsRouteWithChildren
   '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
+  '/status': typeof StatusRoute
+  '/terms': typeof TermsRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/verify-phone': typeof VerifyPhoneRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ai': typeof AppAiRoute
   '/app/analytics': typeof AppAnalyticsRoute
@@ -456,6 +553,7 @@ export interface FileRoutesById {
   '/app/team': typeof AppTeamRoute
   '/app/vendor': typeof AppVendorRoute
   '/app/welcome': typeof AppWelcomeRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
@@ -470,6 +568,7 @@ export interface FileRoutesById {
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
+  '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -484,12 +583,21 @@ export interface FileRouteTypes {
     | '/'
     | '/$public_slug'
     | '/accept-invite'
+    | '/app'
+    | '/dpa'
     | '/forgot-password'
     | '/invitations'
     | '/login'
+    | '/logout'
     | '/pricing'
+    | '/privacy'
     | '/reset-password'
+    | '/security'
     | '/signup'
+    | '/status'
+    | '/terms'
+    | '/verify-email'
+    | '/verify-phone'
     | '/app/admin'
     | '/app/ai'
     | '/app/analytics'
@@ -511,6 +619,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/auth/callback'
     | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
@@ -525,6 +634,7 @@ export interface FileRouteTypes {
     | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
+    | '/api/public/process-derivatives'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -537,11 +647,19 @@ export interface FileRouteTypes {
     | '/'
     | '/$public_slug'
     | '/accept-invite'
+    | '/dpa'
     | '/forgot-password'
     | '/login'
+    | '/logout'
     | '/pricing'
+    | '/privacy'
     | '/reset-password'
+    | '/security'
     | '/signup'
+    | '/status'
+    | '/terms'
+    | '/verify-email'
+    | '/verify-phone'
     | '/app/admin'
     | '/app/ai'
     | '/app/analytics'
@@ -562,6 +680,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/auth/callback'
     | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
@@ -576,6 +695,7 @@ export interface FileRouteTypes {
     | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
+    | '/api/public/process-derivatives'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -588,12 +708,21 @@ export interface FileRouteTypes {
     | '/'
     | '/$public_slug'
     | '/accept-invite'
+    | '/app'
+    | '/dpa'
     | '/forgot-password'
     | '/invitations'
     | '/login'
+    | '/logout'
     | '/pricing'
+    | '/privacy'
     | '/reset-password'
+    | '/security'
     | '/signup'
+    | '/status'
+    | '/terms'
+    | '/verify-email'
+    | '/verify-phone'
     | '/app/admin'
     | '/app/ai'
     | '/app/analytics'
@@ -615,6 +744,7 @@ export interface FileRouteTypes {
     | '/app/team'
     | '/app/vendor'
     | '/app/welcome'
+    | '/auth/callback'
     | '/client/$projectId'
     | '/invitations/billing'
     | '/invitations/builder'
@@ -629,6 +759,7 @@ export interface FileRouteTypes {
     | '/$studio_slug/proposal/$public_token'
     | '/api/public/health'
     | '/api/public/live'
+    | '/api/public/process-derivatives'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -642,38 +773,27 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   Public_slugRoute: typeof Public_slugRoute
   AcceptInviteRoute: typeof AcceptInviteRoute
+  AppRoute: typeof AppRouteWithChildren
+  DpaRoute: typeof DpaRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   InvitationsRoute: typeof InvitationsRouteWithChildren
   LoginRoute: typeof LoginRoute
+  LogoutRoute: typeof LogoutRoute
   PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  SecurityRoute: typeof SecurityRoute
   SignupRoute: typeof SignupRoute
-  AppAdminRoute: typeof AppAdminRoute
-  AppAiRoute: typeof AppAiRoute
-  AppAnalyticsRoute: typeof AppAnalyticsRoute
-  AppBuilderRoute: typeof AppBuilderRoute
-  AppCalendarRoute: typeof AppCalendarRoute
-  AppClientPortalRoute: typeof AppClientPortalRoute
-  AppCrmRoute: typeof AppCrmRoute
-  AppFinanceRoute: typeof AppFinanceRouteWithChildren
-  AppGalleryRoute: typeof AppGalleryRoute
-  AppGuestRoute: typeof AppGuestRoute
-  AppInvitesRoute: typeof AppInvitesRoute
-  AppMarketplaceRoute: typeof AppMarketplaceRoute
-  AppOnboardingRoute: typeof AppOnboardingRoute
-  AppProjectsRoute: typeof AppProjectsRouteWithChildren
-  AppProposalsRoute: typeof AppProposalsRoute
-  AppSettingsRoute: typeof AppSettingsRoute
-  AppStorageRoute: typeof AppStorageRoute
-  AppTasksRoute: typeof AppTasksRoute
-  AppTeamRoute: typeof AppTeamRoute
-  AppVendorRoute: typeof AppVendorRoute
-  AppWelcomeRoute: typeof AppWelcomeRoute
+  StatusRoute: typeof StatusRoute
+  TermsRoute: typeof TermsRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
+  VerifyPhoneRoute: typeof VerifyPhoneRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   ClientProjectIdRoute: typeof ClientProjectIdRoute
-  AppIndexRoute: typeof AppIndexRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
+  ApiPublicProcessDerivativesRoute: typeof ApiPublicProcessDerivativesRoute
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
@@ -703,6 +823,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AcceptInviteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app': {
+      id: '/app'
+      path: '/app'
+      fullPath: '/app'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dpa': {
+      id: '/dpa'
+      path: '/dpa'
+      fullPath: '/dpa'
+      preLoaderRoute: typeof DpaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
@@ -724,11 +858,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/logout': {
+      id: '/logout'
+      path: '/logout'
+      fullPath: '/logout'
+      preLoaderRoute: typeof LogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -738,6 +886,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/security': {
+      id: '/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof SecurityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
@@ -745,158 +900,193 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/status': {
+      id: '/status'
+      path: '/status'
+      fullPath: '/status'
+      preLoaderRoute: typeof StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-phone': {
+      id: '/verify-phone'
+      path: '/verify-phone'
+      fullPath: '/verify-phone'
+      preLoaderRoute: typeof VerifyPhoneRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/': {
       id: '/app/'
-      path: '/app'
+      path: '/'
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/admin': {
       id: '/app/admin'
-      path: '/app/admin'
+      path: '/admin'
       fullPath: '/app/admin'
       preLoaderRoute: typeof AppAdminRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/ai': {
       id: '/app/ai'
-      path: '/app/ai'
+      path: '/ai'
       fullPath: '/app/ai'
       preLoaderRoute: typeof AppAiRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/analytics': {
       id: '/app/analytics'
-      path: '/app/analytics'
+      path: '/analytics'
       fullPath: '/app/analytics'
       preLoaderRoute: typeof AppAnalyticsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/builder': {
       id: '/app/builder'
-      path: '/app/builder'
+      path: '/builder'
       fullPath: '/app/builder'
       preLoaderRoute: typeof AppBuilderRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/calendar': {
       id: '/app/calendar'
-      path: '/app/calendar'
+      path: '/calendar'
       fullPath: '/app/calendar'
       preLoaderRoute: typeof AppCalendarRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/client-portal': {
       id: '/app/client-portal'
-      path: '/app/client-portal'
+      path: '/client-portal'
       fullPath: '/app/client-portal'
       preLoaderRoute: typeof AppClientPortalRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/crm': {
       id: '/app/crm'
-      path: '/app/crm'
+      path: '/crm'
       fullPath: '/app/crm'
       preLoaderRoute: typeof AppCrmRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/finance': {
       id: '/app/finance'
-      path: '/app/finance'
+      path: '/finance'
       fullPath: '/app/finance'
       preLoaderRoute: typeof AppFinanceRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/gallery': {
       id: '/app/gallery'
-      path: '/app/gallery'
+      path: '/gallery'
       fullPath: '/app/gallery'
       preLoaderRoute: typeof AppGalleryRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/guest': {
       id: '/app/guest'
-      path: '/app/guest'
+      path: '/guest'
       fullPath: '/app/guest'
       preLoaderRoute: typeof AppGuestRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/invites': {
       id: '/app/invites'
-      path: '/app/invites'
+      path: '/invites'
       fullPath: '/app/invites'
       preLoaderRoute: typeof AppInvitesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/marketplace': {
       id: '/app/marketplace'
-      path: '/app/marketplace'
+      path: '/marketplace'
       fullPath: '/app/marketplace'
       preLoaderRoute: typeof AppMarketplaceRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/onboarding': {
       id: '/app/onboarding'
-      path: '/app/onboarding'
+      path: '/onboarding'
       fullPath: '/app/onboarding'
       preLoaderRoute: typeof AppOnboardingRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/projects': {
       id: '/app/projects'
-      path: '/app/projects'
+      path: '/projects'
       fullPath: '/app/projects'
       preLoaderRoute: typeof AppProjectsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/proposals': {
       id: '/app/proposals'
-      path: '/app/proposals'
+      path: '/proposals'
       fullPath: '/app/proposals'
       preLoaderRoute: typeof AppProposalsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/settings': {
       id: '/app/settings'
-      path: '/app/settings'
+      path: '/settings'
       fullPath: '/app/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/storage': {
       id: '/app/storage'
-      path: '/app/storage'
+      path: '/storage'
       fullPath: '/app/storage'
       preLoaderRoute: typeof AppStorageRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/tasks': {
       id: '/app/tasks'
-      path: '/app/tasks'
+      path: '/tasks'
       fullPath: '/app/tasks'
       preLoaderRoute: typeof AppTasksRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/team': {
       id: '/app/team'
-      path: '/app/team'
+      path: '/team'
       fullPath: '/app/team'
       preLoaderRoute: typeof AppTeamRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/vendor': {
       id: '/app/vendor'
-      path: '/app/vendor'
+      path: '/vendor'
       fullPath: '/app/vendor'
       preLoaderRoute: typeof AppVendorRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/welcome': {
       id: '/app/welcome'
-      path: '/app/welcome'
+      path: '/welcome'
       fullPath: '/app/welcome'
       preLoaderRoute: typeof AppWelcomeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/client/$projectId': {
@@ -990,6 +1180,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLiveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/process-derivatives': {
+      id: '/api/public/process-derivatives'
+      path: '/api/public/process-derivatives'
+      fullPath: '/api/public/process-derivatives'
+      preLoaderRoute: typeof ApiPublicProcessDerivativesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ready': {
       id: '/api/public/ready'
       path: '/api/public/ready'
@@ -1042,6 +1239,84 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppFinanceRouteChildren {
+  AppFinanceInvoicesInvoiceIdRoute: typeof AppFinanceInvoicesInvoiceIdRoute
+}
+
+const AppFinanceRouteChildren: AppFinanceRouteChildren = {
+  AppFinanceInvoicesInvoiceIdRoute: AppFinanceInvoicesInvoiceIdRoute,
+}
+
+const AppFinanceRouteWithChildren = AppFinanceRoute._addFileChildren(
+  AppFinanceRouteChildren,
+)
+
+interface AppProjectsRouteChildren {
+  AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRoute
+  AppProjectsIndexRoute: typeof AppProjectsIndexRoute
+}
+
+const AppProjectsRouteChildren: AppProjectsRouteChildren = {
+  AppProjectsProjectIdRoute: AppProjectsProjectIdRoute,
+  AppProjectsIndexRoute: AppProjectsIndexRoute,
+}
+
+const AppProjectsRouteWithChildren = AppProjectsRoute._addFileChildren(
+  AppProjectsRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppAdminRoute: typeof AppAdminRoute
+  AppAiRoute: typeof AppAiRoute
+  AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppBuilderRoute: typeof AppBuilderRoute
+  AppCalendarRoute: typeof AppCalendarRoute
+  AppClientPortalRoute: typeof AppClientPortalRoute
+  AppCrmRoute: typeof AppCrmRoute
+  AppFinanceRoute: typeof AppFinanceRouteWithChildren
+  AppGalleryRoute: typeof AppGalleryRoute
+  AppGuestRoute: typeof AppGuestRoute
+  AppInvitesRoute: typeof AppInvitesRoute
+  AppMarketplaceRoute: typeof AppMarketplaceRoute
+  AppOnboardingRoute: typeof AppOnboardingRoute
+  AppProjectsRoute: typeof AppProjectsRouteWithChildren
+  AppProposalsRoute: typeof AppProposalsRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppStorageRoute: typeof AppStorageRoute
+  AppTasksRoute: typeof AppTasksRoute
+  AppTeamRoute: typeof AppTeamRoute
+  AppVendorRoute: typeof AppVendorRoute
+  AppWelcomeRoute: typeof AppWelcomeRoute
+  AppIndexRoute: typeof AppIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAdminRoute: AppAdminRoute,
+  AppAiRoute: AppAiRoute,
+  AppAnalyticsRoute: AppAnalyticsRoute,
+  AppBuilderRoute: AppBuilderRoute,
+  AppCalendarRoute: AppCalendarRoute,
+  AppClientPortalRoute: AppClientPortalRoute,
+  AppCrmRoute: AppCrmRoute,
+  AppFinanceRoute: AppFinanceRouteWithChildren,
+  AppGalleryRoute: AppGalleryRoute,
+  AppGuestRoute: AppGuestRoute,
+  AppInvitesRoute: AppInvitesRoute,
+  AppMarketplaceRoute: AppMarketplaceRoute,
+  AppOnboardingRoute: AppOnboardingRoute,
+  AppProjectsRoute: AppProjectsRouteWithChildren,
+  AppProposalsRoute: AppProposalsRoute,
+  AppSettingsRoute: AppSettingsRoute,
+  AppStorageRoute: AppStorageRoute,
+  AppTasksRoute: AppTasksRoute,
+  AppTeamRoute: AppTeamRoute,
+  AppVendorRoute: AppVendorRoute,
+  AppWelcomeRoute: AppWelcomeRoute,
+  AppIndexRoute: AppIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 interface InvitationsRouteChildren {
   InvitationsBillingRoute: typeof InvitationsBillingRoute
   InvitationsBuilderRoute: typeof InvitationsBuilderRoute
@@ -1070,68 +1345,31 @@ const InvitationsRouteWithChildren = InvitationsRoute._addFileChildren(
   InvitationsRouteChildren,
 )
 
-interface AppFinanceRouteChildren {
-  AppFinanceInvoicesInvoiceIdRoute: typeof AppFinanceInvoicesInvoiceIdRoute
-}
-
-const AppFinanceRouteChildren: AppFinanceRouteChildren = {
-  AppFinanceInvoicesInvoiceIdRoute: AppFinanceInvoicesInvoiceIdRoute,
-}
-
-const AppFinanceRouteWithChildren = AppFinanceRoute._addFileChildren(
-  AppFinanceRouteChildren,
-)
-
-interface AppProjectsRouteChildren {
-  AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRoute
-  AppProjectsIndexRoute: typeof AppProjectsIndexRoute
-}
-
-const AppProjectsRouteChildren: AppProjectsRouteChildren = {
-  AppProjectsProjectIdRoute: AppProjectsProjectIdRoute,
-  AppProjectsIndexRoute: AppProjectsIndexRoute,
-}
-
-const AppProjectsRouteWithChildren = AppProjectsRoute._addFileChildren(
-  AppProjectsRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Public_slugRoute: Public_slugRoute,
   AcceptInviteRoute: AcceptInviteRoute,
+  AppRoute: AppRouteWithChildren,
+  DpaRoute: DpaRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   InvitationsRoute: InvitationsRouteWithChildren,
   LoginRoute: LoginRoute,
+  LogoutRoute: LogoutRoute,
   PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  SecurityRoute: SecurityRoute,
   SignupRoute: SignupRoute,
-  AppAdminRoute: AppAdminRoute,
-  AppAiRoute: AppAiRoute,
-  AppAnalyticsRoute: AppAnalyticsRoute,
-  AppBuilderRoute: AppBuilderRoute,
-  AppCalendarRoute: AppCalendarRoute,
-  AppClientPortalRoute: AppClientPortalRoute,
-  AppCrmRoute: AppCrmRoute,
-  AppFinanceRoute: AppFinanceRouteWithChildren,
-  AppGalleryRoute: AppGalleryRoute,
-  AppGuestRoute: AppGuestRoute,
-  AppInvitesRoute: AppInvitesRoute,
-  AppMarketplaceRoute: AppMarketplaceRoute,
-  AppOnboardingRoute: AppOnboardingRoute,
-  AppProjectsRoute: AppProjectsRouteWithChildren,
-  AppProposalsRoute: AppProposalsRoute,
-  AppSettingsRoute: AppSettingsRoute,
-  AppStorageRoute: AppStorageRoute,
-  AppTasksRoute: AppTasksRoute,
-  AppTeamRoute: AppTeamRoute,
-  AppVendorRoute: AppVendorRoute,
-  AppWelcomeRoute: AppWelcomeRoute,
+  StatusRoute: StatusRoute,
+  TermsRoute: TermsRoute,
+  VerifyEmailRoute: VerifyEmailRoute,
+  VerifyPhoneRoute: VerifyPhoneRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   ClientProjectIdRoute: ClientProjectIdRoute,
-  AppIndexRoute: AppIndexRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,
+  ApiPublicProcessDerivativesRoute: ApiPublicProcessDerivativesRoute,
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,

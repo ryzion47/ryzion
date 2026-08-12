@@ -1,5 +1,22 @@
+import {
+  getConfiguredBaseDomain,
+  getRootDomain,
+  getSubdomainsEnabled,
+  LEGACY_BASE_DOMAINS,
+} from "./env";
+
+/**
+ * The domain the app falls back to when nothing is configured.
+ *
+ * This is the pre-migration value and exists only so an unconfigured environment keeps
+ * behaving exactly as it did before `VITE_BASE_DOMAIN` was introduced. Once every
+ * environment sets that variable, this constant and the `legacy*` helpers below can go.
+ */
+const LEGACY_DEFAULT_BASE = "ryzionos.com";
+
 export type DomainContext =
   | "marketing"
+  | "login"
   | "app"
   | "studio"
   | "client"
@@ -18,7 +35,8 @@ export function getHostname(hostFromContext?: string): string {
   if (typeof window !== "undefined") {
     return window.location.hostname;
   }
-  return "ryzion.site";
+  // SSR with no request host: the configured domain is the best available answer.
+  return getConfiguredBaseDomain() ?? LEGACY_DEFAULT_BASE;
 }
 
 /**
@@ -27,7 +45,8 @@ export function getHostname(hostFromContext?: string): string {
  */
 export function detectDomainContext(host: string): DomainContext {
   const h = host.toLowerCase();
-  
+
+  if (h.startsWith("login.")) return "login";
   if (h.startsWith("app.")) return "app";
   if (h.startsWith("studio.")) return "studio";
   if (h.startsWith("client.")) return "client";
@@ -41,57 +60,169 @@ export function detectDomainContext(host: string): DomainContext {
   return "marketing";
 }
 
+/**
+ * Resolves the base domain name (e.g., dev.ryzionos.com, test.ryzionos.com, or ryzionos.com) for multi-environment subdomains.
+ */
+export function getBaseDomain(host?: string): string {
+  const h = getHostname(host).toLowerCase();
+
+  if (h === "localhost" || h === "127.0.0.1" || h.includes("localhost") || h.endsWith(".local")) {
+    return "localhost";
+  }
+
+  if (h.endsWith(".vercel.app")) {
+    return h;
+  }
+
+  // Configured environments are authoritative about their own domain. This is what makes
+  // the app renameable: point VITE_BASE_DOMAIN at the new domain and every generated link
+  // follows, with no per-file edits.
+  const configured = getConfiguredBaseDomain();
+  if (configured) return configured;
+
+  return legacyBaseDomain(h);
+}
+
+/**
+ * The pre-`VITE_BASE_DOMAIN` behaviour, kept verbatim so an unconfigured environment is
+ * unchanged by the refactor. Delete once every environment sets the variable.
+ *
+ * Note this is where the old silent fallback lived: any unrecognised host resolved to
+ * `ryzionos.com`, so a half-migrated app emitted old-domain links while looking healthy.
+ * It still does that, but only when nothing is configured, and now it says so.
+ */
+function legacyBaseDomain(h: string): string {
+  if (h.endsWith("ryzionos.com")) {
+    if (h.endsWith("dev.ryzionos.com")) return "dev.ryzionos.com";
+    if (h.endsWith("test.ryzionos.com")) return "test.ryzionos.com";
+    if (h.endsWith("testing.ryzionos.com")) return "testing.ryzionos.com";
+    return "ryzionos.com";
+  }
+
+  warnUnconfiguredHost(h);
+  return LEGACY_DEFAULT_BASE;
+}
+
+let warnedHost = "";
+function warnUnconfiguredHost(h: string) {
+  if (warnedHost === h) return;
+  warnedHost = h;
+  console.warn(
+    `[domain] Host "${h}" is not recognised and VITE_BASE_DOMAIN is not set, so links will ` +
+      `be generated against "${LEGACY_DEFAULT_BASE}". Set VITE_BASE_DOMAIN for this environment.`,
+  );
+}
+
+/**
+ * Checks if the current host environment supports wildcard subdomains (all domains except Vercel preview branches).
+ */
+export function isSubdomainEnvironment(host?: string): boolean {
+  const h = getHostname(host).toLowerCase();
+  return !h.endsWith(".vercel.app");
+}
+
+/**
+ * Centrally determines whether the application should enforce subdomain routing in the active host context.
+ * Bypasses redirects on localhost, vercel.app, and staging domains that aren't configured with wildcards.
+ */
+export function shouldUseSubdomains(host?: string): boolean {
+  const h = getHostname(host).toLowerCase();
+
+  if (h.includes("localhost") || h.endsWith(".vercel.app") || h.endsWith(".emergentagent.com")) {
+    return false;
+  }
+
+  // This used to read `process.env.VITE_ENABLE_SUBDOMAINS` (not substituted into a Vite
+  // client bundle) and `window.__ENV__` (never written anywhere in the repo), so the switch
+  // only ever worked during SSR. It now reads import.meta.env on both sides.
+  const configured = getSubdomainsEnabled();
+  if (configured !== null) return configured;
+
+  // If on dev/staging environment, only enforce subdomains if we are already visiting a subdomain host (e.g. login.dev.ryzionos.com)
+  if (
+    h.endsWith("dev.ryzionos.com") ||
+    h.endsWith("test.ryzionos.com") ||
+    h.endsWith("testing.ryzionos.com")
+  ) {
+    const parts = h.split(".");
+    return parts.length > 3; // e.g. dev.ryzionos.com is length 3, login.dev.ryzionos.com is length 4
+  }
+
+  return true;
+}
+
 // Subdomain Context Helpers
-export const isMarketing = (host?: string) => detectDomainContext(getHostname(host)) === "marketing";
+export const isMarketing = (host?: string) =>
+  detectDomainContext(getHostname(host)) === "marketing";
+export const isLogin = (host?: string) => detectDomainContext(getHostname(host)) === "login";
 export const isCRM = (host?: string) => detectDomainContext(getHostname(host)) === "app";
 export const isStudio = (host?: string) => detectDomainContext(getHostname(host)) === "studio";
 export const isClient = (host?: string) => detectDomainContext(getHostname(host)) === "client";
-export const isInvitation = (host?: string) => detectDomainContext(getHostname(host)) === "invitation";
+export const isInvitation = (host?: string) =>
+  detectDomainContext(getHostname(host)) === "invitation";
 export const isEvent = (host?: string) => detectDomainContext(getHostname(host)) === "event";
 
 /**
- * Returns the absolute URL for a given context and target environment.
+ * Returns the absolute URL for a given context and target environment, resolved dynamically based on active domain.
  */
-export function getDomainUrl(
-  context: DomainContext,
-  env?: "development" | "staging" | "production"
-): string {
-  const currentEnv =
-    env ||
-    (import.meta.env?.VITE_APP_ENV as any) ||
-    process.env?.VITE_APP_ENV ||
-    "development";
+export function getDomainUrl(context: DomainContext, currentHost?: string): string {
+  const host = getHostname(currentHost);
+  const base = getBaseDomain(host);
 
-  if (currentEnv === "development") {
+  // If subdomains are disabled in this environment (e.g. single domain staging test), route to the current base domain
+  if (!shouldUseSubdomains(host)) {
+    const port = typeof window !== "undefined" ? window.location.port : "";
+    const portSuffix = port ? `:${port}` : "";
+    const protocol = base === "localhost" ? "http" : "https";
+    return `${protocol}://${base}${portSuffix}`;
+  }
+
+  // 1. Localhost
+  if (base === "localhost") {
     const port = typeof window !== "undefined" ? window.location.port : "8080";
     const portSuffix = port ? `:${port}` : "";
     if (context === "marketing") return `http://localhost${portSuffix}`;
     return `http://${context}.localhost${portSuffix}`;
   }
 
-  // Production and Staging URLs map to standard domain configuration
-  switch (context) {
-    case "app":
-      return import.meta.env?.VITE_APP_URL || "https://app.ryzion.site";
-    case "studio":
-      return import.meta.env?.VITE_STUDIO_URL || "https://studio.ryzion.site";
-    case "client":
-      return import.meta.env?.VITE_CLIENT_URL || "https://client.ryzion.site";
-    case "invitation":
-      return import.meta.env?.VITE_INVITATION_URL || "https://invitation.ryzion.site";
-    case "event":
-      return import.meta.env?.VITE_EVENT_URL || "https://event.ryzion.site";
-    case "api":
-      return import.meta.env?.VITE_API_URL || "https://api.ryzion.site";
-    case "docs":
-      return import.meta.env?.VITE_DOCS_URL || "https://docs.ryzion.site";
-    case "status":
-      return import.meta.env?.VITE_STATUS_URL || "https://status.ryzion.site";
-    case "cdn":
-      return "https://cdn.ryzion.site";
-    case "marketing":
-    default:
-      return "https://ryzion.site";
+  // 2. Vercel deployment preview domain
+  if (base.endsWith(".vercel.app")) {
+    return `https://${base}`;
+  }
+
+  // 3. Every real domain — production, staging and dev alike. There used to be a separate
+  //    `base === "ryzionos.com"` branch here, but it expanded to exactly these two lines.
+  if (context === "marketing") return `https://${base}`;
+  return `https://${context}.${base}`;
+}
+
+/**
+ * Open-redirect allowlist for the `?redirectTo=` parameter.
+ *
+ * The allowlist falls back to the registrable domain rather than to nothing. An empty
+ * list rejects every absolute URL, which does not fail loudly — it drops the user on the
+ * default route after login with no message, and looks like a routing bug rather than a
+ * config one. LEGACY_BASE_DOMAINS is empty now that the previous domain is retired, so
+ * without this fallback an unconfigured environment would allow no external host at all.
+ *
+ * The suffix test is dot-anchored. The previous implementation used a bare
+ * `hostname.endsWith("ryzionos.com")`, which also accepts `evil-ryzionos.com` — an
+ * attacker-registrable domain, and an open redirect out of the login flow.
+ */
+export function isRedirectAllowed(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith("/")) return true;
+  try {
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+
+    const allowed = [getConfiguredBaseDomain() ?? getRootDomain(), ...LEGACY_BASE_DOMAINS].filter(
+      Boolean,
+    ) as string[];
+    return allowed.some((d) => hostname === d || hostname.endsWith(`.${d}`));
+  } catch {
+    return false;
   }
 }
 
@@ -100,6 +231,24 @@ export function getDomainUrl(
  */
 export async function performRoleBasedRedirect(uid: string, navigate: any) {
   const { supabase } = await import("../integrations/supabase/client");
+
+  // 1. Check for custom redirectTo parameter first
+  let redirectTo = "";
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    redirectTo = params.get("redirectTo") || "";
+  }
+
+  const isValidRedirect = isRedirectAllowed;
+
+  if (redirectTo && isValidRedirect(redirectTo)) {
+    if (typeof window !== "undefined") {
+      window.location.href = redirectTo;
+      return;
+    }
+  }
+
+  // 2. Fallback to default subdomain routing based on profile and roles
   const [{ data: profile }, { data: roles }] = await Promise.all([
     supabase.from("profiles").select("user_type").eq("id", uid).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", uid),
@@ -107,27 +256,52 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
 
   const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
-  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
-  const isLocal = host === "localhost" || host === "127.0.0.1";
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
 
-  if (!isLocal && !host.endsWith(".vercel.app")) {
+  // Carry the signup intent across the hop.
+  //
+  // Google signup stashes the chosen plan in sessionStorage, but this function then sends
+  // the user to a DIFFERENT ORIGIN (login.<domain> -> app.<domain>), and sessionStorage is
+  // per-origin, so the plan was silently lost and a paid signup landed on FREE without ever
+  // being charged. welcome.tsx already prefers ?plan= over sessionStorage; it was simply
+  // never populated. Only these four keys travel, and only onto our own generated hosts.
+  const carriedParams = (() => {
+    if (typeof window === "undefined") return "";
+    const src = new URLSearchParams(window.location.search);
+    const out = new URLSearchParams();
+    for (const key of ["plan", "billing", "storage", "studio"]) {
+      const v = src.get(key);
+      if (v) out.set(key, v);
+    }
+    const s = out.toString();
+    return s ? `?${s}` : "";
+  })();
+
+  if (shouldUseSubdomains(host)) {
+    const getTargetUrl = (context: DomainContext, path: string) => {
+      return getDomainUrl(context, host) + path + carriedParams;
+    };
+
     if (isSuperadmin) {
-      window.location.href = "https://app.ryzion.site/app/admin";
+      window.location.href = getTargetUrl("app", "/app/admin");
     } else if (profile?.user_type === "STUDIO") {
-      window.location.href = "https://studio.ryzion.site/app";
+      window.location.href = getTargetUrl("studio", "/app");
     } else if (profile?.user_type === "INVITATION") {
-      const { data: orgs } = await supabase.from("organization_members").select("role").eq("user_id", uid);
+      const { data: orgs } = await supabase
+        .from("organization_members")
+        .select("role")
+        .eq("user_id", uid);
       const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
       if (isClientRole) {
-        window.location.href = "https://client.ryzion.site/invitations";
+        window.location.href = getTargetUrl("client", "/invitations");
       } else {
-        window.location.href = "https://invitation.ryzion.site/invitations";
+        window.location.href = getTargetUrl("invitation", "/invitations");
       }
     } else {
-      navigate({ to: "/app" });
+      window.location.href = getTargetUrl("app", "/app");
     }
   } else {
-    // Localhost or Vercel preview branch: route internally
+    // Vercel preview branch or staging single domain mode: route internally
     if (isSuperadmin) {
       navigate({ to: "/app/admin" });
     } else if (profile?.user_type === "INVITATION") {

@@ -46,7 +46,7 @@ export const listTasks = createServerFn({ method: "GET" })
 
 export const createTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => taskInput.parse(d))
+  .validator((d: unknown) => taskInput.parse(d))
   .handler(async ({ data, context }) => {
     const status = data.status ?? "backlog";
     const { data: last } = await context.supabase
@@ -81,7 +81,7 @@ export const createTask = createServerFn({ method: "POST" })
 
 export const updateTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => taskInput.partial().extend({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => taskInput.partial().extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { id, ...patch } = data;
     const clean: Partial<Task> = { ...patch } as Partial<Task>;
@@ -98,7 +98,7 @@ export const updateTask = createServerFn({ method: "POST" })
 
 export const moveTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         id: z.string().uuid(),
@@ -122,7 +122,7 @@ export const moveTask = createServerFn({ method: "POST" })
 
 export const deleteTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("crm_tasks")
@@ -131,4 +131,89 @@ export const deleteTask = createServerFn({ method: "POST" })
       .eq("owner_id", context.userId);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+// ---------------------------------------------------------------------------
+// Client-facing view
+// ---------------------------------------------------------------------------
+
+/**
+ * What a client is allowed to see of a task. Deliberately narrower than `Task`: `notes`,
+ * `assignee` and `priority` are internal — notes carry things like "chase them for the
+ * balance", assignee names staff, and priority is triage the client should not be reading.
+ */
+export type ClientTask = {
+  id: string;
+  title: string;
+  status: ClientTaskStatus;
+  due_date: string | null;
+  completed_at: string | null;
+};
+
+export type ClientTaskStatus = "new" | "in_progress" | "delivered";
+
+export const CLIENT_TASK_COLUMNS: { id: ClientTaskStatus; name: string }[] = [
+  { id: "new", name: "New" },
+  { id: "in_progress", name: "In Progress" },
+  { id: "delivered", name: "Delivered" },
+];
+
+/**
+ * The studio board has four columns; the client sees three. `review` is the studio checking
+ * its own work — from outside that is indistinguishable from "still being worked on", and
+ * surfacing it would tell a client their delivery is under internal review, which is not
+ * theirs to know.
+ */
+export function toClientTaskStatus(status: TaskStatus): ClientTaskStatus {
+  switch (status) {
+    case "backlog":
+      return "new";
+    case "in_progress":
+    case "review":
+      return "in_progress";
+    case "done":
+      return "delivered";
+  }
+}
+
+/**
+ * Tasks for the signed-in client's own event.
+ *
+ * `crm_tasks` is owner_id-scoped with an RLS policy of `auth.uid() = owner_id`, so a client
+ * reading it through the user-scoped client gets nothing — the studio owns the rows, not the
+ * client. This runs as service_role to get past that, which means the lead lookup below is
+ * the ONLY thing standing between one client and every other client's tasks. It resolves the
+ * lead from `client_user_id = caller` and never from anything the caller sends.
+ */
+export const getClientTasks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // The caller's own lead, read under RLS as the caller. A client with no lead gets an
+    // empty board rather than falling through to an unscoped query.
+    const { data: lead, error: leadErr } = await context.supabase
+      .from("crm_leads")
+      .select("id")
+      .eq("client_user_id", userId)
+      .maybeSingle();
+    if (leadErr) throw new Error(leadErr.message);
+    if (!lead?.id) return [] as ClientTask[];
+
+    const { data, error } = await supabaseAdmin
+      .from("crm_tasks")
+      .select("id,title,status,due_date,completed_at,position")
+      .eq("lead_id", lead.id)
+      .order("position");
+    if (error) throw new Error(error.message);
+
+    type TaskRow = Pick<Task, "id" | "title" | "status" | "due_date" | "completed_at">;
+    return ((data ?? []) as TaskRow[]).map((t): ClientTask => ({
+      id: t.id,
+      title: t.title,
+      status: toClientTaskStatus(t.status),
+      due_date: t.due_date,
+      completed_at: t.completed_at,
+    }));
   });

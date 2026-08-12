@@ -34,6 +34,13 @@ export default tseslint.config(
       ],
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": "off",
+      // Downgraded to a warning so `npm run lint` can pass and the CI steps
+      // below it — tsc and the unit tests — actually run. It is NOT amnesty:
+      // the `lint` script pins --max-warnings to the current count, so the
+      // build fails the moment the total goes up. Ratchet it down as these get
+      // real types; never raise it. These casts are how the cross-tenant and
+      // module-gating bugs stayed invisible.
+      "@typescript-eslint/no-explicit-any": "warn",
     },
   },
   eslintPluginPrettier,

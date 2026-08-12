@@ -329,13 +329,16 @@
   /* Lines */
   --op-line: oklch(1 0 0 / 0.06);
   --op-line-strong: oklch(1 0 0 / 0.12);
-  --op-focus: oklch(0.72 0.16 265);
+  --op-focus: oklch(0.6373 0.1592 276.1);
 
-  /* Brand (Ryzion blue → violet) */
-  --op-brand: oklch(0.7 0.16 265);
-  --op-brand-2: oklch(0.65 0.2 300);
+  /* Brand (Ryzion OS indigo → violet).
+     The /app shell is a near-black surface, so these hold Primary 400 (#737FEA)
+     and Secondary 400 (#A66EE8) rather than the 500s: the guidelines step the
+     brand *up* the scale on dark, where Primary 500 lands at 3.6:1 and fails. */
+  --op-brand: oklch(0.6373 0.1592 276.1);
+  --op-brand-2: oklch(0.6499 0.1805 302.9);
   --op-brand-ink: oklch(0.98 0 0);
-  --op-brand-soft: oklch(0.7 0.16 265 / 0.14);
+  --op-brand-soft: oklch(0.6373 0.1592 276.1 / 0.14);
   --op-accent: var(--op-brand);
 
   /* Semantic */
@@ -403,7 +406,10 @@
   --op-line-strong: oklch(0 0 0 / 0.16);
 
   --op-brand-ink: oklch(0.99 0 0);
-  --op-brand-soft: oklch(0.7 0.16 265 / 0.12);
+  /* Light surface: the brand sits at full strength (Primary 500, #4A5BE0). */
+  --op-brand: oklch(0.5373 0.2013 272.2);
+  --op-brand-2: oklch(0.5415 0.2146 296.3);
+  --op-brand-soft: oklch(0.5373 0.2013 272.2 / 0.12);
 
   --op-shadow-1: 0 1px 0 0 oklch(1 0 0 / 0.6) inset, 0 1px 2px oklch(0 0 0 / 0.06);
   --op-shadow-2: 0 1px 0 0 oklch(1 0 0 / 0.7) inset, 0 8px 24px -8px oklch(0 0 0 / 0.12);
@@ -524,4 +530,34 @@
   font-family: var(--op-font-mono);
   font-feature-settings: "tnum", "zero";
   letter-spacing: -0.005em;
+}
+
+/* Policy pages (/privacy, /terms, /security, /dpa). Scoped rather than global so
+   the marketing pages keep their own tighter list and link treatment. */
+.legal-prose ul {
+  list-style: disc;
+  padding-left: 1.15rem;
+}
+.legal-prose ol {
+  list-style: decimal;
+  padding-left: 1.35rem;
+}
+.legal-prose li {
+  margin-top: 0.5rem;
+  padding-left: 0.15rem;
+}
+.legal-prose li::marker {
+  color: oklch(0 0 0 / 0.3);
+}
+.legal-prose a {
+  color: #4a5be0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal-prose a:hover {
+  color: #2a3199;
+}
+.legal-prose strong {
+  font-weight: 600;
+  color: oklch(0 0 0 / 0.85);
 }

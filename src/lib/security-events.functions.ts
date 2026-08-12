@@ -23,7 +23,7 @@ export type SecurityEventRow = {
 
 export const adminListSecurityEvents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((raw: unknown) =>
+  .validator((raw: unknown) =>
     z
       .object({
         limit: z.number().int().min(1).max(500).default(200),

@@ -26,9 +26,7 @@ export const listProjects = createServerFn({ method: "GET" })
         .from("projects")
         .select("*")
         .order("event_date", { ascending: true, nullsFirst: false }),
-      supabase
-        .from("project_team_members")
-        .select("project_id"),
+      supabase.from("project_team_members").select("project_id"),
     ]);
 
     if (projectsRes.error) throw new Error(projectsRes.error.message);
@@ -49,9 +47,12 @@ export const listProjects = createServerFn({ method: "GET" })
     return mapped as ProjectRow[];
   });
 
+/** Mirrors the CHECK constraint on calendar_events.event_type (20260717005624). */
+const CALENDAR_EVENT_TYPES = new Set(["shoot", "meeting", "wedding", "delivery", "call", "other"]);
+
 export const createProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (i: {
       name: string;
       type?: string;
@@ -65,6 +66,12 @@ export const createProject = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     if (!data.name?.trim()) throw new Error("Name required");
+
+    // Server-side cap. Counted here, at the insert, because a client-side check
+    // is bypassable by calling this function directly — that was QA-001.
+    const { assertWithinLimit } = await import("./subscription.server");
+    await assertWithinLimit(context.userId, "events");
+
     const { data: row, error } = await context.supabase
       .from("projects")
       .insert({
@@ -81,12 +88,47 @@ export const createProject = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+
+    // Put the project on the calendar. This never happened before — only the
+    // proposal-to-project path created an event — so a project made directly from the
+    // Projects page simply never appeared in the calendar.
+    if (row?.event_date) {
+      // Don't duplicate. Re-saving a project, or a proposal conversion that already made
+      // the event, must not leave two entries on the same day for the same project.
+      const { data: existing } = await context.supabase
+        .from("calendar_events")
+        .select("id")
+        .eq("owner_id", context.userId)
+        .eq("project_id", row.id)
+        .maybeSingle();
+
+      if (!existing) {
+        const { error: calErr } = await context.supabase.from("calendar_events").insert({
+          owner_id: context.userId,
+          project_id: row.id,
+          title: row.name,
+          description: `${row.type ?? "Event"} — created from Projects.`,
+          // calendar_events.event_type is CHECK-constrained to this exact set, so a
+          // project type like "Portrait" or "Corporate" has to fall back rather than
+          // being passed through and failing the insert.
+          event_type: CALENDAR_EVENT_TYPES.has(String(row.type ?? "").toLowerCase())
+            ? String(row.type).toLowerCase()
+            : "other",
+          starts_at: `${row.event_date}T09:00:00Z`,
+          all_day: true,
+        });
+        // A calendar entry is a convenience, not part of the project's correctness —
+        // surface it but don't fail the create and lose the project the user just made.
+        if (calErr) console.error("[projects] calendar event not created:", calErr);
+      }
+    }
+
     return row as ProjectRow;
   });
 
 export const updateProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (i: {
       id: string;
       name?: string;
@@ -114,7 +156,7 @@ export const updateProject = createServerFn({ method: "POST" })
 
 export const deleteProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { id: string }) => i)
+  .validator((i: { id: string }) => i)
   .handler(async ({ context, data }) => {
     const { error } = await context.supabase.from("projects").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -123,13 +165,16 @@ export const deleteProject = createServerFn({ method: "POST" })
 
 export const getProjectDetails = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { projectId: string }) => z.object({ projectId: z.string().uuid() }).parse(i))
+  .validator((i: { projectId: string }) => z.object({ projectId: z.string().uuid() }).parse(i))
   .handler(async ({ context, data }) => {
     const { supabase } = context;
     const [projRes, albumsRes, teamRes] = await Promise.all([
       supabase.from("projects").select("*").eq("id", data.projectId).maybeSingle(),
       supabase.from("gallery_albums").select("*").eq("project_id", data.projectId),
-      supabase.from("project_team_members").select("member_id, team_members(*)").eq("project_id", data.projectId),
+      supabase
+        .from("project_team_members")
+        .select("member_id, team_members(*)")
+        .eq("project_id", data.projectId),
     ]);
 
     if (projRes.error) throw new Error(projRes.error.message);
@@ -146,7 +191,7 @@ export const getProjectDetails = createServerFn({ method: "GET" })
 
 export const allocateTeamMemberToProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { projectId: string; memberId: string }) =>
+  .validator((i: { projectId: string; memberId: string }) =>
     z.object({ projectId: z.string().uuid(), memberId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ context, data }) => {
@@ -162,7 +207,7 @@ export const allocateTeamMemberToProject = createServerFn({ method: "POST" })
       .from("project_team_members")
       .select("id", { count: "exact" })
       .eq("project_id", data.projectId);
-    
+
     await supabase
       .from("projects")
       .update({ team_size: teamCount?.length ?? 1 })
@@ -173,7 +218,7 @@ export const allocateTeamMemberToProject = createServerFn({ method: "POST" })
 
 export const deallocateTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { projectId: string; memberId: string }) =>
+  .validator((i: { projectId: string; memberId: string }) =>
     z.object({ projectId: z.string().uuid(), memberId: z.string().uuid() }).parse(i),
   )
   .handler(async ({ context, data }) => {
@@ -190,7 +235,7 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
       .from("project_team_members")
       .select("id", { count: "exact" })
       .eq("project_id", data.projectId);
-    
+
     await supabase
       .from("projects")
       .update({ team_size: teamCount?.length ?? 0 })
@@ -199,34 +244,57 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Resolves a project's client PIN and verifies the supplied one.
+ *
+ * Fails closed: a project with no configured PIN is not accessible. The previous
+ * `expectedPin = "0000"` default meant any project without a PIN in `notes` was
+ * readable by anyone who could guess its UUID.
+ *
+ * Shared by getClientProjectDetails and toggleClientPhotoStar so the anonymous
+ * client-portal surface has exactly one gate.
+ */
+async function assertClientPin(supabaseAdmin: any, projectId: string, pin: string | undefined) {
+  const { enforce } = await import("./rate-limit.server");
+  const hit = await enforce("public_form", `client-pin:${projectId}`);
+  if (!hit.allowed) {
+    throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
+  }
+
+  const { data: proj, error } = await supabaseAdmin
+    .from("projects")
+    .select("*")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (error || !proj) throw new Error("Project not found");
+
+  let expectedPin: string | null = null;
+  try {
+    if (proj.notes) {
+      const parsed = JSON.parse(proj.notes);
+      if (parsed && typeof parsed === "object" && parsed.client_pin) {
+        expectedPin = String(parsed.client_pin);
+      }
+    }
+  } catch {
+    /* notes is not JSON — treated as no PIN configured */
+  }
+
+  if (!expectedPin) throw new Error("PIN_NOT_SET");
+  if (!pin || pin !== expectedPin) throw new Error("INVALID_PIN");
+
+  return proj;
+}
+
 export const getClientProjectDetails = createServerFn({ method: "POST" })
-  .inputValidator((i: { projectId: string; pin?: string }) =>
+  .validator((i: { projectId: string; pin?: string }) =>
     z.object({ projectId: z.string().uuid(), pin: z.string().optional() }).parse(i),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: proj, error: projErr } = await supabaseAdmin
-      .from("projects")
-      .select("*")
-      .eq("id", data.projectId)
-      .maybeSingle();
-
-    if (projErr || !proj) throw new Error("Project not found");
-
-    let expectedPin = "0000";
-    try {
-      if (proj.notes) {
-        const parsed = JSON.parse(proj.notes);
-        if (parsed && typeof parsed === "object" && parsed.client_pin) {
-          expectedPin = parsed.client_pin;
-        }
-      }
-    } catch {}
-
-    if (data.pin !== expectedPin) {
-      throw new Error("INVALID_PIN");
-    }
+    const proj = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
 
     const [albumsRes, assetsRes] = await Promise.all([
       supabaseAdmin.from("gallery_albums").select("*").eq("project_id", data.projectId),
@@ -249,26 +317,59 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
         } catch {
           return { ...a, url: null };
         }
-      })
+      }),
     );
+
+    // Whose studio this is. The client reached this page through the studio's own link and
+    // PIN, so the studio's name and logo are exactly what they should see at the top —
+    // before this, every studio's portal was branded "Ryzion". The organization comes off
+    // the project row that the PIN already proved access to, never from the request.
+    const { resolveOrgBranding } = await import("./branding.functions");
+    const studio = await resolveOrgBranding(supabaseAdmin, proj.organization_id);
 
     return {
       project: proj,
       albums,
       assets: signedAssets,
+      studio,
     };
   });
 
 export const toggleClientPhotoStar = createServerFn({ method: "POST" })
-  .inputValidator((i: { assetId: string; starred: boolean }) =>
-    z.object({ assetId: z.string().uuid(), starred: z.boolean() }).parse(i),
+  .validator((i: { assetId: string; starred: boolean; projectId: string; pin?: string }) =>
+    z
+      .object({
+        assetId: z.string().uuid(),
+        starred: z.boolean(),
+        projectId: z.string().uuid(),
+        pin: z.string().optional(),
+      })
+      .parse(i),
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin
+
+    // This endpoint is anonymous by design (the client portal is PIN-gated), so it
+    // must re-prove the PIN and confirm the asset actually belongs to that project.
+    // Previously it accepted any assetId and wrote to it with the service-role client.
+    await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+
+    const { data: albums } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("id")
+      .eq("project_id", data.projectId);
+
+    const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
+    if (albumIds.length === 0) throw new Error("Asset does not belong to this project");
+
+    const { data: rows, error } = await supabaseAdmin
       .from("storage_assets")
       .update({ starred: data.starred })
-      .eq("id", data.assetId);
+      .eq("id", data.assetId)
+      .in("album_id", albumIds)
+      .select("id");
+
     if (error) throw new Error(error.message);
+    if (!rows || rows.length === 0) throw new Error("Asset does not belong to this project");
     return { ok: true };
   });

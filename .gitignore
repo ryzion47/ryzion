@@ -66,3 +66,11 @@ TODOS.md
 
 # Vercel
 .vercel/
+memory/test_credentials.md
+.gstack/
+
+# Supabase CLI local link state
+supabase/.temp/
+
+# Legacy local pricing store — pricing now lives in Postgres (see getPublicPricingData)
+.data/

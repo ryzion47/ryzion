@@ -14,7 +14,9 @@ export const Route = createFileRoute("/api/public/seed-dev-admin")({
       POST: async () => {
         if (getAppEnv() !== "development") {
           return new Response(
-            JSON.stringify({ error: "Forbidden — bootstrap seeding is disabled outside development" }),
+            JSON.stringify({
+              error: "Forbidden — bootstrap seeding is disabled outside development",
+            }),
             {
               status: 403,
               headers: { "content-type": "application/json" },

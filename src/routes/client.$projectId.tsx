@@ -2,10 +2,7 @@ import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  getClientProjectDetails,
-  toggleClientPhotoStar,
-} from "@/lib/projects.functions";
+import { getClientProjectDetails, toggleClientPhotoStar } from "@/lib/projects.functions";
 import {
   Heart,
   Calendar,
@@ -20,7 +17,7 @@ import {
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/client/$projectId")({
-  head: () => ({ meta: [{ title: "Client Portal · Ryzion" }] }),
+  head: () => ({ meta: [{ title: "Client Portal · Ryzion OS" }] }),
   component: ClientProjectPortalPage,
 });
 
@@ -31,7 +28,9 @@ function parseProjectNotes(notesStr: string | null) {
     if (parsed && typeof parsed === "object" && ("schedule" in parsed || "quote_url" in parsed)) {
       return parsed;
     }
-  } catch {}
+  } catch {
+    // notes is free-form text; unparseable content just means "no structured notes"
+  }
   return null;
 }
 
@@ -42,8 +41,11 @@ function ClientProjectPortalPage() {
   const [project, setProject] = useState<any>(null);
   const [albums, setAlbums] = useState<any[]>([]);
   const [assets, setAssets] = useState<any[]>([]);
+  const [studio, setStudio] = useState<{ name: string; logoUrl: string | null } | null>(null);
   const [activeAlbum, setActiveAlbum] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"photos" | "schedule" | "quote" | "deliverables" | "payments">("photos");
+  const [activeTab, setActiveTab] = useState<
+    "photos" | "schedule" | "quote" | "deliverables" | "payments"
+  >("photos");
 
   const getDetails = useServerFn(getClientProjectDetails);
   const toggleStarFn = useServerFn(toggleClientPhotoStar);
@@ -57,12 +59,15 @@ function ClientProjectPortalPage() {
       setProject(data.project);
       setAlbums(data.albums);
       setAssets(data.assets);
+      setStudio(data.studio ?? null);
       setUnlocked(true);
       toast.success("Welcome to your project portal!");
     },
     onError: (err: any) => {
       if (err.message.includes("INVALID_PIN")) {
         toast.error("Incorrect PIN. Please try again.");
+      } else if (err.message.includes("PIN_NOT_SET")) {
+        toast.error("This project has no access PIN yet. Please contact your studio.");
       } else {
         toast.error("Error loading project: " + err.message);
       }
@@ -75,7 +80,7 @@ function ClientProjectPortalPage() {
       prev.map((a) => (a.id === asset.id ? { ...a, starred: updatedStarred } : a)),
     );
     try {
-      await toggleStarFn({ data: { assetId: asset.id, starred: updatedStarred } });
+      await toggleStarFn({ data: { assetId: asset.id, starred: updatedStarred, projectId, pin } });
     } catch (err: any) {
       toast.error("Failed to update selection: " + err.message);
     }
@@ -86,13 +91,15 @@ function ClientProjectPortalPage() {
     unlockMutation.mutate();
   };
 
-  const notesData = project ? parseProjectNotes(project.notes) || {
-    legacyText: project.notes || "",
-    schedule: [],
-    quote_url: "",
-    deliverables: [],
-    payments: { total_amount: 0, tax_pct: 18, splits: [] }
-  } : null;
+  const notesData = project
+    ? parseProjectNotes(project.notes) || {
+        legacyText: project.notes || "",
+        schedule: [],
+        quote_url: "",
+        deliverables: [],
+        payments: { total_amount: 0, tax_pct: 18, splits: [] },
+      }
+    : null;
 
   const filteredAssets = assets.filter((a) => a.album_id === activeAlbum?.id);
 
@@ -130,9 +137,7 @@ function ClientProjectPortalPage() {
               {unlockMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <>
-                  Verify PIN
-                </>
+                <>Verify PIN</>
               )}
             </button>
           </form>
@@ -159,6 +164,25 @@ function ClientProjectPortalPage() {
   return (
     <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-12">
       <div className="mx-auto max-w-6xl">
+        {/* Whose studio this is. The client came here through the studio's own link, so the
+            studio is named above their event rather than Ryzion OS being named at all. */}
+        {studio?.name && (
+          <div className="mb-6 flex items-center gap-2.5 border-b border-white/[0.07] pb-5">
+            {studio.logoUrl ? (
+              <img
+                src={studio.logoUrl}
+                alt={studio.name}
+                className="h-8 w-8 rounded-lg object-contain"
+              />
+            ) : (
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-[13px] font-semibold">
+                {studio.name.trim().charAt(0).toUpperCase() || "S"}
+              </span>
+            )}
+            <span className="text-sm font-medium tracking-tight text-white/80">{studio.name}</span>
+          </div>
+        )}
+
         {/* Header */}
         <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
@@ -168,7 +192,8 @@ function ClientProjectPortalPage() {
             <div>
               <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
               <p className="mt-1 text-sm text-white/50">
-                {project.type} · {project.event_date ? new Date(project.event_date).toDateString() : ""}
+                {project.type} ·{" "}
+                {project.event_date ? new Date(project.event_date).toDateString() : ""}
               </p>
             </div>
           </div>
@@ -197,11 +222,15 @@ function ClientProjectPortalPage() {
             <div>
               {!activeAlbum ? (
                 <div>
-                  <h3 className="mb-6 text-sm font-medium text-white/40">Select a Folder to View Photos</h3>
+                  <h3 className="mb-6 text-sm font-medium text-white/40">
+                    Select a Folder to View Photos
+                  </h3>
                   {albums.length === 0 ? (
                     <div className="flex h-[30vh] flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/40">
                       <FolderOpen className="h-10 w-10 mb-2 opacity-50" />
-                      <p className="text-sm">No photo folders have been uploaded to this project yet.</p>
+                      <p className="text-sm">
+                        No photo folders have been uploaded to this project yet.
+                      </p>
                     </div>
                   ) : (
                     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -303,10 +332,7 @@ function ClientProjectPortalPage() {
               <h3 className="text-lg font-semibold text-white/80 mb-6">Your Event Schedule</h3>
               <div className="space-y-4">
                 {notesData.schedule.map((event: any, idx: number) => (
-                  <div
-                    key={idx}
-                    className="rounded-2xl border border-white/5 bg-white/[0.01] p-5"
-                  >
+                  <div key={idx} className="rounded-2xl border border-white/5 bg-white/[0.01] p-5">
                     <h4 className="font-bold text-white/90">{event.name}</h4>
                     <p className="text-xs text-white/40 mt-1 flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-amber-400" /> {event.time}
@@ -326,7 +352,9 @@ function ClientProjectPortalPage() {
                   <div className="flex items-center gap-2.5">
                     <FileText className="h-5 w-5 text-emerald-400" />
                     <div>
-                      <span className="text-sm font-medium text-emerald-400">Quote document available</span>
+                      <span className="text-sm font-medium text-emerald-400">
+                        Quote document available
+                      </span>
                       <a
                         href={notesData.quote_url}
                         target="_blank"

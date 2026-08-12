@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useServerFn } from "@tanstack/react-start";
 import {
   createSection,
   type BuilderDocument,
@@ -10,9 +11,15 @@ import {
   THEME_PRESETS,
   instantiateTemplate,
   applyTemplateToDocument,
+  syncDocumentWithAccount,
   WEBSITE_TEMPLATES,
 } from "@/lib/builder-types";
-import { getBuilderDocument, updateBuilderDocument } from "@/lib/invitation.functions";
+import { useQuery } from "@tanstack/react-query";
+import {
+  getBuilderDocument,
+  updateBuilderDocument,
+  getInvitationAccount,
+} from "@/lib/invitation.functions";
 
 export type Device = "desktop" | "tablet" | "mobile";
 
@@ -210,7 +217,8 @@ interface BuilderApi {
   dispatch: React.Dispatch<Action>;
   selected: BuilderSection | null;
   saveNow: () => Promise<void>;
-  useTemplate: (templateId: string) => Promise<void>;
+  /** Resolves to the newly built document, or `null` if `templateId` is unknown. */
+  applyTemplate: (templateId: string) => Promise<BuilderDocument | null>;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
@@ -244,13 +252,26 @@ export function BuilderProvider({
     future: [],
   });
 
+  const getAccount = useServerFn(getInvitationAccount);
+  const { data: account, isLoading: accountLoading } = useQuery({
+    queryKey: ["invitation-account-builder", invitationId],
+    queryFn: () => getAccount({ data: invitationId }),
+  });
+
   // Initial load
   React.useEffect(() => {
+    if (accountLoading) return;
+
     let cancelled = false;
     getBuilderDocument({ data: invitationId })
       .then((res) => {
         if (cancelled) return;
         let baseDoc = (res || defaultDocument()) as BuilderDocument;
+
+        // Heal baseDoc on the client-side using account columns
+        if (account) {
+          baseDoc = syncDocumentWithAccount(baseDoc, account);
+        }
 
         // Check for previewTemplate parameter in URL
         const params = new URLSearchParams(window.location.search);
@@ -258,7 +279,7 @@ export function BuilderProvider({
         if (pTplId) {
           const tpl = WEBSITE_TEMPLATES.find((t) => t.id === pTplId);
           if (tpl) {
-            baseDoc = applyTemplateToDocument(baseDoc, tpl);
+            baseDoc = applyTemplateToDocument(baseDoc, tpl, account);
           }
         }
 
@@ -273,40 +294,65 @@ export function BuilderProvider({
       .catch((err) => {
         console.error("Error loading builder document, using fallback:", err);
         if (cancelled) return;
+
+        let baseDoc = defaultDocument();
+        if (account) {
+          baseDoc = applyTemplateToDocument(baseDoc, WEBSITE_TEMPLATES[0]!, account);
+        }
         dispatch({
           type: "loaded",
           payload: {
             websiteId: invitationId,
-            doc: defaultDocument(),
+            doc: baseDoc,
           },
         });
       });
     return () => {
       cancelled = true;
     };
-  }, [invitationId]);
+  }, [invitationId, account, accountLoading]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
+
+  const applyTemplate = React.useCallback(
+    async (templateId: string) => {
+      const s = stateRef.current;
+      const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+      if (tpl) {
+        const doc = applyTemplateToDocument(s.doc, tpl, account);
+        dispatch({ type: "replace-doc", doc, keepHistory: true });
+        return doc;
+      }
+      return null;
+    },
+    [account],
+  );
 
   const saveNow = React.useCallback(async () => {
     const s = stateRef.current;
     if (s.status !== "ready" || s.saving) return;
 
-    // Block autosave if in preview mode (URL search parameter present)
-    if (typeof window !== "undefined" && window.location.search.includes("previewTemplate")) {
-      return;
+    let docToSave = s.doc;
+
+    // Auto-confirm/use template if in preview mode when saving
+    const params = new URLSearchParams(window.location.search);
+    const pTplId = params.get("previewTemplate");
+    if (pTplId) {
+      const newDoc = await applyTemplate(pTplId);
+      if (newDoc) docToSave = newDoc;
+      window.history.replaceState({}, "", window.location.pathname);
     }
 
     dispatch({ type: "save-start" });
     try {
-      await updateBuilderDocument({ data: { doc: s.doc } });
+      await updateBuilderDocument({ data: { doc: docToSave, invitationId } });
       dispatch({ type: "save-done", savedAt: new Date().toLocaleTimeString() });
     } catch (err) {
-      console.error("Autosave failed:", err);
-      dispatch({ type: "save-done", savedAt: "Autosave failed" });
+      console.error("Save failed:", err);
+      dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, []);
+  }, [applyTemplate, invitationId]);
 
   // Autosave when dirty
   React.useEffect(() => {
@@ -317,15 +363,6 @@ export function BuilderProvider({
     }, AUTOSAVE_MS);
     return () => clearInterval(id);
   }, [saveNow]);
-
-  const useTemplate = React.useCallback(async (templateId: string) => {
-    const s = stateRef.current;
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
-    if (tpl) {
-      const doc = applyTemplateToDocument(s.doc, tpl);
-      dispatch({ type: "replace-doc", doc, keepHistory: true });
-    }
-  }, []);
 
   // Keyboard shortcuts
   React.useEffect(() => {
@@ -350,8 +387,8 @@ export function BuilderProvider({
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
 
   const value = React.useMemo<BuilderApi>(
-    () => ({ state, dispatch, selected, saveNow, useTemplate }),
-    [state, selected, saveNow, useTemplate],
+    () => ({ state, dispatch, selected, saveNow, applyTemplate }),
+    [state, selected, saveNow, applyTemplate],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;

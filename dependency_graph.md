@@ -1,4 +1,5 @@
 # Ryzion — Platform Dependency Graph
+
 **Role:** Chief Software Architect  
 **Architecture:** TanStack Start + Supabase PostgreSQL + B2 Storage + Razorpay
 
@@ -47,7 +48,7 @@ graph TD
     Root --> App_Group
     Root --> Invites_Group
     Root --> Catch_All
-    
+
     App_Group --> Shell
     Shell --> Modules
     Modules --> CRM
@@ -102,7 +103,7 @@ graph TD
     Auth_Middleware --> Rate_Limiter
     SF_Storage --> Permissions
     SF_CRM --> Permissions
-    
+
     Auth_Middleware --> Supa_Client
     Supa_Admin --> SF_Admin
     Supa_Admin --> SF_Storage
@@ -149,7 +150,7 @@ graph TD
     Curr_Org -.-> Invoices
     Curr_Org -.-> Assets
     Curr_Org -.-> Sites
-    
+
     Is_Member -.-> Leads
     Is_Member -.-> Invoices
 ```
@@ -183,7 +184,7 @@ graph TD
     Upload_Trigger --> Storage_Service
     Storage_Service --> B2_Provider
     B2_Provider --> AWS4
-    
+
     Upload_Trigger --> Asset_Registry
     Finalize_Trigger --> Pipeline_Queue
 ```
@@ -217,7 +218,7 @@ graph TD
     Page_Pricing --> Pricing_config
     Page_Pricing --> Promotion_ts
     Promotion_ts --> Pricing_config
-    
+
     Page_Pricing --> DB_Plans
     Promotion_ts --> DB_Offers
 

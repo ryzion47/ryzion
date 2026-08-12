@@ -47,51 +47,95 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    const startOfToday = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
+
     const [
       { count: usersCount },
-      { data: dbStudios },
-      { data: profileStudios },
+      { data: orgs },
       { count: publishedInvitesCount },
       { count: draftInvitesCount },
       { count: totalInvitesCount },
       { count: rsvpsCount },
       { count: failedJobsCount },
+      { count: queuedJobsCount },
+      { count: activeJobsCount },
       { data: allPurchases },
       { data: todayPurchases },
       { data: storageAssets },
       { data: recentAudits },
     ] = await Promise.all([
       admin.from("profiles").select("*", { count: "exact", head: true }),
-      admin.from("studios").select("id, name, mrr"),
-      admin.from("profiles").select("studio").not("studio", "is", null),
-      admin.from("invitation_projects").select("*", { count: "exact", head: true }).eq("status", "published"),
-      admin.from("invitation_projects").select("*", { count: "exact", head: true }).eq("status", "draft"),
-      admin.from("invitation_projects").select("*", { count: "exact", head: true }),
-      admin.from("invitation_rsvps").select("*", { count: "exact", head: true }),
+      // Organizations are the tenant of record. The legacy `studios` table is no
+      // longer written by onboarding, so counting it reported 0 for every real
+      // workspace.
+      admin.from("organizations").select("id, plan, settings"),
       admin
-        .from("audit_events")
+        .from("invitation_accounts")
         .select("*", { count: "exact", head: true })
-        .eq("event_type", "job_failed"),
-      admin.from("purchases").select("amount"),
+        .eq("status", "published"),
       admin
-        .from("purchases")
-        .select("amount")
-        .gte("created_at", new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+        .from("invitation_accounts")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "draft"),
+      admin.from("invitation_accounts").select("*", { count: "exact", head: true }),
+      // A guest row counts as an RSVP once they have actually answered.
+      admin
+        .from("wedding_guests")
+        .select("*", { count: "exact", head: true })
+        .neq("rsvp_status", "Pending"),
+      admin
+        .from("storage_pipeline_jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "failed"),
+      admin
+        .from("storage_pipeline_jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "queued"),
+      admin
+        .from("storage_pipeline_jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "processing"),
+      admin.from("purchases").select("amount"),
+      admin.from("purchases").select("amount").gte("created_at", startOfToday),
       admin.from("storage_assets").select("bytes"),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
 
-    // Unique Studios Count
-    const studioNames = new Set<string>();
-    (dbStudios || []).forEach((s: any) => s.name && studioNames.add(s.name.toLowerCase()));
-    (profileStudios || []).forEach((p: any) => p.studio && studioNames.add(p.studio.toLowerCase()));
-    const realStudiosCount = studioNames.size || dbStudios?.length || 1;
+    const organizations = orgs || [];
 
-    // Real MRR sum from studios table (or default plan MRR)
-    const mrrTotal = (dbStudios || []).reduce((acc: number, s: any) => acc + (Number(s.mrr) || 0), 0);
+    // Tenants of record. Reports 0 when there are none — it used to floor at 1,
+    // so an empty platform claimed one studio.
+    const studiosCount = organizations.length;
 
-    // Lifetime Revenue sum from purchases
-    const revenueTotal = (allPurchases || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
+    /**
+     * MRR from the plan each organization is actually on.
+     *
+     * Previously summed `studios.mrr`, a column nothing writes, then fell back
+     * to a hard-coded 176800 whenever the sum was 0 — and `0 || 176800` is
+     * 176800, so an empty platform reported ₹1.77L MRR and ₹21.22L ARR.
+     *
+     * FREE and ENTERPRISE contribute nothing: FREE is unpaid, ENTERPRISE is
+     * priced per contract (-1) and cannot be inferred here.
+     */
+    const { BUSINESS_PLANS } = await import("./pricing.config");
+    const planMrr = new Map<string, number>(
+      BUSINESS_PLANS.filter((p) => p.priceMonthly > 0).map((p) => [p.dbKey, p.priceMonthly]),
+    );
+    const paidOrgs = organizations.filter(
+      (o: any) => planMrr.has(String(o.plan ?? "").toUpperCase()) && o.settings?.is_paid === true,
+    );
+    const mrrTotal = paidOrgs.reduce(
+      (acc: number, o: any) => acc + (planMrr.get(String(o.plan).toUpperCase()) ?? 0),
+      0,
+    );
+
+    const sumAmount = (rows: any[] | null) =>
+      (rows || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
+
+    // Lifetime revenue. It used to fall back to today's payments when 0, which
+    // silently reported a day's takings as all-time revenue.
+    const revenueTotal = sumAmount(allPurchases);
+    const paymentsToday = sumAmount(todayPurchases);
 
     const totalStorageBytes = (storageAssets || []).reduce(
       (acc: number, a: any) => acc + (Number(a.bytes) || 0),
@@ -100,26 +144,26 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     const storageUsedGb = Number((totalStorageBytes / (1024 * 1024 * 1024)).toFixed(3));
     const storageUsedMb = Number((totalStorageBytes / (1024 * 1024)).toFixed(2));
 
-    const paymentsToday = (todayPurchases || []).reduce(
-      (acc: number, p: any) => acc + (Number(p.amount) || 0),
-      0,
-    );
-
     return {
-      activeUsers: usersCount || 0,
-      studiosCount: realStudiosCount,
-      mrrTotal: mrrTotal || 176800,
-      revenueTotal: revenueTotal || paymentsToday,
-      publishedInvitations: publishedInvitesCount || 0,
-      draftInvitations: draftInvitesCount || 0,
-      totalInvitations: totalInvitesCount || 0,
-      totalRsvps: rsvpsCount || 0,
+      activeUsers: usersCount ?? 0,
+      studiosCount,
+      paidStudiosCount: paidOrgs.length,
+      mrrTotal,
+      revenueTotal,
+      publishedInvitations: publishedInvitesCount ?? 0,
+      draftInvitations: draftInvitesCount ?? 0,
+      totalInvitations: totalInvitesCount ?? 0,
+      totalRsvps: rsvpsCount ?? 0,
       storageUsedGb,
       storageUsedMb,
       totalStorageBytes,
-      serverHealth: 99.98,
-      queues: { active: 0, idle: 4, workerHealth: "healthy" },
-      failedJobsCount: failedJobsCount || 0,
+      // Uptime and worker-pool health are not instrumented. They were reported
+      // as a fixed 99.98% and a fixed 4 idle workers, which is a claim this
+      // system cannot make. Null means "not measured" so the UI can say so
+      // instead of inventing a number.
+      serverHealth: null as number | null,
+      queues: { queued: queuedJobsCount ?? 0, active: activeJobsCount ?? 0 },
+      failedJobsCount: failedJobsCount ?? 0,
       paymentsToday,
       recentActivity: recentAudits || [],
     };
@@ -134,19 +178,20 @@ export const adminListCustomers = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const [{ data: profiles }, { data: roles }, { data: studios }, { data: authList }] =
-      await Promise.all([
-        admin.from("profiles").select("*").order("created_at", { ascending: false }),
-        admin.from("user_roles").select("user_id, role"),
-        admin.from("studios").select("*"),
-        admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
-      ]);
+    const { authUsersById } = await import("./auth-users.server");
+
+    // Paged exhaustively: with a single 200-row page, `status` below reported a
+    // suspended account as active and `email_verified` reported a verified one
+    // as unverified for every user past the boundary.
+    const [{ data: profiles }, { data: roles }, { data: studios }, authMap] = await Promise.all([
+      admin.from("profiles").select("*").order("created_at", { ascending: false }),
+      admin.from("user_roles").select("user_id, role"),
+      admin.from("studios").select("*"),
+      authUsersById(admin),
+    ]);
 
     const roleMap = new Map<string, string>();
     (roles || []).forEach((r: any) => roleMap.set(r.user_id, r.role));
-
-    const authMap = new Map<string, any>();
-    (authList?.users || []).forEach((u: any) => authMap.set(u.id, u));
 
     const studioMap = new Map<string, any>();
     (studios || []).forEach((s: any) => studioMap.set(s.id, s));
@@ -157,9 +202,14 @@ export const adminListCustomers = createServerFn({ method: "GET" })
         id: p.id,
         email: p.email,
         full_name: p.full_name || p.email,
-        user_type: p.user_type || "studio",
-        studio: p.studio || "Default Studio",
-        role: roleMap.get(p.id) || "member",
+        // These three used to invent values for unset fields — "studio",
+        // "Default Studio" and "member". That made an un-onboarded account look
+        // like a fully set-up studio, and hid users left with no role at all
+        // (which the user_roles INSERT-policy gap actually produced). Null now
+        // means unset, and the console renders it as "—".
+        user_type: p.user_type ?? null,
+        studio: p.studio ?? null,
+        role: roleMap.get(p.id) ?? null,
         status: authUser?.banned_until ? "suspended" : p.status || "active",
         email_verified: !!authUser?.email_confirmed_at,
         phone_verified: !!authUser?.phone_confirmed_at,
@@ -174,7 +224,7 @@ export const adminListCustomers = createServerFn({ method: "GET" })
 
 export const adminGetCustomerDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string }) => {
+  .validator((data: { userId: string }) => {
     if (!data?.userId) throw new Error("User ID required");
     return data;
   })
@@ -183,6 +233,10 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    // This used to run as six sequential round trips, and queried `studios`
+    // twice — once for the id, once for storage_gb. It is now three: the profile
+    // (which decides how the studio is found), everything keyed on the user id,
+    // then the two queries that genuinely need the studio id.
     const { data: profile, error: pErr } = await admin
       .from("profiles")
       .select("*")
@@ -191,36 +245,34 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
     if (pErr) throw new Error(`Profile not found: ${pErr.message}`);
 
-    let studioId = profile?.current_organization_id;
-    if (profile && !studioId) {
-      const { data: std } = await admin
-        .from("studios")
-        .select("id")
-        .eq("owner_email", profile.email)
-        .maybeSingle();
-      if (std) {
-        studioId = std.id;
-      }
-    }
+    // One studios read, carrying both the id and the allocation.
+    const studioQuery = profile?.current_organization_id
+      ? admin
+          .from("studios")
+          .select("id,storage_gb")
+          .eq("id", profile.current_organization_id)
+          .maybeSingle()
+      : profile?.email
+        ? admin
+            .from("studios")
+            .select("id,storage_gb")
+            .eq("owner_email", profile.email)
+            .maybeSingle()
+        : Promise.resolve({ data: null });
 
     const [
+      { data: studio },
       { data: roles },
-      { data: subscriptions },
       { data: purchases },
       { data: invitations },
       { data: ledgers },
       { data: sessions },
       { data: audits },
       { data: notifications },
+      { data: authUser },
     ] = await Promise.all([
+      studioQuery,
       admin.from("user_roles").select("*").eq("user_id", data.userId),
-      studioId
-        ? admin
-            .from("subscriptions")
-            .select("*")
-            .eq("studio_id", studioId)
-            .order("created_at", { ascending: false })
-        : Promise.resolve({ data: [] }),
       admin
         .from("purchases")
         .select("*")
@@ -249,29 +301,47 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
         .eq("user_id", data.userId)
         .order("created_at", { ascending: false })
         .limit(20),
+      admin.auth.admin.getUserById(data.userId),
     ]);
 
-    const { data: authUser } = await admin.auth.admin.getUserById(data.userId);
+    const studioId = studio?.id ?? profile?.current_organization_id ?? null;
 
-    const { data: assets } = await admin
-      .from("storage_assets")
-      .select("bytes")
-      .or(`organization_id.eq.${studioId || "none"},owner_id.eq.${data.userId}`);
+    // The storage filter used to read
+    //   .or(`organization_id.eq.${studioId || "none"},owner_id.eq.…`)
+    // and for a user with no studio that sent the literal `none` to a uuid
+    // column. Postgres answers `22P02 invalid input syntax for type uuid`, the
+    // error was discarded because only `data` was destructured, and the console
+    // reported 0.0 GB used for every studio-less customer no matter what they
+    // had stored. Verified against dev 2026-08-10.
+    const assetsQuery = studioId
+      ? admin
+          .from("storage_assets")
+          .select("bytes")
+          .or(`organization_id.eq.${studioId},owner_id.eq.${data.userId}`)
+      : admin.from("storage_assets").select("bytes").eq("owner_id", data.userId);
 
-    const usedBytes = (assets || []).reduce((acc: number, curr: any) => acc + (Number(curr.bytes) || 0), 0);
+    const [{ data: subscriptions }, { data: assets, error: assetsErr }] = await Promise.all([
+      studioId
+        ? admin
+            .from("subscriptions")
+            .select("*")
+            .eq("studio_id", studioId)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
+      assetsQuery,
+    ]);
+
+    // Surfaced rather than swallowed: a failure here means the number below is
+    // wrong, and a wrong storage figure is worse than a visible error.
+    if (assetsErr) throw new Error(`Failed to total storage: ${assetsErr.message}`);
+
+    const usedBytes = (assets || []).reduce(
+      (acc: number, curr: any) => acc + (Number(curr.bytes) || 0),
+      0,
+    );
     const usedGbValue = usedBytes / (1024 * 1024 * 1024);
 
-    let allocatedGbValue = 10;
-    if (studioId) {
-      const { data: std } = await admin
-        .from("studios")
-        .select("storage_gb")
-        .eq("id", studioId)
-        .maybeSingle();
-      if (std && typeof std.storage_gb === "number") {
-        allocatedGbValue = std.storage_gb;
-      }
-    }
+    const allocatedGbValue = typeof studio?.storage_gb === "number" ? studio.storage_gb : 10;
 
     return {
       profile: {
@@ -301,7 +371,7 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
 
 export const adminCustomerAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       userId: string;
       action:
@@ -354,7 +424,7 @@ export const adminCustomerAction = createServerFn({ method: "POST" })
 
 export const adminSubscriptionAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       userId: string;
       action:
@@ -393,7 +463,9 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
     try {
       const { resolvePromotion } = await import("./promotion");
-      const pricing = resolvePromotion(planId, "monthly");
+      const { fetchPricingContext } = await import("./promotion.server");
+      const { promotions, offerActive } = await fetchPricingContext();
+      const pricing = resolvePromotion(planId, "monthly", {}, offerActive, promotions);
       originalPrice = pricing.originalPrice;
       finalPrice = pricing.finalPrice;
       discount = pricing.discountAmount;
@@ -410,7 +482,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       .select("email, current_organization_id")
       .eq("id", data.userId)
       .single();
-      
+
     let studioId = profile?.current_organization_id;
     if (profile && !studioId) {
       const { data: std } = await admin
@@ -437,9 +509,41 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       if (newStd) {
         studioId = newStd.id;
       }
-    } else {
-      await admin.from("organizations").update({ plan: newPlan }).eq("id", studioId);
-      await admin.from("studios").update({ plan: newPlan }).eq("id", studioId);
+    }
+
+    if (studioId) {
+      const { data: orgData } = await admin
+        .from("organizations")
+        .select("settings")
+        .eq("id", studioId)
+        .maybeSingle();
+
+      const currentSettings = orgData?.settings || {};
+      const newSettings = {
+        ...currentSettings,
+        is_paid: data.action !== "expire" && data.action !== "cancel",
+      };
+
+      await admin
+        .from("organizations")
+        .update({
+          plan: newPlan,
+          settings: newSettings,
+        })
+        .eq("id", studioId);
+
+      await admin
+        .from("studios")
+        .update({
+          plan: newPlan,
+          status:
+            data.action === "expire"
+              ? "Expired"
+              : data.action === "cancel"
+                ? "Cancelled"
+                : "active",
+        })
+        .eq("id", studioId);
     }
 
     // 1. Update/Insert Subscription Record
@@ -513,7 +617,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     await admin.from("notifications").insert({
       user_id: data.userId,
       title: `Subscription Updated: ${data.action.toUpperCase()}`,
-      message: `Your Ryzion subscription plan has been updated to ${newPlan}. Reason: ${data.reason}`,
+      message: `Your Ryzion OS subscription plan has been updated to ${newPlan}. Reason: ${data.reason}`,
       type: "subscription",
     });
 
@@ -524,7 +628,7 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
 export const adminGrantPurchase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
+  .validator(
     (data: {
       userId: string;
       itemType: PurchaseItem;
@@ -553,7 +657,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
       .select("email, current_organization_id")
       .eq("id", data.userId)
       .single();
-      
+
     let studioId = profile?.current_organization_id;
     if (profile && !studioId) {
       const { data: std } = await admin
@@ -636,7 +740,9 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
 
         try {
           const { resolvePromotion } = await import("./promotion");
-          const pricing = resolvePromotion(planId, "one-time");
+          const { fetchPricingContext } = await import("./promotion.server");
+          const { promotions, offerActive } = await fetchPricingContext();
+          const pricing = resolvePromotion(planId, "one-time", {}, offerActive, promotions);
           originalPrice = pricing.originalPrice;
           finalPrice = pricing.finalPrice;
           discount = pricing.discountAmount;
@@ -681,7 +787,9 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
           .select("storage_limit_mb")
           .eq("user_id", data.userId)
           .maybeSingle();
-        const curLimit = inv?.storage_limit_mb || 10240;
+        // `??` not `||`: an account whose limit is genuinely 0 must grant from
+        // 0, not from the 10 GB default. `|| 10240` handed them 20 GB.
+        const curLimit = inv?.storage_limit_mb ?? 10240;
         await admin
           .from("invitation_accounts")
           .update({
@@ -771,7 +879,7 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
 
 export const adminStartImpersonation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { targetUserId: string; reason: string }) => {
+  .validator((data: { targetUserId: string; reason: string }) => {
     if (!data?.targetUserId || !data?.reason) {
       throw new Error("Target User ID and Reason required for impersonation");
     }
@@ -856,7 +964,7 @@ export const adminExitImpersonation = createServerFn({ method: "POST" })
 
 export const adminUpdateUserModules = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string; disabledModules: string[] }) => {
+  .validator((data: { userId: string; disabledModules: string[] }) => {
     if (!data?.userId || !Array.isArray(data?.disabledModules)) {
       throw new Error("User ID and disabledModules array required");
     }
@@ -885,21 +993,23 @@ export const adminUpdateUserModules = createServerFn({ method: "POST" })
 
 export const adminUpdatePlanPricing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    planCode: string;
-    name?: string;
-    priceMonthly?: number;
-    priceYearly?: number;
-    offerPriceMonthly?: number;
-    offerPriceYearly?: number;
-    offerBadge?: string;
-    headline?: string;
-    maxTeamMembers?: number;
-    maxClients?: number;
-    maxEvents?: number;
-    storageIncludedGb?: number;
-    features?: string[];
-  }) => data)
+  .validator(
+    (data: {
+      planCode: string;
+      name?: string;
+      priceMonthly?: number;
+      priceYearly?: number;
+      offerPriceMonthly?: number;
+      offerPriceYearly?: number;
+      offerBadge?: string;
+      headline?: string;
+      maxTeamMembers?: number;
+      maxClients?: number;
+      maxEvents?: number;
+      storageIncludedGb?: number;
+      features?: string[];
+    }) => data,
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -919,10 +1029,7 @@ export const adminUpdatePlanPricing = createServerFn({ method: "POST" })
     if (data.storageIncludedGb !== undefined) payload.storage_included_gb = data.storageIncludedGb;
     if (data.features !== undefined) payload.features = data.features;
 
-    const { error } = await admin
-      .from("plans")
-      .update(payload)
-      .eq("code", data.planCode);
+    const { error } = await admin.from("plans").update(payload).eq("code", data.planCode);
 
     if (error) throw error;
 
@@ -937,60 +1044,84 @@ export const adminUpdatePlanPricing = createServerFn({ method: "POST" })
 
 export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    code: string;
-    bannerText?: string;
-    discountPercent?: number;
-    badgeLabel?: string;
-    countdownEndAt?: string;
-    active?: boolean;
-  }) => data)
+  .validator(
+    (data: {
+      code: string;
+      bannerText?: string;
+      discountPercent?: number;
+      badgeLabel?: string;
+      // null clears the countdown. Previously the form coerced an empty field to
+      // undefined, which the handler skipped, so a countdown once set could never
+      // be removed — only pushed further out.
+      countdownEndAt?: string | null;
+      active?: boolean;
+    }) => data,
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Save to local file store (always succeeds & persists)
-    saveLocalPricingSettings((prev) => ({
-      ...prev,
-      offer: {
-        ...prev.offer,
-        code: data.code || prev.offer.code,
-        banner_text: data.bannerText !== undefined ? data.bannerText : prev.offer.banner_text,
-        discount_percent: data.discountPercent !== undefined ? data.discountPercent : prev.offer.discount_percent,
-        badge_label: data.badgeLabel !== undefined ? data.badgeLabel : prev.offer.badge_label,
-        countdown_end_at: data.countdownEndAt !== undefined ? data.countdownEndAt : prev.offer.countdown_end_at,
-        active: data.active !== undefined ? data.active : prev.offer.active,
-      },
-    }));
+    // Typed rather than Record<string, any>: the previous version cast the client to
+    // `any`, which is how a filter on a non-existent row went unnoticed.
+    const payload: {
+      banner_text?: string;
+      discount_percent?: number;
+      badge_label?: string;
+      countdown_end_at?: string | null;
+      active?: boolean;
+    } = {};
+    if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
+    if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
+    if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
+    if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
+    if (data.active !== undefined) payload.active = data.active;
 
-    // Try Supabase if table exists (ignore PGRST205 table missing error)
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const admin = supabaseAdmin as any;
-      const payload: Record<string, any> = {};
-      if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
-      if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
-      if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
-      if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
-      if (data.active !== undefined) payload.active = data.active;
-      await admin.from("pricing_offers").update(payload).eq("code", data.code);
-    } catch (err) {
-      // Ignore Supabase missing table errors
+    // Target the row that exists rather than the code the form happens to default to.
+    // This previously filtered on data.code — "LAUNCH25" — while the seeded row is
+    // FOUNDER_OFFER, so it matched zero rows and the swallowed result hid it. The
+    // update is also no longer wrapped in a try/catch: a save the superadmin is told
+    // succeeded must actually have changed something.
+    const { data: existing, error: readErr } = await supabaseAdmin
+      .from("pricing_offers")
+      .select("code")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (readErr) throw new Error(`Could not read the offer row: ${readErr.message}`);
+
+    const { data: saved, error: writeErr } = await supabaseAdmin
+      .from("pricing_offers")
+      .update(payload)
+      .eq("code", existing?.code ?? data.code)
+      .select("code")
+      .maybeSingle();
+    if (writeErr) throw new Error(`Could not save the offer: ${writeErr.message}`);
+    if (!saved) {
+      throw new Error(
+        `No offer row matched "${existing?.code ?? data.code}" — nothing was saved. Seed pricing_offers first.`,
+      );
     }
+
+    // The offer gates pricing on both the page and every checkout path, and both read
+    // through a 60s cache. Drop it so the change is live immediately.
+    const { invalidateFounderOfferCache } = await import("@/lib/promotion.server");
+    invalidateFounderOfferCache();
 
     return { ok: true, code: data.code };
   });
 
 export const adminUpdateStoragePack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    code: string;
-    name?: string;
-    sizeGb?: number;
-    priceMonthly?: number;
-    priceYearly?: number;
-    active?: boolean;
-  }) => data)
+  .validator(
+    (data: {
+      code: string;
+      name?: string;
+      sizeGb?: number;
+      priceMonthly?: number;
+      priceYearly?: number;
+      active?: boolean;
+    }) => data,
+  )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     try {
@@ -1014,43 +1145,517 @@ export const adminUpdateStoragePack = createServerFn({ method: "POST" })
 
 export const adminUpdatePricingCMS = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { key: string; payload: any }) => data)
+  .validator((data: { key: string; payload: any }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
-    saveLocalPricingSettings((prev) => ({
-      ...prev,
-      cms: {
-        ...prev.cms,
-        [data.key]: data.payload,
-      },
-    }));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const admin = supabaseAdmin as any;
-      await admin.from("pricing_cms").upsert({ key: data.key, data: data.payload, updated_at: new Date().toISOString() }, { onConflict: "key" });
-    } catch (err) {
-      // Ignore missing table error
-    }
+    // Postgres is the only store. The filesystem copy this used to write alongside
+    // could not persist on a serverless deploy, and having two stores meant the page
+    // read whichever one happened to answer.
+    const { error } = await supabaseAdmin
+      .from("pricing_cms")
+      .upsert(
+        { key: data.key, data: data.payload, updated_at: new Date().toISOString() },
+        { onConflict: "key" },
+      );
+    if (error) throw new Error(`Could not save "${data.key}": ${error.message}`);
 
     return { ok: true, key: data.key };
   });
 
+/** Collapses pricing_cms rows into the `{ hero, faqs, addons, ... }` object the page reads. */
+async function readPricingCms(): Promise<Record<string, any>> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.from("pricing_cms").select("key, data");
+  if (error || !data) return {};
+  return Object.fromEntries(data.map((row: any) => [row.key, row.data]));
+}
+
 export const getPricingCMS = createServerFn({ method: "GET" }).handler(async () => {
-  const { getLocalPricingSettings } = await import("@/lib/pricing-store.server");
-  const settings = getLocalPricingSettings();
-  return settings.cms;
+  try {
+    return await readPricingCms();
+  } catch {
+    return {};
+  }
 });
 
+/**
+ * Everything the public pricing page renders from.
+ *
+ * Reads Postgres, not the filesystem. The previous implementation read a JSON file
+ * under process.cwd(), which does not survive a serverless deploy — the file was
+ * never found, so this always returned its compiled-in defaults and the admin's
+ * pricing screens had no effect on the live page.
+ *
+ * Failure is deliberately silent and empty rather than partial: PricingPage falls
+ * back to src/lib/pricing.config.ts whenever `plans` or `storagePacks` is empty, and
+ * that config is also what the checkout paths charge from. Returning half a price
+ * list would quote numbers nobody is going to be billed.
+ */
 export const getPublicPricingData = createServerFn({ method: "GET" }).handler(async () => {
-  const { getLocalPricingSettings } = await import("@/lib/pricing-store.server");
-  const localSettings = getLocalPricingSettings();
-
-  return {
-    plans: [],
-    storagePacks: [],
-    offer: localSettings.offer,
-    cms: localSettings.cms,
+  const empty = {
+    plans: [] as any[],
+    storagePacks: [] as any[],
+    offer: null as any,
+    cms: {} as Record<string, any>,
+    promotions: [] as any[],
+    offerLive: true,
   };
+
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { fetchActivePromotionsFromDb, fetchFounderOfferFromDb } =
+      await import("@/lib/promotion.server");
+
+    const [plansRes, packsRes, cms, promotions, offer] = await Promise.all([
+      supabaseAdmin
+        .from("plans")
+        .select(
+          "code, name, headline, price_monthly, price_yearly, offer_price_monthly, offer_price_yearly, storage_included_gb, max_team_members, features",
+        )
+        .eq("active", true),
+      supabaseAdmin
+        .from("storage_pricing_packs")
+        .select("code, name, size_gb, price_monthly, price_yearly")
+        .eq("active", true)
+        .order("size_gb", { ascending: true }),
+      readPricingCms(),
+      fetchActivePromotionsFromDb(),
+      fetchFounderOfferFromDb(),
+    ]);
+
+    if (plansRes.error) console.warn("[pricing] plans read failed:", plansRes.error.message);
+    if (packsRes.error) console.warn("[pricing] packs read failed:", packsRes.error.message);
+
+    return {
+      plans: plansRes.error ? [] : (plansRes.data ?? []),
+      storagePacks: packsRes.error ? [] : (packsRes.data ?? []),
+      offer,
+      cms,
+      promotions,
+      // The one value the page and every billing path must agree on. See
+      // resolveFounderOfferState in promotion.server.ts.
+      offerLive: offer.live,
+    };
+  } catch (err) {
+    console.warn("[pricing] public read failed, using static config:", (err as Error).message);
+    return empty;
+  }
 });
+
+import { z } from "zod";
+
+const AdminCreateCustomerInput = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  fullName: z.string().min(2),
+  studioName: z.string().min(2),
+  plan: z.enum(["creator", "studio"]),
+  isPaid: z.boolean(),
+});
+
+export const adminCreateCustomer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => AdminCreateCustomerInput.parse(d))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    // 1. Check for duplicate email in profiles
+    const { data: extEmail } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("email", data.email.trim().toLowerCase())
+      .maybeSingle();
+
+    if (extEmail) {
+      throw new Error("Email already registered");
+    }
+
+    // 2. Create Auth User
+    const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: data.fullName,
+      },
+    });
+
+    if (authErr || !authUser.user) {
+      throw new Error(authErr?.message ?? "Failed to create auth credentials");
+    }
+
+    const userId = authUser.user.id;
+
+    // 3. Create Profile
+    const { error: profErr } = await admin.from("profiles").insert({
+      id: userId,
+      email: data.email.trim().toLowerCase(),
+      full_name: data.fullName,
+      studio: data.studioName.trim(),
+    });
+
+    if (profErr) {
+      // Cleanup auth user on profile failure
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(profErr.message);
+    }
+
+    // 4. Create Organization Workspace
+    const slug =
+      data.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + userId.slice(0, 8);
+    const { data: org, error: orgErr } = await admin
+      .from("organizations")
+      .insert({
+        name: data.studioName.trim(),
+        slug,
+        company_type: "photography",
+        created_by: userId,
+        plan: data.plan,
+        settings: {
+          is_paid: data.isPaid,
+        },
+      })
+      .select("id")
+      .single();
+
+    if (orgErr || !org) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(orgErr?.message ?? "Failed to create organization workspace");
+    }
+
+    // 5. Create Organization Member (Owner)
+    const { error: memErr } = await admin.from("organization_members").insert({
+      organization_id: org.id,
+      user_id: userId,
+      role: "owner",
+      accepted_at: new Date().toISOString(),
+    });
+
+    if (memErr) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new Error(memErr.message);
+    }
+
+    // 6. Assign Owner Role in user_roles
+    await admin.from("user_roles").insert({
+      user_id: userId,
+      role: "admin", // admin maps to studio owner role
+    });
+
+    // 7. Update profile link to current organization
+    await admin
+      .from("profiles")
+      .update({
+        user_type: "STUDIO",
+        company_type: "photography",
+        current_organization_id: org.id,
+      })
+      .eq("id", userId);
+
+    // 8. Create studio subscription record if marked as paid
+    if (data.isPaid) {
+      try {
+        await admin.from("studios").insert({
+          id: org.id,
+          name: data.studioName.trim(),
+          owner_email: data.email.trim().toLowerCase(),
+          plan: data.plan.toUpperCase(),
+          status: "active",
+        });
+
+        await admin.from("subscriptions").insert({
+          studio_id: org.id,
+          plan: data.plan.toUpperCase(),
+          status: "Active",
+          renews_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+          amount: data.plan === "studio" ? 1299 : 599,
+          original_price: data.plan === "studio" ? 1299 : 599,
+          final_price: data.plan === "studio" ? 1299 : 599,
+          subscription_date: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.warn("Failed to create paid records in platforms admin:", err);
+      }
+    }
+
+    return { ok: true, userId, orgId: org.id };
+  });
+
+/* ───────────────────────────────────────────────────────────── 16. Invitation Accounts Management */
+
+export const adminListInvitationAccounts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    // No PostgREST embed here: invitation_accounts.user_id references
+    // auth.users(id), not public.profiles(id), so there is no FK for PostgREST to
+    // follow and `profiles:user_id(...)` fails with "Could not find a relationship
+    // ... in the schema cache" on every call. Fetch and join in JS, the same shape
+    // adminListUsers uses. The `profiles` key is preserved because the console
+    // reads acc.profiles?.email.
+    // Page explicitly: PostgREST caps a response at 1000 rows, so an unbounded
+    // select silently truncates the console to the newest page and the operator
+    // has no way to tell a short list from a capped one.
+    const PAGE = 1000;
+    const accounts: any[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await admin
+        .from("invitation_accounts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + PAGE - 1);
+      if (error) throw new Error(error.message);
+      if (!data?.length) break;
+      accounts.push(...data);
+      if (data.length < PAGE) break;
+    }
+
+    if (!accounts.length) return [];
+
+    const userIds = [...new Set(accounts.map((a: any) => a.user_id).filter(Boolean))];
+
+    // Chunk the profile lookup: `.in()` is a query-string filter and UUIDs are
+    // ~37 bytes each, so a few hundred ids would overflow the request line.
+    const ID_CHUNK = 100;
+    const profileMap = new Map<string, { email: string | null; full_name: string | null }>();
+    for (let i = 0; i < userIds.length; i += ID_CHUNK) {
+      const chunk = userIds.slice(i, i + ID_CHUNK);
+      const { data: profiles, error: profErr } = await admin
+        .from("profiles")
+        .select("id, email, full_name")
+        .in("id", chunk);
+      if (profErr) throw new Error(profErr.message);
+      (profiles ?? []).forEach((p: any) =>
+        profileMap.set(p.id, { email: p.email ?? null, full_name: p.full_name ?? null }),
+      );
+    }
+
+    return accounts.map((a: any) => ({
+      ...a,
+      profiles: profileMap.get(a.user_id) ?? null,
+    }));
+  });
+
+export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(
+    (data: {
+      invitationAccountId?: string;
+      userId?: string;
+      plan: "STANDARD" | "PREMIUM";
+      paymentStatus: "paid" | "pending";
+      status?: "draft" | "published";
+      paymentMethod?: PaymentMethod;
+      notes?: string;
+    }) => data,
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    let targetAccountId = data.invitationAccountId;
+    const targetUserId = data.userId;
+
+    if (!targetAccountId && targetUserId) {
+      const { data: existing } = await admin
+        .from("invitation_accounts")
+        .select("id")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+
+      if (existing) {
+        targetAccountId = existing.id;
+      } else {
+        const { data: newAcc, error: createErr } = await admin
+          .from("invitation_accounts")
+          .insert({
+            user_id: targetUserId,
+            bride_name: "Bride",
+            groom_name: "Groom",
+            event_date: new Date().toISOString().slice(0, 10),
+            slug: `invitation-${Date.now().toString().slice(-4)}`,
+            payment_status: data.paymentStatus,
+            status: data.status || "published",
+            template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+          })
+          .select()
+          .single();
+
+        if (createErr) throw new Error(createErr.message);
+        targetAccountId = newAcc.id;
+      }
+    }
+
+    if (!targetAccountId) {
+      throw new Error("Invitation Account ID or User ID is required");
+    }
+
+    const updatePayload: any = {
+      payment_status: data.paymentStatus,
+      template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+      updated_at: new Date().toISOString(),
+    };
+
+    if (data.status) {
+      updatePayload.status = data.status;
+    }
+
+    const { data: acc, error } = await admin
+      .from("invitation_accounts")
+      .update(updatePayload)
+      .eq("id", targetAccountId)
+      .select("*, profiles:user_id(email)")
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    if (acc?.user_id) {
+      await admin
+        .from("crm_leads")
+        .update({ is_features_unlocked: data.paymentStatus === "paid" })
+        .eq("client_user_id", acc.user_id);
+
+      const { data: prof } = await admin
+        .from("profiles")
+        .select("current_organization_id")
+        .eq("id", acc.user_id)
+        .maybeSingle();
+
+      if (prof?.current_organization_id) {
+        await admin
+          .from("organizations")
+          .update({
+            settings: { is_paid: data.paymentStatus === "paid" },
+            plan: data.plan === "PREMIUM" ? "PREMIUM" : "CREATOR",
+          })
+          .eq("id", prof.current_organization_id);
+      }
+    }
+
+    await admin.from("purchases").insert({
+      user_id: acc.user_id,
+      item_name: data.plan === "PREMIUM" ? "Premium Invitation" : "Publish Invitation",
+      amount: data.plan === "PREMIUM" ? 899 : 499,
+      payment_method: data.paymentMethod || "Manual",
+      payment_reference: data.notes || "Granted by Superadmin",
+      status: "Completed",
+    });
+
+    return { ok: true, account: acc };
+  });
+
+export const adminCreateInvitationUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(
+    (data: {
+      email: string;
+      password: string;
+      brideName: string;
+      groomName: string;
+      eventDate?: string;
+      plan: "STANDARD" | "PREMIUM";
+      paymentStatus: "paid" | "pending";
+      status?: "draft" | "published";
+    }) => {
+      if (!data.email || !data.password || !data.brideName) {
+        throw new Error("Email, password, and Bride Name required");
+      }
+      return data;
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const email = data.email.trim().toLowerCase();
+
+    const { data: authUser, error: createErr } = await admin.auth.admin.createUser({
+      email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: `${data.brideName} & ${data.groomName || "Groom"}`,
+      },
+    });
+
+    if (createErr || !authUser.user) {
+      throw new Error(createErr?.message ?? "Failed to create user account");
+    }
+
+    const userId = authUser.user.id;
+
+    await admin.from("profiles").upsert({
+      id: userId,
+      email,
+      full_name: `${data.brideName} & ${data.groomName || "Groom"}`,
+      user_type: "INVITATION",
+      onboarded_at: new Date().toISOString(),
+    });
+
+    const orgSlug = `wedding-${data.brideName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${userId.slice(0, 6)}`;
+    const { data: org } = await admin
+      .from("organizations")
+      .insert({
+        name: `${data.brideName} & ${data.groomName || "Groom"}'s Wedding`,
+        slug: orgSlug,
+        company_type: "invitation",
+        plan: "FREE",
+        created_by: userId,
+      })
+      .select("id")
+      .single();
+
+    if (org) {
+      await admin.from("organization_members").insert({
+        organization_id: org.id,
+        user_id: userId,
+        role: "client",
+        accepted_at: new Date().toISOString(),
+      });
+      await admin.from("profiles").update({ current_organization_id: org.id }).eq("id", userId);
+    }
+
+    await admin.from("user_roles").insert({
+      user_id: userId,
+      role: "client",
+    });
+
+    const cleanBride = data.brideName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-");
+    const cleanGroom = (data.groomName || "groom")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-");
+    const slug = `${cleanBride}-${cleanGroom}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const { data: acc, error: accErr } = await admin
+      .from("invitation_accounts")
+      .insert({
+        user_id: userId,
+        bride_name: data.brideName.trim(),
+        groom_name: (data.groomName || "").trim(),
+        event_date: data.eventDate || new Date().toISOString().slice(0, 10),
+        slug,
+        status: data.status || "draft",
+        payment_status: data.paymentStatus,
+        template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+        organization_id: org?.id,
+      })
+      .select()
+      .single();
+
+    if (accErr) throw new Error(accErr.message);
+
+    return { ok: true, userId, invitationAccountId: acc.id };
+  });

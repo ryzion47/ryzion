@@ -1,0 +1,63 @@
+name = "ryzion-media-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-08-10"
+
+# The host must exist as a PROXIED DNS record in the ryzionos.com zone for this route to bind.
+# Its target no longer matters — the Worker constructs the B2 URL itself and never forwards the
+# incoming request — but Cloudflare still requires a record to attach a route to.
+#
+# Single-label host on purpose: Cloudflare Universal SSL on the free plan covers
+# ryzionos.com and *.ryzionos.com only. cdn.dev.ryzionos.com is two labels deep,
+# has no certificate, and fails the TLS handshake before a request is made —
+# multi-level wildcards need Advanced Certificate Manager. Moved off cdn.ryzionos.com so production can have it: this Worker serves the DEV bucket, and
+# it was answering on the hostname customers will hit. Deploying this change needs
+# cdn-dev.ryzionos.com created as a proxied record FIRST, then CLOUDFLARE_CDN_URL updated in
+# the dev Vercel project — the app builds media URLs from that variable at read time, so dev
+# galleries keep resolving against whichever host it names.
+[[routes]]
+pattern = "cdn-dev.ryzionos.com/*"
+zone_name = "ryzionos.com"
+
+# Non-secret configuration. The two keys are NOT here on purpose; they are set with
+# `wrangler secret put` so they are encrypted at rest and never enter git.
+[vars]
+B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
+B2_REGION = "us-east-005"
+B2_BUCKET = "ryzion-media-dev"
+MEDIA_CACHE_TTL = "86400"
+
+# Secrets to set before the first deploy (see README):
+#   wrangler secret put B2_APPLICATION_KEY_ID
+#   wrangler secret put B2_APPLICATION_KEY
+#   wrangler secret put MEDIA_TOKEN_SECRET
+
+# ---------------------------------------------------------------------------
+# Production
+# ---------------------------------------------------------------------------
+# A SECOND Worker, not a promotion of the one above. Production lives in its own
+# Backblaze account, so it gets its own name, bucket, route and secrets — a dev
+# key must never be able to read the production bucket.
+#
+# Deploy with:  npx wrangler deploy --env production
+# Secrets are per-environment and do NOT inherit; set them with --env production
+# or the Worker deploys with none and returns 403 on every image.
+#
+# ORDER MATTERS. cdn.ryzionos.com is claimed by the dev Worker until the block
+# above is redeployed — Cloudflare will not bind one pattern to two Workers, so
+# deploying this first either fails or takes the route and breaks dev media.
+# Redeploy dev onto cdn-dev.ryzionos.com first, then deploy this.
+#
+# Fill the three B2 values below from the PRODUCTION Backblaze account before the
+# first deploy. They are not secrets, which is why they belong here.
+[env.production]
+name = "ryzion-media-proxy-prod"
+
+[[env.production.routes]]
+pattern = "cdn.ryzionos.com/*"
+zone_name = "ryzionos.com"
+
+[env.production.vars]
+B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"    # e.g. https://s3.us-east-005.backblazeb2.com
+B2_REGION = "us-east-005"        # must match the endpoint's region
+B2_BUCKET = "ryzion-prod"      # the production bucket, NOT ryzion-media-dev
+MEDIA_CACHE_TTL = "86400"

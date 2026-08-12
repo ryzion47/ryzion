@@ -64,13 +64,16 @@ export function SiteShell({
   children,
   disableEffects,
   className,
+  viewType,
 }: {
   document: Pick<BuilderDocument, "theme" | "settings">;
   children: React.ReactNode;
   disableEffects?: boolean;
   className?: string;
+  viewType?: "bride" | "groom" | "combined";
 }) {
-  const { theme, settings } = doc;
+  const { theme } = doc;
+  const settings = doc.settings ?? {};
   useSiteFonts(theme);
   const [musicOn, setMusicOn] = React.useState(false);
   const audioRef = React.useRef<HTMLAudioElement>(null);
@@ -108,7 +111,9 @@ export function SiteShell({
         </>
       )}
 
-      {theme.customCss && <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />}
+      {theme.customCss && (
+        <style dangerouslySetInnerHTML={{ __html: sanitizeCss(theme.customCss) }} />
+      )}
       {children}
     </div>
   );

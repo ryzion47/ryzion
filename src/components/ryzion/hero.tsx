@@ -1,5 +1,6 @@
 import { motion, useScroll, useTransform, useMotionValue, useSpring } from "motion/react";
 import { useEffect, useRef } from "react";
+import { getContactEmail } from "@/lib/env";
 import {
   Calendar,
   BarChart3,
@@ -41,11 +42,11 @@ export function Hero() {
       <div className="absolute inset-0 grid-lines opacity-60 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
       <motion.div
         style={{ x: smx, y: smy }}
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-[600px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-[600px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]"
       />
       <motion.div
         style={{ x: useTransform(smx, (v) => -v), y: useTransform(smy, (v) => -v) }}
-        className="pointer-events-none absolute top-40 right-10 h-[400px] w-[400px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.25),transparent)]"
+        className="pointer-events-none absolute top-40 right-10 h-[400px] w-[400px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.25),transparent)]"
       />
 
       <motion.div style={{ y, scale, opacity }} className="relative mx-auto max-w-7xl px-6">
@@ -56,10 +57,10 @@ export function Hero() {
           className="mx-auto flex w-fit items-center gap-2 rounded-full border border-black/10 bg-white/60 backdrop-blur-xl px-3.5 py-1.5 text-[12.5px] text-black/70"
         >
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inset-0 rounded-full bg-[#5B7FFF] animate-ping" />
-            <span className="relative rounded-full h-1.5 w-1.5 bg-[#5B7FFF]" />
+            <span className="absolute inset-0 rounded-full bg-[#4A5BE0] animate-ping" />
+            <span className="relative rounded-full h-1.5 w-1.5 bg-[#4A5BE0]" />
           </span>
-          Introducing Ryzion — Now in private beta
+          Introducing Ryzion OS — Now in private beta
           <span className="text-black/40">→</span>
         </motion.div>
 
@@ -89,17 +90,17 @@ export function Hero() {
           transition={{ duration: 0.7, delay: 0.65 }}
           className="mt-10 flex flex-wrap items-center justify-center gap-3"
         >
-          <MagneticButton primary>Start Free →</MagneticButton>
-          <MagneticButton>Book a Demo</MagneticButton>
-          <a
-            href="#demo"
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-[14px] text-black/60 hover:text-black transition-colors"
-          >
-            <span className="grid h-8 w-8 place-items-center rounded-full border border-black/15 bg-white/60">
-              ▶
-            </span>
-            Watch demo · 2 min
-          </a>
+          <MagneticButton href="/pricing" primary>
+            Start Free →
+          </MagneticButton>
+          {/* Was href="#demo" — an anchor that does not exist on this page, so the
+              secondary CTA sat beside "Start Free" doing nothing. A mailto is a real
+              destination today; swap it for a booking page when there is one. */}
+          <MagneticButton href={`mailto:${getContactEmail()}?subject=Demo%20request`}>
+            Book a Demo
+          </MagneticButton>
+          {/* "Watch demo · 2 min" is gone rather than repointed: it promised a
+              two-minute video that does not exist. Put it back with the real URL. */}
         </motion.div>
 
         {/* Dashboard mockup */}
@@ -146,14 +147,19 @@ function RevealLine({ children, delay = 0 }: { children: React.ReactNode; delay?
   );
 }
 
+// `href` is required: this renders an anchor, because a <button> with no onClick
+// left the hero's two primary CTAs inert — clicking "Start Free" on the landing
+// page did nothing at all.
 function MagneticButton({
   children,
+  href,
   primary = false,
 }: {
   children: React.ReactNode;
+  href: string;
   primary?: boolean;
 }) {
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLAnchorElement>(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const sx = useSpring(x, { stiffness: 200, damping: 15 });
@@ -171,22 +177,23 @@ function MagneticButton({
   };
 
   return (
-    <motion.button
+    <motion.a
       ref={ref}
+      href={href}
       onMouseMove={handleMove}
       onMouseLeave={reset}
       style={{ x: sx, y: sy }}
       className={
         primary
-          ? "group relative overflow-hidden rounded-full bg-black px-6 py-3 text-[14px] font-medium text-white shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)]"
-          : "rounded-full border border-black/15 bg-white/70 backdrop-blur px-6 py-3 text-[14px] font-medium text-black hover:bg-white"
+          ? "group relative inline-flex items-center overflow-hidden rounded-full bg-black px-6 py-3 text-[14px] font-medium text-white shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)]"
+          : "inline-flex items-center rounded-full border border-black/15 bg-white/70 backdrop-blur px-6 py-3 text-[14px] font-medium text-black hover:bg-white"
       }
     >
       {primary && (
-        <span className="absolute inset-0 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] opacity-0 group-hover:opacity-100 transition-opacity" />
+        <span className="absolute inset-0 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] opacity-0 group-hover:opacity-100 transition-opacity" />
       )}
       <span className="relative">{children}</span>
-    </motion.button>
+    </motion.a>
   );
 }
 
@@ -194,15 +201,15 @@ function DashboardMockup() {
   return (
     <div className="relative mx-auto max-w-6xl">
       {/* glow */}
-      <div className="absolute -inset-8 bg-gradient-to-tr from-[#5B7FFF]/30 via-transparent to-[#a855f7]/30 blur-3xl rounded-[3rem]" />
+      <div className="absolute -inset-8 bg-gradient-to-tr from-[#4A5BE0]/30 via-transparent to-[#7F45DA]/30 blur-3xl rounded-[3rem]" />
 
-      <div className="relative rounded-[28px] border border-black/10 bg-white/70 backdrop-blur-2xl shadow-[0_50px_100px_-20px_rgba(0,0,0,0.25),0_20px_40px_-10px_rgba(91,127,255,0.15)] p-3 sm:p-4">
+      <div className="relative rounded-[28px] border border-black/10 bg-white/70 backdrop-blur-2xl shadow-[0_50px_100px_-20px_rgba(0,0,0,0.25),0_20px_40px_-10px_rgba(74,91,224,0.15)] p-3 sm:p-4">
         {/* topbar */}
         <div className="flex items-center gap-1.5 px-2 py-2">
           <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
           <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
           <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
-          <span className="ml-4 text-[11px] text-black/40 font-mono">ryzion.app/dashboard</span>
+          <span className="ml-4 text-[11px] text-black/40 font-mono">ryzionos.com/dashboard</span>
         </div>
 
         <div className="grid grid-cols-12 gap-3 rounded-2xl bg-gradient-to-br from-[#fafafa] to-[#f3f4f9] p-3 sm:p-4">
@@ -244,12 +251,12 @@ function DashboardMockup() {
             <FloatCard className="col-span-3 row-span-2 bg-black text-white">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[11px] text-white/70">
-                  <Sparkles className="h-3.5 w-3.5 text-[#a5b8ff]" /> Ryzion AI
+                  <Sparkles className="h-3.5 w-3.5 text-[#9BA5F4]" /> Ryzion AI
                 </div>
                 <span className="text-[10px] rounded-full bg-white/10 px-2 py-0.5">Live</span>
               </div>
               <div className="mt-3 text-[13px] leading-relaxed">
-                Draft an <span className="text-[#a5b8ff]">invoice</span> for Arjun & Kavya's Udaipur
+                Draft an <span className="text-[#9BA5F4]">invoice</span> for Arjun & Kavya's Udaipur
                 wedding — 5-day package.
               </div>
               <div className="mt-3 flex gap-1.5">
@@ -261,7 +268,7 @@ function DashboardMockup() {
               </div>
               <div className="mt-3 h-1 rounded-full bg-white/10 overflow-hidden">
                 <motion.div
-                  className="h-full w-1/2 bg-gradient-to-r from-[#5B7FFF] to-[#a855f7]"
+                  className="h-full w-1/2 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA]"
                   animate={{ x: ["-100%", "200%"] }}
                   transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }}
                 />
@@ -294,7 +301,7 @@ function DashboardMockup() {
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div
                     key={i}
-                    className="aspect-square rounded-md bg-gradient-to-br from-black/10 via-[#5B7FFF]/20 to-[#a855f7]/20"
+                    className="aspect-square rounded-md bg-gradient-to-br from-black/10 via-[#4A5BE0]/20 to-[#7F45DA]/20"
                   />
                 ))}
               </div>
@@ -334,7 +341,7 @@ function DashboardMockup() {
       >
         <div className="rounded-[24px] bg-gradient-to-br from-black to-neutral-800 p-3 text-white h-[380px] flex flex-col">
           <div className="flex items-center justify-between text-[10px] text-white/60">
-            <span>Ryzion</span>
+            <span>Ryzion OS</span>
             <Heart className="h-3 w-3" />
           </div>
           <div className="mt-6 text-[13px] font-medium">Priya × Rohan</div>
@@ -348,7 +355,7 @@ function DashboardMockup() {
               <div key={i} className="aspect-square rounded-md bg-white/10" />
             ))}
           </div>
-          <div className="mt-auto rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] text-center text-[11px] py-1.5">
+          <div className="mt-auto rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] text-center text-[11px] py-1.5">
             RSVP
           </div>
         </div>
@@ -381,7 +388,7 @@ function StatCard({
         {[3, 5, 4, 6, 5, 7, 6, 8, 7, 9, 8, 10].map((h, i) => (
           <div
             key={i}
-            className="flex-1 rounded-sm bg-gradient-to-t from-black/10 to-[#5B7FFF]/60"
+            className="flex-1 rounded-sm bg-gradient-to-t from-black/10 to-[#4A5BE0]/60"
             style={{ height: `${h * 8}%` }}
           />
         ))}

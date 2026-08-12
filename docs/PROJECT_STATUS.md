@@ -8,30 +8,30 @@ Ryzion is feature-complete on the happy path across 21 modules but has meaningfu
 
 ## Feature Status
 
-| Feature         | Status             | %   | Files                                                                | Dependencies     | Notes                                                   |
-| --------------- | ------------------ | --- | -------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
-| Authentication  | Partially complete | 75% | `src/routes/login.tsx`, `reset-password.tsx`, `admin-seed.server.ts` | Supabase Auth    | HIBP off, email verify off, no `/forgot-password` route |
-| Multi-tenancy   | Complete           | 95% | migration 20260717024921, `is_org_member`, `current_org`             | Postgres RLS     | RLS live on 22 tables, backfill done                    |
-| Onboarding      | Complete           | 90% | `onboarding.tsx`, `onboarding.functions.ts`                          | —                | 6 steps; module gating live                             |
-| CRM             | Complete           | 90% | `crm.tsx`, `crm.functions.ts`                                        | AI Gateway       | Empty-state Kanban columns pending                      |
-| Projects        | Complete           | 85% | `projects.tsx`, `projects.functions.ts`                              | —                | Docs / files attachment pending                         |
-| Tasks           | Complete           | 85% | `tasks.tsx`, `tasks.functions.ts`                                    | —                | Recurring tasks pending                                 |
-| Calendar        | Complete           | 80% | `calendar.tsx`, `calendar.functions.ts`                              | —                | Calendar sync (Google/Apple) pending                    |
-| Team            | Complete           | 85% | `team.tsx`, `team.functions.ts`                                      | —                | Attendance geofence pending                             |
-| Gallery         | Complete           | 90% | `gallery.tsx`, `gallery.functions.ts`                                | Storage          | Uses original files (no WebP fallback wired)            |
-| Storage         | Partially complete | 70% | `storage.tsx`, `storage.functions.ts`, pipeline schema               | Supabase Storage | Encoder worker + multi-provider adapter pending         |
-| Website Builder | Complete           | 85% | `builder.tsx`, `builder-sections.tsx`, `builder.functions.ts`        | AI Gateway       | Publish-to-domain pending                               |
-| Invitations     | Complete           | 85% | `invites.tsx`, `invites.functions.ts`                                | —                | RSVP guest-side scan pending                            |
-| Guest Portal    | Complete           | 80% | `guest-portal.tsx`                                                   | —                | Public link auth pending                                |
-| Client Portal   | Complete           | 80% | `client-portal.tsx`                                                  | —                | Magic-link auth pending                                 |
-| Vendor Portal   | Complete           | 80% | `vendor-portal.tsx`                                                  | —                | Quote acceptance flow pending                           |
-| Marketplace     | Complete           | 75% | `marketplace.tsx`, `marketplace.functions.ts`                        | —                | Search / filters shallow                                |
-| Finance         | Partially complete | 70% | `finance.tsx`, `finance.functions.ts`                                | Razorpay         | Recurring invoices + refunds pending                    |
-| Pricing & Promo | Complete           | 100%| `src/lib/promotion.ts`, `PricingPage.tsx`, migration                 | Supabase RLS     | Dynamic campaign engine, price lock, Founder badge       |
-| Analytics       | Complete           | 80% | `analytics.tsx`, `analytics.functions.ts`                            | —                | Exports pending |
-| AI Copilot      | Partially complete | 60% | `ai.tsx`, `ai.functions.ts`, `ai-gateway.server.ts`                  | AI Gateway       | Chat memory not persisted per org                       |
-| Platform Admin  | Complete           | 90% | `admin.tsx`, `platform-admin.functions.ts`                           | Supabase Admin   | Billing overrides and promo integration complete         |
-| Marketing Site  | Complete           | 90% | `src/routes/index.tsx`, `components/ryzion/*`                        | —                | Blog / careers pending                                  |
+| Feature         | Status             | %    | Files                                                                | Dependencies     | Notes                                                   |
+| --------------- | ------------------ | ---- | -------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
+| Authentication  | Partially complete | 75%  | `src/routes/login.tsx`, `reset-password.tsx`, `admin-seed.server.ts` | Supabase Auth    | HIBP off, email verify off, no `/forgot-password` route |
+| Multi-tenancy   | Complete           | 95%  | migration 20260717024921, `is_org_member`, `current_org`             | Postgres RLS     | RLS live on 22 tables, backfill done                    |
+| Onboarding      | Complete           | 90%  | `onboarding.tsx`, `onboarding.functions.ts`                          | —                | 3 steps (Company/Services/Review); owner role assigned  |
+| CRM             | Complete           | 90%  | `crm.tsx`, `crm.functions.ts`                                        | AI Gateway       | Empty-state Kanban columns pending                      |
+| Projects        | Complete           | 85%  | `projects.tsx`, `projects.functions.ts`                              | —                | Docs / files attachment pending                         |
+| Tasks           | Complete           | 85%  | `tasks.tsx`, `tasks.functions.ts`                                    | —                | Recurring tasks pending                                 |
+| Calendar        | Complete           | 80%  | `calendar.tsx`, `calendar.functions.ts`                              | —                | Calendar sync (Google/Apple) pending                    |
+| Team            | Complete           | 85%  | `team.tsx`, `team.functions.ts`                                      | —                | Attendance geofence pending                             |
+| Gallery         | Complete           | 90%  | `gallery.tsx`, `gallery.functions.ts`                                | Storage          | Uses original files (no WebP fallback wired)            |
+| Storage         | Partially complete | 70%  | `storage.tsx`, `storage.functions.ts`, pipeline schema               | Supabase Storage | Encoder worker + multi-provider adapter pending         |
+| Website Builder | Complete           | 85%  | `builder.tsx`, `builder-sections.tsx`, `builder.functions.ts`        | AI Gateway       | Publish-to-domain pending                               |
+| Invitations     | Complete           | 85%  | `invites.tsx`, `invites.functions.ts`                                | —                | RSVP guest-side scan pending                            |
+| Guest Portal    | Complete           | 80%  | `guest-portal.tsx`                                                   | —                | Public link auth pending                                |
+| Client Portal   | Complete           | 80%  | `client-portal.tsx`                                                  | —                | Magic-link auth pending                                 |
+| Vendor Portal   | Complete           | 80%  | `vendor-portal.tsx`                                                  | —                | Quote acceptance flow pending                           |
+| Marketplace     | Complete           | 75%  | `marketplace.tsx`, `marketplace.functions.ts`                        | —                | Search / filters shallow                                |
+| Finance         | Partially complete | 70%  | `finance.tsx`, `finance.functions.ts`                                | Razorpay         | Recurring invoices + refunds pending                    |
+| Pricing & Promo | Complete           | 100% | `src/lib/promotion.ts`, `PricingPage.tsx`, migration                 | Supabase RLS     | Dynamic campaign engine, price lock, Founder badge      |
+| Analytics       | Complete           | 80%  | `analytics.tsx`, `analytics.functions.ts`                            | —                | Exports pending                                         |
+| AI Copilot      | Partially complete | 60%  | `ai.tsx`, `ai.functions.ts`, `ai-gateway.server.ts`                  | AI Gateway       | Chat memory not persisted per org                       |
+| Platform Admin  | Complete           | 90%  | `admin.tsx`, `platform-admin.functions.ts`                           | Supabase Admin   | Billing overrides and promo integration complete        |
+| Marketing Site  | Complete           | 90%  | `src/routes/index.tsx`, `components/ryzion/*`                        | —                | Blog / careers pending                                  |
 
 ## Completed
 

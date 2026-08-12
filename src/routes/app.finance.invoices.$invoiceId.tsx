@@ -1,4 +1,5 @@
 import * as React from "react";
+import { deriveGstRate } from "@/lib/gst";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -6,7 +7,7 @@ import { getInvoiceWithPayments, type Invoice, type Payment } from "@/lib/financ
 import { Loader2, Printer, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/app/finance/invoices/$invoiceId")({
-  head: () => ({ meta: [{ title: "Print Invoice · Ryzion" }] }),
+  head: () => ({ meta: [{ title: "Print Invoice · Ryzion OS" }] }),
   component: PrintableInvoicePage,
 });
 
@@ -48,6 +49,11 @@ function PrintableInvoicePage() {
   const totalInvoiceAmount = Number(invoice.amount) + Number(invoice.tax_amount);
   const totalPaid = payments.reduce((sum: number, p: Payment) => sum + Number(p.amount), 0);
   const balanceDue = Math.max(0, totalInvoiceAmount - totalPaid);
+
+  // `invoices` stores the tax as an amount, not a rate, so the printed rate is derived from
+  // what was actually charged rather than asserted. The label used to read a flat "18%" even
+  // when tax_amount said otherwise — on a zero-tax invoice it claimed 18% on ₹0.00.
+  const gstRatePct = deriveGstRate(Number(invoice.amount), Number(invoice.tax_amount));
 
   const handlePrint = () => {
     window.print();
@@ -109,7 +115,6 @@ function PrintableInvoicePage() {
 
       {/* Invoice Sheet */}
       <div className="max-w-3xl mx-auto rounded-3xl border border-white/10 bg-white/[0.02] p-8 shadow-xl print-card print:border-none print:shadow-none">
-        
         {/* Header Block */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-6 border-b border-white/10 pb-8 mb-8">
           <div>
@@ -119,19 +124,29 @@ function PrintableInvoicePage() {
             <p className="text-xs text-white/40 mt-1 print:text-gray-600">EventOS Partner Studio</p>
           </div>
           <div className="sm:text-right">
-            <h1 className="text-2xl font-bold tracking-tight uppercase text-white/90 print:text-black">Invoice</h1>
-            <p className="font-mono text-sm mt-1 text-[#a8bcff] print:text-black">{invoice.number}</p>
+            <h1 className="text-2xl font-bold tracking-tight uppercase text-white/90 print:text-black">
+              Invoice
+            </h1>
+            <p className="font-mono text-sm mt-1 text-[#a8bcff] print:text-black">
+              {invoice.number}
+            </p>
           </div>
         </div>
 
         {/* Info Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-8 text-xs">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-2 print:text-gray-500">Billed To</div>
-            <div className="font-semibold text-sm text-white/90 print:text-black">{invoice.client_name}</div>
+            <div className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-2 print:text-gray-500">
+              Billed To
+            </div>
+            <div className="font-semibold text-sm text-white/90 print:text-black">
+              {invoice.client_name}
+            </div>
           </div>
           <div className="sm:text-right">
-            <div className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-2 print:text-gray-500">Invoice Details</div>
+            <div className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-2 print:text-gray-500">
+              Invoice Details
+            </div>
             <div className="space-y-1">
               <div>
                 <span className="text-white/45 print:text-gray-500">Issued:</span>{" "}
@@ -169,13 +184,15 @@ function PrintableInvoicePage() {
           </thead>
           <tbody className="divide-y divide-white/5">
             <tr className="text-white/80 print:text-black">
-              <td className="py-4 font-medium">Professional Photography & Event Management Services</td>
+              <td className="py-4 font-medium">
+                Professional Photography & Event Management Services
+              </td>
               <td className="py-4 text-right font-mono font-medium">
                 ₹{Number(invoice.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>
             </tr>
             <tr className="text-white/50 print:text-gray-600">
-              <td className="py-3 text-right pr-4">Output GST (18%)</td>
+              <td className="py-3 text-right pr-4">Output GST ({gstRatePct}%)</td>
               <td className="py-3 text-right font-mono">
                 ₹{Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>
@@ -195,7 +212,9 @@ function PrintableInvoicePage() {
             Payment Transactions
           </h2>
           {payments.length === 0 ? (
-            <div className="text-xs text-white/40 print:text-gray-500 italic">No payments recorded for this invoice yet.</div>
+            <div className="text-xs text-white/40 print:text-gray-500 italic">
+              No payments recorded for this invoice yet.
+            </div>
           ) : (
             <div className="space-y-3">
               {payments.map((p: Payment) => (
@@ -228,11 +247,17 @@ function PrintableInvoicePage() {
         {/* Balance Outstanding Card */}
         <div className="rounded-2xl border border-white/10 bg-white/[0.01] p-5 flex flex-col sm:flex-row justify-between items-center gap-4 mb-8 print:bg-gray-50 print:border-gray-200">
           <div>
-            <div className="text-[9px] uppercase tracking-widest text-white/40 font-semibold print:text-gray-500">Outstanding Balance</div>
-            <p className="text-[10px] text-white/30 mt-1 print:text-gray-400">Calculated as Total Invoiced minus Total Payments</p>
+            <div className="text-[9px] uppercase tracking-widest text-white/40 font-semibold print:text-gray-500">
+              Outstanding Balance
+            </div>
+            <p className="text-[10px] text-white/30 mt-1 print:text-gray-400">
+              Calculated as Total Invoiced minus Total Payments
+            </p>
           </div>
           <div className="text-right">
-            <div className={`text-2xl font-bold font-mono ${balanceDue > 0 ? "text-amber-400 print:text-amber-600" : "text-emerald-400 print:text-emerald-600"}`}>
+            <div
+              className={`text-2xl font-bold font-mono ${balanceDue > 0 ? "text-amber-400 print:text-amber-600" : "text-emerald-400 print:text-emerald-600"}`}
+            >
               ₹{balanceDue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
             </div>
             {balanceDue === 0 && (
@@ -246,7 +271,9 @@ function PrintableInvoicePage() {
         {/* Notes */}
         {invoice.notes && (
           <div className="border-t border-white/10 pt-6 text-xs text-white/40 print:text-gray-500">
-            <div className="font-semibold uppercase tracking-wider text-[9px] mb-1 print:text-gray-400">Invoice Notes</div>
+            <div className="font-semibold uppercase tracking-wider text-[9px] mb-1 print:text-gray-400">
+              Invoice Notes
+            </div>
             <p className="leading-relaxed whitespace-pre-line">{invoice.notes}</p>
           </div>
         )}

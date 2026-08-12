@@ -37,7 +37,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 
 /* ============================================================
-   RYZION MODULE REGISTRY — Phase 2 (Wedding OS runtime gate)
+   RYZION OS MODULE REGISTRY — Phase 2 (Wedding OS runtime gate)
    ------------------------------------------------------------
    Single source of truth for workspace navigation. Every module
    declares:
@@ -433,6 +433,7 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
       clients: "canUseClientPortal",
       "client-portal": "canUseClientPortal",
       "staff-portal": "canUseStaffPortal",
+      team: "canUseStaffPortal",
       finance: "canUseFinance",
       payroll: "canUsePayroll",
       hr: "canUsePayroll",

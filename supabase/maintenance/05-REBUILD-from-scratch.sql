@@ -1,14 +1,80 @@
--- ==========================================
--- MIGRATION: 20260716183200_3c219f29-70a6-407a-8ad6-3fe72bd735b5.sql
--- ==========================================
+-- ============================================================================
+-- RYZION · REBUILD FROM SCRATCH
+--
+-- GENERATED FILE — do not edit by hand.
+--   Regenerate: node src/scripts/build_rebuild_sql.mjs
+--   Generated:  2026-08-10 from 61 migrations
+--
+-- DESTRUCTIVE. Drops the entire public schema and rebuilds it. Everything in
+-- public is lost: profiles, organizations, invitation accounts, galleries.
+--
+-- What SURVIVES: auth.users. Logins are in the auth schema and are not touched,
+-- which is why the superadmin seed at the end can find the existing account.
+--
+-- WHAT IT DOES, in one transaction — any failure rolls the whole thing back and
+-- leaves the database exactly as it was:
+--   0. Reset the public schema
+--   1. All 61 migrations in version order
+--   2. Module-access table grants   (no migration covers these)
+--   3. Superadmin table grants      (no migration covers these either)
+--   4. Anonymous column scoping     (no migration covers this)
+--   5. Re-seed profiles + superadmin for surviving auth.users
+--   6. Populate CLI migration history so `supabase db push` works afterwards
+--
+-- Run it in the Supabase SQL editor. Read section 5 before you run it.
+-- ============================================================================
 
+BEGIN;
 
-DO $$
+-- ============================================================================
+-- 0 · RESET
+-- ============================================================================
+
+DROP SCHEMA IF EXISTS public CASCADE;
+CREATE SCHEMA public;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON SCHEMA public TO postgres;
+ALTER SCHEMA public OWNER TO postgres;
+
+-- Objects the migrations create outside public. DROP SCHEMA cannot reach these,
+-- so they survive the reset and the bare CREATE below would fail with 42710
+-- "already exists" — which is what broke the first production run, on
+-- "owner reads ryzion-media". Dropping them here makes the rebuild re-runnable.
+-- Storage OBJECTS are untouched: this drops access policies, never files.
+--
+-- Guarded on to_regclass because DROP POLICY IF EXISTS guards the POLICY, not the
+-- RELATION: on a project without the storage tables it would still throw
+-- "relation storage.objects does not exist". Every Supabase project ships the
+-- storage schema, but this file should not depend on that being true.
+DO $rebuild_cleanup$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'app_role') THEN
-    CREATE TYPE public.app_role AS ENUM ('superadmin','admin','staff','photographer','client','vendor');
+  IF to_regclass('storage.objects') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "owner reads ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "owner writes ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "owner updates ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "owner deletes ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "Public select on ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "Authenticated upload on ryzion-media" ON storage.objects;
+    DROP POLICY IF EXISTS "Authenticated delete/update on ryzion-media" ON storage.objects;
   END IF;
-END $$;
+  IF to_regclass('auth.users') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+  END IF;
+END
+$rebuild_cleanup$;
+
+
+-- ============================================================================
+-- 1 · MIGRATIONS (61 files, version order)
+-- ============================================================================
+
+
+-- ----------------------------------------------------------------------------
+-- 20260716183200_3c219f29-70a6-407a-8ad6-3fe72bd735b5.sql
+-- ----------------------------------------------------------------------------
+-- Roles enum + user_roles + profiles + auto-profile trigger
+CREATE TYPE public.app_role AS ENUM ('superadmin','admin','staff','photographer','client','vendor');
 
 CREATE TABLE public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -61,21 +127,16 @@ CREATE TRIGGER on_auth_user_created
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 
--- ==========================================
--- MIGRATION: 20260716183222_42d01eb5-2bbf-4eaf-bf2d-108eb7731da6.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716183222_42d01eb5-2bbf-4eaf-bf2d-108eb7731da6.sql
+-- ----------------------------------------------------------------------------
 REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated, service_role;
 
 
--- ==========================================
--- MIGRATION: 20260716190934_1bbdd1ab-95f5-47bd-9253-417bd2d41260.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716190934_1bbdd1ab-95f5-47bd-9253-417bd2d41260.sql
+-- ----------------------------------------------------------------------------
 -- STUDIOS
 CREATE TABLE public.studios (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -233,11 +294,9 @@ SELECT s.id, s.owner_email,
 FROM public.studios s, generate_series(1,2);
 
 
--- ==========================================
--- MIGRATION: 20260716194845_e6c5d3dc-dd0b-46ce-a2b2-ab76b8458493.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716194845_e6c5d3dc-dd0b-46ce-a2b2-ab76b8458493.sql
+-- ----------------------------------------------------------------------------
 -- Buckets registry
 CREATE TABLE IF NOT EXISTS public.storage_buckets (
   id uuid primary key default gen_random_uuid(),
@@ -372,11 +431,9 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 
--- ==========================================
--- MIGRATION: 20260716195227_3661f029-2bdf-48fb-947c-e4410bd69918.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716195227_3661f029-2bdf-48fb-947c-e4410bd69918.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.builder_sites (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -483,11 +540,9 @@ INSERT INTO public.builder_templates (code, name, category, tint, sections) VALU
 ON CONFLICT (code) DO NOTHING;
 
 
--- ==========================================
--- MIGRATION: 20260716195720_3511fef0-2d32-4436-8e5c-13c965727fb3.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716195720_3511fef0-2d32-4436-8e5c-13c965727fb3.sql
+-- ----------------------------------------------------------------------------
 -- CRM Leads / Pipeline / Wedding Countdowns
 
 CREATE TABLE public.crm_pipelines (
@@ -575,17 +630,15 @@ BEGIN
 END; $$;
 
 
--- ==========================================
--- MIGRATION: 20260716195739_258054ba-3957-4bd4-bea0-a43b7461c89d.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260716195739_258054ba-3957-4bd4-bea0-a43b7461c89d.sql
+-- ----------------------------------------------------------------------------
 REVOKE EXECUTE ON FUNCTION public.ensure_default_pipeline(uuid) FROM PUBLIC, anon, authenticated;
 
--- ==========================================
--- MIGRATION: 20260716200501_5f0d7f37-4523-463f-a722-e707c2620a70.sql
--- ==========================================
 
-
+-- ----------------------------------------------------------------------------
+-- 20260716200501_5f0d7f37-4523-463f-a722-e707c2620a70.sql
+-- ----------------------------------------------------------------------------
 ALTER TABLE public.storage_assets
   ADD COLUMN IF NOT EXISTS derivatives JSONB NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS webp_status TEXT NOT NULL DEFAULT 'pending';
@@ -665,20 +718,16 @@ CREATE POLICY "owner deletes ryzion-media"
   USING (bucket_id = 'ryzion-media' AND owner = auth.uid());
 
 
--- ==========================================
--- MIGRATION: 20260716200524_231ef3e6-f54e-41f8-9788-fa351d9ec31e.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716200524_231ef3e6-f54e-41f8-9788-fa351d9ec31e.sql
+-- ----------------------------------------------------------------------------
 REVOKE ALL ON FUNCTION public.enqueue_derivative_jobs(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.enqueue_derivative_jobs(uuid) TO authenticated, service_role;
 
 
--- ==========================================
--- MIGRATION: 20260716201358_cd96e052-54ae-48e1-bbde-da8331c86e7b.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716201358_cd96e052-54ae-48e1-bbde-da8331c86e7b.sql
+-- ----------------------------------------------------------------------------
 -- Invoices
 CREATE TABLE public.invoices (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -794,11 +843,9 @@ CREATE POLICY "Vendor owner updates quote" ON public.vendor_quotes
   );
 
 
--- ==========================================
--- MIGRATION: 20260716201856_78a5af70-e591-49ea-bb6a-2cb9e3e683f3.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716201856_78a5af70-e591-49ea-bb6a-2cb9e3e683f3.sql
+-- ----------------------------------------------------------------------------
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS company_type TEXT,
   ADD COLUMN IF NOT EXISTS categories JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -811,11 +858,9 @@ ALTER TABLE public.profiles
   CHECK (company_type IS NULL OR company_type IN ('photography','planner','venue','decor','invitation','catering','makeup'));
 
 
--- ==========================================
--- MIGRATION: 20260716202342_fe9860f1-2c26-416b-a00b-5cd79141bb4b.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260716202342_fe9860f1-2c26-416b-a00b-5cd79141bb4b.sql
+-- ----------------------------------------------------------------------------
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS team_size INTEGER,
   ADD COLUMN IF NOT EXISTS weddings_per_month INTEGER,
@@ -823,10 +868,9 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS recommended_plan TEXT;
 
 
--- ==========================================
--- MIGRATION: 20260717001945_fa596e5a-40ba-4407-b963-29733636c8fe.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260717001945_fa596e5a-40ba-4407-b963-29733636c8fe.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE public.crm_tasks (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   owner_id UUID NOT NULL,
@@ -858,11 +902,10 @@ CREATE TRIGGER crm_tasks_touch_updated_at
   BEFORE UPDATE ON public.crm_tasks
   FOR EACH ROW EXECUTE FUNCTION public.tg_touch_updated_at();
 
--- ==========================================
--- MIGRATION: 20260717002314_84a8a3fe-ed5d-4472-9e69-149eb86f8f3f.sql
--- ==========================================
 
-
+-- ----------------------------------------------------------------------------
+-- 20260717002314_84a8a3fe-ed5d-4472-9e69-149eb86f8f3f.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE public.projects (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -894,10 +937,9 @@ CREATE TRIGGER projects_touch_updated_at
 CREATE INDEX projects_owner_event_idx ON public.projects(owner_id, event_date);
 
 
--- ==========================================
--- MIGRATION: 20260717005624_d3ad88f7-ed24-433b-a64d-8d3b802316a2.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260717005624_d3ad88f7-ed24-433b-a64d-8d3b802316a2.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE public.calendar_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -930,11 +972,10 @@ CREATE TRIGGER calendar_events_touch_updated_at
   BEFORE UPDATE ON public.calendar_events
   FOR EACH ROW EXECUTE FUNCTION public.tg_touch_updated_at();
 
--- ==========================================
--- MIGRATION: 20260717010206_ecddcc0b-4372-4c34-854f-a5d8cb612965.sql
--- ==========================================
 
-
+-- ----------------------------------------------------------------------------
+-- 20260717010206_ecddcc0b-4372-4c34-854f-a5d8cb612965.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE public.team_members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -991,11 +1032,9 @@ CREATE POLICY "Owners manage attendance" ON public.team_attendance
 CREATE INDEX team_attendance_owner_day_idx ON public.team_attendance(owner_id, day);
 
 
--- ==========================================
--- MIGRATION: 20260717024447_0a0b0b9e-418e-4b78-ba61-5b9dbfacb906.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260717024447_0a0b0b9e-418e-4b78-ba61-5b9dbfacb906.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE public.gallery_albums (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -1028,11 +1067,9 @@ CREATE INDEX IF NOT EXISTS idx_storage_assets_album ON public.storage_assets(alb
 CREATE INDEX IF NOT EXISTS idx_storage_assets_owner_created ON public.storage_assets(owner_id, created_at DESC);
 
 
--- ==========================================
--- MIGRATION: 20260717024921_bebbed65-1450-4e31-aa50-d04f26bb0674.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260717024921_bebbed65-1450-4e31-aa50-d04f26bb0674.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE public.wedding_invites (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -1066,11 +1103,9 @@ CREATE TRIGGER trg_wedding_invites_touch
   FOR EACH ROW EXECUTE FUNCTION public.tg_touch_updated_at();
 
 
--- ==========================================
--- MIGRATION: 20260717025146_afd61115-ea1d-4508-86be-62f532a55c96.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260717025146_afd61115-ea1d-4508-86be-62f532a55c96.sql
+-- ----------------------------------------------------------------------------
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS legal_name TEXT,
   ADD COLUMN IF NOT EXISTS gstin TEXT,
@@ -1086,21 +1121,14 @@ ALTER TABLE public.profiles
   }'::jsonb;
 
 
--- ==========================================
--- MIGRATION: 20260718081955_c140cf63-261a-45a0-8935-bd26fa8deeaf.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260718081955_c140cf63-261a-45a0-8935-bd26fa8deeaf.sql
+-- ----------------------------------------------------------------------------
 -- 1. Enum for org roles
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'org_role_enum') THEN
-    CREATE TYPE public.org_role_enum AS ENUM (
-      'owner','admin','manager','sales','marketing','finance','support',
-      'photographer','videographer','editor','freelancer','employee','client','guest'
-    );
-  END IF;
-END $$;
+CREATE TYPE public.org_role_enum AS ENUM (
+  'owner','admin','manager','sales','marketing','finance','support',
+  'photographer','videographer','editor','freelancer','employee','client','guest'
+);
 
 -- 2. Organizations
 CREATE TABLE public.organizations (
@@ -1255,23 +1283,16 @@ BEGIN
 END $backfill$;
 
 
--- ==========================================
--- MIGRATION: 20260718082327_47bb51c2-73d6-4fee-b7e6-34c4cce7c555.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260718082327_47bb51c2-73d6-4fee-b7e6-34c4cce7c555.sql
+-- ----------------------------------------------------------------------------
 -- event_type_enum
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'event_type_enum') THEN
-    CREATE TYPE public.event_type_enum AS ENUM (
-      'wedding','engagement','birthday','anniversary','corporate','conference',
-      'festival','concert','exhibition','tradeshow','product_launch','brand_activation',
-      'gala','fundraiser','sports','religious','cultural','graduation','baby_shower',
-      'reunion','retreat','workshop','photoshoot','film_production','other'
-    );
-  END IF;
-END $$;
+CREATE TYPE public.event_type_enum AS ENUM (
+  'wedding','engagement','birthday','anniversary','corporate','conference',
+  'festival','concert','exhibition','tradeshow','product_launch','brand_activation',
+  'gala','fundraiser','sports','religious','cultural','graduation','baby_shower',
+  'reunion','retreat','workshop','photoshoot','film_production','other'
+);
 
 -- Auto-fill organization_id trigger
 CREATE OR REPLACE FUNCTION public.tg_set_organization_id()
@@ -1340,11 +1361,9 @@ BEGIN
 END $$;
 
 
--- ==========================================
--- MIGRATION: 20260718082846_7d82f11a-e49a-4142-a195-2e662b41bbd7.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260718082846_7d82f11a-e49a-4142-a195-2e662b41bbd7.sql
+-- ----------------------------------------------------------------------------
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','deleted'));
@@ -1353,11 +1372,9 @@ CREATE INDEX IF NOT EXISTS idx_profiles_deleted_at ON public.profiles(deleted_at
 CREATE INDEX IF NOT EXISTS idx_profiles_status ON public.profiles(status);
 
 
--- ==========================================
--- MIGRATION: 20260718145004_e3f138d7-e1a3-4515-894d-5d35c1756b43.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260718145004_e3f138d7-e1a3-4515-894d-5d35c1756b43.sql
+-- ----------------------------------------------------------------------------
 -- =========================
 -- Rate limiting (Postgres-backed, adapter-swappable)
 -- =========================
@@ -1458,11 +1475,9 @@ FOR SELECT TO authenticated
 USING (public.has_role(auth.uid(), 'superadmin'::app_role));
 
 
--- ==========================================
--- MIGRATION: 20260718145656_520839b1-a885-4cf0-8f5b-c02db4eeafc3.sql
--- ==========================================
-
-
+-- ----------------------------------------------------------------------------
+-- 20260718145656_520839b1-a885-4cf0-8f5b-c02db4eeafc3.sql
+-- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   kind TEXT NOT NULL,
@@ -1545,10 +1560,9 @@ CREATE OR REPLACE VIEW public.job_stats AS
 GRANT SELECT ON public.job_stats TO authenticated;
 
 
--- ==========================================
--- MIGRATION: 20260718152937_1667e50a-d1ea-4edf-a559-2134975c6388.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260718152937_1667e50a-d1ea-4edf-a559-2134975c6388.sql
+-- ----------------------------------------------------------------------------
 -- 1. Backfill orphan pipelines with the six seed stages.
 INSERT INTO public.crm_stages (pipeline_id, owner_id, name, color, position, is_won, is_lost)
 SELECT p.id, p.owner_id, v.name, v.color, v.position, v.is_won, v.is_lost
@@ -1571,10 +1585,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS crm_pipelines_one_default_per_owner
   ON public.crm_pipelines (owner_id)
   WHERE is_default = true;
 
--- ==========================================
--- MIGRATION: 20260718153545_f10adf9d-555e-4dfc-b527-701326cbd7d8.sql
--- ==========================================
 
+-- ----------------------------------------------------------------------------
+-- 20260718153545_f10adf9d-555e-4dfc-b527-701326cbd7d8.sql
+-- ----------------------------------------------------------------------------
 -- 1. Typed metadata columns
 ALTER TABLE public.storage_assets
   ADD COLUMN IF NOT EXISTS module text,
@@ -1654,16 +1668,16 @@ GROUP BY organization_id;
 GRANT SELECT ON public.storage_usage_by_org TO authenticated;
 GRANT ALL   ON public.storage_usage_by_org TO service_role;
 
--- ==========================================
--- MIGRATION: 20260718153605_4208e50c-66ae-4bb7-ad60-7e146a262de4.sql
--- ==========================================
 
+-- ----------------------------------------------------------------------------
+-- 20260718153605_4208e50c-66ae-4bb7-ad60-7e146a262de4.sql
+-- ----------------------------------------------------------------------------
 ALTER VIEW public.storage_usage_by_org SET (security_invoker = true);
 
--- ==========================================
--- MIGRATION: 20260718180000_auth_extension.sql
--- ==========================================
 
+-- ----------------------------------------------------------------------------
+-- 20260718180000_auth_extension.sql
+-- ----------------------------------------------------------------------------
 -- Auth Extension Migration
 -- Tables: user_sessions, org_invitations, client_portal_invitations, audit_events, trusted_devices
 
@@ -1772,10 +1786,9 @@ GRANT SELECT, INSERT ON public.audit_events TO authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.trusted_devices TO authenticated, service_role;
 
 
--- ==========================================
--- MIGRATION: 20260719000000_invitation_customers.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260719000000_invitation_customers.sql
+-- ----------------------------------------------------------------------------
 -- Alter profiles table to add user_type column (nullable to track selection)
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS user_type TEXT CHECK (user_type IN ('STUDIO', 'INVITATION'));
 
@@ -1837,6 +1850,44 @@ GRANT SELECT ON public.invitation_accounts TO anon;
 GRANT ALL ON public.invitation_accounts TO service_role;
 GRANT ALL ON public.invitation_orders TO service_role;
 
+
+-- ----------------------------------------------------------------------------
+-- 20260719000001_fix_invitation_onboarding.sql
+-- ----------------------------------------------------------------------------
+-- ==========================================
+-- MIGRATION: Fix invitation onboarding backfill
+-- Description: Ensures all INVITATION users have onboarded_at set
+--              and have a corresponding invitation_accounts row.
+-- ==========================================
+
+-- 1. Backfill onboarded_at for INVITATION users who are missing it
+UPDATE public.profiles
+SET onboarded_at = NOW()
+WHERE user_type = 'INVITATION'
+  AND onboarded_at IS NULL;
+
+-- 2. Create placeholder invitation_accounts rows for INVITATION users
+--    who somehow have a profile but no invitation_accounts entry.
+--    This uses a default slug based on user ID to guarantee uniqueness.
+INSERT INTO public.invitation_accounts (user_id, bride_name, groom_name, event_date, slug, status, payment_status)
+SELECT
+  p.id,
+  COALESCE(split_part(p.full_name, ' ', 1), 'Bride'),
+  'Groom',
+  (NOW() + INTERVAL '3 months')::date,
+  'wedding-' || REPLACE(p.id::text, '-', '') ,
+  'draft',
+  'pending'
+FROM public.profiles p
+WHERE p.user_type = 'INVITATION'
+  AND NOT EXISTS (
+    SELECT 1 FROM public.invitation_accounts ia WHERE ia.user_id = p.id
+  );
+
+
+-- ----------------------------------------------------------------------------
+-- 20260719183000_human_friendly_urls.sql
+-- ----------------------------------------------------------------------------
 -- Alter invitation_accounts to add public_slug, website_name, slug_reserved_at, slug_status, template_id, story, venue_address
 ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS public_slug TEXT UNIQUE;
 ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS website_name TEXT;
@@ -1905,9 +1956,19 @@ BEGIN
   END LOOP;
 END $$;
 
--- ==========================================
--- MIGRATION: 20260720210000_platform_administration.sql
--- ==========================================
+
+-- ----------------------------------------------------------------------------
+-- 20260720120000_builder_document.sql
+-- ----------------------------------------------------------------------------
+-- Add builder_document column to invitation_accounts
+ALTER TABLE public.invitation_accounts ADD COLUMN IF NOT EXISTS builder_document JSONB;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260720210000_platform_administration.sql
+-- ----------------------------------------------------------------------------
+-- Platform Administration Schema Migration
+-- Migration: 20260720210000_platform_administration.sql
 
 -- 1. Create purchases table for manual & automated add-on grants
 CREATE TABLE IF NOT EXISTS public.purchases (
@@ -2020,9 +2081,12 @@ CREATE POLICY "Users read own module permissions" ON public.user_module_permissi
 CREATE POLICY "Superadmins manage module permissions" ON public.user_module_permissions FOR ALL TO authenticated
   USING (public.has_role(auth.uid(), 'superadmin')) WITH CHECK (public.has_role(auth.uid(), 'superadmin'));
 
--- ==========================================
--- MIGRATION: 20260720220000_module_access_engine.sql
--- ==========================================
+
+-- ----------------------------------------------------------------------------
+-- 20260720220000_module_access_engine.sql
+-- ----------------------------------------------------------------------------
+-- Module Access Engine Migration
+-- Migration: 20260720220000_module_access_engine.sql
 
 -- 1. Plan Module Defaults
 CREATE TABLE IF NOT EXISTS public.plan_module_defaults (
@@ -2184,10 +2248,247 @@ INSERT INTO public.plan_module_defaults (plan, module_code, state) VALUES
 ON CONFLICT (plan, module_code) DO NOTHING;
 
 
--- ==========================================
--- MIGRATION: 20260724230000_phase1_critical_security.sql
--- ==========================================
+-- ----------------------------------------------------------------------------
+-- 20260722120000_promotions_and_billing.sql
+-- ----------------------------------------------------------------------------
+-- Migration: Promotions and Billing rules columns
+CREATE TABLE IF NOT EXISTS public.promotions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    campaign_name TEXT NOT NULL,
+    slug TEXT UNIQUE NOT NULL,
+    type TEXT NOT NULL, -- e.g. 'founder_member', 'coupon', 'regional'
+    status TEXT NOT NULL DEFAULT 'active', -- 'active', 'inactive'
+    applies_to TEXT[] NOT NULL, -- list of plans e.g. {'starter', 'premium', 'creator', 'studio', 'growth'}
+    pricing_scope TEXT[] NOT NULL, -- e.g. {'monthly', 'yearly', 'one-time'}
+    discount_type TEXT NOT NULL, -- 'flat', 'percentage', 'custom_price'
+    discount_value NUMERIC NOT NULL DEFAULT 0,
+    custom_price JSONB, -- maps plan key to custom price
+    founder_limit INTEGER,
+    current_claims INTEGER DEFAULT 0,
+    start_date TIMESTAMPTZ,
+    end_date TIMESTAMPTZ,
+    annual_discount NUMERIC,
+    allow_price_lock BOOLEAN NOT NULL DEFAULT TRUE,
+    price_lock_months INTEGER,
+    show_banner BOOLEAN NOT NULL DEFAULT FALSE,
+    show_countdown BOOLEAN NOT NULL DEFAULT FALSE,
+    show_badge BOOLEAN NOT NULL DEFAULT FALSE,
+    priority INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
+-- Enable RLS for promotions
+ALTER TABLE public.promotions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow public read of promotions" ON public.promotions;
+CREATE POLICY "Allow public read of promotions" ON public.promotions
+    FOR SELECT USING (TRUE);
+
+DROP POLICY IF EXISTS "Allow superadmins write of promotions" ON public.promotions;
+CREATE POLICY "Allow superadmins write of promotions" ON public.promotions
+    FOR ALL USING (
+        EXISTS (
+            SELECT 1 FROM public.user_roles
+            WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin'
+        )
+    );
+
+-- Alter subscriptions table to track promotion billing rules
+ALTER TABLE public.subscriptions 
+    ADD COLUMN IF NOT EXISTS promotion_id UUID REFERENCES public.promotions(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS original_price NUMERIC,
+    ADD COLUMN IF NOT EXISTS discount NUMERIC,
+    ADD COLUMN IF NOT EXISTS final_price NUMERIC,
+    ADD COLUMN IF NOT EXISTS founder_status BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS subscription_date TIMESTAMPTZ DEFAULT now(),
+    ADD COLUMN IF NOT EXISTS price_lock_expiry TIMESTAMPTZ;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260722130000_superadmin_tables.sql
+-- ----------------------------------------------------------------------------
+-- Migration: Super Admin management tables (V3 Architecture Prep)
+
+-- 1. Pricing Rules Table
+CREATE TABLE IF NOT EXISTS public.pricing_rules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    plan_code TEXT NOT NULL,
+    billing_period TEXT NOT NULL, -- 'monthly', 'yearly', 'one-time'
+    price NUMERIC NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    country TEXT NOT NULL DEFAULT 'IN',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(plan_code, billing_period, currency, country)
+);
+
+-- 2. Feature Flags Table
+CREATE TABLE IF NOT EXISTS public.feature_flags (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    flag_name TEXT UNIQUE NOT NULL,
+    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    description TEXT,
+    applies_to_plans TEXT[] NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 3. Subscription Limits Table
+CREATE TABLE IF NOT EXISTS public.subscription_limits (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    plan_code TEXT UNIQUE NOT NULL,
+    max_organizations INTEGER NOT NULL DEFAULT 1,
+    max_team_members INTEGER NOT NULL DEFAULT 1,
+    max_clients INTEGER NOT NULL DEFAULT 100,
+    max_events INTEGER NOT NULL DEFAULT 25,
+    max_storage_mb INTEGER NOT NULL DEFAULT 10240,
+    max_invitations INTEGER NOT NULL DEFAULT 99999,
+    max_automation_runs INTEGER NOT NULL DEFAULT 0,
+    max_api_requests INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 4. Storage Plans Table
+CREATE TABLE IF NOT EXISTS public.storage_plans (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tier_id TEXT UNIQUE NOT NULL, -- e.g. '100gb'
+    size_gb INTEGER NOT NULL,
+    price_monthly NUMERIC NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 5. Coupon Codes Table
+CREATE TABLE IF NOT EXISTS public.coupon_codes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code TEXT UNIQUE NOT NULL,
+    discount_type TEXT NOT NULL, -- 'flat', 'percentage'
+    discount_value NUMERIC NOT NULL,
+    max_redemptions INTEGER,
+    redemptions_count INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 6. Usage Tracking Table
+CREATE TABLE IF NOT EXISTS public.usage_tracking (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL,
+    month TEXT NOT NULL, -- e.g. '2026-07'
+    automation_runs INTEGER NOT NULL DEFAULT 0,
+    api_requests INTEGER NOT NULL DEFAULT 0,
+    invitations_created INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(organization_id, month)
+);
+
+-- Enable RLS for all tables
+ALTER TABLE public.pricing_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feature_flags ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subscription_limits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.storage_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.coupon_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.usage_tracking ENABLE ROW LEVEL SECURITY;
+
+-- Select policies (public readable or standard authenticated)
+CREATE POLICY "Allow public read of pricing_rules" ON public.pricing_rules FOR SELECT USING (TRUE);
+CREATE POLICY "Allow public read of feature_flags" ON public.feature_flags FOR SELECT USING (TRUE);
+CREATE POLICY "Allow public read of subscription_limits" ON public.subscription_limits FOR SELECT USING (TRUE);
+CREATE POLICY "Allow public read of storage_plans" ON public.storage_plans FOR SELECT USING (TRUE);
+CREATE POLICY "Allow authenticated read of coupon_codes" ON public.coupon_codes FOR SELECT USING (auth.role() = 'authenticated');
+CREATE POLICY "Allow users read of own usage_tracking" ON public.usage_tracking FOR SELECT USING (
+    EXISTS (
+        SELECT 1 FROM public.organization_members
+        WHERE organization_members.organization_id = usage_tracking.organization_id
+          AND organization_members.user_id = auth.uid()
+    )
+);
+
+-- Admin write policies
+CREATE POLICY "Allow superadmins write of pricing_rules" ON public.pricing_rules FOR ALL USING (
+    EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
+);
+CREATE POLICY "Allow superadmins write of feature_flags" ON public.feature_flags FOR ALL USING (
+    EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
+);
+CREATE POLICY "Allow superadmins write of subscription_limits" ON public.subscription_limits FOR ALL USING (
+    EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
+);
+CREATE POLICY "Allow superadmins write of storage_plans" ON public.storage_plans FOR ALL USING (
+    EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
+);
+CREATE POLICY "Allow superadmins write of coupon_codes" ON public.coupon_codes FOR ALL USING (
+    EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
+);
+CREATE POLICY "Allow superadmins write of usage_tracking" ON public.usage_tracking FOR ALL USING (
+    EXISTS (SELECT 1 FROM public.user_roles WHERE user_roles.user_id = auth.uid() AND user_roles.role = 'superadmin')
+);
+
+
+-- ----------------------------------------------------------------------------
+-- 20260724210000_client_workflow.sql
+-- ----------------------------------------------------------------------------
+-- 1. Extend crm_leads table
+ALTER TABLE public.crm_leads 
+  ADD COLUMN IF NOT EXISTS client_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS is_converted BOOLEAN DEFAULT false,
+  ADD COLUMN IF NOT EXISTS is_features_unlocked BOOLEAN DEFAULT false,
+  ADD COLUMN IF NOT EXISTS is_album_submitted BOOLEAN DEFAULT false;
+
+-- 2. Create client_album_selections table
+CREATE TABLE IF NOT EXISTS public.client_album_selections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  client_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  lead_id UUID NOT NULL REFERENCES public.crm_leads(id) ON DELETE CASCADE,
+  photo_url TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  is_selected BOOLEAN NOT NULL DEFAULT false,
+  selected_at TIMESTAMPTZ DEFAULT now(),
+  UNIQUE(client_user_id, photo_url)
+);
+
+-- 3. Enable RLS and setup policies
+ALTER TABLE public.client_album_selections ENABLE ROW LEVEL SECURITY;
+
+-- Drop existing policies if they exist to avoid duplication errors
+DROP POLICY IF EXISTS "Users read own selections" ON public.client_album_selections;
+DROP POLICY IF EXISTS "Users write own selections" ON public.client_album_selections;
+DROP POLICY IF EXISTS "Studio staff read selections" ON public.client_album_selections;
+DROP POLICY IF EXISTS "Clients read own lead" ON public.crm_leads;
+
+CREATE POLICY "Users read own selections" ON public.client_album_selections 
+  FOR SELECT TO authenticated USING (auth.uid() = client_user_id);
+
+CREATE POLICY "Users write own selections" ON public.client_album_selections 
+  FOR ALL TO authenticated USING (auth.uid() = client_user_id) 
+  WITH CHECK (auth.uid() = client_user_id);
+
+CREATE POLICY "Studio staff read selections" ON public.client_album_selections 
+  FOR SELECT TO authenticated USING (public.is_org_member(auth.uid(), organization_id));
+
+-- 4. RLS for crm_leads to allow clients to read their own lead details
+CREATE POLICY "Clients read own lead" ON public.crm_leads
+  FOR SELECT TO authenticated USING (auth.uid() = client_user_id);
+
+-- 5. Auto-fill organization_id trigger
+DROP TRIGGER IF EXISTS set_organization_id ON public.client_album_selections;
+CREATE TRIGGER set_organization_id
+  BEFORE INSERT ON public.client_album_selections
+  FOR EACH ROW EXECUTE FUNCTION public.tg_set_organization_id();
+
+-- 6. Grant privileges
+GRANT ALL ON public.client_album_selections TO authenticated;
+GRANT ALL ON public.client_album_selections TO service_role;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260724230000_phase1_critical_security.sql
+-- ----------------------------------------------------------------------------
 -- Phase 1 Critical Security Migration (Tasks C-1 & C-2):
 -- 1. Drop all legacy owner_id = auth.uid() permissive RLS policies on tenant tables.
 -- 2. Create canonical org-scoped RLS policies requiring organization_id = current_org() AND is_org_member(auth.uid(), organization_id).
@@ -2196,7 +2497,10 @@ ON CONFLICT (plan, module_code) DO NOTHING;
 --    - invitation_orders
 --    - user_module_permissions
 
+-- ==========================================
 -- 1. DROP LEGACY PERMISSIVE POLICIES
+-- ==========================================
+
 DROP POLICY IF EXISTS "own leads" ON public.crm_leads;
 DROP POLICY IF EXISTS "own pipelines" ON public.crm_pipelines;
 DROP POLICY IF EXISTS "own stages" ON public.crm_stages;
@@ -2213,7 +2517,11 @@ DROP POLICY IF EXISTS "Owners manage versions" ON public.builder_versions;
 DROP POLICY IF EXISTS "Owners manage ai generations" ON public.builder_ai_generations;
 DROP POLICY IF EXISTS "owner manages pipeline jobs" ON public.storage_pipeline_jobs;
 
+-- ==========================================
 -- 2. CREATE CANONICAL ORG-SCOPED RLS POLICIES
+-- ==========================================
+
+-- CRM Leads
 DROP POLICY IF EXISTS "org members manage leads" ON public.crm_leads;
 CREATE POLICY "org members manage leads" ON public.crm_leads
   FOR ALL TO authenticated
@@ -2225,91 +2533,109 @@ CREATE POLICY "org members manage leads" ON public.crm_leads
     organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id)
   );
 
+-- CRM Pipelines
 DROP POLICY IF EXISTS "org members manage pipelines" ON public.crm_pipelines;
 CREATE POLICY "org members manage pipelines" ON public.crm_pipelines
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- CRM Stages
 DROP POLICY IF EXISTS "org members manage stages" ON public.crm_stages;
 CREATE POLICY "org members manage stages" ON public.crm_stages
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- CRM Tasks
 DROP POLICY IF EXISTS "org members manage tasks" ON public.crm_tasks;
 CREATE POLICY "org members manage tasks" ON public.crm_tasks
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Invoices
 DROP POLICY IF EXISTS "org members manage invoices" ON public.invoices;
 CREATE POLICY "org members manage invoices" ON public.invoices
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Payments
 DROP POLICY IF EXISTS "org members manage payments" ON public.payments;
 CREATE POLICY "org members manage payments" ON public.payments
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Projects
 DROP POLICY IF EXISTS "org members manage projects" ON public.projects;
 CREATE POLICY "org members manage projects" ON public.projects
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Calendar Events
 DROP POLICY IF EXISTS "org members manage calendar events" ON public.calendar_events;
 CREATE POLICY "org members manage calendar events" ON public.calendar_events
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Team Members
 DROP POLICY IF EXISTS "org admins manage team members" ON public.team_members;
 CREATE POLICY "org admins manage team members" ON public.team_members
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.org_has_role(auth.uid(), organization_id, ARRAY['owner','admin']::public.org_role_enum[]))
   WITH CHECK (organization_id = public.current_org() AND public.org_has_role(auth.uid(), organization_id, ARRAY['owner','admin']::public.org_role_enum[]));
 
+-- Team Attendance
 DROP POLICY IF EXISTS "org members manage attendance" ON public.team_attendance;
 CREATE POLICY "org members manage attendance" ON public.team_attendance
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Wedding Invites
 DROP POLICY IF EXISTS "org members manage wedding invites" ON public.wedding_invites;
 CREATE POLICY "org members manage wedding invites" ON public.wedding_invites
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Builder Sites
 DROP POLICY IF EXISTS "org members manage builder sites" ON public.builder_sites;
 CREATE POLICY "org members manage builder sites" ON public.builder_sites
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Builder Versions
 DROP POLICY IF EXISTS "org members manage builder versions" ON public.builder_versions;
 CREATE POLICY "org members manage builder versions" ON public.builder_versions
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Builder AI Generations
 DROP POLICY IF EXISTS "org members manage ai generations" ON public.builder_ai_generations;
 CREATE POLICY "org members manage ai generations" ON public.builder_ai_generations
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- Storage Pipeline Jobs
 DROP POLICY IF EXISTS "org members manage pipeline jobs" ON public.storage_pipeline_jobs;
 CREATE POLICY "org members manage pipeline jobs" ON public.storage_pipeline_jobs
   FOR ALL TO authenticated
   USING (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id))
   WITH CHECK (organization_id = public.current_org() AND public.is_org_member(auth.uid(), organization_id));
 
+-- ==========================================
 -- 3. MIGRATION FOR MISSING ORG KEYS (C-2)
+-- ==========================================
+
+-- A. invitation_accounts
 ALTER TABLE public.invitation_accounts
   ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES public.organizations(id) ON DELETE CASCADE;
 
@@ -2338,6 +2664,7 @@ CREATE POLICY "Org members manage invitation accounts" ON public.invitation_acco
     OR user_id = auth.uid()
   );
 
+-- B. invitation_orders
 ALTER TABLE public.invitation_orders
   ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES public.organizations(id) ON DELETE CASCADE;
 
@@ -2365,6 +2692,7 @@ CREATE POLICY "Org members manage invitation orders" ON public.invitation_orders
     )
   );
 
+-- C. user_module_permissions
 ALTER TABLE public.user_module_permissions
   ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES public.organizations(id) ON DELETE CASCADE;
 
@@ -2390,10 +2718,9 @@ CREATE POLICY "Users read org module permissions" ON public.user_module_permissi
   );
 
 
--- ==========================================
--- MIGRATION: 20260724233000_phase2_high_priority.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260724233000_phase2_high_priority.sql
+-- ----------------------------------------------------------------------------
 -- Phase 2 High Priority Migration (Tasks H-1 & H-2):
 -- 1. Create core clients table
 CREATE TABLE IF NOT EXISTS public.clients (
@@ -2497,10 +2824,9 @@ CREATE INDEX IF NOT EXISTS idx_invoices_org_status ON public.invoices(organizati
 CREATE INDEX IF NOT EXISTS idx_gallery_albums_org ON public.gallery_albums(organization_id);
 
 
--- ==========================================
--- MIGRATION: 20260725000000_phase3_medium_priority.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260725000000_phase3_medium_priority.sql
+-- ----------------------------------------------------------------------------
 -- Phase 3 Medium Priority Migration (Tasks M-1 & M-4):
 -- 1. Create dynamic RBAC tables
 CREATE TABLE IF NOT EXISTS public.roles (
@@ -2596,9 +2922,11 @@ INSERT INTO public.plans (code, name, price_monthly, max_team_members, max_clien
 ON CONFLICT (code) DO NOTHING;
 
 
--- ==========================================
--- MIGRATION: 20260725010000_business_type_engine.sql
--- ==========================================
+-- ----------------------------------------------------------------------------
+-- 20260725010000_business_type_engine.sql
+-- ----------------------------------------------------------------------------
+-- Migration: 20260725010000_business_type_engine.sql
+-- Event Business Operating System Business Type Engine
 
 -- 1. Add business_type column to organizations
 ALTER TABLE public.organizations
@@ -2640,11 +2968,12 @@ INSERT INTO public.business_types (code, name, category, description) VALUES
 ON CONFLICT (code) DO NOTHING;
 
 
--- ==========================================
--- MIGRATION: 20260725020000_fix_company_type_constraint.sql
--- ==========================================
-
+-- ----------------------------------------------------------------------------
+-- 20260725020000_fix_company_type_constraint.sql
+-- ----------------------------------------------------------------------------
+-- Migration: 20260725020000_fix_company_type_constraint.sql
 -- Drop legacy restrictive profiles_company_type_check constraint to allow all EventOS business types
+
 ALTER TABLE public.profiles
   DROP CONSTRAINT IF EXISTS profiles_company_type_check;
 
@@ -2669,6 +2998,9 @@ ALTER TABLE public.profiles
   );
 
 
+-- ----------------------------------------------------------------------------
+-- 20260725030000_dynamic_pricing_and_offers.sql
+-- ----------------------------------------------------------------------------
 -- ==========================================
 -- MIGRATION: 20260725030000_dynamic_pricing_and_offers.sql
 -- Dynamic Pricing Engine, Offers & Storage Packs
@@ -2752,6 +3084,9 @@ INSERT INTO public.pricing_offers (code, banner_text, discount_percent, badge_la
 ON CONFLICT (code) DO NOTHING;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260725040000_full_pricing_cms.sql
+-- ----------------------------------------------------------------------------
 -- ==========================================
 -- MIGRATION: 20260725040000_full_pricing_cms.sql
 -- Full Dynamic Pricing CMS & Founder Control Center
@@ -2835,10 +3170,1051 @@ ON CONFLICT (key) DO UPDATE SET
   updated_at = now();
 
 
+-- ----------------------------------------------------------------------------
+-- 20260725050000_fix_impersonation.sql
+-- ----------------------------------------------------------------------------
+-- ==========================================
+-- MIGRATION: 20260725050000_fix_impersonation.sql
+-- Fix superadmin impersonation under RLS rules
+-- ==========================================
+
+-- 1. Create acting_uid() function
+CREATE OR REPLACE FUNCTION public.acting_uid()
+RETURNS UUID LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(
+    (
+      SELECT target_user_id 
+      FROM public.impersonation_logs 
+      WHERE impersonator_id = auth.uid() 
+        AND ended_at IS NULL 
+        AND public.has_role(auth.uid(), 'superadmin'::public.app_role) 
+      LIMIT 1
+    ),
+    auth.uid()
+  );
+$$;
+
+-- 2. Update current_org() function to use acting_uid()
+CREATE OR REPLACE FUNCTION public.current_org()
+RETURNS UUID LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT current_organization_id FROM public.profiles WHERE id = public.acting_uid();
+$$;
+
+-- 3. Update is_org_member() function to use acting_uid()
+CREATE OR REPLACE FUNCTION public.is_org_member(_user UUID, _org UUID)
+RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organization_members
+    WHERE user_id = (CASE WHEN _user = auth.uid() THEN public.acting_uid() ELSE _user END)
+      AND organization_id = _org
+  );
+$$;
+
+-- 4. Update org_has_role() function to use acting_uid()
+CREATE OR REPLACE FUNCTION public.org_has_role(_user UUID, _org UUID, _roles public.org_role_enum[])
+RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organization_members
+    WHERE user_id = (CASE WHEN _user = auth.uid() THEN public.acting_uid() ELSE _user END)
+      AND organization_id = _org AND role = ANY(_roles)
+  );
+$$;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260725060000_proposal_engine.sql
+-- ----------------------------------------------------------------------------
+-- Migration: Create Proposal Engine tables
+
+-- 1. Create crm_packages table
+CREATE TABLE IF NOT EXISTS public.crm_packages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  price NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 2. Create crm_proposals table
+CREATE TABLE IF NOT EXISTS public.crm_proposals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  lead_id UUID NOT NULL REFERENCES public.crm_leads(id) ON DELETE CASCADE,
+  parent_id UUID REFERENCES public.crm_proposals(id) ON DELETE SET NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  is_current BOOLEAN NOT NULL DEFAULT true,
+  public_token TEXT NOT NULL UNIQUE DEFAULT gen_random_uuid()::text,
+  title TEXT NOT NULL DEFAULT 'Proposal',
+  company_name TEXT,
+  company_address TEXT,
+  company_gstin TEXT,
+  client_name TEXT NOT NULL,
+  client_email TEXT NOT NULL,
+  client_phone TEXT,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  milestones JSONB NOT NULL DEFAULT '[]'::jsonb,
+  gst_enabled BOOLEAN NOT NULL DEFAULT false,
+  subtotal NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+  gst_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+  total_amount NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+  notes TEXT,
+  terms_conditions TEXT,
+  valid_until DATE,
+  signature_name TEXT,
+  signed_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'viewed', 'customer_commented', 'accepted', 'rejected', 'expired', 'converted')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 3. Create crm_proposal_comments table
+CREATE TABLE IF NOT EXISTS public.crm_proposal_comments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  proposal_id UUID NOT NULL REFERENCES public.crm_proposals(id) ON DELETE CASCADE,
+  author_role TEXT NOT NULL CHECK (author_role IN ('studio', 'client')),
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Indexes for performance
+CREATE INDEX IF NOT EXISTS idx_crm_proposals_org_id ON public.crm_proposals(organization_id);
+CREATE INDEX IF NOT EXISTS idx_crm_proposals_lead_id ON public.crm_proposals(lead_id);
+CREATE INDEX IF NOT EXISTS idx_crm_proposals_token ON public.crm_proposals(public_token);
+CREATE INDEX IF NOT EXISTS idx_crm_packages_org_id ON public.crm_packages(organization_id);
+CREATE INDEX IF NOT EXISTS idx_crm_comments_proposal_id ON public.crm_proposal_comments(proposal_id);
+
+-- Triggers for updated_at
+DROP TRIGGER IF EXISTS trg_crm_packages_updated_at ON public.crm_packages;
+CREATE TRIGGER trg_crm_packages_updated_at
+  BEFORE UPDATE ON public.crm_packages
+  FOR EACH ROW EXECUTE FUNCTION public.tg_touch_updated_at();
+
+DROP TRIGGER IF EXISTS trg_crm_proposals_updated_at ON public.crm_proposals;
+CREATE TRIGGER trg_crm_proposals_updated_at
+  BEFORE UPDATE ON public.crm_proposals
+  FOR EACH ROW EXECUTE FUNCTION public.tg_touch_updated_at();
+
+-- Enable Row Level Security (RLS)
+ALTER TABLE public.crm_packages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_proposals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_proposal_comments ENABLE ROW LEVEL SECURITY;
+
+-- Policies for Packages
+DROP POLICY IF EXISTS "Manage packages" ON public.crm_packages;
+CREATE POLICY "Manage packages" ON public.crm_packages
+  FOR ALL TO authenticated USING (public.is_org_member(auth.uid(), organization_id)) WITH CHECK (public.is_org_member(auth.uid(), organization_id));
+
+-- Policies for Proposals
+DROP POLICY IF EXISTS "Manage proposals" ON public.crm_proposals;
+CREATE POLICY "Manage proposals" ON public.crm_proposals
+  FOR ALL TO authenticated USING (public.is_org_member(auth.uid(), organization_id)) WITH CHECK (public.is_org_member(auth.uid(), organization_id));
+
+-- Policies for Proposal Comments
+DROP POLICY IF EXISTS "Manage proposal comments" ON public.crm_proposal_comments;
+CREATE POLICY "Manage proposal comments" ON public.crm_proposal_comments
+  FOR ALL TO authenticated USING (
+    EXISTS (
+      SELECT 1 FROM public.crm_proposals p
+      WHERE p.id = proposal_id AND public.is_org_member(auth.uid(), p.organization_id)
+    )
+  ) WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.crm_proposals p
+      WHERE p.id = proposal_id AND public.is_org_member(auth.uid(), p.organization_id)
+    )
+  );
+
+-- Grants
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.crm_packages TO authenticated;
+GRANT ALL ON public.crm_packages TO service_role;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.crm_proposals TO authenticated;
+GRANT ALL ON public.crm_proposals TO service_role;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.crm_proposal_comments TO authenticated;
+GRANT ALL ON public.crm_proposal_comments TO service_role;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260725070000_client_password_tracking.sql
+-- ----------------------------------------------------------------------------
+-- Add client credential tracking columns to invitation_accounts
+ALTER TABLE public.invitation_accounts
+  ADD COLUMN IF NOT EXISTS initial_password TEXT,
+  ADD COLUMN IF NOT EXISTS password_changed_by_client BOOLEAN DEFAULT FALSE;
+
+-- Backfill existing invitation_accounts with a flag
+-- (existing clients who already have accounts - we don't know their passwords)
+UPDATE public.invitation_accounts
+  SET password_changed_by_client = TRUE
+  WHERE user_id IS NOT NULL
+    AND initial_password IS NULL;
 
 
+-- ----------------------------------------------------------------------------
+-- 20260726080000_fix_notification_insert_rls.sql
+-- ----------------------------------------------------------------------------
+-- Fix notification INSERT RLS policy: restrict to superadmins only.
+-- Previously used WITH CHECK (true) which allowed any authenticated user
+-- to insert notifications for any user_id.
 
+
+DROP POLICY IF EXISTS "Superadmins create notifications" ON public.notifications;
+
+CREATE POLICY "Superadmins create notifications"
+  ON public.notifications
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (public.has_role(auth.uid(), 'superadmin'));
+
+
+-- ----------------------------------------------------------------------------
+-- 20260803000000_create_ryzion_media_bucket.sql
+-- ----------------------------------------------------------------------------
+-- Initialize storage bucket for Ryzion media assets
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'ryzion-media',
+  'ryzion-media',
+  true,
+  524288000, -- 500 MB limit
+  ARRAY[
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/avif',
+    'image/gif',
+    'application/pdf',
+    'video/mp4',
+    'video/webm',
+    'audio/mpeg',
+    'audio/wav'
+  ]
+)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+-- Enable RLS & create permissive policies for ryzion-media storage objects
+CREATE POLICY "Public select on ryzion-media"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'ryzion-media');
+
+CREATE POLICY "Authenticated upload on ryzion-media"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (bucket_id = 'ryzion-media');
+
+CREATE POLICY "Authenticated delete/update on ryzion-media"
+  ON storage.objects FOR ALL
+  TO authenticated
+  USING (bucket_id = 'ryzion-media');
+
+
+-- ----------------------------------------------------------------------------
+-- 20260803140000_project_team_members.sql
+-- ----------------------------------------------------------------------------
+-- Create junction table to map team members to projects
+CREATE TABLE public.project_team_members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+  member_id UUID NOT NULL REFERENCES public.team_members(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (project_id, member_id)
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.project_team_members TO authenticated;
+GRANT ALL ON public.project_team_members TO service_role;
+
+ALTER TABLE public.project_team_members ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Owners manage project team members" ON public.project_team_members
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM public.projects p
+      WHERE p.id = project_team_members.project_id
+        AND p.owner_id = auth.uid()
+    )
+  ) WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.projects p
+      WHERE p.id = project_team_members.project_id
+        AND p.owner_id = auth.uid()
+    )
+  );
+
+
+-- ----------------------------------------------------------------------------
+-- 20260803141000_add_client_pin.sql
+-- ----------------------------------------------------------------------------
+ALTER TABLE public.projects
+  ADD COLUMN IF NOT EXISTS client_pin TEXT NOT NULL DEFAULT '0000';
+
+
+-- ----------------------------------------------------------------------------
+-- 20260803150000_platform_grants.sql
+-- ----------------------------------------------------------------------------
+-- Migration: Platform administration table grants for authenticated and service_role
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.purchases TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.billing_ledgers TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.subscription_history TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.impersonation_logs TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.notifications TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_module_permissions TO authenticated, service_role;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260803151000_wedding_guests.sql
+-- ----------------------------------------------------------------------------
+-- Migration: 20260803151000_wedding_guests.sql
+-- Create wedding_guests table
+CREATE TABLE IF NOT EXISTS public.wedding_guests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invitation_account_id UUID NOT NULL REFERENCES public.invitation_accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT,
+  side TEXT NOT NULL CHECK (side IN ('Bride', 'Groom', 'Both')) DEFAULT 'Bride',
+  rsvp_status TEXT NOT NULL CHECK (rsvp_status IN ('Pending', 'Going', 'Not Going', 'Maybe')) DEFAULT 'Pending',
+  food_preference TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Enable RLS
+ALTER TABLE public.wedding_guests ENABLE ROW LEVEL SECURITY;
+
+-- Allow public insert of RSVPs (required for public guest RSVP form submission)
+CREATE POLICY "Allow public insert of guests" ON public.wedding_guests 
+  FOR INSERT WITH CHECK (true);
+
+-- Allow public update of RSVPs (required for pre-invited guests updating response)
+CREATE POLICY "Allow public update of guests" ON public.wedding_guests
+  FOR UPDATE USING (true) WITH CHECK (true);
+
+-- Allow public select of guest records (required to display pre-filled name on mount)
+CREATE POLICY "Allow public select of guests" ON public.wedding_guests
+  FOR SELECT USING (true);
+
+-- Allow full access for owners of the invitation account
+CREATE POLICY "Owners manage all wedding guests" ON public.wedding_guests
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.invitation_accounts
+      WHERE invitation_accounts.id = wedding_guests.invitation_account_id
+        AND invitation_accounts.user_id = auth.uid()
+    )
+  );
+
+-- Database grants
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.wedding_guests TO authenticated, anon, service_role;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260804200000_promotions_grants.sql
+-- ----------------------------------------------------------------------------
+-- Migration: Fix RLS grants for promotions table (previously missing).
+-- The initial promotions migration enabled RLS + policies but did not GRANT
+-- table privileges to service_role / anon / authenticated, so all writes
+-- were blocked by Postgres role privileges (not RLS).
+GRANT ALL ON public.promotions TO service_role;
+GRANT SELECT ON public.promotions TO anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260804210000_bump_founder_claim.sql
+-- ----------------------------------------------------------------------------
+-- Migration: Atomic bump function for promotion claims (enforces founder_limit cap under concurrency).
+CREATE OR REPLACE FUNCTION public.bump_founder_claim(promo_slug text)
+RETURNS TABLE(current_claims int, founder_limit int, cap_reached boolean)
+LANGUAGE plpgsql SECURITY DEFINER
+AS $$
+DECLARE
+  updated_row RECORD;
+BEGIN
+  UPDATE public.promotions
+     SET current_claims = COALESCE(current_claims, 0) + 1,
+         updated_at = now()
+   WHERE slug = promo_slug
+     AND status = 'active'
+     AND COALESCE(current_claims, 0) < COALESCE(founder_limit, 999999999)
+  RETURNING promotions.current_claims, promotions.founder_limit
+    INTO updated_row;
+
+  IF FOUND THEN
+    current_claims := updated_row.current_claims;
+    founder_limit := updated_row.founder_limit;
+    cap_reached := false;
+    RETURN NEXT;
+  ELSE
+    -- Cap already reached OR promo not active — return current state, cap_reached=true.
+    SELECT promotions.current_claims, promotions.founder_limit
+      INTO current_claims, founder_limit
+      FROM public.promotions
+     WHERE slug = promo_slug;
+    cap_reached := true;
+    RETURN NEXT;
+  END IF;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.bump_founder_claim(text) TO service_role;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260807000000_grant_has_role_execute.sql
+-- ----------------------------------------------------------------------------
+-- ============================================================================
+-- Restore EXECUTE on public.has_role to authenticated.
+--
+-- 20260716183222 does:
+--     REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role)
+--       FROM PUBLIC, anon;
+--
+-- PUBLIC is what gave `authenticated` its EXECUTE, so that revoke silently
+-- removed it and nothing ever granted it back. Every other revoked function in
+-- this repo is re-granted in the same migration -- enqueue_derivative_jobs,
+-- rl_hit, rl_prune, claim_jobs -- has_role was the one that was missed.
+--
+-- 64 RLS policies call has_role(). Without EXECUTE, evaluating any of them fails
+-- with 42501 "permission denied for function has_role", and PostgREST returns
+-- 403 for the whole request. The tables involved look correctly granted, which
+-- is what makes this so hard to spot: profiles, user_roles and
+-- organization_members all have their table grants, all have their policies, and
+-- every read still fails.
+--
+-- Found on production 2026-08-07: a superadmin could sign in but every
+-- authenticated read returned 403, stranding them on /app/welcome forever.
+--
+-- anon is deliberately excluded. That revoke was intentional and anonymous
+-- traffic is served through the service-role client, which bypasses RLS.
+-- ============================================================================
+
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated, service_role;
+
+-- Verify: both should be true.
+--   select has_function_privilege('authenticated',
+--            'public.has_role(uuid, public.app_role)', 'EXECUTE') as authenticated,
+--          has_function_privilege('service_role',
+--            'public.has_role(uuid, public.app_role)', 'EXECUTE') as service_role;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260807010000_free_trial_plan.sql
+-- ----------------------------------------------------------------------------
+-- ============================================================================
+-- FREE trial plan: the expiry concept, and the limits row that defines it.
+--
+-- Two gaps this closes.
+--
+-- 1. There was no expiry concept anywhere in the schema. `organizations.plan`
+--    said which plan an org was on, but nothing said when a trial ran out, so
+--    a FREE org stayed FREE forever and "14 day trial" could not be expressed.
+--
+-- 2. `subscription_limits` has had the right columns since 20260722130000 but
+--    was read by nothing and seeded with nothing. It is now the single source
+--    of truth for plan caps, read server-side by src/lib/subscription.server.ts.
+--
+-- trial_ends_at is NULLABLE and NULL means "no trial, never expires".
+-- That is deliberate: every organization that already exists predates the trial
+-- and must not be locked out by this migration. Only orgs created from here on
+-- by a FREE signup get a timestamp. Backfilling a date onto existing rows would
+-- lock live studios out of their own data the moment this deploys.
+--
+-- A plan with no subscription_limits row is treated as unlimited by the reader,
+-- so seeding only FREE leaves CREATOR/STUDIO/PREMIUM behaving exactly as they
+-- do today. Add rows here when those plans need caps.
+-- ============================================================================
+
+ALTER TABLE public.organizations
+  ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ;
+
+COMMENT ON COLUMN public.organizations.trial_ends_at IS
+  'When a FREE trial expires. NULL means no trial and never expires. Read by assertSubscriptionActive() in src/lib/subscription.server.ts.';
+
+-- Partial index: the only query is "is this org past its trial", and the vast
+-- majority of rows are NULL.
+CREATE INDEX IF NOT EXISTS organizations_trial_ends_at_idx
+  ON public.organizations (trial_ends_at)
+  WHERE trial_ends_at IS NOT NULL;
+
+-- FREE plan caps: 1 org / 1 team member / 1 client / 1 event / 5 GB.
+-- max_invitations stays 1 as well; invitations remain pay-to-publish and are
+-- gated separately by publishInvitation(), not by this row.
+INSERT INTO public.subscription_limits (
+  plan_code,
+  max_organizations,
+  max_team_members,
+  max_clients,
+  max_events,
+  max_storage_mb,
+  max_invitations,
+  max_automation_runs,
+  max_api_requests
+) VALUES (
+  'FREE',
+  1,
+  1,
+  1,
+  1,
+  5120,
+  1,
+  0,
+  0
+)
+ON CONFLICT (plan_code) DO UPDATE SET
+  max_organizations = EXCLUDED.max_organizations,
+  max_team_members  = EXCLUDED.max_team_members,
+  max_clients       = EXCLUDED.max_clients,
+  max_events        = EXCLUDED.max_events,
+  max_storage_mb    = EXCLUDED.max_storage_mb,
+  max_invitations   = EXCLUDED.max_invitations,
+  updated_at        = now();
+
+-- Verify:
+--   select column_name, is_nullable from information_schema.columns
+--    where table_name='organizations' and column_name='trial_ends_at';
+--   -- expect: trial_ends_at | YES
+--
+--   select plan_code, max_organizations, max_team_members, max_clients,
+--          max_events, max_storage_mb
+--     from public.subscription_limits where plan_code='FREE';
+--   -- expect: FREE | 1 | 1 | 1 | 1 | 5120
+--
+--   select count(*) from public.organizations where trial_ends_at is not null;
+--   -- expect: 0 immediately after this migration
+
+
+-- ----------------------------------------------------------------------------
+-- 20260808000000_subscription_write_path.sql
+-- ----------------------------------------------------------------------------
+-- Subscription write path: close the plan-forgery hole and make the post-payment
+-- records actually persist.
+--
+-- Three defects, all verified by execution against Ryzion-dev on 2026-08-08.
+--
+-- 1. ENTITLEMENT BYPASS. `organizations` carries a FOR ALL policy for owner/admin
+--    (20260718081955). RLS has no column granularity, so the policy that lets an
+--    owner rename their workspace also lets them do this, with nothing but their
+--    own JWT and the public anon key:
+--
+--        PATCH /rest/v1/organizations?id=eq.<own-org>
+--        {"plan":"STUDIO","trial_ends_at":null}      -> 200 OK
+--
+--    permissions.ts resolves entitlements from organizations.plan, so that is a
+--    free upgrade to the top tier plus a cleared trial clock. Column-level UPDATE
+--    grants are the fix -- RLS cannot express it, and a trigger would be a second
+--    mechanism to keep in sync. plan and trial_ends_at now move only through
+--    service_role (updateSubscriptionPlan, platform-admin, seed-demo).
+--
+-- 2. BROKEN FK. subscriptions / subscription_history / billing_ledgers all key
+--    studio_id -> studios(id), but signUpUser creates an organizations row and no
+--    studios row -- only completeStudioSignup and completeGoogleStudioOnboarding
+--    do. Dev held 4 organizations and 1 studios row. Every post-payment insert for
+--    an org born of normal signup died on 23503. Backfilled, then made structural
+--    with a trigger so no future code path can reintroduce it.
+--
+-- 3. UNREADABLE SUBSCRIPTION. subscriptions has exactly one policy, superadmin-only,
+--    so a paying owner cannot read back the row describing their own plan.
+--
+-- Deploy ordering (RUNBOOK "Deploy ordering"): this migration must be applied to an
+-- environment BEFORE the code that accompanies it. The code switches the seven
+-- post-payment writes in updateSubscriptionPlan to supabaseAdmin; if the code lands
+-- first, those writes still fail RLS. If this lands first, the old code merely keeps
+-- failing exactly as it already does. Migration first is the safe order.
+
+-- ---------------------------------------------------------------------------
+-- 1. organizations: plan and trial_ends_at are no longer user-writable
+-- ---------------------------------------------------------------------------
+
+-- REVOKE drops the table-wide UPDATE; the GRANT re-adds every column except the
+-- two entitlement fields. Enumerated deliberately: a column added later is not
+-- writable by `authenticated` until it is added here. That fails closed, which is
+-- the right direction for this table.
+REVOKE UPDATE ON public.organizations FROM authenticated;
+
+GRANT UPDATE (
+  id,
+  name,
+  slug,
+  company_type,
+  status,
+  storage_provider,
+  storage_config,
+  settings,
+  created_by,
+  created_at,
+  updated_at,
+  business_type
+) ON public.organizations TO authenticated;
+
+-- service_role is unaffected by column grants (it owns/bypasses), but state it so
+-- the intent survives a future GRANT ALL audit.
+GRANT UPDATE ON public.organizations TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 2. studios: backfill, then guarantee one row per organization
+-- ---------------------------------------------------------------------------
+
+INSERT INTO public.studios (id, name, plan, status)
+SELECT o.id, o.name, COALESCE(o.plan, 'FREE'), 'active'
+FROM public.organizations o
+LEFT JOIN public.studios s ON s.id = o.id
+WHERE s.id IS NULL
+ON CONFLICT (id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.tg_organizations_ensure_studio()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  -- SECURITY DEFINER: the caller is `authenticated` during signup and has no
+  -- write access to studios (superadmin-only policy). DO NOTHING keeps this
+  -- compatible with completeStudioSignup, which writes a richer row of its own.
+  INSERT INTO public.studios (id, name, plan, status)
+  VALUES (NEW.id, NEW.name, COALESCE(NEW.plan, 'FREE'), 'active')
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS t_organizations_ensure_studio ON public.organizations;
+CREATE TRIGGER t_organizations_ensure_studio
+  AFTER INSERT ON public.organizations
+  FOR EACH ROW
+  EXECUTE FUNCTION public.tg_organizations_ensure_studio();
+
+-- ---------------------------------------------------------------------------
+-- 3. subscriptions: let an org read its own row (read-only)
+-- ---------------------------------------------------------------------------
+
+-- Deliberately SELECT only. The writes move to service_role in the accompanying
+-- code change; granting owners INSERT here would hand them the ability to forge
+-- the very record that documents what they paid.
+DROP POLICY IF EXISTS "Org members read own subscription" ON public.subscriptions;
+CREATE POLICY "Org members read own subscription" ON public.subscriptions
+  FOR SELECT TO authenticated
+  USING (
+    public.org_has_role(auth.uid(), studio_id, ARRAY['owner','admin']::public.org_role_enum[])
+  );
+
+-- ---------------------------------------------------------------------------
+-- 4. audit_events: service_role can prune (open item #4)
+-- ---------------------------------------------------------------------------
+
+-- 20260718180000 granted only SELECT, INSERT, so the table could never be cleared.
+-- DELETE goes to service_role alone -- audit stays append-only for everyone else.
+GRANT DELETE ON public.audit_events TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 5. Inoculation against the has_role revoke trap (see 20260807000000)
+-- ---------------------------------------------------------------------------
+
+-- These four are called from RLS policies across the schema and rely on the
+-- default PUBLIC EXECUTE. has_role relied on the same thing until a REVOKE ... FROM
+-- PUBLIC silently stripped `authenticated` and broke 64 policies. Grant explicitly
+-- so the same revoke cannot repeat the outage here.
+GRANT EXECUTE ON FUNCTION public.acting_uid() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_org() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_org_member(uuid, uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.org_has_role(uuid, uuid, public.org_role_enum[])
+  TO authenticated, service_role;
+
+
+-- ----------------------------------------------------------------------------
+-- 20260808100000_proposal_gst_rate.sql
+-- ----------------------------------------------------------------------------
+-- The GST rate was never stored. `crm_proposals` carried `gst_enabled` plus the three money
+-- columns, and the rate itself lived as a literal `0.18` in the proposal builder and as the
+-- string "18%" in three separate views. A studio on a different slab -- 5% and 12% are both
+-- ordinary for event services -- had no way to say so, and a proposal rendered months later
+-- would relabel itself if the literal ever changed.
+--
+-- 18 is the correct backfill, not merely a convenient default: every existing row had its
+-- gst_amount computed at 18% by the old literal, so stamping 18 on them keeps the stored
+-- amount and the stored rate consistent with each other.
+ALTER TABLE public.crm_proposals
+  ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5,2) NOT NULL DEFAULT 18;
+
+-- A percentage, not a multiplier. The builder divides by 100; storing 0.18 here would be a
+-- silent 100x error on every total, so the upper bound is deliberately 100 and not 1.
+ALTER TABLE public.crm_proposals
+  DROP CONSTRAINT IF EXISTS crm_proposals_gst_rate_range;
+ALTER TABLE public.crm_proposals
+  ADD CONSTRAINT crm_proposals_gst_rate_range CHECK (gst_rate >= 0 AND gst_rate <= 100);
+
+COMMENT ON COLUMN public.crm_proposals.gst_rate IS
+  'GST percentage applied when gst_enabled is true, e.g. 18 for 18%. Amounts stay exclusive: subtotal excludes GST, gst_amount is the tax, total_amount is their sum.';
+
+
+-- ----------------------------------------------------------------------------
+-- 20260808110000_organization_logo.sql
+-- ----------------------------------------------------------------------------
+-- Studio branding had nowhere to live. `profiles` carries the studio's business identity
+-- (studio, legal_name, gstin, website) but a profile is one person, and the client portal has
+-- to resolve branding from the *organization* a client belongs to — it has no way to know
+-- which human to ask. So the logo goes on `organizations`, next to name and slug.
+--
+-- This also gives `profiles.preferences.portal_branding` ("Show studio logo") something to
+-- switch. That toggle has shipped since the settings page was written and has never had a
+-- logo to show or hide.
+ALTER TABLE public.organizations
+  ADD COLUMN IF NOT EXISTS logo_url TEXT;
+
+COMMENT ON COLUMN public.organizations.logo_url IS
+  'Public URL of the studio logo in the ryzion-media bucket. Written only by an owner, via updateOrganizationLogo. NULL means fall back to the workspace name.';
+
+-- Deliberately NOT granted to `authenticated`.
+--
+-- 20260808000000 revoked table-wide UPDATE on organizations and re-granted an enumerated
+-- column list, precisely so that "a column added later is not writable by `authenticated`
+-- until it is added here". logo_url is such a column and it stays off that list: the only
+-- write path is updateOrganizationLogo, which runs as service_role and checks that the
+-- caller is the workspace owner.
+--
+-- An owner-only RLS policy was drafted here and removed. It would have been worse than
+-- nothing: `org admins update organizations` (20260718081955) already permits UPDATE for
+-- owner AND admin, and RLS policies are permissive — they OR together. A second policy can
+-- only widen access, never narrow it. So an "owners update organization branding" policy
+-- would enforce nothing while advertising owner-only enforcement, and the moment anyone
+-- added logo_url to the column grant, admins would be able to write it through the older
+-- policy. Owner-only lives in one place, in application code, where it is actually checked.
+
+
+-- ----------------------------------------------------------------------------
+-- 20260810000000_derivative_pipeline_unblock.sql
+-- ----------------------------------------------------------------------------
+-- The derivative pipeline has never run a single job, and not because nothing consumed the
+-- queue -- nothing ever reached the queue.
+--
+-- storage_assets.{thumb,avif}_status were created with
+--     CHECK (... IN ('pending','ready','failed','skipped'))
+-- and enqueue_derivative_jobs (20260716200501) sets them to 'queued'. So the function raises
+-- 23514 every time, the INSERT into storage_pipeline_jobs rolls back with it, and
+-- finalizeUpload -- which calls it for every image -- returns a 500 after the bytes are
+-- already in the bucket. Confirmed by executing the RPC against dev:
+--
+--     23514 | new row for relation "storage_assets" violates check constraint
+--             "storage_assets_avif_status_check"
+--
+-- That is why the bucket holds objects whose assets are still 'pending' with an empty queue.
+-- webp_status escaped it only because 20260716200501 added that column with no CHECK at all.
+
+ALTER TABLE public.storage_assets
+  DROP CONSTRAINT IF EXISTS storage_assets_thumb_status_check;
+ALTER TABLE public.storage_assets
+  DROP CONSTRAINT IF EXISTS storage_assets_avif_status_check;
+ALTER TABLE public.storage_assets
+  DROP CONSTRAINT IF EXISTS storage_assets_webp_status_check;
+
+-- One vocabulary for all three, now including the value the enqueue function actually writes.
+-- 'skipped' is kept for non-images and for formats a source cannot produce.
+ALTER TABLE public.storage_assets
+  ADD CONSTRAINT storage_assets_thumb_status_check
+  CHECK (thumb_status IN ('pending', 'queued', 'ready', 'failed', 'skipped'));
+ALTER TABLE public.storage_assets
+  ADD CONSTRAINT storage_assets_webp_status_check
+  CHECK (webp_status IN ('pending', 'queued', 'ready', 'failed', 'skipped'));
+ALTER TABLE public.storage_assets
+  ADD CONSTRAINT storage_assets_avif_status_check
+  CHECK (avif_status IN ('pending', 'queued', 'ready', 'failed', 'skipped'));
+
+-- ---------------------------------------------------------------------------
+-- Claiming jobs
+-- ---------------------------------------------------------------------------
+
+-- FOR UPDATE SKIP LOCKED so two concurrent workers -- two cron ticks overlapping, or a
+-- fire-and-forget drain racing the schedule -- cannot claim the same job. Without it the
+-- worker would re-encode the same image twice and bill two B2 uploads for one derivative.
+--
+-- Attempts are bumped on claim, not on failure: a job that crashes the worker outright never
+-- reaches the failure path, and would otherwise be retried forever.
+CREATE OR REPLACE FUNCTION public.claim_derivative_jobs(_limit INT DEFAULT 5)
+RETURNS SETOF public.storage_pipeline_jobs
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  RETURN QUERY
+  UPDATE public.storage_pipeline_jobs j
+     SET status = 'running',
+         attempts = j.attempts + 1
+   WHERE j.id IN (
+     SELECT c.id
+       FROM public.storage_pipeline_jobs c
+      WHERE c.status = 'queued'
+        AND c.attempts < 3
+      ORDER BY c.created_at
+      LIMIT GREATEST(_limit, 0)
+      FOR UPDATE SKIP LOCKED
+   )
+  RETURNING j.*;
+END; $$;
+
+-- Workers run as service_role. `authenticated` has no business claiming another tenant's
+-- jobs, and the SECURITY DEFINER body does no ownership check because it is not meant to be
+-- reachable by users at all.
+REVOKE ALL ON FUNCTION public.claim_derivative_jobs(INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_derivative_jobs(INT) TO service_role;
+
+-- Jobs that exhausted their attempts should not sit in 'running' forever if a worker died
+-- mid-flight. Anything running for over 15 minutes is considered abandoned and re-queued.
+CREATE OR REPLACE FUNCTION public.requeue_stalled_derivative_jobs()
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  _n INT;
+BEGIN
+  UPDATE public.storage_pipeline_jobs
+     SET status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'queued' END,
+         error = CASE WHEN attempts >= 3 THEN 'abandoned after 3 attempts' ELSE error END
+   WHERE status = 'running'
+     AND updated_at < now() - INTERVAL '15 minutes';
+  GET DIAGNOSTICS _n = ROW_COUNT;
+  RETURN _n;
+END; $$;
+
+REVOKE ALL ON FUNCTION public.requeue_stalled_derivative_jobs() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.requeue_stalled_derivative_jobs() TO service_role;
+
+CREATE INDEX IF NOT EXISTS storage_pipeline_jobs_claim_idx
+  ON public.storage_pipeline_jobs(status, created_at)
+  WHERE status = 'queued';
+
+
+-- ============================================================================
+-- 2 · MODULE-ACCESS TABLE GRANTS   (from 02-FIX-module-table-grants.sql)
+-- ============================================================================
+-- ============================================================================
+-- FIX 2 · Missing GRANTs on the module-access tables
+-- These 6 tables exist with correct RLS policies (superadmin-manage +
+-- user-read-own) but have NO table-level grant to any role, so every read
+-- fails with 42501. resolveUserModuleAccess() discards the error and falls
+-- back to empty maps, so EVERY module resolves to "Visible" and all plan,
+-- studio, role and superadmin gating silently no-ops.
+-- No migration in the repository covers these — platform_grants.sql grants
+-- only the six platform_administration tables.
+-- RLS still enforces access; this only restores table privileges.
+-- ============================================================================
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.plan_module_defaults     TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.studio_module_overrides  TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.role_module_overrides    TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_module_overrides    TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.manual_module_overrides  TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.module_audit_events      TO authenticated, service_role;
+
+
+-- Verify: should return 0 rows.
+-- select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+--  where n.nspname='public' and c.relkind='r'
+--    and not exists (select 1 from information_schema.role_table_grants g
+--                    where g.table_schema='public' and g.table_name=c.relname
+--                      and g.grantee in ('anon','authenticated','service_role'));
+
+
+-- ============================================================================
+-- 3 · SUPERADMIN TABLE GRANTS   (from 04-FIX-superadmin-table-grants.sql)
+-- ============================================================================
+-- ============================================================================
+-- FIX 4 · Missing GRANTs on the superadmin_tables set
+--
+-- 20260722130000_superadmin_tables.sql creates 6 tables, enables RLS and defines
+-- policies on them, but contains ZERO GRANT statements. Same defect as the
+-- module-override tables in fix 02. Without table privileges every read returns
+-- 42501 regardless of what the RLS policies allow.
+--
+-- Run this AFTER 03-APPLY-pending-migrations.sql, which creates the tables.
+-- RLS still governs row access; this only restores table privileges.
+-- ============================================================================
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.pricing_rules       TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.feature_flags       TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.subscription_limits TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.storage_plans       TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.coupon_codes        TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.usage_tracking      TO authenticated, service_role;
+
+
+-- Verify — expect 0 rows:
+-- select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+-- where n.nspname='public' and c.relkind='r'
+--   and not exists (select 1 from information_schema.role_table_grants g
+--                   where g.table_schema='public' and g.table_name=c.relname
+--                     and g.grantee in ('anon','authenticated','service_role'));
+
+
+-- ============================================================================
+-- 4 · ANONYMOUS COLUMN SCOPING   (from 01-FIX-anon-column-scope.sql)
+-- ============================================================================
+-- ============================================================================
+-- FIX 1 · Column-scope anonymous read on invitation_accounts
+-- MUST run before 20260725070000_client_password_tracking, which adds
+-- initial_password to this table. anon currently holds SELECT on ALL columns
+-- for any row where status='published', so that migration would publish
+-- plaintext passwords to logged-out visitors.
+-- Public wedding pages are served via getPublicInvitation(), which uses the
+-- service-role client, so this does not affect them.
+-- ============================================================================
+
+REVOKE SELECT ON public.invitation_accounts FROM anon;
+
+GRANT SELECT (
+  id, bride_name, groom_name, event_date,
+  slug, public_slug, website_name, slug_status,
+  story, venue_address, template_id, status, published_at
+) ON public.invitation_accounts TO anon;
+
+
+-- Verify: should list only the columns above.
+-- select column_name from information_schema.column_privileges
+--  where table_name='invitation_accounts' and grantee='anon' order by 1;
+
+
+-- ============================================================================
+-- 5 · RE-SEED PROFILES AND SUPERADMIN
+--
+-- Section 0 dropped public.profiles and public.user_roles. The logins in
+-- auth.users survived, but the AUTHORITY did not: assertSuperAdmin() calls
+-- has_role(), which reads public.user_roles. Without this section you can still
+-- sign in and every admin screen answers
+-- "Forbidden — Platform Administration access required".
+--
+-- handle_new_user() only fires on INSERT into auth.users, so it will not
+-- backfill accounts that already existed. That is what this does.
+--
+-- READ THIS BEFORE RUNNING: it grants superadmin to EVERY surviving auth user.
+-- That is correct when the project has exactly one account (production had 1).
+-- If yours has more, replace the WHERE clause with an explicit address:
+--     WHERE u.email = 'you@example.com'
+-- ============================================================================
+
+-- user_type and onboarded_at are seeded deliberately. An earlier version of this
+-- script wrote only (id, email, full_name), and the result was a superadmin who
+-- could sign in but landed on the /app/welcome "How would you like to use
+-- Ryzion?" chooser on every visit, because shell.tsx routes on user_type and the
+-- onboarding gate reads onboarded_at. Both are NULL after a rebuild since
+-- handle_new_user() never fires for accounts that already existed.
+-- STUDIO matches how a superadmin is set up on dev. current_organization_id is
+-- deliberately left NULL — dev's superadmin has none either, so no organization
+-- needs to exist for the console to work.
+INSERT INTO public.profiles (id, email, full_name, user_type, onboarded_at)
+SELECT u.id,
+       u.email,
+       COALESCE(u.raw_user_meta_data ->> 'full_name', split_part(u.email, '@', 1)),
+       'STUDIO',
+       now()
+FROM auth.users u
+ON CONFLICT (id) DO UPDATE
+  SET user_type    = COALESCE(public.profiles.user_type, EXCLUDED.user_type),
+      onboarded_at = COALESCE(public.profiles.onboarded_at, EXCLUDED.onboarded_at);
+
+INSERT INTO public.user_roles (user_id, role)
+SELECT u.id, 'superadmin'::public.app_role
+FROM auth.users u
+ON CONFLICT (user_id, role) DO NOTHING;
+
+
+-- ============================================================================
+-- 6 · CLI MIGRATION HISTORY
+--
+-- Records all 61 migrations as applied. Without this the history is empty
+-- and the next `supabase db push` tries to replay everything from scratch
+-- against the schema it just built.
+-- ============================================================================
+
+CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+  version TEXT PRIMARY KEY,
+  statements TEXT[],
+  name TEXT
+);
+
+INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES
+  ('20260716183200', '20260716183200_3c219f29-70a6-407a-8ad6-3fe72bd735b5.sql'),
+  ('20260716183222', '20260716183222_42d01eb5-2bbf-4eaf-bf2d-108eb7731da6.sql'),
+  ('20260716190934', '20260716190934_1bbdd1ab-95f5-47bd-9253-417bd2d41260.sql'),
+  ('20260716194845', '20260716194845_e6c5d3dc-dd0b-46ce-a2b2-ab76b8458493.sql'),
+  ('20260716195227', '20260716195227_3661f029-2bdf-48fb-947c-e4410bd69918.sql'),
+  ('20260716195720', '20260716195720_3511fef0-2d32-4436-8e5c-13c965727fb3.sql'),
+  ('20260716195739', '20260716195739_258054ba-3957-4bd4-bea0-a43b7461c89d.sql'),
+  ('20260716200501', '20260716200501_5f0d7f37-4523-463f-a722-e707c2620a70.sql'),
+  ('20260716200524', '20260716200524_231ef3e6-f54e-41f8-9788-fa351d9ec31e.sql'),
+  ('20260716201358', '20260716201358_cd96e052-54ae-48e1-bbde-da8331c86e7b.sql'),
+  ('20260716201856', '20260716201856_78a5af70-e591-49ea-bb6a-2cb9e3e683f3.sql'),
+  ('20260716202342', '20260716202342_fe9860f1-2c26-416b-a00b-5cd79141bb4b.sql'),
+  ('20260717001945', '20260717001945_fa596e5a-40ba-4407-b963-29733636c8fe.sql'),
+  ('20260717002314', '20260717002314_84a8a3fe-ed5d-4472-9e69-149eb86f8f3f.sql'),
+  ('20260717005624', '20260717005624_d3ad88f7-ed24-433b-a64d-8d3b802316a2.sql'),
+  ('20260717010206', '20260717010206_ecddcc0b-4372-4c34-854f-a5d8cb612965.sql'),
+  ('20260717024447', '20260717024447_0a0b0b9e-418e-4b78-ba61-5b9dbfacb906.sql'),
+  ('20260717024921', '20260717024921_bebbed65-1450-4e31-aa50-d04f26bb0674.sql'),
+  ('20260717025146', '20260717025146_afd61115-ea1d-4508-86be-62f532a55c96.sql'),
+  ('20260718081955', '20260718081955_c140cf63-261a-45a0-8935-bd26fa8deeaf.sql'),
+  ('20260718082327', '20260718082327_47bb51c2-73d6-4fee-b7e6-34c4cce7c555.sql'),
+  ('20260718082846', '20260718082846_7d82f11a-e49a-4142-a195-2e662b41bbd7.sql'),
+  ('20260718145004', '20260718145004_e3f138d7-e1a3-4515-894d-5d35c1756b43.sql'),
+  ('20260718145656', '20260718145656_520839b1-a885-4cf0-8f5b-c02db4eeafc3.sql'),
+  ('20260718152937', '20260718152937_1667e50a-d1ea-4edf-a559-2134975c6388.sql'),
+  ('20260718153545', '20260718153545_f10adf9d-555e-4dfc-b527-701326cbd7d8.sql'),
+  ('20260718153605', '20260718153605_4208e50c-66ae-4bb7-ad60-7e146a262de4.sql'),
+  ('20260718180000', '20260718180000_auth_extension.sql'),
+  ('20260719000000', '20260719000000_invitation_customers.sql'),
+  ('20260719000001', '20260719000001_fix_invitation_onboarding.sql'),
+  ('20260719183000', '20260719183000_human_friendly_urls.sql'),
+  ('20260720120000', '20260720120000_builder_document.sql'),
+  ('20260720210000', '20260720210000_platform_administration.sql'),
+  ('20260720220000', '20260720220000_module_access_engine.sql'),
+  ('20260722120000', '20260722120000_promotions_and_billing.sql'),
+  ('20260722130000', '20260722130000_superadmin_tables.sql'),
+  ('20260724210000', '20260724210000_client_workflow.sql'),
+  ('20260724230000', '20260724230000_phase1_critical_security.sql'),
+  ('20260724233000', '20260724233000_phase2_high_priority.sql'),
+  ('20260725000000', '20260725000000_phase3_medium_priority.sql'),
+  ('20260725010000', '20260725010000_business_type_engine.sql'),
+  ('20260725020000', '20260725020000_fix_company_type_constraint.sql'),
+  ('20260725030000', '20260725030000_dynamic_pricing_and_offers.sql'),
+  ('20260725040000', '20260725040000_full_pricing_cms.sql'),
+  ('20260725050000', '20260725050000_fix_impersonation.sql'),
+  ('20260725060000', '20260725060000_proposal_engine.sql'),
+  ('20260725070000', '20260725070000_client_password_tracking.sql'),
+  ('20260726080000', '20260726080000_fix_notification_insert_rls.sql'),
+  ('20260803000000', '20260803000000_create_ryzion_media_bucket.sql'),
+  ('20260803140000', '20260803140000_project_team_members.sql'),
+  ('20260803141000', '20260803141000_add_client_pin.sql'),
+  ('20260803150000', '20260803150000_platform_grants.sql'),
+  ('20260803151000', '20260803151000_wedding_guests.sql'),
+  ('20260804200000', '20260804200000_promotions_grants.sql'),
+  ('20260804210000', '20260804210000_bump_founder_claim.sql'),
+  ('20260807000000', '20260807000000_grant_has_role_execute.sql'),
+  ('20260807010000', '20260807010000_free_trial_plan.sql'),
+  ('20260808000000', '20260808000000_subscription_write_path.sql'),
+  ('20260808100000', '20260808100000_proposal_gst_rate.sql'),
+  ('20260808110000', '20260808110000_organization_logo.sql'),
+  ('20260810000000', '20260810000000_derivative_pipeline_unblock.sql')
+ON CONFLICT (version) DO NOTHING;
+
+COMMIT;
+
+-- ============================================================================
+-- VERIFY — run after COMMIT. Expect migrations=61, superadmins>=1, ungranted=0.
+-- (tables is informational — it moves whenever a migration adds one.)
+-- ============================================================================
+-- select (select count(*) from supabase_migrations.schema_migrations)      as migrations,
+--        (select count(*) from pg_tables where schemaname='public')        as tables,
+--        (select count(*) from public.user_roles where role='superadmin')  as superadmins,
+--        (select count(*) from pg_class c
+--           join pg_namespace n on n.oid=c.relnamespace
+--          where n.nspname='public' and c.relkind='r'
+--            and not exists (select 1 from information_schema.role_table_grants g
+--                            where g.table_schema='public' and g.table_name=c.relname
+--                              and g.grantee in ('anon','authenticated','service_role')))
+--                                                                          as ungranted;

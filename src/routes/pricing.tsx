@@ -4,7 +4,7 @@ import { PricingPage } from "@/components/ryzion/PricingPage";
 export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
-      { title: "Pricing & Calculator · Ryzion" },
+      { title: "Pricing & Calculator · Ryzion OS" },
       {
         name: "description",
         content:

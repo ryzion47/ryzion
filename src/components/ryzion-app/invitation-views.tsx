@@ -33,6 +33,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolvePromotion } from "@/lib/promotion";
 import { toast } from "sonner";
 import {
   getInvitationAccount,
@@ -169,7 +170,7 @@ export function WeddingRenderer({
               DRAFT PREVIEW
             </span>
             <span className="text-[10px] font-bold text-rose-400/40 tracking-wider uppercase block text-center mt-1">
-              Purchase ₹499 to Publish
+              Purchase ₹{resolvePromotion("starter", "one-time").finalPrice} to Publish
             </span>
           </div>
         </div>
@@ -242,7 +243,7 @@ export function WeddingRenderer({
       </div>
 
       <div className="py-4 text-[9px] uppercase tracking-[0.2em] opacity-40">
-        Created via Ryzion
+        Created via Ryzion OS
       </div>
     </div>
   );
@@ -359,7 +360,9 @@ export function InvitationDashboard() {
               <span
                 className={`inline-block h-2 w-2 rounded-full ${(account as any)?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
               />
-              <span className="text-lg font-semibold capitalize">{(account as any)?.status || "Draft"}</span>
+              <span className="text-lg font-semibold capitalize">
+                {(account as any)?.status || "Draft"}
+              </span>
             </div>
             {(account as any)?.status === "published" && (
               <a
@@ -367,7 +370,7 @@ export function InvitationDashboard() {
                 target="_blank"
                 className="mt-2 text-rose-400 flex items-center gap-1 hover:underline"
               >
-                <LinkIcon className="h-3 w-3" /> ryzion.app/
+                <LinkIcon className="h-3 w-3" /> ryzionos.com/
                 {(account as any)?.public_slug || (account as any)?.slug}
               </a>
             )}
@@ -434,7 +437,7 @@ export function InvitationTemplates() {
       if (tpl) {
         const currentDoc = (account as any)?.builder_document || createDocumentForAccount(account);
         const doc = applyTemplateToDocument(currentDoc, tpl, account);
-        await updateBuilder({ data: { doc } });
+        await updateBuilder({ data: { doc, invitationId: account?.id } });
       }
       await selectTemplate({ data: { templateId } });
       queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
@@ -638,7 +641,9 @@ export function InvitationGuests() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [side, setSide] = useState<"Bride" | "Groom" | "Both">("Bride");
-  const [rsvpStatus, setRsvpStatus] = useState<"Pending" | "Going" | "Not Going" | "Maybe">("Pending");
+  const [rsvpStatus, setRsvpStatus] = useState<"Pending" | "Going" | "Not Going" | "Maybe">(
+    "Pending",
+  );
   const [submitting, setSubmitting] = useState(false);
 
   async function handleAddGuest(e: React.FormEvent) {
@@ -891,7 +896,7 @@ export function InvitationRsvp() {
   }
 
   const list = guests || [];
-  
+
   // Calculate summary metrics
   const total = list.length;
   const going = list.filter((g: any) => g.rsvp_status === "Going").length;
@@ -918,23 +923,33 @@ export function InvitationRsvp() {
         {/* Analytics Card Grid */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <div className="p-4 rounded-2xl border border-white/10 bg-white/[0.02] text-center">
-            <span className="text-white/40 block text-[10px] uppercase font-bold tracking-wider">Total Invited</span>
+            <span className="text-white/40 block text-[10px] uppercase font-bold tracking-wider">
+              Total Invited
+            </span>
             <span className="text-2xl font-bold text-white mt-1 block">{total}</span>
           </div>
           <div className="p-4 rounded-2xl border border-emerald-500/10 bg-emerald-500/[0.02] text-center">
-            <span className="text-emerald-400/40 block text-[10px] uppercase font-bold tracking-wider">Attending</span>
+            <span className="text-emerald-400/40 block text-[10px] uppercase font-bold tracking-wider">
+              Attending
+            </span>
             <span className="text-2xl font-bold text-emerald-400 mt-1 block">{going}</span>
           </div>
           <div className="p-4 rounded-2xl border border-rose-500/10 bg-rose-500/[0.02] text-center">
-            <span className="text-rose-400/40 block text-[10px] uppercase font-bold tracking-wider">Declined</span>
+            <span className="text-rose-400/40 block text-[10px] uppercase font-bold tracking-wider">
+              Declined
+            </span>
             <span className="text-2xl font-bold text-rose-400 mt-1 block">{declined}</span>
           </div>
           <div className="p-4 rounded-2xl border border-amber-500/10 bg-amber-500/[0.02] text-center">
-            <span className="text-amber-400/40 block text-[10px] uppercase font-bold tracking-wider">Maybe</span>
+            <span className="text-amber-400/40 block text-[10px] uppercase font-bold tracking-wider">
+              Maybe
+            </span>
             <span className="text-2xl font-bold text-amber-400 mt-1 block">{maybe}</span>
           </div>
           <div className="p-4 rounded-2xl border border-white/5 bg-white/[0.01] text-center col-span-2 md:col-span-1">
-            <span className="text-white/30 block text-[10px] uppercase font-bold tracking-wider">Awaiting Reply</span>
+            <span className="text-white/30 block text-[10px] uppercase font-bold tracking-wider">
+              Awaiting Reply
+            </span>
             <span className="text-2xl font-bold text-white/60 mt-1 block">{pending}</span>
           </div>
         </div>
@@ -1007,7 +1022,13 @@ export function InvitationRsvp() {
                                 : "bg-white/5 text-white/40 border-white/10"
                         }`}
                       >
-                        {g.rsvp_status === "Going" ? "Joyfully yes" : g.rsvp_status === "Not Going" ? "Can't come" : g.rsvp_status === "Maybe" ? "Maybe" : "Awaiting response"}
+                        {g.rsvp_status === "Going"
+                          ? "Joyfully yes"
+                          : g.rsvp_status === "Not Going"
+                            ? "Can't come"
+                            : g.rsvp_status === "Maybe"
+                              ? "Maybe"
+                              : "Awaiting response"}
                       </span>
                     </td>
                     <td className="p-4">
@@ -1054,6 +1075,12 @@ export function InvitationPublish() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // These cards used to hard-code ₹499 and ₹899, but createInvitationOrder bills
+  // resolvePromotion(...).finalPrice — so with the founder discount live the page
+  // quoted ₹899 and charged ₹699. Read the same source the server bills from.
+  const starterPricing = resolvePromotion("starter", "one-time");
+  const premiumPricing = resolvePromotion("premium", "one-time");
+
   async function handleCheckout(planSelected: "STANDARD" | "PREMIUM") {
     setError(null);
     setLoading(true);
@@ -1069,18 +1096,21 @@ export function InvitationPublish() {
 
       const options = {
         key: (order as any).razorpayKeyId || "rzp_test_placeholder",
-        amount: order.amount * 100,
+        amount: Math.round(order.amount * 100),
         currency: "INR",
-        name: "Ryzion Event OS",
+        name: "Ryzion OS",
         description: `Wedding Website - ${planSelected} Plan`,
         order_id: order.razorpay_order_id,
         handler: async function (response: any) {
           try {
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
             await verifyPayment({
               data: {
                 orderId: order.id,
-                razorpayPaymentId: response.razorpay_payment_id || "pay_mock_123",
-                razorpaySignature: response.razorpay_signature || "signature_mock",
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
               },
             });
             setSuccess("Payment successful! You can now publish your wedding website.");
@@ -1168,7 +1198,7 @@ export function InvitationPublish() {
                   target="_blank"
                   className="block font-bold hover:underline flex items-center gap-1 mt-1 text-white"
                 >
-                  <LinkIcon className="h-4 w-4" /> ryzion.app/
+                  <LinkIcon className="h-4 w-4" /> ryzionos.com/
                   {(account as any)?.public_slug || account?.slug}
                 </a>
               </div>
@@ -1198,7 +1228,14 @@ export function InvitationPublish() {
                 >
                   <div>
                     <span className="text-xs font-bold text-white/40 uppercase block">Starter</span>
-                    <span className="text-xl font-bold text-white mt-1 block">₹499</span>
+                    <span className="text-xl font-bold text-white mt-1 block">
+                      {starterPricing.discountAmount > 0 && (
+                        <span className="text-sm font-normal text-white/30 line-through mr-2">
+                          ₹{starterPricing.originalPrice}
+                        </span>
+                      )}
+                      ₹{starterPricing.finalPrice}
+                    </span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
                       Single event website (Bride OR Groom site), basic theme, and RSVP collection.
                     </span>
@@ -1214,13 +1251,38 @@ export function InvitationPublish() {
                 >
                   <div>
                     <span className="text-xs font-bold text-white/40 uppercase block">Premium</span>
-                    <span className="text-xl font-bold text-white mt-1 block">₹899</span>
+                    <span className="text-xl font-bold text-white mt-1 block">
+                      {premiumPricing.discountAmount > 0 && (
+                        <span className="text-sm font-normal text-white/30 line-through mr-2">
+                          ₹{premiumPricing.originalPrice}
+                        </span>
+                      )}
+                      ₹{premiumPricing.finalPrice}
+                    </span>
                     <span className="text-xs text-white/50 mt-2 block leading-relaxed">
-                      Separate Bride & Groom sites, premium themes, separate URLs, and unlimited editing.
+                      Separate Bride & Groom sites, premium themes, separate URLs, and unlimited
+                      editing.
                     </span>
                   </div>
                   <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
                 </button>
+              </div>
+
+              <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-rose-300 font-semibold">
+                  <CreditCard className="h-4 w-4 text-rose-400" />
+                  <span>Direct Payment & Manual Admin Activation</span>
+                </div>
+                <p className="text-white/60 leading-relaxed">
+                  Transferred payment directly via UPI / Cash / Bank Transfer? Superadmin can verify
+                  your payment and grant instant access manually from the Superadmin Panel.
+                </p>
+                <div className="pt-1 flex items-center justify-between text-[11px] text-white/40 border-t border-white/5">
+                  <span>
+                    Direct UPI: <strong className="text-white/80">ryzion@upi</strong>
+                  </span>
+                  <span className="text-rose-400 font-medium">Instant Activation Available</span>
+                </div>
               </div>
             </div>
           ) : !isPublished ? (
@@ -1443,7 +1505,7 @@ export function InvitationProfile() {
           <label className="block">
             <span className="text-[11px] text-white/50">Wedding Website URL</span>
             <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
-              <span className="text-xs text-white/30 font-medium">ryzion.app/i/</span>
+              <span className="text-xs text-white/30 font-medium">ryzionos.com/i/</span>
               <input
                 value={slug}
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))}

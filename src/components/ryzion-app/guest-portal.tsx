@@ -46,7 +46,7 @@ export function GuestPortalPage() {
   const coupleA = invite?.couple_a ?? "Aarav";
   const coupleB = invite?.couple_b ?? "Sneha";
   const venueName = invite?.venue ?? "ITC Grand Chola";
-  const weddingDateStr = invite?.wedding_date 
+  const weddingDateStr = invite?.wedding_date
     ? new Date(invite.wedding_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })
     : "Dec 14";
   const weekdayStr = invite?.wedding_date
@@ -87,7 +87,14 @@ export function GuestPortalPage() {
           </h1>
           <p className="mx-auto mt-6 max-w-md text-sm leading-relaxed text-stone-600">
             request the honor of your presence as they begin their forever, on {weekdayStr}, the{" "}
-            {invite?.wedding_date ? new Date(invite.wedding_date).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) : "fourteenth of December, two thousand twenty-six"}.
+            {invite?.wedding_date
+              ? new Date(invite.wedding_date).toLocaleDateString("en-US", {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })
+              : "fourteenth of December, two thousand twenty-six"}
+            .
           </p>
           <div className="mt-8 grid grid-cols-3 gap-3 text-xs">
             <div className="rounded-2xl border border-white/60 bg-white/60 p-3 backdrop-blur">
@@ -204,7 +211,7 @@ export function GuestPortalPage() {
         </div>
 
         <div className="mt-8 text-center text-[11px] text-stone-500">
-          Powered by Ryzion · Made with love in India
+          Powered by Ryzion OS · Made with love in India
         </div>
       </div>
     </div>

@@ -3,7 +3,18 @@ import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
 import { Layout } from "./shell";
 import { listInvites, createInvite, updateInvite, deleteInvite } from "@/lib/invites.functions";
-import { Sparkles, Send, Eye, Copy, Plus, Trash2, Loader2, Save, ExternalLink, Lock } from "lucide-react";
+import {
+  Sparkles,
+  Send,
+  Eye,
+  Copy,
+  Plus,
+  Trash2,
+  Loader2,
+  Save,
+  ExternalLink,
+  Lock,
+} from "lucide-react";
 import { getClientLead } from "@/lib/crm.functions";
 import { toast } from "sonner";
 
@@ -168,9 +179,12 @@ export function InvitesPage() {
           <div className="flex items-start gap-3">
             <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-semibold text-white/95">Premium Invitation Features Locked</h4>
+              <h4 className="text-sm font-semibold text-white/95">
+                Premium Invitation Features Locked
+              </h4>
               <p className="text-xs text-white/50 mt-0.5">
-                Unlock self-service invitations, RSVP management, and website builder publishing for ₹999 on your Client Portal.
+                Unlock self-service invitations, RSVP management, and website builder publishing for
+                ₹999 on your Client Portal.
               </p>
             </div>
           </div>
@@ -204,7 +218,7 @@ export function InvitesPage() {
           {active && (
             <>
               <a
-                href={`https://ryzion.site/i/${active.rsvp_slug}`}
+                href={`https://ryzionos.com/i/${active.rsvp_slug}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
@@ -279,7 +293,9 @@ export function InvitesPage() {
           </div>
 
           {active && (
-            <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
+            <div
+              className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}
+            >
               <div className="mb-3 text-[11px] uppercase tracking-widest text-white/40">
                 Template
               </div>
@@ -333,7 +349,7 @@ export function InvitesPage() {
                   <div>{active.venue || "Venue TBD"}</div>
                 </div>
                 <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-black/20 px-4 py-1.5 text-[10px] tracking-widest">
-                  RSVP · ryzion.site/i/{active.rsvp_slug || "…"}
+                  RSVP · ryzionos.com/i/{active.rsvp_slug || "…"}
                 </div>
                 <div className="pointer-events-none absolute -bottom-8 -right-8 h-40 w-40 rounded-full bg-white/40 blur-3xl" />
               </motion.div>
@@ -349,7 +365,9 @@ export function InvitesPage() {
         <div className="space-y-4">
           {active ? (
             <>
-              <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
+              <div
+                className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}
+              >
                 <div className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
                   <Save className="h-3 w-3" />
                   Details
@@ -381,13 +399,18 @@ export function InvitesPage() {
                       className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none focus:border-[var(--op-brand)]/50 disabled:opacity-50"
                     />
                   </div>
-                  <Field label="Venue" value={active.venue} disabled={isLocked} onCommit={(v) => patch({ venue: v })} />
+                  <Field
+                    label="Venue"
+                    value={active.venue}
+                    disabled={isLocked}
+                    onCommit={(v) => patch({ venue: v })}
+                  />
                   <Field
                     label="RSVP slug"
                     value={active.rsvp_slug}
                     disabled={isLocked}
                     onCommit={(v) => patch({ rsvp_slug: v })}
-                    prefix="ryzion.site/i/"
+                    prefix="ryzionos.com/i/"
                   />
                   <div>
                     <label className="text-[10px] uppercase tracking-widest text-white/40">
@@ -405,7 +428,9 @@ export function InvitesPage() {
                 </div>
               </div>
 
-              <div className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}>
+              <div
+                className={`rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl ${isLocked ? "pointer-events-none opacity-50" : ""}`}
+              >
                 <div className="mb-3 flex items-center justify-between text-[11px] uppercase tracking-widest text-white/40">
                   <span>Delivery</span>
                   <span>
@@ -458,13 +483,13 @@ export function InvitesPage() {
                   preference.
                 </p>
                 <a
-                  href={`https://ryzion.site/i/${active.rsvp_slug}`}
+                  href={`https://ryzionos.com/i/${active.rsvp_slug}`}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-[#a8bcff] hover:underline"
                 >
                   <ExternalLink className="h-3 w-3" />
-                  ryzion.site/i/{active.rsvp_slug}
+                  ryzionos.com/i/{active.rsvp_slug}
                 </a>
               </div>
             </>

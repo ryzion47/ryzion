@@ -69,11 +69,43 @@ export function buildObjectKey(parts: ObjectKeyParts): string {
   if (!parts.tenantId) throw new Error("tenantId required");
   if (!parts.module) throw new Error("module required");
   if (!parts.filename) throw new Error("filename required");
-  const safe = parts.filename.replace(/[^\w.\-]/g, "_").slice(0, 200);
+  const safe = parts.filename.replace(/[^\w.-]/g, "_").slice(0, 200);
   const segments: string[] = ["tenant", parts.tenantId];
   if (parts.studioId) segments.push("studio", parts.studioId);
   segments.push(parts.module);
   if (parts.entity && parts.entityId) segments.push(parts.entity, parts.entityId);
   segments.push(safe);
   return segments.join("/");
+}
+
+/** One derivative as recorded by the worker in `storage_assets.derivatives`. */
+export type DerivativeEntry = {
+  path: string;
+  bytes?: number;
+  width?: number;
+  height?: number;
+  contentType?: string;
+};
+
+/**
+ * Pick the object key to serve for a requested variant.
+ *
+ * Falls back to the original whenever the derivative has not been rendered yet, so a gallery
+ * shows a full-size image rather than a broken one while the queue catches up.
+ *
+ * Tolerates a bare path string as well as the record the worker writes. The readers in
+ * gallery.functions and storage.functions both predated the worker and assumed the value was
+ * the path itself; handing signGet an object would have produced a nonsense key, and the two
+ * copies of that assumption were free to drift apart.
+ */
+export function resolveVariantPath(
+  originalPath: string,
+  derivatives: unknown,
+  variant: string,
+): string {
+  if (variant === "original") return originalPath;
+  const map = (derivatives ?? {}) as Record<string, string | DerivativeEntry | undefined>;
+  const entry = map[variant];
+  if (typeof entry === "string") return entry || originalPath;
+  return entry?.path || originalPath;
 }

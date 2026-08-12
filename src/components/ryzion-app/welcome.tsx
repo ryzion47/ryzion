@@ -11,24 +11,62 @@ import {
   Calendar,
   Globe,
   User,
+  ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { onboardStudio, onboardInvitation } from "@/lib/auth.functions";
+import {
+  onboardStudio,
+  onboardInvitation,
+  createGoogleStudioOnboardingOrder,
+  completeGoogleStudioOnboarding,
+  createGoogleInvitationOnboardingOrder,
+} from "@/lib/auth.functions";
+import { resolvePromotion } from "@/lib/promotion";
+import { STORAGE_TIERS } from "@/lib/pricing.config";
+import { checkSlugAvailability } from "@/lib/invitation.functions";
+import { toast } from "sonner";
 
-const BUSINESS_TYPES = [
-  { id: "photography", label: "Photography Studio" },
-  { id: "planner", label: "Wedding Planner" },
-  { id: "venue", label: "Venue / Banquet Hall" },
-  { id: "decor", label: "Decor & Production" },
-  { id: "invitation", label: "Invitations & Stationery" },
-  { id: "catering", label: "Catering Service" },
-  { id: "makeup", label: "Makeup Artist" },
+function loadRazorpay() {
+  return new Promise((resolve) => {
+    if ((window as any).Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
+/**
+ * Business types this form can create a workspace for.
+ *
+ * Must stay in step with COMPANY_TYPES in @/components/ryzion-app/onboarding —
+ * this list used to offer seven verticals, four of which the onboarding wizard
+ * then refused, and only photography is finished. `soon` entries render
+ * disabled so the roadmap is visible without being selectable.
+ */
+const BUSINESS_TYPES: { id: string; label: string; status: "ready" | "beta" | "soon" }[] = [
+  { id: "photography", label: "Photography Studio", status: "ready" },
+  { id: "planner", label: "Wedding Planner", status: "beta" },
+  { id: "videography", label: "Videography Studio", status: "beta" },
+  { id: "venue", label: "Venue / Banquet Hall", status: "soon" },
+  { id: "decor", label: "Decor & Production", status: "soon" },
+  { id: "invitation", label: "Invitations & Stationery", status: "soon" },
+  { id: "catering", label: "Catering Service", status: "soon" },
+  { id: "makeup", label: "Makeup Artist", status: "soon" },
 ];
 
 export function WelcomeSelectionPage() {
   const navigate = useNavigate();
   const executeOnboardStudio = useServerFn(onboardStudio);
   const executeOnboardInvitation = useServerFn(onboardInvitation);
+  const createOrder = useServerFn(createGoogleStudioOnboardingOrder);
+  const createInviteOrder = useServerFn(createGoogleInvitationOnboardingOrder);
+  const completeGoogleOnboarding = useServerFn(completeGoogleStudioOnboarding);
 
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -41,11 +79,91 @@ export function WelcomeSelectionPage() {
   const [studioName, setStudioName] = useState("");
   const [businessType, setBusinessType] = useState("photography");
 
+  // Pending plan/billing/storage from sign-up configuration.
+  // FREE is the default: a visitor who signed up for the trial takes no
+  // payment path, and defaulting to STUDIO here met them with a ₹13,482
+  // checkout they never agreed to.
+  const [pendingPlan, setPendingPlan] = useState<
+    "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM"
+  >("FREE");
+  const [pendingBilling, setPendingBilling] = useState<"monthly" | "yearly">("yearly");
+  const [pendingStorage, setPendingStorage] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const planVal =
+        searchParams.get("plan") || window.sessionStorage.getItem("ryzion.pending_signup_plan");
+      const billingVal =
+        searchParams.get("billing") ||
+        window.sessionStorage.getItem("ryzion.pending_signup_billing");
+      const storageVal =
+        searchParams.get("storage") ||
+        window.sessionStorage.getItem("ryzion.pending_signup_storage");
+      const studioVal =
+        searchParams.get("studio") || window.sessionStorage.getItem("ryzion.pending_signup_studio");
+
+      if (planVal) {
+        const planUpper = planVal.toUpperCase();
+        if (planUpper === "FREE") {
+          setPendingPlan("FREE");
+          setFlow("studio_form");
+        } else if (planUpper === "CREATOR" || planUpper === "STUDIO") {
+          setPendingPlan(planUpper);
+          setFlow("studio_form");
+        } else if (planUpper === "STARTER" || planUpper === "STANDARD" || planUpper === "PREMIUM") {
+          const normPlan = (planUpper === "PREMIUM" ? "PREMIUM" : "STARTER") as
+            "STARTER" | "PREMIUM";
+          setPendingPlan(normPlan);
+          setFlow("invitation_form");
+        }
+      }
+
+      if (billingVal === "monthly" || billingVal === "yearly") setPendingBilling(billingVal);
+      if (storageVal) setPendingStorage(storageVal);
+      if (studioVal) setStudioName(studioVal);
+    }
+  }, []);
+
+  // Resolve Pricing details for summary card.
+  // FREE has no pricing.config entry and resolvePromotion throws on an unknown
+  // plan id, so it must not be called on the trial path.
+  const isFreePlan = pendingPlan === "FREE";
+  const pricing = isFreePlan
+    ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
+    : resolvePromotion(
+        pendingPlan.toLowerCase(),
+        pendingPlan === "STARTER" || pendingPlan === "PREMIUM" ? "one-time" : pendingBilling,
+      );
+  const storageOpt = STORAGE_TIERS.find((s) => s.id === pendingStorage);
+  let storagePrice = 0;
+  if (storageOpt && storageOpt.priceMonthly > 0) {
+    if (pendingBilling === "yearly") {
+      storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
+    } else {
+      storagePrice = storageOpt.priceMonthly;
+    }
+  }
+  const amount = pricing.finalPrice + storagePrice;
+
   // Invitation Form States
   const [brideName, setBrideName] = useState("");
   const [groomName, setGroomName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [slug, setSlug] = useState("");
+  const [brideSlug, setBrideSlug] = useState("");
+  const [groomSlug, setGroomSlug] = useState("");
+
+  const [brideSlugStatus, setBrideSlugStatus] = useState<
+    "idle" | "checking" | "available" | "taken"
+  >("idle");
+  const [groomSlugStatus, setGroomSlugStatus] = useState<
+    "idle" | "checking" | "available" | "taken"
+  >("idle");
+  const [brideSlugError, setBrideSlugError] = useState<string | null>(null);
+  const [groomSlugError, setGroomSlugError] = useState<string | null>(null);
+
+  const checkSlugFn = useServerFn(checkSlugAvailability);
 
   /**
    * Redirect logic for already-onboarded users:
@@ -61,48 +179,48 @@ export function WelcomeSelectionPage() {
    */
   // Check if they are already onboarded, if so redirect out
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!session) {
-        navigate({ to: "/login" });
-        return;
-      }
-      try {
-        const [{ data: p }, { data: invite }, { data: roles }] = await Promise.all([
-          supabase
-            .from("profiles")
-            .select("user_type, onboarded_at")
-            .eq("id", session.user.id)
-            .maybeSingle(),
-          supabase
-            .from("invitation_accounts")
-            .select("id")
-            .eq("user_id", session.user.id)
-            .maybeSingle(),
-          supabase
-            .from("user_roles")
-            .select("role")
-            .eq("user_id", session.user.id),
-        ]);
+    supabase.auth
+      .getSession()
+      .then(async ({ data: { session } }) => {
+        if (!session) {
+          navigate({ to: "/login" });
+          return;
+        }
+        try {
+          const [{ data: p }, { data: invite }, { data: roles }] = await Promise.all([
+            supabase
+              .from("profiles")
+              .select("user_type, onboarded_at")
+              .eq("id", session.user.id)
+              .maybeSingle(),
+            supabase
+              .from("invitation_accounts")
+              .select("id")
+              .eq("user_id", session.user.id)
+              .maybeSingle(),
+            supabase.from("user_roles").select("role").eq("user_id", session.user.id),
+          ]);
 
-        const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
+          const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
-        if (isSuperadmin) {
-          navigate({ to: "/app/admin" });
-        } else if (p?.user_type === "STUDIO" && p.onboarded_at) {
-          navigate({ to: "/app" });
-        } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
-          navigate({ to: "/invitations" });
-        } else {
+          if (isSuperadmin) {
+            navigate({ to: "/app/admin" });
+          } else if (p?.user_type === "STUDIO" && p.onboarded_at) {
+            navigate({ to: "/app" });
+          } else if (p?.user_type === "INVITATION" && p.onboarded_at && invite) {
+            navigate({ to: "/invitations" });
+          } else {
+            setLoadingProfile(false);
+          }
+        } catch (err) {
+          console.error("Error checking welcome status:", err);
           setLoadingProfile(false);
         }
-      } catch (err) {
-        console.error("Error checking welcome status:", err);
-        setLoadingProfile(false);
-      }
-    }).catch((err) => {
-      console.error("Error getting auth session:", err);
-      navigate({ to: "/login" });
-    });
+      })
+      .catch((err) => {
+        console.error("Error getting auth session:", err);
+        navigate({ to: "/login" });
+      });
   }, [navigate]);
 
   async function handleStudioSubmit(e: React.FormEvent) {
@@ -110,43 +228,307 @@ export function WelcomeSelectionPage() {
     if (!studioName) return setError("Studio Name is required");
     setSubmitting(true);
     setError(null);
+
+    // FREE trial: no order, no Razorpay. onboardStudio creates the organization
+    // on plan FREE and stamps trial_ends_at server-side — the client never says
+    // which plan it gets. Without this branch a trial signup was sent to a
+    // ₹13,482 checkout and could not create a workspace at all.
+    if (isFreePlan) {
+      try {
+        await executeOnboardStudio({
+          data: { studioName: studioName.trim(), businessType },
+        });
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem("ryzion.pending_signup_plan");
+          window.sessionStorage.removeItem("ryzion.pending_signup_billing");
+          window.sessionStorage.removeItem("ryzion.pending_signup_storage");
+          window.sessionStorage.removeItem("ryzion.pending_signup_studio");
+        }
+        toast.success("Workspace created. Your 14-day free trial has started.");
+        window.location.href = "/app/onboarding";
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to create your workspace.");
+        setSubmitting(false);
+      }
+      return;
+    }
+
     try {
-      await executeOnboardStudio({
+      const rzpLoaded = await loadRazorpay();
+      if (!rzpLoaded) {
+        setSubmitting(false);
+        return setError("Failed to load Razorpay checkout script.");
+      }
+
+      const order = await createOrder({
         data: {
-          studioName,
-          businessType,
+          plan: pendingPlan,
+          billing: pendingBilling,
+          studioName: studioName.trim(),
+          storage: pendingStorage || undefined,
         },
       });
-      // Redirect to the existing Studio Wizard to complete team size, modules, plans
-      navigate({ to: "/app/onboarding" });
+
+      const options = {
+        key: order.razorpayKeyId,
+        amount: Math.round(order.amount * 100),
+        currency: "INR",
+        name: "Ryzion OS",
+        description: `${pendingPlan} Workspace Google Registration - ${pendingBilling}`,
+        order_id: order.razorpayOrderId,
+        handler: async function (response: any) {
+          try {
+            setSubmitting(true);
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
+            await completeGoogleOnboarding({
+              data: {
+                orderId: order.razorpayOrderId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+                onboardingData: {
+                  plan: pendingPlan,
+                  billing: pendingBilling,
+                  studioName: studioName.trim(),
+                  storage: pendingStorage || undefined,
+                },
+              },
+            });
+
+            // Clear sessionStorage pending items
+            if (typeof window !== "undefined") {
+              window.sessionStorage.removeItem("ryzion.pending_signup_plan");
+              window.sessionStorage.removeItem("ryzion.pending_signup_billing");
+              window.sessionStorage.removeItem("ryzion.pending_signup_storage");
+              window.sessionStorage.removeItem("ryzion.pending_signup_studio");
+            }
+
+            toast.success("Workspace created successfully! Welcome to Ryzion OS.");
+            window.location.href = "/app/onboarding";
+          } catch (err: any) {
+            setError(err.message || "Failed to complete onboarding payment.");
+            setSubmitting(false);
+          }
+        },
+        prefill: {
+          name: "",
+          email: "",
+          contact: "",
+        },
+        theme: {
+          color: "#4A5BE0",
+        },
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
+      setSubmitting(false);
     } catch (err: any) {
       setSubmitting(false);
       setError(err?.message || "Failed to onboard studio");
     }
   }
 
+  // Onboarding Form state changes
+  useEffect(() => {
+    const cleanB = brideName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "");
+    const cleanG = groomName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "");
+    if (brideName || groomName) {
+      const joiner = cleanB && cleanG ? "-" : "";
+      setSlug(`${cleanB}${joiner}${cleanG}`);
+    } else {
+      setSlug("");
+    }
+    if (cleanB) {
+      setBrideSlug(`bride-${cleanB}`);
+      setBrideSlugStatus("idle");
+      setBrideSlugError(null);
+    } else {
+      setBrideSlug("");
+    }
+    if (cleanG) {
+      setGroomSlug(`groom-${cleanG}`);
+      setGroomSlugStatus("idle");
+      setGroomSlugError(null);
+    } else {
+      setGroomSlug("");
+    }
+  }, [brideName, groomName]);
+
+  // Currently unreferenced. The URL step moved out of creation (#13) and these move with
+  // it to the publish flow (#14), which needs exactly this availability check before it can
+  // offer payment. Kept rather than deleted so that work does not rewrite them.
+  const verifyBrideSlug = async () => {
+    if (!brideSlug) return;
+    setBrideSlugStatus("checking");
+    try {
+      const res = await checkSlugFn({ data: { slug: brideSlug } });
+      if (res.available) {
+        setBrideSlugStatus("available");
+        setBrideSlugError(null);
+      } else {
+        setBrideSlugStatus("taken");
+        setBrideSlugError(res.error || "This URL is already taken.");
+      }
+    } catch {
+      setBrideSlugStatus("taken");
+      setBrideSlugError("Failed to verify URL availability.");
+    }
+  };
+
+  const verifyGroomSlug = async () => {
+    if (!groomSlug) return;
+    setGroomSlugStatus("checking");
+    try {
+      const res = await checkSlugFn({ data: { slug: groomSlug } });
+      if (res.available) {
+        setGroomSlugStatus("available");
+        setGroomSlugError(null);
+      } else {
+        setGroomSlugStatus("taken");
+        setGroomSlugError(res.error || "This URL is already taken.");
+      }
+    } catch {
+      setGroomSlugStatus("taken");
+      setGroomSlugError("Failed to verify URL availability.");
+    }
+  };
+
   async function handleInvitationSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!brideName || !groomName || !eventDate || !slug) {
-      return setError("All fields are required");
+    if (!brideName || !groomName || !eventDate) {
+      return setError("Bride, Groom and Event Date are required");
     }
     setSubmitting(true);
     setError(null);
+
     try {
-      await executeOnboardInvitation({
-        data: {
-          brideName,
-          groomName,
-          eventDate,
-          slug,
-        },
-      });
-      navigate({ to: "/invitations" });
+      if (pendingPlan === "PREMIUM") {
+        if (!brideSlug || !groomSlug) {
+          setSubmitting(false);
+          return setError("Bride and Groom website URLs are required for Pro plan");
+        }
+
+        // Double check availability
+        const brideRes = await checkSlugFn({ data: { slug: brideSlug } });
+        const groomRes = await checkSlugFn({ data: { slug: groomSlug } });
+        if (!brideRes.available) {
+          setSubmitting(false);
+          setBrideSlugStatus("taken");
+          return setError(`Bride URL is taken: ${brideRes.error || ""}`);
+        }
+        if (!groomRes.available) {
+          setSubmitting(false);
+          setGroomSlugStatus("taken");
+          return setError(`Groom URL is taken: ${groomRes.error || ""}`);
+        }
+
+        const rzpLoaded = await loadRazorpay();
+        if (!rzpLoaded) {
+          setSubmitting(false);
+          return setError("Failed to load Razorpay checkout script.");
+        }
+
+        const order = await createInviteOrder({
+          data: {
+            plan: "PREMIUM",
+          },
+        });
+
+        const options = {
+          key: order.razorpayKeyId,
+          amount: Math.round(order.amount * 100),
+          currency: "INR",
+          name: "Ryzion OS",
+          description: `Invitation Pro (Premium) Setup Onboarding`,
+          order_id: order.razorpayOrderId,
+          handler: async function (response: any) {
+            try {
+              setSubmitting(true);
+              if (!response.razorpay_payment_id || !response.razorpay_signature) {
+                throw new Error("Razorpay did not return a valid payment id / signature.");
+              }
+              await executeOnboardInvitation({
+                data: {
+                  brideName,
+                  groomName,
+                  eventDate,
+                  slug: slug || null,
+                  plan: "PREMIUM",
+                  brideSlug,
+                  groomSlug,
+                  razorpayPaymentId: response.razorpay_payment_id,
+                  razorpaySignature: response.razorpay_signature,
+                  razorpayOrderId: order.razorpayOrderId,
+                },
+              });
+
+              // Clear sessionStorage pending items
+              if (typeof window !== "undefined") {
+                window.sessionStorage.removeItem("ryzion.pending_signup_plan");
+                window.sessionStorage.removeItem("ryzion.pending_signup_billing");
+                window.sessionStorage.removeItem("ryzion.pending_signup_storage");
+                window.sessionStorage.removeItem("ryzion.pending_signup_studio");
+              }
+
+              toast.success("Welcome! Your Invitation Pro workspace is ready.");
+              navigate({ to: "/invitations" });
+            } catch (err: any) {
+              setError(err.message || "Failed to complete Pro payment onboarding.");
+              setSubmitting(false);
+            }
+          },
+          prefill: {
+            name: `${brideName} & ${groomName}`,
+            email: "",
+            contact: "",
+          },
+          theme: {
+            color: "#4A5BE0",
+          },
+        };
+
+        const rzp = new (window as any).Razorpay(options);
+        rzp.open();
+        setSubmitting(false);
+      } else {
+        // STARTER (Standard) free creation
+        await executeOnboardInvitation({
+          data: {
+            brideName,
+            groomName,
+            eventDate,
+            slug: slug || null,
+            plan: "STARTER",
+          },
+        });
+
+        // Clear sessionStorage pending items
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem("ryzion.pending_signup_plan");
+          window.sessionStorage.removeItem("ryzion.pending_signup_billing");
+          window.sessionStorage.removeItem("ryzion.pending_signup_storage");
+          window.sessionStorage.removeItem("ryzion.pending_signup_studio");
+        }
+
+        toast.success("Welcome! Your Invitation website workspace is ready.");
+        navigate({ to: "/invitations" });
+      }
     } catch (err: any) {
       setSubmitting(false);
       setError(err?.message || "Failed to create invitation");
     }
   }
+
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
+  const displayHost = host.replace("app.", "").replace("login.", "");
 
   if (loadingProfile) {
     return (
@@ -157,11 +539,11 @@ export function WelcomeSelectionPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 flex items-center justify-center p-6">
       {/* Background decoration */}
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.18),transparent)]" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.15),transparent)]" />
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.18),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.15),transparent)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]" />
       </div>
 
@@ -170,8 +552,8 @@ export function WelcomeSelectionPage() {
           <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-base font-semibold text-black mb-4">
             R
           </div>
-          <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion</h1>
-          <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion?</p>
+          <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion OS</h1>
+          <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion OS?</p>
         </div>
 
         <AnimatePresence mode="wait">
@@ -185,7 +567,7 @@ export function WelcomeSelectionPage() {
               {/* Studio Card */}
               <div className="group relative rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl flex flex-col justify-between hover:border-white/20 transition-all">
                 <div>
-                  <div className="h-12 w-12 rounded-2xl bg-[#5B7FFF]/10 flex items-center justify-center text-[#5B7FFF] mb-6">
+                  <div className="h-12 w-12 rounded-2xl bg-[#4A5BE0]/10 flex items-center justify-center text-[#737FEA] mb-6">
                     <Building2 className="h-6 w-6" />
                   </div>
                   <h3 className="text-xl font-bold tracking-tight text-white">Business / Studio</h3>
@@ -208,7 +590,9 @@ export function WelcomeSelectionPage() {
                   <div className="h-12 w-12 rounded-2xl bg-rose-500/10 flex items-center justify-center text-rose-400 mb-6">
                     <Heart className="h-6 w-6 fill-rose-400/20" />
                   </div>
-                  <h3 className="text-xl font-bold tracking-tight text-white">Bride & Groom</h3>
+                  <h3 className="text-xl font-bold tracking-tight text-white">
+                    Bride & Groom Invitation
+                  </h3>
                   <p className="mt-3 text-sm text-white/50 leading-relaxed">
                     Create a beautiful, personalized wedding invitation website, track RSVPs, maps,
                     and schedules.
@@ -240,7 +624,7 @@ export function WelcomeSelectionPage() {
 
               <label className="block">
                 <span className="text-[11px] text-white/50">Studio / Business Name</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <Building2 className="h-4 w-4 text-white/40" />
                   <input
                     value={studioName}
@@ -253,20 +637,70 @@ export function WelcomeSelectionPage() {
 
               <label className="block">
                 <span className="text-[11px] text-white/50">Business Type</span>
-                <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.02] px-2 py-1.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.02] px-2 py-1.5 focus-within:border-[#4A5BE0]/50">
                   <select
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value)}
                     className="w-full bg-transparent text-sm text-white/80 outline-none p-1.5"
                   >
                     {BUSINESS_TYPES.map((t) => (
-                      <option key={t.id} value={t.id} className="bg-[#141416]">
+                      <option
+                        key={t.id}
+                        value={t.id}
+                        disabled={t.status === "soon"}
+                        className="bg-[#141416]"
+                      >
                         {t.label}
+                        {t.status === "beta" ? " (Beta)" : ""}
+                        {t.status === "soon" ? " — Coming soon" : ""}
                       </option>
                     ))}
                   </select>
                 </div>
               </label>
+
+              {/* Plan summary. On the trial there is nothing due, so this
+                  states what the trial includes instead of a payment total. */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-xs space-y-3.5">
+                <div className="flex items-center gap-1.5 text-purple-400 font-bold uppercase tracking-wider text-[10px]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {isFreePlan ? "Your Free Trial" : "Plan Configuration & Onboarding"}
+                </div>
+
+                {isFreePlan ? (
+                  <>
+                    <div className="text-white/60 leading-relaxed">
+                      14 days free — 1 organization, 1 team member, 1 client, 1 event and 5 GB of
+                      storage. No card required.
+                    </div>
+                    <div className="flex justify-between items-baseline border-t border-white/5 pt-3 font-bold text-white text-sm">
+                      <span>Due today:</span>
+                      <span>₹0</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between items-baseline text-white/60">
+                      <span className="capitalize">
+                        {pendingPlan.toLowerCase()} Plan ({pendingBilling}):
+                      </span>
+                      <span className="font-semibold text-white">₹{pricing.finalPrice}</span>
+                    </div>
+
+                    {storageOpt && (
+                      <div className="flex justify-between items-baseline text-white/60">
+                        <span>Extra Storage ({storageOpt.size}):</span>
+                        <span className="font-semibold text-white">+ ₹{storagePrice}</span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between items-baseline border-t border-white/5 pt-3 font-bold text-white text-sm">
+                      <span>Total Amount Due:</span>
+                      <span>₹{amount}</span>
+                    </div>
+                  </>
+                )}
+              </div>
 
               {error && (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
@@ -285,9 +719,15 @@ export function WelcomeSelectionPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A5BE0] py-2.5 text-sm font-bold text-white transition hover:bg-[#4669eb] disabled:opacity-60"
                 >
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isFreePlan ? (
+                    <>Create My Workspace</>
+                  ) : (
+                    <>Pay ₹{amount} & Onboard</>
+                  )}
                 </button>
               </div>
             </motion.form>
@@ -346,20 +786,15 @@ export function WelcomeSelectionPage() {
                 </div>
               </label>
 
-              <label className="block">
-                <span className="text-[11px] text-white/50">Choose Wedding Website URL</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
-                  <span className="text-xs text-white/30 font-medium">ryzion.app/i/</span>
-                  <input
-                    value={slug}
-                    onChange={(e) =>
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))
-                    }
-                    placeholder="priya-arjun"
-                    className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                  />
-                </div>
-              </label>
+              {/* The wedding website URL used to be chosen here, before the couple had
+                  seen a template or decided to publish. It now happens at publish time,
+                  where availability is checked against what they are actually buying.
+                  slug/brideSlug/groomSlug are optional+nullable server-side, so nothing
+                  downstream needs to change. */}
+              <p className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 text-[11px] leading-relaxed text-white/40">
+                You will pick your website address when you publish — we will check it is available
+                first.
+              </p>
 
               {error && (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
@@ -380,7 +815,13 @@ export function WelcomeSelectionPage() {
                   disabled={submitting}
                   className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
                 >
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create & Continue"}
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : pendingPlan === "PREMIUM" ? (
+                    <>Pay ₹{pricing.finalPrice} & Onboard</>
+                  ) : (
+                    "Create & Continue"
+                  )}
                 </button>
               </div>
             </motion.form>

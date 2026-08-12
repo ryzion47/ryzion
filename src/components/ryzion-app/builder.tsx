@@ -193,7 +193,7 @@ export function BuilderPage() {
     mutationFn: (published: boolean) => publish({ data: { siteId: activeSite!.id, published } }),
     onSuccess: (s: any) => {
       qc.invalidateQueries({ queryKey: ["builder"] });
-      setFlash(s.published ? `Published to ${s.slug}.ryzion.site` : "Unpublished");
+      setFlash(s.published ? `Published to ${s.slug}.ryzionos.com` : "Unpublished");
       setTimeout(() => setFlash(null), 2500);
     },
   });
@@ -281,7 +281,8 @@ export function BuilderPage() {
   };
   const toggleHidden = (id: string) => {
     const n = new Set(hidden);
-    n.has(id) ? n.delete(id) : n.add(id);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
     setHidden(n);
   };
 
@@ -289,7 +290,8 @@ export function BuilderPage() {
     const h = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        e.shiftKey ? redo() : undo();
+        if (e.shiftKey) redo();
+        else undo();
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -361,7 +363,7 @@ export function BuilderPage() {
               <Smartphone className="h-4 w-4" />
             </button>
           </div>
-          <div className="text-[11px] text-white/50">{activeSite.slug}.ryzion.site · Preview</div>
+          <div className="text-[11px] text-white/50">{activeSite.slug}.ryzionos.com · Preview</div>
         </div>
         <div className="flex-1 overflow-auto bg-neutral-900 p-6">
           <div
@@ -400,7 +402,7 @@ export function BuilderPage() {
               className="w-full min-w-0 bg-transparent text-xl font-semibold tracking-tight focus:outline-none"
             />
             <p className="mt-0.5 truncate text-[11px] text-white/50">
-              {activeSite.slug}.ryzion.site ·{" "}
+              {activeSite.slug}.ryzionos.com ·{" "}
               {savedAt
                 ? `Saved ${savedAt.toLocaleTimeString()}`
                 : saveMut.isPending
@@ -1474,7 +1476,7 @@ function NewSiteEmpty({
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
                 className="flex-1 bg-transparent px-3 py-2 focus:outline-none"
               />
-              <span className="pr-3 text-white/40">.ryzion.site</span>
+              <span className="pr-3 text-white/40">.ryzionos.com</span>
             </div>
           </label>
         </div>

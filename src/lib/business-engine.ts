@@ -1,6 +1,6 @@
 /**
  * Ryzion Platform Business Type Engine & Centralized Label Registry
- * 
+ *
  * Transforms Ryzion from a single-niche app into a universal Event Business Operating System.
  */
 
@@ -48,14 +48,22 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Consultation", color: "#8B5CF6" },
       { name: "Quotation Sent", color: "#EC4899" },
       { name: "Deposit Paid", color: "#F59E0B" },
       { name: "Shoot & Deliverables", color: "#10B981", is_won: true },
       { name: "Completed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "invitations", "finance", "storage"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "invitations",
+      "finance",
+      "storage",
+    ],
   },
   planner: {
     code: "planner",
@@ -71,14 +79,23 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Planning Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Discovery Meeting", color: "#8B5CF6" },
       { name: "Proposal Sent", color: "#EC4899" },
       { name: "Vendor Allocation", color: "#F59E0B" },
       { name: "Execution", color: "#10B981", is_won: true },
       { name: "Completed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "invitations", "finance", "calendar", "tasks"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "invitations",
+      "finance",
+      "calendar",
+      "tasks",
+    ],
   },
   event_company: {
     code: "event_company",
@@ -94,14 +111,24 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Agency Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Requirements Brief", color: "#8B5CF6" },
       { name: "Master Proposal", color: "#EC4899" },
       { name: "Contract Signed", color: "#F59E0B" },
       { name: "Event Execution", color: "#10B981", is_won: true },
       { name: "Settled & Closed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "finance", "calendar", "tasks", "team", "payroll"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "finance",
+      "calendar",
+      "tasks",
+      "team",
+      "payroll",
+    ],
   },
   videography: {
     code: "videography",
@@ -117,7 +144,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Concept Meeting", color: "#8B5CF6" },
       { name: "Quote Sent", color: "#EC4899" },
       { name: "Advance Cleared", color: "#F59E0B" },
@@ -140,7 +167,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Moodboard Sent", color: "#8B5CF6" },
       { name: "Quote & 3D Render", color: "#EC4899" },
       { name: "Material Sampling", color: "#F59E0B" },
@@ -163,7 +190,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Trial Booked", color: "#8B5CF6" },
       { name: "Quote Sent", color: "#EC4899" },
       { name: "Booking Confirmed", color: "#F59E0B" },
@@ -186,7 +213,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Company Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Inventory Checked", color: "#8B5CF6" },
       { name: "Estimate Sent", color: "#EC4899" },
       { name: "Security Deposit Paid", color: "#F59E0B" },
@@ -209,7 +236,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Venue Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Site Tour Booked", color: "#8B5CF6" },
       { name: "Date Hold Applied", color: "#EC4899" },
       { name: "Contract Signed", color: "#F59E0B" },
@@ -232,14 +259,25 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Enterprise Workspace",
     },
     defaultPipeline: [
-      { name: "RFP Received", color: "#5B7FFF" },
+      { name: "RFP Received", color: "#4A5BE0" },
       { name: "Pitch Submitted", color: "#8B5CF6" },
       { name: "SLA / PO Approved", color: "#EC4899" },
       { name: "Pre-Event Planning", color: "#F59E0B" },
       { name: "Event Execution", color: "#10B981", is_won: true },
       { name: "Audit & Closed", color: "#6B7280", is_won: true },
     ],
-    defaultModules: ["crm", "events", "clients", "deliverables", "finance", "calendar", "tasks", "team", "automation", "reports"],
+    defaultModules: [
+      "crm",
+      "events",
+      "clients",
+      "deliverables",
+      "finance",
+      "calendar",
+      "tasks",
+      "team",
+      "automation",
+      "reports",
+    ],
   },
   custom: {
     code: "custom",
@@ -255,7 +293,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#5B7FFF" },
+      { name: "Inquiry", color: "#4A5BE0" },
       { name: "Qualified", color: "#8B5CF6" },
       { name: "Proposal Sent", color: "#EC4899" },
       { name: "Confirmed", color: "#10B981", is_won: true },

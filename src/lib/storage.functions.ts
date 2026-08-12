@@ -42,22 +42,53 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       _role: "superadmin",
     });
 
+    // The caller's own organization. Everything below runs as service_role, which bypasses
+    // RLS, so scoping here is the ONLY thing keeping one tenant's storage out of another's
+    // page — the assets query used to have no filter at all and returned the 100 largest
+    // assets across every organization, filenames and paths included, to any signed-in user.
+    const { data: callerProfile } = await admin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const callerOrgId: string | null = callerProfile?.current_organization_id ?? null;
+
+    const scopedAssets = admin
+      .from("storage_assets")
+      .select(
+        "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
+      )
+      .order("bytes", { ascending: false })
+      .limit(100);
+    // Superadmins are the platform view and are meant to see everything. Everyone else is
+    // pinned to their own org, and an org-less account sees nothing rather than everything.
+    if (!isSuperAdmin) {
+      scopedAssets.eq("organization_id", callerOrgId ?? "00000000-0000-0000-0000-000000000000");
+    }
+
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
-      admin.from("storage_buckets").select("id,code,name,provider,tier,region,price_per_gb_month,active").order("tier"),
       admin
-        .from("storage_assets")
-        .select(
-          "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
-        )
-        .order("bytes", { ascending: false })
-        .limit(100),
+        .from("storage_buckets")
+        .select("id,code,name,provider,tier,region,price_per_gb_month,active")
+        .order("tier"),
+      scopedAssets,
       admin.from("storage_tier_rules").select("*").eq("enabled", true),
       admin
         .from("storage_pipeline_jobs")
         .select("id,asset_id,kind,status,updated_at")
         .order("updated_at", { ascending: false })
         .limit(20),
-      admin.from("storage_usage_by_org").select("organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at").maybeSingle(),
+      // Same problem, quieter: this view has one row per organization and was read with
+      // maybeSingle() and no filter, so it returned an arbitrary org's totals (or errored
+      // once there was more than one). That is the "storage shows 10GB then corrects
+      // itself" flicker.
+      admin
+        .from("storage_usage_by_org")
+        .select(
+          "organization_id,file_count,bytes_total,image_count,video_count,document_count,last_upload_at",
+        )
+        .eq("organization_id", callerOrgId ?? "00000000-0000-0000-0000-000000000000")
+        .maybeSingle(),
     ]);
 
     let studioStorageList: Array<{
@@ -75,11 +106,23 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     }> = [];
 
     if (isSuperAdmin) {
-      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }] = await Promise.all([
-        admin.from("studios").select("*"),
-        admin.from("profiles").select("id, studio, current_organization_id, company_type, onboarded_at, recommended_plan").not("studio", "is", null),
-        admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
-      ]);
+      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }, { data: allOrgs }] =
+        await Promise.all([
+          admin.from("studios").select("*"),
+          admin
+            .from("profiles")
+            .select("id, studio, current_organization_id, company_type, onboarded_at")
+            .not("studio", "is", null),
+          admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
+          admin.from("organizations").select("id, plan"),
+        ]);
+
+      // The organization's actual plan. This used to read
+      // profiles.recommended_plan, which was only ever onboarding's suggestion
+      // and is no longer set at all — every new studio would have shown "STUDIO".
+      const orgPlanMap = new Map<string, string>(
+        (allOrgs || []).map((o: any) => [o.id, String(o.plan || "FREE").toUpperCase()]),
+      );
 
       const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
       (allAssets || []).forEach((a: any) => {
@@ -101,7 +144,8 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         const allocatedGb = Number(s.storage_gb) || 10;
         const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
         const usedGb = stats.bytes / (1024 * 1024 * 1024);
-        const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+        const usedPercent =
+          allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
 
         studioMap.set(s.name.toLowerCase(), {
           organization_id: s.id,
@@ -123,18 +167,20 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         const name = p.studio?.trim();
         if (!name) return;
         const key = p.current_organization_id || p.id;
-        const stats = orgMap.get(p.current_organization_id) || orgMap.get(p.id) || { bytes: 0, count: 0 };
+        const stats = orgMap.get(p.current_organization_id) ||
+          orgMap.get(p.id) || { bytes: 0, count: 0 };
 
         if (!studioMap.has(name.toLowerCase())) {
           const allocatedGb = 10;
           const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
           const usedGb = stats.bytes / (1024 * 1024 * 1024);
-          const usedPercent = allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
+          const usedPercent =
+            allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
 
           studioMap.set(name.toLowerCase(), {
             organization_id: key,
             name: name,
-            plan: (p.recommended_plan || "STUDIO").toUpperCase(),
+            plan: orgPlanMap.get(p.current_organization_id) || "FREE",
             allocated_gb: Number(allocatedGb.toFixed(1)),
             used_bytes: stats.bytes,
             used_gb: Number(usedGb.toFixed(3)),
@@ -164,7 +210,8 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     const allAssets = assets.data ?? [];
     const usedBytes = allAssets.reduce((sum: number, a: any) => sum + (Number(a.bytes) || 0), 0);
     const remainingBytes = Math.max(0, maxStorageBytes - usedBytes);
-    const usedPercent = maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
+    const usedPercent =
+      maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
 
     return {
       isSuperAdmin: !!isSuperAdmin,
@@ -188,7 +235,7 @@ export const listStorageOverview = createServerFn({ method: "GET" })
 
 export const requestUploadUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => uploadSchema.parse(d))
+  .validator((d) => uploadSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -312,7 +359,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
 
 export const finalizeUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -360,7 +407,9 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       asset.path.endsWith(".sh") ||
       asset.path.endsWith(".bat")
     ) {
-      throw new Response("Invalid file type: Executable files are strictly forbidden.", { status: 400 });
+      throw new Response("Invalid file type: Executable files are strictly forbidden.", {
+        status: 400,
+      });
     }
 
     const { data: updated, error: upErr } = await supabase
@@ -401,7 +450,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
 
 export const issueSignedUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -443,9 +492,8 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
       .update({ last_accessed_at: new Date().toISOString() })
       .eq("id", asset.id);
 
-    const derivatives = (asset.derivatives ?? {}) as Record<string, string | undefined>;
-    const objectPath =
-      data.variant === "original" ? asset.path : (derivatives[data.variant] ?? asset.path);
+    const { resolveVariantPath } = await import("../storage/provider");
+    const objectPath = resolveVariantPath(asset.path, asset.derivatives, data.variant);
 
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
@@ -472,7 +520,7 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
 
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -509,7 +557,7 @@ export const deleteAsset = createServerFn({ method: "POST" })
 
 export const enqueuePipeline = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: jobs, error } = await supabase.rpc("enqueue_derivative_jobs", {
@@ -538,7 +586,7 @@ export const enqueuePipeline = createServerFn({ method: "POST" })
 
 export const retierAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z.object({ assetId: z.string().uuid(), toTier: z.enum(["hot", "warm", "cold"]) }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -632,7 +680,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
           bytes: asset.bytes,
           isSelected: selectionMap.get(asset.path) ?? false,
         };
-      })
+      }),
     );
 
     return {
@@ -645,7 +693,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
 
 export const togglePhotoSelection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         photoPath: z.string(),
@@ -693,7 +741,7 @@ export const togglePhotoSelection = createServerFn({ method: "POST" })
       },
       {
         onConflict: "client_user_id,photo_url",
-      }
+      },
     );
 
     if (error) throw new Error(`Failed to toggle selection: ${error.message}`);
@@ -740,3 +788,35 @@ export const submitAlbumSelection = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Drain a slice of the derivative queue on behalf of a signed-in user.
+ *
+ * The scheduled drain (`/api/public/process-derivatives`) is the steady-state worker, but a
+ * schedule alone is not enough: Vercel's Hobby plan caps cron at once per day, so a studio
+ * would upload a gallery and see full-size originals until tomorrow. Calling this right
+ * after an upload finishes makes thumbnails appear immediately, on any plan, and leaves the
+ * cron as the safety net for anything that failed or was uploaded by another path.
+ *
+ * It drains the shared queue rather than only the caller's own jobs. That is deliberate: the
+ * work is identical to what the cron would do, the response carries nothing but counts, and
+ * the worker only ever moves an asset's bytes between paths it already owns — so processing
+ * a neighbour's job leaks nothing to the caller. Rate limited on the `upload` bucket so it
+ * cannot be used as a compute tap.
+ */
+export const processDerivativesNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ limit: z.number().int().min(1).max(12).default(6) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+
+    const { enforce } = await import("./rate-limit.server");
+    const hit = await enforce("upload", `derivatives:${userId}`);
+    if (!hit.allowed) {
+      // Not an error the UI should shout about — the cron will catch these up.
+      return { claimed: 0, ready: 0, failed: 0, skipped: 0, rateLimited: true };
+    }
+
+    const { drainDerivativeQueue } = await import("./storage/derivatives.server");
+    const result = await drainDerivativeQueue(data.limit);
+    return { ...result, rateLimited: false };
+  });

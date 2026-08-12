@@ -431,7 +431,11 @@ function StyleTab({ section }: { section: BuilderSection }) {
 
 function SiteSettings() {
   const { state, dispatch } = useBuilder();
-  const { theme, settings } = state.doc;
+  // Default here rather than optional-chaining each read below: a document can arrive
+  // without settings (see applyTemplateToDocument), and musicUrl/seoDescription/ogImageUrl/
+  // passcode are all read unguarded — seoTitle just threw first.
+  const { theme } = state.doc;
+  const settings = state.doc.settings ?? {};
   const patchTheme = (patch: Partial<typeof theme>) => dispatch({ type: "patch-theme", patch });
   const patchSettings = (patch: Partial<typeof settings>) =>
     dispatch({ type: "patch-settings", patch });

@@ -8,9 +8,7 @@ export const listAlbums = createServerFn({ method: "GET" })
     const { supabase } = context;
     const [albumsRes, assetsRes] = await Promise.all([
       supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
-      supabase
-        .from("storage_assets")
-        .select("id,album_id,entity_id,bytes,starred"),
+      supabase.from("storage_assets").select("id,album_id,entity_id,bytes,starred"),
     ]);
     const albums = albumsRes.data ?? [];
     const assets = assetsRes.data ?? [];
@@ -34,7 +32,7 @@ export const listAlbums = createServerFn({ method: "GET" })
 
 export const createAlbum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         name: z.string().min(1),
@@ -61,7 +59,7 @@ export const createAlbum = createServerFn({ method: "POST" })
 
 export const deleteAlbum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("gallery_albums").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -70,7 +68,7 @@ export const deleteAlbum = createServerFn({ method: "POST" })
 
 export const listGalleryAssets = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         albumId: z.string().uuid().nullable().optional(),
@@ -96,7 +94,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
 
 export const toggleStar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("storage_assets")
@@ -108,7 +106,7 @@ export const toggleStar = createServerFn({ method: "POST" })
 
 export const registerUploadedAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         path: z.string().min(1),
@@ -121,15 +119,53 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    // `path` is caller-supplied. Without the tenant-prefix check below, a user
+    // could register a row pointing at another tenant's object key and then get
+    // a signed URL for it via signAssetUrl, which signs asset.path with service
+    // credentials. Keys are built by buildObjectKey as `tenant/<orgId>/...`.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const organizationId = profile?.current_organization_id ?? null;
+    if (!organizationId) throw new Error("User has no active organization link.");
+
+    // Reject traversal segments before the prefix test. `startsWith` alone would
+    // accept `tenant/<myOrg>/../<otherOrg>/...`, which is a literal S3 key today
+    // (so head() rejects it) but only because no provider in the chain collapses
+    // `..`. That is the provider's property, not ours, and this boundary has
+    // already been exploited once — see QA-001. Keys from buildObjectKey never
+    // contain these segments, so nothing legitimate is refused.
+    const segments = data.path.split("/");
+    if (segments.some((s) => s === "" || s === "." || s === "..")) {
+      throw new Error("Forbidden — object key contains an invalid path segment");
+    }
+
+    const expectedPrefix = `tenant/${organizationId}/`;
+    if (!data.path.startsWith(expectedPrefix)) {
+      throw new Error("Forbidden — object key does not belong to your organization");
+    }
+
+    // Only register objects that actually landed. A failed browser-side PUT
+    // otherwise leaves a permanent row pointing at nothing, which renders as a
+    // broken tile in the gallery forever. finalizeUpload already does this.
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    const head = await provider.head(data.path);
+    if (!head) throw new Error("Upload not found in storage — the file did not finish uploading.");
+
     const { data: row, error } = await supabase
       .from("storage_assets")
       .insert({
         owner_id: userId,
+        organization_id: organizationId,
         bucket_id: null,
         path: data.path,
         original_name: data.original_name,
-        bytes: data.bytes,
-        mime: data.mime ?? "image/jpeg",
+        bytes: head.size || data.bytes,
+        mime: head.contentType ?? data.mime ?? "image/jpeg",
         album_id: data.album_id ?? null,
         tier: "hot",
       })
@@ -141,7 +177,7 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
 
 export const signAssetUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         id: z.string().uuid(),
@@ -159,9 +195,8 @@ export const signAssetUrl = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!asset) return { url: null as string | null };
 
-    const derivatives = (asset.derivatives ?? {}) as Record<string, string | undefined>;
-    const objectPath =
-      data.variant === "original" ? asset.path : (derivatives[data.variant] ?? asset.path);
+    const { resolveVariantPath } = await import("../storage/provider");
+    const objectPath = resolveVariantPath(asset.path, asset.derivatives, data.variant);
 
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
@@ -171,7 +206,7 @@ export const signAssetUrl = createServerFn({ method: "POST" })
 
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { data: asset } = await supabase

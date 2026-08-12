@@ -181,7 +181,7 @@ export function AIPage() {
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask Ryzion anything — 'summarize this week' or 'draft a follow-up to Meera'"
+                placeholder="Ask Ryzion OS anything — 'summarize this week' or 'draft a follow-up to Meera'"
                 className="flex-1 bg-transparent px-2 py-2 text-sm outline-none placeholder:text-white/30"
               />
               <button

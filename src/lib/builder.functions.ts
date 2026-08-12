@@ -27,7 +27,7 @@ export const listBuilderData = createServerFn({ method: "GET" })
 
 export const createSite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         slug: z
@@ -66,7 +66,7 @@ export const createSite = createServerFn({ method: "POST" })
 
 export const saveSite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         siteId: z.string().uuid(),
@@ -126,7 +126,7 @@ export const saveSite = createServerFn({ method: "POST" })
 
 export const listVersions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ siteId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ siteId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: rows } = await context.supabase
       .from("builder_versions")
@@ -139,7 +139,7 @@ export const listVersions = createServerFn({ method: "GET" })
 
 export const restoreVersion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ versionId: z.string().uuid() }).parse(d))
+  .validator((d) => z.object({ versionId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: v, error } = await supabase
@@ -161,7 +161,7 @@ export const restoreVersion = createServerFn({ method: "POST" })
 
 export const publishSite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ siteId: z.string().uuid(), published: z.boolean() }).parse(d))
+  .validator((d) => z.object({ siteId: z.string().uuid(), published: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: site, error } = await supabase
@@ -191,7 +191,7 @@ const AiCopySchema = z.object({
 
 export const generateAiCopy = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
+  .validator((d) =>
     z
       .object({
         siteId: z.string().uuid().optional(),

@@ -15,23 +15,23 @@ const isTest = typeof process !== "undefined" && !!process.env.VITEST;
 export default defineConfig({
   plugins: [
     !isTest &&
-    tanstackStart({
-      server: { entry: "server" },
-      importProtection: {
-        behavior: "error",
-        client: {
-          files: ["**/server/**"],
-          specifiers: ["server-only"],
+      tanstackStart({
+        server: { entry: "server" },
+        importProtection: {
+          behavior: "error",
+          client: {
+            files: ["**/server/**"],
+            specifiers: ["server-only"],
+          },
         },
-      },
-    }),
+      }),
     viteReact(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
     !isTest &&
-    nitro({
-      defaultPreset: process.env.VERCEL ? "vercel" : "cloudflare-module",
-    }),
+      nitro({
+        defaultPreset: process.env.VERCEL ? "vercel" : "cloudflare-module",
+      }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ].filter(Boolean) as any[],
   css: {
@@ -60,8 +60,9 @@ export default defineConfig({
     ],
   },
   server: {
-    host: "::",
-    port: 8080,
+    host: "0.0.0.0",
+    port: 3000,
+    allowedHosts: true,
   },
   test: {
     include: ["src/tests/**/*.test.ts"],

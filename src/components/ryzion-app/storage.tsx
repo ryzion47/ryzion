@@ -17,10 +17,7 @@ import {
   CreditCard,
   DollarSign,
 } from "lucide-react";
-import {
-  listStorageOverview,
-  issueSignedUrl,
-} from "@/lib/storage.functions";
+import { listStorageOverview, issueSignedUrl } from "@/lib/storage.functions";
 
 const fmtBytes = (b: number) => {
   if (!b) return "0 B";
@@ -61,8 +58,14 @@ export function StoragePage() {
   const studioStorageList = data?.studioStorageList ?? [];
 
   // Platform total bytes and allocated quota for superadmin
-  const platformTotalBytes = studioStorageList.reduce((acc: number, s: any) => acc + (s.used_bytes || 0), 0);
-  const platformTotalAllocatedGb = studioStorageList.reduce((acc: number, s: any) => acc + (s.allocated_gb || 0), 0);
+  const platformTotalBytes = studioStorageList.reduce(
+    (acc: number, s: any) => acc + (s.used_bytes || 0),
+    0,
+  );
+  const platformTotalAllocatedGb = studioStorageList.reduce(
+    (acc: number, s: any) => acc + (s.allocated_gb || 0),
+    0,
+  );
 
   const assets = data?.assets ?? [];
   const quota = data?.quota ?? {
@@ -91,7 +94,10 @@ export function StoragePage() {
   const monthlySavingsInr = Math.max(0, allocatedCostInr - usedCostInr);
 
   return (
-    <Layout activePath="/app/storage" breadcrumb={["Storage", isSuperAdmin ? "Platform Overview" : "Studio Storage"]}>
+    <Layout
+      activePath="/app/storage"
+      breadcrumb={["Storage", isSuperAdmin ? "Platform Overview" : "Studio Storage"]}
+    >
       <div className="mb-8 flex items-end justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -107,8 +113,8 @@ export function StoragePage() {
             {isLoading
               ? "Loading…"
               : isSuperAdmin
-              ? `${fmtBytes(platformTotalBytes)} used of ${platformTotalAllocatedGb >= 1024 ? `${(platformTotalAllocatedGb / 1024).toFixed(2)} TB` : `${platformTotalAllocatedGb.toFixed(1)} GB`} Total Allocated Quota across ${studioStorageList.length} studios`
-              : `${fmtBytes(totalBytes)} used of ${maxGb} GB Allocated · ${fmtBytes(quota.remainingBytes)} Remaining`}
+                ? `${fmtBytes(platformTotalBytes)} used of ${platformTotalAllocatedGb >= 1024 ? `${(platformTotalAllocatedGb / 1024).toFixed(2)} TB` : `${platformTotalAllocatedGb.toFixed(1)} GB`} Total Allocated Quota across ${studioStorageList.length} studios`
+                : `${fmtBytes(totalBytes)} used of ${maxGb} GB Allocated · ${fmtBytes(quota.remainingBytes)} Remaining`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -156,9 +162,7 @@ export function StoragePage() {
                 <span>Total Active Studios</span>
                 <Building2 className="h-4 w-4 text-sky-400" />
               </div>
-              <div className="text-3xl font-black text-white mt-2">
-                {studioStorageList.length}
-              </div>
+              <div className="text-3xl font-black text-white mt-2">{studioStorageList.length}</div>
               <div className="text-[11px] text-white/40 mt-1">Multi-tenant instances</div>
             </div>
 
@@ -185,7 +189,8 @@ export function StoragePage() {
                   Infrastructure Storage Billing & Cost Estimation
                 </h3>
                 <p className="text-xs text-white/40 mt-0.5">
-                  Real-time storage infrastructure cost breakdown based on object storage rates ($0.006 / GB / month)
+                  Real-time storage infrastructure cost breakdown based on object storage rates
+                  ($0.006 / GB / month)
                 </p>
               </div>
               <span className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono font-bold text-emerald-300">
@@ -206,10 +211,12 @@ export function StoragePage() {
                   <span className="text-xs text-emerald-400 font-mono">/ mo</span>
                 </div>
                 <div className="mt-1 text-[11px] text-white/50 font-mono">
-                  ${usedCostUsd < 0.01 ? usedCostUsd.toFixed(6) : usedCostUsd.toFixed(4)} USD / month
+                  ${usedCostUsd < 0.01 ? usedCostUsd.toFixed(6) : usedCostUsd.toFixed(4)} USD /
+                  month
                 </div>
                 <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
-                  SuperAdmin actual monthly infrastructure payout based strictly on stored data ({fmtBytes(platformTotalBytes)}).
+                  SuperAdmin actual monthly infrastructure payout based strictly on stored data (
+                  {fmtBytes(platformTotalBytes)}).
                 </p>
               </div>
 
@@ -228,7 +235,8 @@ export function StoragePage() {
                   ${allocatedCostUsd.toFixed(2)} USD / month
                 </div>
                 <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
-                  Projected monthly storage cost if all {studioStorageList.length} studios utilize 100% of their allocated storage quotas ({platformTotalAllocatedGb.toFixed(1)} GB).
+                  Projected monthly storage cost if all {studioStorageList.length} studios utilize
+                  100% of their allocated storage quotas ({platformTotalAllocatedGb.toFixed(1)} GB).
                 </p>
               </div>
 
@@ -244,10 +252,12 @@ export function StoragePage() {
                   <span className="text-xs text-sky-300/70 font-mono">/ mo</span>
                 </div>
                 <div className="mt-1 text-[11px] text-emerald-400 font-mono font-bold">
-                  {((monthlySavingsInr / Math.max(1, allocatedCostInr)) * 100).toFixed(1)}% Cost Efficiency
+                  {((monthlySavingsInr / Math.max(1, allocatedCostInr)) * 100).toFixed(1)}% Cost
+                  Efficiency
                 </div>
                 <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
-                  Savings achieved by paying only for active stored bytes instead of reserving unallocated quota space.
+                  Savings achieved by paying only for active stored bytes instead of reserving
+                  unallocated quota space.
                 </p>
               </div>
             </div>
@@ -293,7 +303,10 @@ export function StoragePage() {
                 </thead>
                 <tbody>
                   {studioStorageList.map((st: any, i: number) => (
-                    <tr key={st.organization_id} className="border-t border-white/5 hover:bg-white/[0.03] transition-colors">
+                    <tr
+                      key={st.organization_id}
+                      className="border-t border-white/5 hover:bg-white/[0.03] transition-colors"
+                    >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="h-8 w-8 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center font-bold text-xs text-sky-400">
@@ -312,7 +325,9 @@ export function StoragePage() {
                           {st.plan}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-white/70 font-mono text-xs">{st.allocated_gb} GB</td>
+                      <td className="px-6 py-4 text-white/70 font-mono text-xs">
+                        {st.allocated_gb} GB
+                      </td>
                       <td className="px-6 py-4 font-mono text-xs font-bold text-emerald-400">
                         {fmtBytes(st.used_bytes)}
                       </td>
@@ -324,16 +339,20 @@ export function StoragePage() {
                                 st.used_percent > 90
                                   ? "bg-rose-500"
                                   : st.used_percent > 75
-                                  ? "bg-amber-400"
-                                  : "bg-emerald-400"
+                                    ? "bg-amber-400"
+                                    : "bg-emerald-400"
                               }`}
                               style={{ width: `${Math.max(2, st.used_percent)}%` }}
                             />
                           </div>
-                          <span className="text-xs font-mono text-white/60">{st.used_percent}%</span>
+                          <span className="text-xs font-mono text-white/60">
+                            {st.used_percent}%
+                          </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-white/60 text-xs font-mono">{st.asset_count} files</td>
+                      <td className="px-6 py-4 text-white/60 text-xs font-mono">
+                        {st.asset_count} files
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -348,9 +367,12 @@ export function StoragePage() {
           {quota.isZeroPlan && (
             <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-rose-200 flex items-center justify-between">
               <div>
-                <h4 className="font-bold text-sm text-rose-300">No Active Storage Plan (0 GB Allocated)</h4>
+                <h4 className="font-bold text-sm text-rose-300">
+                  No Active Storage Plan (0 GB Allocated)
+                </h4>
                 <p className="text-xs text-rose-200/70 mt-0.5">
-                  Your studio currently has 0 GB storage. Uploading images or media is disabled until you add a storage plan.
+                  Your studio currently has 0 GB storage. Uploading images or media is disabled
+                  until you add a storage plan.
                 </p>
               </div>
               <button className="rounded-xl bg-rose-500 text-white font-bold text-xs px-4 py-2 hover:bg-rose-600 transition-colors shadow-lg">
@@ -364,7 +386,8 @@ export function StoragePage() {
               <div>
                 <h4 className="font-bold text-sm text-amber-300">Storage Quota Full (100% Used)</h4>
                 <p className="text-xs text-amber-200/70 mt-0.5">
-                  Your studio has reached its maximum storage limit of {maxGb} GB. Upgrade your storage plan to continue uploading.
+                  Your studio has reached its maximum storage limit of {maxGb} GB. Upgrade your
+                  storage plan to continue uploading.
                 </p>
               </div>
               <button className="rounded-xl bg-amber-500 text-black font-bold text-xs px-4 py-2 hover:bg-amber-400 transition-colors shadow-lg">
@@ -381,26 +404,28 @@ export function StoragePage() {
               className="relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl"
             >
               <div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-gradient-to-br from-amber-300 to-orange-400 opacity-20 blur-3xl" />
-              
+
               <div className="relative flex items-start justify-between">
                 <div>
                   <div className="flex items-center gap-2 text-sm font-medium text-white">
                     <Cloud className="h-4 w-4 text-amber-400" />
-                    Ryzion Cloud Storage
+                    Ryzion OS Cloud Storage
                   </div>
                   <div className="mt-0.5 text-[11px] text-white/40">
                     Primary Studio Storage Quota (Galleries, Client Portals & Media)
                   </div>
                 </div>
-                
+
                 <div className="flex items-center gap-2">
-                  <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
-                    quota.isZeroPlan
-                      ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                      : quota.isFull
-                      ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-                      : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-                  }`}>
+                  <span
+                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                      quota.isZeroPlan
+                        ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                        : quota.isFull
+                          ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                          : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                    }`}
+                  >
                     {quota.isZeroPlan ? "No Storage Plan" : `${quota.usedPercent}% Used`}
                   </span>
                 </div>
@@ -408,7 +433,9 @@ export function StoragePage() {
 
               <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6 border-y border-white/5 py-4 my-4">
                 <div>
-                  <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">Allocated Storage</span>
+                  <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">
+                    Allocated Storage
+                  </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
                     <span className="text-3xl font-black text-white">{maxGb}</span>
                     <span className="text-sm text-white/40">GB</span>
@@ -417,23 +444,33 @@ export function StoragePage() {
                 </div>
 
                 <div>
-                  <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">Used Storage</span>
+                  <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">
+                    Used Storage
+                  </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
                     <span className="text-3xl font-black text-amber-300">{usedGb}</span>
                     <span className="text-sm text-white/40">GB</span>
                   </div>
-                  <span className="text-[11px] text-white/40">{fmtBytes(totalBytes)} across {assets.length} files</span>
+                  <span className="text-[11px] text-white/40">
+                    {fmtBytes(totalBytes)} across {assets.length} files
+                  </span>
                 </div>
 
                 <div>
-                  <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">Remaining Storage</span>
+                  <span className="text-[11px] text-white/40 uppercase tracking-wider font-semibold">
+                    Remaining Storage
+                  </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className={`text-3xl font-black ${quota.remainingBytes > 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                    <span
+                      className={`text-3xl font-black ${quota.remainingBytes > 0 ? "text-emerald-400" : "text-rose-400"}`}
+                    >
                       {remainingGb}
                     </span>
                     <span className="text-sm text-white/40">GB</span>
                   </div>
-                  <span className="text-[11px] text-white/40">{fmtBytes(quota.remainingBytes)} available</span>
+                  <span className="text-[11px] text-white/40">
+                    {fmtBytes(quota.remainingBytes)} available
+                  </span>
                 </div>
               </div>
 
@@ -451,8 +488,8 @@ export function StoragePage() {
                       quota.isZeroPlan || quota.isFull
                         ? "from-rose-500 to-red-600"
                         : quota.usedPercent > 80
-                        ? "from-amber-400 to-orange-500"
-                        : "from-emerald-400 to-teal-400"
+                          ? "from-amber-400 to-orange-500"
+                          : "from-emerald-400 to-teal-400"
                     }`}
                   />
                 </div>
@@ -501,7 +538,10 @@ export function StoragePage() {
                       })
                     : "—";
                   return (
-                    <tr key={a.id} className="border-t border-white/5 hover:bg-white/[0.03] transition-colors">
+                    <tr
+                      key={a.id}
+                      className="border-t border-white/5 hover:bg-white/[0.03] transition-colors"
+                    >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="h-8 w-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center">
@@ -512,7 +552,9 @@ export function StoragePage() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-white/70 font-mono text-xs">{fmtBytes(Number(a.bytes))}</td>
+                      <td className="px-6 py-4 text-white/70 font-mono text-xs">
+                        {fmtBytes(Number(a.bytes))}
+                      </td>
                       <td className="px-6 py-4">
                         <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-white/70 capitalize">
                           {a.module || "gallery"}

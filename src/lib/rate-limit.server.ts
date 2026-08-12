@@ -238,7 +238,6 @@ export async function logSecurityEvent(input: {
       detail: (input.detail ?? {}) as never,
     });
   } catch (e) {
-    // eslint-disable-next-line no-console
     console.warn("[security-events] insert failed:", (e as Error).message);
   }
 }

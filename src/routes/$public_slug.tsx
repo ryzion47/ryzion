@@ -4,17 +4,21 @@ import { useQuery } from "@tanstack/react-query";
 import { getPublicInvitation } from "@/lib/invitation.functions";
 import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
-import { WEBSITE_TEMPLATES, instantiateTemplate } from "@/lib/builder-types";
+import {
+  WEBSITE_TEMPLATES,
+  instantiateTemplate,
+  syncDocumentWithAccount,
+} from "@/lib/builder-types";
 import { Heart, ArrowRight } from "lucide-react";
-import { getHostname, detectDomainContext, getDomainUrl } from "../lib/domain";
+import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
 export const Route = createFileRoute("/$public_slug")({
-  beforeLoad: ({ params }) => {
-    const host = getHostname();
-    const context = detectDomainContext(host);
+  beforeLoad: ({ params, context }) => {
+    const host = getHostname(context?.host);
+    const domainContext = detectDomainContext(host);
 
-    if (context === "marketing" && host !== "localhost" && host !== "127.0.0.1" && !host.endsWith(".vercel.app")) {
-      const eventUrl = getDomainUrl("event");
+    if (shouldUseSubdomains(host) && domainContext === "marketing") {
+      const eventUrl = getDomainUrl("event", host);
       if (typeof window !== "undefined") {
         window.location.href = `${eventUrl}/${params.public_slug}`;
       } else {
@@ -24,10 +28,10 @@ export const Route = createFileRoute("/$public_slug")({
   },
   head: ({ params }) => ({
     meta: [
-      { title: `${params.public_slug} — Wedding Invitation | Ryzion` },
+      { title: `${params.public_slug} — Wedding Invitation | Ryzion OS` },
       {
         name: "description",
-        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion.`,
+        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion OS.`,
       },
       {
         property: "og:title",
@@ -35,7 +39,7 @@ export const Route = createFileRoute("/$public_slug")({
       },
       {
         property: "og:description",
-        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion.`,
+        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion OS.`,
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -104,7 +108,7 @@ function PublicWeddingPage() {
               to="/"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
             >
-              Go to Ryzion <ArrowRight className="h-4 w-4" />
+              Go to Ryzion OS <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -130,7 +134,7 @@ function PublicWeddingPage() {
               to="/"
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-white/5"
             >
-              Visit Ryzion
+              Visit Ryzion OS
             </Link>
           </div>
         </div>
@@ -139,21 +143,30 @@ function PublicWeddingPage() {
   }
 
   // Load and unwrap builder document details
-  let doc = account.builder_document;
+  let doc = account.builder_document as any;
   if (!doc || !doc.sections || doc.sections.length === 0) {
     const tplId = account.template_id || "classic";
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId) || WEBSITE_TEMPLATES[0];
     doc = instantiateTemplate(tpl!);
   }
 
+  // Ensure user saved names (Bride, Groom, Event Date, Venue) are synced to doc HERO & COUPLE sections
+  doc = syncDocumentWithAccount(doc, account);
+
+  const docData = account.builder_document as any;
+  const isGroomSlug = docData?.groom_slug && docData.groom_slug === public_slug;
+  const isBrideSlug = docData?.bride_slug && docData.bride_slug === public_slug;
+  const viewType = isGroomSlug ? "groom" : isBrideSlug ? "bride" : "combined";
+
   return (
-    <SiteShell document={doc} className="min-h-dvh">
+    <SiteShell document={doc} className="min-h-dvh" viewType={viewType}>
       <main>
         <SectionList
           sections={doc.sections}
           theme={doc.theme}
           slug={public_slug}
-          whiteLabelEnabled={doc.settings.whiteLabelEnabled}
+          whiteLabelEnabled={doc.settings?.whiteLabelEnabled}
+          viewType={viewType}
         />
       </main>
     </SiteShell>

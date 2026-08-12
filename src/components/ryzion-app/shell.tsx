@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef, Component, type ReactNode } from 
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
+import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
 import { OperatorThemeScope, useOperatorTheme } from "@/components/ryzion-app/theme-scope";
 import {
   ModuleRegistryProvider,
@@ -11,11 +12,21 @@ import {
   type BusinessType,
 } from "@/components/ryzion-app/modules";
 
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
+import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
+import { getContactEmail } from "@/lib/env";
 import { useOrganizations } from "@/lib/org";
 import { getBusinessLabels } from "@/lib/business-engine";
 import { toast } from "sonner";
-import { detectDomainContext, getHostname } from "../../lib/domain";
+import {
+  detectDomainContext,
+  getHostname,
+  getDomainUrl,
+  isSubdomainEnvironment,
+  shouldUseSubdomains,
+} from "../../lib/domain";
 import {
   Users,
   Briefcase,
@@ -46,6 +57,7 @@ import {
   Rocket,
   UserCog,
   Loader2,
+  Lock,
 } from "lucide-react";
 
 // Global cache for session user data to avoid redundant API queries and loading states on page transitions
@@ -59,6 +71,17 @@ export function clearSessionUserCache() {
   cachedLoading = true;
   isFetchingSession = false;
   cacheCallbacks.forEach((cb) => cb({ user: null, loading: true }));
+}
+
+export async function performSignOutRedirect(navigate: any) {
+  clearSessionUserCache();
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
+  if (shouldUseSubdomains(host)) {
+    window.location.href = `${getDomainUrl("login", host)}/logout`;
+  } else {
+    await supabase.auth.signOut();
+    navigate({ to: "/login" });
+  }
 }
 
 export function useSessionUser() {
@@ -97,7 +120,9 @@ export function useSessionUser() {
         const [{ data: profile }, { data: roles }] = await Promise.all([
           supabase
             .from("profiles")
-            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id")
+            .select(
+              "id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id",
+            )
             .eq("id", authUser.id)
             .maybeSingle(),
           supabase.from("user_roles").select("role").eq("user_id", authUser.id),
@@ -118,7 +143,9 @@ export function useSessionUser() {
         if (impersonatedEmail) {
           const { data: impProfile } = await supabase
             .from("profiles")
-            .select("id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id")
+            .select(
+              "id,full_name,email,user_type,company_type,disabled_modules,studio,current_organization_id",
+            )
             .eq("email", impersonatedEmail)
             .maybeSingle();
 
@@ -141,14 +168,20 @@ export function useSessionUser() {
 
             let impPlan = "FREE";
             let impOrgName = null;
+            let impOrgCreatedAt = null;
+            let impOrgSettings = null;
+            let impOrgTrialEndsAt = null;
             if (impProfile.current_organization_id) {
               const { data: org } = await supabase
                 .from("organizations")
-                .select("name, plan")
+                .select("name, plan, created_at, settings, trial_ends_at")
                 .eq("id", impProfile.current_organization_id)
                 .maybeSingle();
               if (org?.plan) impPlan = org.plan;
               if (org?.name) impOrgName = org.name;
+              if (org?.created_at) impOrgCreatedAt = org.created_at;
+              if (org?.settings) impOrgSettings = org.settings;
+              impOrgTrialEndsAt = org?.trial_ends_at ?? null;
             }
 
             cachedUser = {
@@ -165,6 +198,9 @@ export function useSessionUser() {
               studio: impProfile.studio || null,
               plan: impPlan,
               organization_name: impOrgName,
+              org_created_at: impOrgCreatedAt,
+              org_settings: impOrgSettings,
+              org_trial_ends_at: impOrgTrialEndsAt,
             };
             cachedLoading = false;
             cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -183,14 +219,20 @@ export function useSessionUser() {
 
         let userPlan = "FREE";
         let userOrgName = null;
+        let userOrgCreatedAt = null;
+        let userOrgSettings = null;
+        let userOrgTrialEndsAt = null;
         if (profile?.current_organization_id) {
           const { data: org } = await supabase
             .from("organizations")
-            .select("name, plan")
+            .select("name, plan, created_at, settings, trial_ends_at")
             .eq("id", profile.current_organization_id)
             .maybeSingle();
           if (org?.plan) userPlan = org.plan;
           if (org?.name) userOrgName = org.name;
+          if (org?.created_at) userOrgCreatedAt = org.created_at;
+          if (org?.settings) userOrgSettings = org.settings;
+          userOrgTrialEndsAt = org?.trial_ends_at ?? null;
         }
 
         cachedUser = {
@@ -207,6 +249,9 @@ export function useSessionUser() {
           studio: profile?.studio || null,
           plan: userPlan,
           organization_name: userOrgName,
+          org_created_at: userOrgCreatedAt,
+          org_settings: userOrgSettings,
+          org_trial_ends_at: userOrgTrialEndsAt,
         };
         cachedLoading = false;
         cacheCallbacks.forEach((cb) => cb({ user: cachedUser, loading: false }));
@@ -274,7 +319,8 @@ function TopBanner() {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("ryzion.impersonating_user");
       window.dispatchEvent(new Event("ryzion:impersonation_changed"));
-      window.location.href = "/app/admin";
+      const host = window.location.hostname;
+      window.location.href = `${getDomainUrl("app", host)}/app/admin`;
     }
   };
 
@@ -351,6 +397,15 @@ export function Layout({
 }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [dark, setDarkState] = useState(true);
+  // Checkout for the trial-expired paywall below. A suspended workspace replaces the whole
+  // shell, so the user cannot reach Settings to pay -- the paywall has to offer it directly,
+  // or the only way out is emailing sales.
+  const [checkoutPlan, setCheckoutPlan] = useState<PlanCode | null>(null);
+  // #16: the paywall used to hardcode yearly, so a user who wanted to pay monthly had no
+  // way to say so and was charged the annual amount.
+  const [checkoutBilling, setCheckoutBilling] = useState<"monthly" | "yearly">("yearly");
+  const createUpgradeOrder = useServerFn(createSubscriptionUpgradeOrder);
+  const verifyUpgrade = useServerFn(updateSubscriptionPlan);
   useEffect(() => {
     const s = typeof window !== "undefined" ? window.localStorage.getItem("ryzion.op.theme") : null;
     if (s === "light") setDarkState(false);
@@ -372,14 +427,24 @@ export function Layout({
   const navigate = useNavigate();
 
   useEffect(() => {
+    const redirectToLogin = () => {
+      const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
+      if (shouldUseSubdomains(host)) {
+        const loginUrl = getDomainUrl("login", host);
+        window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
+      } else {
+        navigate({ to: "/login" });
+      }
+    };
+
     supabase.auth.getSession().then(({ data }) => {
       setAuthed(!!data.session);
       setAuthChecked(true);
-      if (!data.session) navigate({ to: "/login" });
+      if (!data.session) redirectToLogin();
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setAuthed(!!session);
-      if (!session) navigate({ to: "/login" });
+      if (event === "SIGNED_OUT") redirectToLogin();
     });
     return () => sub.subscription.unsubscribe();
   }, [navigate]);
@@ -402,32 +467,33 @@ export function Layout({
     if (!user) return;
 
     // Subdomain Role-Based Enforcement Redirects
-    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
     const context = detectDomainContext(host);
-    const isLocal = host === "localhost" || host === "127.0.0.1";
-
-    if (!isLocal && !host.endsWith(".vercel.app")) {
+    if (shouldUseSubdomains(host)) {
       if (user.role === "superadmin") {
         if (context !== "app") {
-          window.location.href = "https://app.ryzion.site/app/admin";
+          window.location.href = `${getDomainUrl("app", host)}/app/admin`;
           return;
         }
       } else if (user.user_type === "STUDIO") {
         if (context !== "studio") {
-          window.location.href = "https://studio.ryzion.site/app";
+          window.location.href = `${getDomainUrl("studio", host)}/app`;
           return;
         }
       } else if (user.user_type === "INVITATION") {
         (async () => {
-          const { data: orgs } = await supabase.from("organization_members").select("role").eq("user_id", user.id);
+          const { data: orgs } = await supabase
+            .from("organization_members")
+            .select("role")
+            .eq("user_id", user.id);
           const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
           if (isClientRole) {
             if (context !== "client") {
-              window.location.href = "https://client.ryzion.site/invitations";
+              window.location.href = `${getDomainUrl("client", host)}/invitations`;
             }
           } else {
             if (context !== "invitation") {
-              window.location.href = "https://invitation.ryzion.site/invitations";
+              window.location.href = `${getDomainUrl("invitation", host)}/invitations`;
             }
           }
         })();
@@ -487,6 +553,28 @@ export function Layout({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const isInvitationPaid =
+    (user as any)?.invitation_account?.payment_status === "paid" ||
+    (user as any)?.payment_status === "paid" ||
+    (user as any)?.invitation_payment_status === "paid";
+  const isPaid = user?.org_settings?.is_paid === true || isInvitationPaid;
+  const isSuperadmin = user?.role === "superadmin";
+  // Presentation only. The server decides — assertSubscriptionActive() in the
+  // auth middleware refuses every workspace function once the trial elapses,
+  // whatever this computes. This previously invented its own 15-day window from
+  // org_created_at, which disagreed with the real trial and defaulted to "15
+  // days remaining" for organizations that had none.
+  const trialEndsAtTime = user?.org_trial_ends_at
+    ? new Date(user.org_trial_ends_at).getTime()
+    : null;
+  const msRemaining = trialEndsAtTime === null ? null : trialEndsAtTime - Date.now();
+  // No trial_ends_at means no trial — grandfathered orgs are never in trial mode
+  // and never expired, matching the server.
+  const isTrialActive = msRemaining !== null && msRemaining > 0;
+  const daysRemaining = msRemaining === null ? 0 : Math.max(0, Math.ceil(msRemaining / 86_400_000));
+  const isTrialExpired = msRemaining !== null && msRemaining <= 0;
+  const isExpired = !isPaid && !isSuperadmin && isTrialExpired && !path.startsWith("/invitations");
+
   if (!authChecked || !authed || loading || !user || isRedirecting) {
     return (
       <div className="min-h-screen grid place-items-center bg-[var(--op-bg)] text-white/40 text-sm">
@@ -494,6 +582,31 @@ export function Layout({
       </div>
     );
   }
+
+  const beginCheckout = (plan: PlanCode) => {
+    setCheckoutPlan(plan);
+    void startPlanCheckout({
+      plan,
+      billing: checkoutBilling,
+      createOrder: createUpgradeOrder,
+      verifyPayment: verifyUpgrade,
+      prefill: { name: user?.full_name, email: user?.email },
+      onSuccess: () => {
+        toast.success("Payment confirmed. Restoring your workspace…");
+        // getSubscriptionState caches for 30s, and the paywall is decided during render, so
+        // a reload is the honest way to drop it rather than faking local state.
+        setTimeout(() => window.location.reload(), 1200);
+      },
+      onError: (message) => toast.error(message),
+      onFinally: () => setCheckoutPlan(null),
+    });
+  };
+
+  // The company mailbox, which lives on the apex — deriving it from
+  // VITE_BASE_DOMAIN would give an address on dev.ryzionos.com. This used to be
+  // sales@, a role address with no mailbox behind it, on the one screen where a
+  // customer is actively trying to pay us.
+  const salesAddress = getContactEmail();
 
   const isBuilderPath = path === "/invitations/builder";
 
@@ -512,6 +625,110 @@ export function Layout({
       </ErrorBoundary>
     );
   }
+
+  if (isExpired) {
+    return (
+      <ErrorBoundary>
+        <OperatorThemeScope>
+          <ModuleRegistryProvider user={user}>
+            <div className={dark ? "dark" : ""}>
+              <div className="min-h-screen bg-[var(--op-bg)] text-[var(--op-fg)] antialiased flex">
+                <Sidebar activePath={activePath} />
+                <div className="flex-1 min-h-screen grid place-items-center bg-[#0a0a0b]/90 p-8 backdrop-blur-3xl">
+                  <div className="max-w-md w-full text-center space-y-6">
+                    <div className="mx-auto h-16 w-16 rounded-full bg-rose-500/10 flex items-center justify-center border border-rose-500/20 text-rose-400">
+                      <Clock className="h-8 w-8 animate-pulse" />
+                    </div>
+                    <div className="space-y-2">
+                      <span className="text-[10px] font-bold tracking-widest text-rose-400 uppercase">
+                        Trial Limit Reached
+                      </span>
+                      <h2 className="text-3xl font-semibold tracking-tight text-white font-display">
+                        Workspace Suspended
+                      </h2>
+                      <p className="text-sm text-white/50 leading-relaxed">
+                        Your free trial has expired. Choose a plan below to restore access — your
+                        data is untouched and comes back the moment payment clears.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <div className="mx-auto mb-1 inline-flex rounded-xl border border-white/10 bg-white/[0.03] p-1">
+                        {(["monthly", "yearly"] as const).map((period) => (
+                          <button
+                            key={period}
+                            onClick={() => setCheckoutBilling(period)}
+                            disabled={checkoutPlan !== null}
+                            className={`rounded-lg px-4 py-1.5 text-[11px] font-bold capitalize transition disabled:opacity-50 ${
+                              checkoutBilling === period
+                                ? "bg-white text-black"
+                                : "text-white/50 hover:text-white/80"
+                            }`}
+                          >
+                            {period}
+                            {period === "yearly" ? " · save 20%" : ""}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        onClick={() => beginCheckout("CREATOR")}
+                        disabled={checkoutPlan !== null}
+                        className="w-full rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 disabled:cursor-wait text-black py-3.5 text-xs font-bold shadow-lg transition-all"
+                      >
+                        {checkoutPlan === "CREATOR" ? "Opening checkout…" : "Upgrade to Creator"}
+                      </button>
+                      <button
+                        onClick={() => beginCheckout("STUDIO")}
+                        disabled={checkoutPlan !== null}
+                        className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-50 disabled:cursor-wait py-3.5 text-xs font-bold text-rose-200 transition-all"
+                      >
+                        {checkoutPlan === "STUDIO" ? "Opening checkout…" : "Upgrade to Studio"}
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await performSignOutRedirect(navigate);
+                        }}
+                        className="w-full rounded-xl border border-white/10 hover:bg-white/5 py-3.5 text-xs font-bold text-white transition-all"
+                      >
+                        Sign Out
+                      </button>
+                      <a
+                        href={`mailto:${salesAddress}?subject=Ryzion OS workspace activation - ${user?.email}&body=Hello Ryzion OS team,%0A%0AI could not complete checkout for my expired trial.%0A%0AWorkspace Owner: ${user?.full_name} (${user?.email})`}
+                        className="text-[11px] text-white/35 hover:text-white/60 underline underline-offset-4 transition"
+                      >
+                        Trouble paying? Contact {salesAddress}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ModuleRegistryProvider>
+        </OperatorThemeScope>
+      </ErrorBoundary>
+    );
+  }
+
+  const ROUTE_PERMISSION_MAP: Record<string, keyof UserPermissions> = {
+    "/app/crm": "canUseCRM",
+    "/app/proposals": "canUseCRM",
+    "/app/builder": "canUseWebsiteBuilder",
+    "/app/gallery": "canUseGallery",
+    "/app/clients": "canUseClientPortal",
+    "/app/client-portal": "canUseClientPortal",
+    "/app/team": "canUseStaffPortal",
+    "/app/staff-portal": "canUseStaffPortal",
+    "/app/finance": "canUseFinance",
+    "/app/payroll": "canUsePayroll",
+    "/app/attendance": "canUseAttendance",
+    "/app/automation": "canUseAutomation",
+    "/app/ai": "canUseCRM",
+  };
+
+  const planPerms = getPermissionsForPlan(user?.plan || "FREE");
+  const targetPrefix = Object.keys(ROUTE_PERMISSION_MAP).find((prefix) => path.startsWith(prefix));
+
+  const isFeatureLocked = targetPrefix ? !planPerms[ROUTE_PERMISSION_MAP[targetPrefix]] : false;
 
   return (
     <ErrorBoundary>
@@ -534,7 +751,65 @@ export function Layout({
                     setDark={setDark}
                     breadcrumb={breadcrumb}
                   />
-                  <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">{children}</main>
+                  <main className="flex-1 px-6 sm:px-8 pb-24 overflow-y-auto">
+                    {!isPaid &&
+                      !isSuperadmin &&
+                      isTrialActive &&
+                      !path.startsWith("/invitations") && (
+                        <div className="mb-6 rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-xs flex items-center justify-between text-amber-200 gap-4">
+                          <div className="flex items-center gap-2.5">
+                            <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+                            <span>
+                              <strong>Trial Mode:</strong> You have{" "}
+                              <strong className="text-amber-300">{daysRemaining} days</strong>{" "}
+                              remaining on your free trial (5GB storage cap).
+                            </span>
+                          </div>
+                          {/* Was a mailto. This user is not locked out — the plan cards in
+                              Settings work fine for them, so send them there. */}
+                          <Link
+                            to="/app/settings"
+                            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition shrink-0"
+                          >
+                            Upgrade Plan
+                          </Link>
+                        </div>
+                      )}
+                    {isFeatureLocked ? (
+                      <div className="relative min-h-[500px] flex items-center justify-center">
+                        <div className="absolute inset-0 blur-md pointer-events-none select-none opacity-20">
+                          {children}
+                        </div>
+                        <div className="relative z-10 max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
+                          <div className="mx-auto h-14 w-14 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400 animate-pulse">
+                            <Lock className="h-6 w-6" />
+                          </div>
+                          <div className="space-y-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">
+                              <Sparkles className="h-3 w-3" /> Upgrade Required
+                            </span>
+                            <h3 className="text-2xl font-bold tracking-tight text-white">
+                              Feature Locked
+                            </h3>
+                            <p className="text-xs text-white/50 leading-relaxed">
+                              This module is not available on your current plan. Upgrade to the{" "}
+                              <strong>Studio</strong> plan to unlock premium features like CRM,
+                              website building, client galleries, and staff portals.
+                            </p>
+                          </div>
+                          <Link
+                            to="/app/settings"
+                            search={{ tab: "billing" }}
+                            className="block w-full rounded-xl bg-purple-600 hover:bg-purple-500 text-white py-3 text-xs font-bold shadow-lg transition-all text-center"
+                          >
+                            Upgrade Subscription
+                          </Link>
+                        </div>
+                      </div>
+                    ) : (
+                      children
+                    )}
+                  </main>
                 </div>
               </div>
 
@@ -640,7 +915,6 @@ function Sidebar({ activePath }: { activePath: string }) {
       { id: "dashboard", label: "Dashboard", href: "/invitations", icon: Sparkles },
       { id: "templates", label: "Templates", href: "/invitations/templates", icon: Palette },
       { id: "builder", label: "Builder", href: "/invitations/builder", icon: Briefcase },
-      { id: "gallery", label: "Gallery", href: "/invitations/gallery", icon: ImageIcon },
       { id: "guests", label: "Guests", href: "/invitations/guests", icon: Users },
       { id: "rsvp", label: "RSVP", href: "/invitations/rsvp", icon: Mail },
       { id: "publish", label: "Publish", href: "/invitations/publish", icon: Rocket },
@@ -692,9 +966,7 @@ function Sidebar({ activePath }: { activePath: string }) {
         <div className="border-t border-white/10 pt-4">
           <button
             onClick={async () => {
-              clearSessionUserCache();
-              await supabase.auth.signOut();
-              navigate({ to: "/login" });
+              await performSignOutRedirect(navigate);
             }}
             className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/60 hover:bg-white/[0.04] hover:text-white transition"
           >
@@ -715,14 +987,14 @@ function Sidebar({ activePath }: { activePath: string }) {
           className="w-full flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.04] transition"
         >
           <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
-            <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#a855f7_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
+            <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#7F45DA_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
             <span className="relative text-white text-[14px] font-black tracking-tighter">
               {(activeOrg?.name ?? "R").slice(0, 1).toUpperCase()}
             </span>
           </div>
           <div className="min-w-0 flex-1 text-left">
             <div className="text-[13.5px] font-semibold tracking-tight truncate">
-              {activeOrg?.name ?? "Ryzion Studio"}
+              {activeOrg?.name ?? "Ryzion OS Studio"}
             </div>
             <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
               {activeOrg?.role ?? role ?? "…"}
@@ -941,7 +1213,7 @@ function Sidebar({ activePath }: { activePath: string }) {
           )}
         </AnimatePresence>
 
-        <div className="rounded-2xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/15 via-transparent to-[#a855f7]/10 p-3">
+        <div className="rounded-2xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/15 via-transparent to-[#7F45DA]/10 p-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 text-[#a3b8ff]" />
             <span className="text-[11.5px] font-medium">Ryzion AI Pro</span>
@@ -978,9 +1250,7 @@ function Topbar({
 
   const isInvitation = user.user_type === "INVITATION";
 
-  const displayBreadcrumb = isInvitation
-    ? ["Bride ❤️ Groom", ...breadcrumb.filter((b) => b !== "Studio")]
-    : breadcrumb;
+  const displayBreadcrumb = isInvitation ? breadcrumb.filter((b) => b !== "Studio") : breadcrumb;
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--op-line)] bg-[var(--op-bg)]/70 backdrop-blur-xl">
@@ -1028,7 +1298,7 @@ function NotificationsMenu({ user }: { user: any }) {
 
   useEffect(() => {
     if (!user?.id) return;
-    
+
     const fetchNotifications = async () => {
       try {
         const { data, error } = await (supabase as any)
@@ -1058,7 +1328,7 @@ function NotificationsMenu({ user }: { user: any }) {
         },
         () => {
           fetchNotifications();
-        }
+        },
       )
       .subscribe();
 
@@ -1096,9 +1366,7 @@ function NotificationsMenu({ user }: { user: any }) {
       .update({ read: true })
       .eq("id", id);
     if (!error) {
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-      );
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
       setUnreadCount((c) => Math.max(0, c - 1));
     }
   };
@@ -1129,7 +1397,7 @@ function NotificationsMenu({ user }: { user: any }) {
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
-                  className="text-[10px] text-[#8FA7FF] hover:text-[#a855f7] transition-colors"
+                  className="text-[10px] text-[#9BA5F4] hover:text-[#A66EE8] transition-colors"
                 >
                   Mark all as read
                 </button>
@@ -1155,16 +1423,16 @@ function NotificationsMenu({ user }: { user: any }) {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className={`text-[12px] font-medium leading-snug ${n.read ? "text-white/70" : "text-white"}`}>
+                      <span
+                        className={`text-[12px] font-medium leading-snug ${n.read ? "text-white/70" : "text-white"}`}
+                      >
                         {n.title}
                       </span>
                       {!n.read && (
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--op-brand)] mt-1.5" />
                       )}
                     </div>
-                    <p className="mt-1 text-[11px] text-white/40 leading-relaxed">
-                      {n.message}
-                    </p>
+                    <p className="mt-1 text-[11px] text-white/40 leading-relaxed">{n.message}</p>
                     <div className="mt-1.5 text-[9.5px] text-white/30">
                       {new Date(n.created_at).toLocaleDateString(undefined, {
                         month: "short",
@@ -1190,9 +1458,7 @@ function UserChip() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
-    clearSessionUserCache();
-    await supabase.auth.signOut();
-    navigate({ to: "/login" });
+    await performSignOutRedirect(navigate);
   }
   if (loading || !user) return null;
   return (
@@ -1201,12 +1467,12 @@ function UserChip() {
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 hover:bg-white/5"
       >
-        <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[var(--op-brand)] to-[#a855f7] ring-2 ring-white/10 grid place-items-center text-[11px] font-semibold">
+        <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[var(--op-brand)] to-[#7F45DA] ring-2 ring-white/10 grid place-items-center text-[11px] font-semibold">
           {user.initials}
         </span>
         <span className="hidden md:flex flex-col items-start leading-tight">
           <span className="text-[12px] text-white/90">{user.full_name}</span>
-          <span className="text-[10px] uppercase tracking-widest text-[#8FA7FF]">{user.role}</span>
+          <span className="text-[10px] uppercase tracking-widest text-[#9BA5F4]">{user.role}</span>
         </span>
       </button>
       {open && (
@@ -1214,7 +1480,7 @@ function UserChip() {
           <div className="px-3 py-2">
             <div className="text-[12px] font-medium text-white/90">{user.full_name}</div>
             <div className="text-[11px] text-white/40">{user.email}</div>
-            <div className="mt-1.5 inline-flex rounded bg-[var(--op-brand)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8FA7FF]">
+            <div className="mt-1.5 inline-flex rounded bg-[var(--op-brand)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9BA5F4]">
               {user.role}
             </div>
           </div>
@@ -1245,8 +1511,20 @@ function DashboardContent() {
     conversion: 0,
     pipeline: [
       { name: "New", count: 0, value: "₹0.0L", tone: "from-white/10", rawItems: [] as any[] },
-      { name: "Qualified", count: 0, value: "₹0.0L", tone: "from-[var(--op-brand)]/25", rawItems: [] as any[] },
-      { name: "Proposal", count: 0, value: "₹0.0L", tone: "from-[#a855f7]/25", rawItems: [] as any[] },
+      {
+        name: "Qualified",
+        count: 0,
+        value: "₹0.0L",
+        tone: "from-[var(--op-brand)]/25",
+        rawItems: [] as any[],
+      },
+      {
+        name: "Proposal",
+        count: 0,
+        value: "₹0.0L",
+        tone: "from-[#7F45DA]/25",
+        rawItems: [] as any[],
+      },
       { name: "Won", count: 0, value: "₹0.0L", tone: "from-emerald-500/25", rawItems: [] as any[] },
     ],
     activities: [] as any[],
@@ -1265,10 +1543,7 @@ function DashboardContent() {
 
     Promise.all([
       // 1. Calendar events today
-      supabase
-        .from("calendar_events")
-        .select("id, event_type")
-        .eq("organization_id", activeOrg.id),
+      supabase.from("calendar_events").select("id, event_type").eq("organization_id", activeOrg.id),
 
       // 2. Invoices (outstanding + revenue)
       supabase
@@ -1290,181 +1565,192 @@ function DashboardContent() {
         .order("event_date", { ascending: true }),
 
       // 5. Storage used bytes
-      supabase
-        .from("storage_assets")
-        .select("bytes")
-        .eq("organization_id", activeOrg.id),
+      supabase.from("storage_assets").select("bytes").eq("organization_id", activeOrg.id),
 
       // 6. CRM leads & stages (for conversion, pipeline and activities)
       (supabase as any)
         .from("crm_leads")
-        .select("id, budget_amount, stage_id, couple_name, created_at, source, city, is_album_submitted")
+        .select(
+          "id, budget_amount, stage_id, couple_name, created_at, source, city, is_album_submitted",
+        )
         .eq("organization_id", activeOrg.id),
       supabase
         .from("crm_stages")
         .select("id, name, is_won, is_lost")
         .eq("organization_id", activeOrg.id)
         .order("position", { ascending: true }),
-    ]).then(([events, invoices, albums, projects, storage, leads, stages]) => {
-      if (!active) return;
+    ])
+      .then(([events, invoices, albums, projects, storage, leads, stages]) => {
+        if (!active) return;
 
-      const evts = events.data ?? [];
-      const invs = invoices.data ?? [];
-      const projs = projects.data ?? [];
-      const strg = storage.data ?? [];
-      const lds: any[] = leads.data ?? [];
-      const stgs = stages.data ?? [];
+        const evts = events.data ?? [];
+        const invs = invoices.data ?? [];
+        const projs = projects.data ?? [];
+        const strg = storage.data ?? [];
+        const lds: any[] = leads.data ?? [];
+        const stgs = stages.data ?? [];
 
-      // Compute shoots count
-      const shootsCount = evts.filter((e) => e.event_type === "shoot").length;
+        // Compute shoots count
+        const shootsCount = evts.filter((e) => e.event_type === "shoot").length;
 
-      // Compute outstanding + paid revenue
-      const outstandingAmount = invs
-        .filter((i) => i.status === "sent" || i.status === "overdue")
-        .reduce((sum, i) => sum + (i.amount ?? 0), 0);
-      const revenueAmount = invs
-        .filter((i) => i.status === "paid")
-        .reduce((sum, i) => sum + (i.amount ?? 0), 0);
+        // Compute outstanding + paid revenue
+        const outstandingAmount = invs
+          .filter((i) => i.status === "sent" || i.status === "overdue")
+          .reduce((sum, i) => sum + (i.amount ?? 0), 0);
+        const revenueAmount = invs
+          .filter((i) => i.status === "paid")
+          .reduce((sum, i) => sum + (i.amount ?? 0), 0);
 
-      // Compute active projects
-      const activeProjectsCount = projs.filter((p) => p.status === "active").length || projs.length;
+        // Compute active projects
+        const activeProjectsCount =
+          projs.filter((p) => p.status === "active").length || projs.length;
 
-      // Compute storage bytes
-      const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+        // Compute storage bytes
+        const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
 
-      // Compute conversion rate
-      const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
-      const lostStageIds = new Set(stgs.filter((s) => s.is_lost).map((s) => s.id));
+        // Compute conversion rate
+        const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
+        const lostStageIds = new Set(stgs.filter((s) => s.is_lost).map((s) => s.id));
 
-      const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
-      const totalLeads = lds.length;
-      const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
+        const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
+        const totalLeads = lds.length;
+        const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
 
-      // Map leads to New, Qualified, Proposal, Won pipeline segments
-      const pipeline = [
-        { name: "New", count: 0, value: 0, tone: "from-white/10", rawItems: [] as any[] },
-        {
-          name: "Qualified",
-          count: 0,
-          value: 0,
-          tone: "from-[var(--op-brand)]/25",
-          rawItems: [] as any[],
-        },
-        { name: "Proposal", count: 0, value: 0, tone: "from-[#a855f7]/25", rawItems: [] as any[] },
-        { name: "Won", count: 0, value: 0, tone: "from-emerald-500/25", rawItems: [] as any[] },
-      ];
+        // Map leads to New, Qualified, Proposal, Won pipeline segments
+        const pipeline = [
+          { name: "New", count: 0, value: 0, tone: "from-white/10", rawItems: [] as any[] },
+          {
+            name: "Qualified",
+            count: 0,
+            value: 0,
+            tone: "from-[var(--op-brand)]/25",
+            rawItems: [] as any[],
+          },
+          {
+            name: "Proposal",
+            count: 0,
+            value: 0,
+            tone: "from-[#7F45DA]/25",
+            rawItems: [] as any[],
+          },
+          { name: "Won", count: 0, value: 0, tone: "from-emerald-500/25", rawItems: [] as any[] },
+        ];
 
-      lds.forEach((l) => {
-        const stage = stgs.find((s) => s.id === l.stage_id);
-        const stageName = (stage?.name ?? "").toLowerCase();
-        let idx = 0; // default to New
+        lds.forEach((l) => {
+          const stage = stgs.find((s) => s.id === l.stage_id);
+          const stageName = (stage?.name ?? "").toLowerCase();
+          let idx = 0; // default to New
 
-        if (stage?.is_won) {
-          idx = 3; // Won
-        } else if (
-          stageName.includes("proposal") ||
-          stageName.includes("quote") ||
-          stageName.includes("sent")
-        ) {
-          idx = 2; // Proposal
-        } else if (
-          stageName.includes("qualified") ||
-          stageName.includes("discuss") ||
-          stageName.includes("lead")
-        ) {
-          idx = 1; // Qualified
-        }
+          if (stage?.is_won) {
+            idx = 3; // Won
+          } else if (
+            stageName.includes("proposal") ||
+            stageName.includes("quote") ||
+            stageName.includes("sent")
+          ) {
+            idx = 2; // Proposal
+          } else if (
+            stageName.includes("qualified") ||
+            stageName.includes("discuss") ||
+            stageName.includes("lead")
+          ) {
+            idx = 1; // Qualified
+          }
 
-        pipeline[idx].count++;
-        pipeline[idx].value += l.budget_amount ?? 0;
-        pipeline[idx].rawItems.push({
-          name: l.couple_name,
-          date: l.created_at
-            ? new Date(l.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-            : "—",
+          pipeline[idx].count++;
+          pipeline[idx].value += l.budget_amount ?? 0;
+          pipeline[idx].rawItems.push({
+            name: l.couple_name,
+            date: l.created_at
+              ? new Date(l.created_at).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "—",
+          });
         });
-      });
 
-      const formattedPipeline = pipeline.map((p) => ({
-        ...p,
-        value:
-          p.value >= 100000
-            ? `₹${(p.value / 100000).toFixed(1)}L`
-            : `₹${(p.value / 1000).toFixed(0)}K`,
-        rawItems: p.rawItems.slice(0, 3),
-      }));
+        const formattedPipeline = pipeline.map((p) => ({
+          ...p,
+          value:
+            p.value >= 100000
+              ? `₹${(p.value / 100000).toFixed(1)}L`
+              : `₹${(p.value / 1000).toFixed(0)}K`,
+          rawItems: p.rawItems.slice(0, 3),
+        }));
 
-      // Dynamic Activity Feed
-      const activities: any[] = [];
+        // Dynamic Activity Feed
+        const activities: any[] = [];
 
-      // a. Payments activities
-      invs
-        .filter((i) => i.status === "paid")
-        .slice(0, 2)
-        .forEach((i) => {
+        // a. Payments activities
+        invs
+          .filter((i) => i.status === "paid")
+          .slice(0, 2)
+          .forEach((i) => {
+            activities.push({
+              icon: CheckCircle2,
+              color: "text-emerald-400",
+              text: `${i.client_name ?? "Client"} paid invoice #${i.number}`,
+              time: "1d",
+              sub: `₹${(i.amount ?? 0).toLocaleString()} · paid`,
+            });
+          });
+
+        // b. New leads activities
+        lds.slice(0, 2).forEach((l) => {
+          activities.push({
+            icon: Users,
+            color: "text-purple-400",
+            text: `New lead — ${l.couple_name}`,
+            time: "2d",
+            sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
+          });
+        });
+
+        // c. Album submission activities
+        lds
+          .filter((l) => l.is_album_submitted)
+          .slice(0, 2)
+          .forEach((l) => {
+            activities.push({
+              icon: ImageIcon,
+              color: "text-amber-400",
+              text: `${l.couple_name} submitted album`,
+              time: "1d",
+              sub: "Wedding Album selection complete",
+            });
+          });
+
+        if (activities.length === 0) {
           activities.push({
             icon: CheckCircle2,
-            color: "text-emerald-400",
-            text: `${i.client_name ?? "Client"} paid invoice #${i.number}`,
-            time: "1d",
-            sub: `₹${(i.amount ?? 0).toLocaleString()} · paid`,
+            color: "text-white/40",
+            text: "No recent activity logged.",
+            time: "—",
+            sub: "System is ready",
           });
-        });
+        }
 
-      // b. New leads activities
-      lds.slice(0, 2).forEach((l) => {
-        activities.push({
-          icon: Users,
-          color: "text-purple-400",
-          text: `New lead — ${l.couple_name}`,
-          time: "2d",
-          sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
+        setStats({
+          shootsCount,
+          outstandingAmount,
+          albumsCount: albums.count ?? 0,
+          revenueAmount,
+          activeProjectsCount,
+          storageBytes,
+          conversion,
+          pipeline: formattedPipeline,
+          activities: activities.slice(0, 5),
+          projects: projs.slice(0, 5),
         });
-      });
-
-      // c. Album submission activities
-      lds
-        .filter((l) => l.is_album_submitted)
-        .slice(0, 2)
-        .forEach((l) => {
-          activities.push({
-            icon: ImageIcon,
-            color: "text-amber-400",
-            text: `${l.couple_name} submitted album`,
-            time: "1d",
-            sub: "Wedding Album selection complete",
-          });
-        });
-
-      if (activities.length === 0) {
-        activities.push({
-          icon: CheckCircle2,
-          color: "text-white/40",
-          text: "No recent activity logged.",
-          time: "—",
-          sub: "System is ready",
-        });
-      }
-
-      setStats({
-        shootsCount,
-        outstandingAmount,
-        albumsCount: albums.count ?? 0,
-        revenueAmount,
-        activeProjectsCount,
-        storageBytes,
-        conversion,
-        pipeline: formattedPipeline,
-        activities: activities.slice(0, 5),
-        projects: projs.slice(0, 5),
-      });
-      setLoadingStats(false);
-    }).catch((err) => {
-      console.error("Error loading dashboard stats:", err);
-      if (active) {
         setLoadingStats(false);
-      }
-    });
+      })
+      .catch((err) => {
+        console.error("Error loading dashboard stats:", err);
+        if (active) {
+          setLoadingStats(false);
+        }
+      });
 
     return () => {
       active = false;
@@ -1502,15 +1788,31 @@ function DashboardContent() {
             Good morning, {user?.full_name?.split(" ")[0] ?? "User"}.
           </h1>
           <p className="mt-2 text-[14px] text-white/50">
-            You have <span className="text-white">{stats.shootsCount} {labels.event.toLowerCase()}s scheduled</span>,{" "}
-            <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
-            invoices, and <span className="text-white">{stats.albumsCount} {labels.deliverable.toLowerCase()}</span> active.
+            You have{" "}
+            <span className="text-white">
+              {stats.shootsCount} {labels.event.toLowerCase()}s scheduled
+            </span>
+            , <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
+            invoices, and{" "}
+            <span className="text-white">
+              {stats.albumsCount} {labels.deliverable.toLowerCase()}
+            </span>{" "}
+            active.
           </p>
         </div>
         <div className="flex gap-2">
           <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
-          <QuickButton icon={<Briefcase className="h-3.5 w-3.5" />} label="New project" to="/app/projects" />
-          <QuickButton icon={<Wallet className="h-3.5 w-3.5" />} label="Invoice" to="/app/finance" primary />
+          <QuickButton
+            icon={<Briefcase className="h-3.5 w-3.5" />}
+            label="New project"
+            to="/app/projects"
+          />
+          <QuickButton
+            icon={<Wallet className="h-3.5 w-3.5" />}
+            label="Invoice"
+            to="/app/finance"
+            primary
+          />
         </div>
       </div>
 
@@ -1657,7 +1959,7 @@ function DashboardContent() {
                           <tr key={i} className="hover:bg-white/[0.03] transition group">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2.5">
-                                <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#a855f7]/40 ring-1 ring-white/10" />
+                                <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[var(--op-brand)]/40 to-[#7F45DA]/40 ring-1 ring-white/10" />
                                 <span className="text-white/90">{p.name}</span>
                               </div>
                             </td>
@@ -1709,7 +2011,7 @@ function DashboardContent() {
 
             {/* AI + storage */}
             <Card className="col-span-12 lg:col-span-4 relative overflow-hidden">
-              <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.35),transparent)]" />
+              <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]" />
               <CardHeader eyebrow="AI Copilot" title="Today's brief" />
               <p className="text-[13px] leading-relaxed text-white/70">
                 {stats.shootsCount > 0
@@ -1735,7 +2037,7 @@ function DashboardContent() {
                     initial={{ width: 0 }}
                     animate={{ width: stats.storageBytes > 0 ? "40%" : "0%" }}
                     transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#a855f7]"
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#7F45DA]"
                   />
                 </div>
               </div>
@@ -1851,11 +2153,11 @@ function Kpi({
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-2 h-10 w-full">
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#5B7FFF" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#5B7FFF" stopOpacity="0" />
+            <stop offset="0%" stopColor="#4A5BE0" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#4A5BE0" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <polyline points={points} fill="none" stroke="#5B7FFF" strokeWidth="1.5" />
+        <polyline points={points} fill="none" stroke="#4A5BE0" strokeWidth="1.5" />
         <polygon points={`0,100 ${points} 100,100`} fill={`url(#${gid})`} />
       </svg>
     </Card>

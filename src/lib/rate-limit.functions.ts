@@ -32,7 +32,7 @@ export type AuthPreflightResult = {
 };
 
 export const preflightAuthRateLimit = createServerFn({ method: "POST" })
-  .inputValidator((raw: unknown) => AuthPreflightInput.parse(raw))
+  .validator((raw: unknown) => AuthPreflightInput.parse(raw))
   .handler(async ({ data }): Promise<AuthPreflightResult> => {
     const { getRequest } = await import("@tanstack/react-start/server");
     const req = getRequest();
@@ -92,7 +92,7 @@ function friendly(action: string, seconds: number) {
  * independent budgets.
  */
 export const preflightPublicForm = createServerFn({ method: "POST" })
-  .inputValidator((raw: unknown) => z.object({ formId: z.string().min(1).max(64) }).parse(raw))
+  .validator((raw: unknown) => z.object({ formId: z.string().min(1).max(64) }).parse(raw))
   .handler(async ({ data }): Promise<AuthPreflightResult> => {
     const { getRequest } = await import("@tanstack/react-start/server");
     const req = getRequest();

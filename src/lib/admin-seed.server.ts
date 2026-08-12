@@ -6,7 +6,8 @@
 import { getAppEnv } from "@/lib/env";
 
 export async function seedSuperAdminFromEnv() {
-  if (getAppEnv() !== "development") return { ok: false as const, reason: "Refusing to seed outside development" };
+  if (getAppEnv() !== "development")
+    return { ok: false as const, reason: "Refusing to seed outside development" };
 
   const email = process.env.DEV_SUPER_ADMIN_EMAIL;
   const password = process.env.DEV_SUPER_ADMIN_PASSWORD;
@@ -18,11 +19,11 @@ export async function seedSuperAdminFromEnv() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin = supabaseAdmin as any;
 
-  const { data: existing } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const found = existing?.users?.find(
-    (u: any) => (u.email ?? "").toLowerCase() === email.toLowerCase(),
-  );
+  // Searched across every page: on a single 200-row page an existing superadmin
+  // sitting past the boundary is not found, and the seed then tries to create a
+  // user with an email that already exists.
+  const { findAuthUserByEmail } = await import("./auth-users.server");
+  const found = await findAuthUserByEmail(admin, email);
 
   let userId: string;
   let created = false;

@@ -21,6 +21,7 @@ import { Footer } from "./rest";
 
 import { useServerFn } from "@tanstack/react-start";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
+import { supabase } from "@/integrations/supabase/client";
 
 import {
   PERSONAL_PLANS,
@@ -68,7 +69,7 @@ const FAQS = [
   },
   {
     q: "Can I cancel anytime?",
-    a: "Yes. Ryzion is a contract-free service for Creator, Studio, and Growth plans. You can cancel your subscription with a single click in your dashboard. You will continue to have access to your workspace until the end of your billing period.",
+    a: "Yes. Ryzion OS is a contract-free service for Creator, Studio, and Growth plans. You can cancel your subscription with a single click in your dashboard. You will continue to have access to your workspace until the end of your billing period.",
   },
 ];
 
@@ -79,11 +80,16 @@ export function PricingPage() {
   // Fetch public pricing data dynamically from SuperAdmin settings
   const fetchPricingFn = useServerFn(getPublicPricingData);
   const [dbPricing, setDbPricing] = useState<any>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
     fetchPricingFn()
       .then((data) => setDbPricing(data))
       .catch((err) => console.error("Failed to load DB pricing:", err));
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setIsLoggedIn(!!session);
+    });
   }, []);
 
   // Countdown timer — driven by real end date from SuperAdmin settings
@@ -128,7 +134,19 @@ export function PricingPage() {
   }, [dbPricing?.offer?.countdown_end_at]);
 
   // Master flag: is the offer actually live on the website?
-  const isOfferLive = dbPricing?.offer?.active !== false && !offerExpired;
+  //
+  // Must match what the server charges. The billing paths derive the same value from
+  // pricing_offers via fetchPricingContext(), so this reads the server's own verdict
+  // (`offerLive`) rather than recomputing it, and only falls back to the local
+  // countdown while the payload is still in flight.
+  const isOfferLive =
+    dbPricing?.offerLive !== undefined
+      ? dbPricing.offerLive && !offerExpired
+      : dbPricing?.offer?.active !== false && !offerExpired;
+
+  // Campaigns as the server sees them. Undefined until the payload lands, in which
+  // case resolvePromotion falls back to its compiled-in list.
+  const promos = dbPricing?.promotions?.length ? dbPricing.promotions : undefined;
 
   // Calculator State
   const [selectedPlanId, setSelectedPlanId] = useState<string>("studio");
@@ -143,22 +161,27 @@ export function PricingPage() {
   const isYearly = billingPeriod === "yearly";
   const discountMultiplier = useMemo(() => {
     if (!isYearly) return 1.0;
-    const resolved = resolvePromotion("studio", "yearly", {}, isOfferLive);
+    const resolved = resolvePromotion("studio", "yearly", {}, isOfferLive, promos);
     return 1 - (resolved.annualDiscountApplied || 20) / 100;
-  }, [isYearly, isOfferLive]);
+  }, [isYearly, isOfferLive, promos]);
 
   // Merge DB plans into business plans
   const dynamicBusinessPlans = useMemo(() => {
     if (!dbPricing?.plans || dbPricing.plans.length === 0) return BUSINESS_PLANS;
 
     return BUSINESS_PLANS.map((plan) => {
-      const dbMatch = dbPricing.plans.find((p: any) => p.code.toLowerCase() === plan.id.toLowerCase());
+      const dbMatch = dbPricing.plans.find(
+        (p: any) => p.code.toLowerCase() === plan.id.toLowerCase(),
+      );
       if (!dbMatch) return plan;
 
       // Only use offer pricing when offer is live; otherwise use regular price
-      const effectivePrice = isOfferLive && dbMatch.offer_price_monthly !== undefined && dbMatch.offer_price_monthly !== null
-        ? dbMatch.offer_price_monthly
-        : dbMatch.price_monthly;
+      const effectivePrice =
+        isOfferLive &&
+        dbMatch.offer_price_monthly !== undefined &&
+        dbMatch.offer_price_monthly !== null
+          ? dbMatch.offer_price_monthly
+          : dbMatch.price_monthly;
 
       return {
         ...plan,
@@ -166,12 +189,28 @@ export function PricingPage() {
         description: dbMatch.headline || plan.description,
         priceMonthly: effectivePrice,
         storageGb: dbMatch.storage_included_gb || plan.storageGb,
-        storageDesc: dbMatch.storage_included_gb ? `${dbMatch.storage_included_gb} GB Included` : plan.storageDesc,
+        // Sentinel and singular cases are spelled out so a row seeded to match
+        // pricing.config renders the same copy the static fallback does. Deriving
+        // naively produced "1 Team Members" and "99999 GB Included".
+        storageDesc:
+          dbMatch.storage_included_gb >= 99999
+            ? "Unlimited Storage (Custom)"
+            : dbMatch.storage_included_gb
+              ? `${dbMatch.storage_included_gb} GB Included`
+              : plan.storageDesc,
         limits: {
           ...plan.limits,
-          team: dbMatch.max_team_members >= 999 ? "Unlimited Team Seats" : `${dbMatch.max_team_members} Team Members`,
+          team:
+            dbMatch.max_team_members >= 999
+              ? "Unlimited Team Seats"
+              : dbMatch.max_team_members === 1
+                ? "1 Team Member (Admin)"
+                : `${dbMatch.max_team_members} Team Members`,
         },
-        features: Array.isArray(dbMatch.features) && dbMatch.features.length > 0 ? dbMatch.features : plan.features,
+        features:
+          Array.isArray(dbMatch.features) && dbMatch.features.length > 0
+            ? dbMatch.features
+            : plan.features,
       };
     });
   }, [dbPricing, isOfferLive]);
@@ -186,13 +225,16 @@ export function PricingPage() {
   }, [selectedPlanId]);
 
   const heroCms = useMemo(() => {
-    return dbPricing?.cms?.hero || {
-      badge: "PRICING PLANS",
-      headline: "Simple pricing that grows with your business.",
-      subtitle: "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
-      primaryCta: "Start Free",
-      secondaryCta: "Interactive Calculator"
-    };
+    return (
+      dbPricing?.cms?.hero || {
+        badge: "PRICING PLANS",
+        headline: "Simple pricing that grows with your business.",
+        subtitle:
+          "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+        primaryCta: "Start Free",
+        secondaryCta: "Interactive Calculator",
+      }
+    );
   }, [dbPricing]);
 
   const personalPlansCms = useMemo(() => {
@@ -212,7 +254,7 @@ export function PricingPage() {
     return raw.map((a: any) => ({
       ...a,
       icon: iconMap[a.id] || Sparkles,
-      type: a.type || (a.id === "domain" ? "yearly" : a.id === "whatsapp" ? "usage" : "monthly")
+      type: a.type || (a.id === "domain" ? "yearly" : a.id === "whatsapp" ? "usage" : "monthly"),
     }));
   }, [dbPricing]);
 
@@ -220,7 +262,9 @@ export function PricingPage() {
     if (!dbPricing?.storagePacks || dbPricing.storagePacks.length === 0) return STORAGE_TIERS;
     return dbPricing.storagePacks.map((p: any) => ({
       id: p.code.toLowerCase(),
-      size: `${p.size_gb >= 1024 ? (p.size_gb / 1024) + " TB" : p.size_gb + " GB"}`,
+      // 1000, not 1024: the tiers are sold as decimal TB and pricing.config stores
+      // them as 1000/2000/5000, which a 1024 threshold rendered as "1000 GB".
+      size: `${p.size_gb >= 1000 ? p.size_gb / 1000 + " TB" : p.size_gb + " GB"}`,
       sizeGb: p.size_gb,
       priceMonthly: p.price_monthly,
     }));
@@ -233,14 +277,14 @@ export function PricingPage() {
   // Calculate live price
   const priceBreakdown = useMemo(() => {
     let subtotal = 0;
-    let details: { label: string; price: number; unit: string }[] = [];
+    const details: { label: string; price: number; unit: string }[] = [];
     let isUsageBilled = false;
     let isOneTime = false;
 
     // Base Plan
     if (activePersonalPlan) {
       isOneTime = true;
-      const pricing = resolvePromotion(activePersonalPlan.id, "one-time", {}, isOfferLive);
+      const pricing = resolvePromotion(activePersonalPlan.id, "one-time", {}, isOfferLive, promos);
       subtotal += pricing.finalPrice;
       details.push({
         label: `${activePersonalPlan.name} Plan`,
@@ -249,7 +293,13 @@ export function PricingPage() {
       });
     } else if (activeBusinessPlan) {
       if (activeBusinessPlan.priceMonthly > 0) {
-        const pricing = resolvePromotion(activeBusinessPlan.id, isYearly ? "yearly" : "monthly", {}, isOfferLive);
+        const pricing = resolvePromotion(
+          activeBusinessPlan.id,
+          isYearly ? "yearly" : "monthly",
+          {},
+          isOfferLive,
+          promos,
+        );
         const planPrice = isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice;
         subtotal += planPrice;
         details.push({
@@ -413,9 +463,20 @@ export function PricingPage() {
     }
   };
 
+  const buildCheckoutUrl = () => {
+    if (selectedPlanId === "enterprise") return "/book-demo";
+    const params = new URLSearchParams();
+    params.set("plan", selectedPlanId.toUpperCase());
+    params.set("billing", isYearly ? "yearly" : "monthly");
+    if (extraStorageId) params.set("storage", extraStorageId);
+    const activeAddons = Object.keys(selectedAddons).filter((k) => selectedAddons[k]);
+    if (activeAddons.length > 0) params.set("addons", activeAddons.join(","));
+    return `/signup?${params.toString()}`;
+  };
+
   return (
     <div
-      className={`min-h-screen antialiased selection:bg-[#5B7FFF]/20 transition-colors duration-500 ${
+      className={`min-h-screen antialiased selection:bg-[#4A5BE0]/20 transition-colors duration-500 ${
         isDark ? "dark bg-[#050505] text-white" : "bg-[#fafafa] text-black"
       }`}
     >
@@ -425,7 +486,13 @@ export function PricingPage() {
           <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
             <Sparkles className="h-3 w-3" /> {dbPricing?.offer?.badge_label || "Founder Launch"}
           </span>
-          <span className="font-semibold">{dbPricing?.offer?.banner_text || "Claim locked founding pricing + annual discounts (25% off) and Founder Badge."}</span>
+          <span className="font-semibold">
+            {/* The fallback names the annual discount specifically. Written as a flat
+                "25% off", it overstated the monthly founder saving, which is 9% on
+                Creator (₹1,098 → ₹998), 17% on Studio and 20% on Growth. */}
+            {dbPricing?.offer?.banner_text ||
+              "Claim locked founding pricing, 25% off annual billing, and the Founder Badge."}
+          </span>
           {dbPricing?.offer?.countdown_end_at && (
             <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
               <span>Ends in:</span>
@@ -461,7 +528,7 @@ export function PricingPage() {
               y: ["-5%", "5%", "-5%"],
             }}
             transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute -top-40 left-1/4 h-[550px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.3),transparent)] filter blur-3xl"
+            className="absolute -top-40 left-1/4 h-[550px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.3),transparent)] filter blur-3xl"
           />
           <motion.div
             animate={{
@@ -471,7 +538,7 @@ export function PricingPage() {
               y: ["5%", "-5%", "5%"],
             }}
             transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute top-10 right-1/4 h-[450px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.25),transparent)] filter blur-3xl"
+            className="absolute top-10 right-1/4 h-[450px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.25),transparent)] filter blur-3xl"
           />
         </div>
 
@@ -525,7 +592,7 @@ export function PricingPage() {
               return (
                 <span
                   key={idx}
-                  className="italic font-serif font-normal bg-gradient-to-r from-[#5B7FFF] via-[#a855f7] to-[#d4b8ff] bg-clip-text text-transparent"
+                  className="italic font-serif font-normal bg-gradient-to-r from-[#4A5BE0] via-[#7F45DA] to-[#d4b8ff] bg-clip-text text-transparent"
                 >
                   {part}
                 </span>
@@ -542,7 +609,7 @@ export function PricingPage() {
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <a
               href="/signup?plan=STUDIO&billing=monthly"
-              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:shadow-[0_8px_30px_-6px_rgba(91,127,255,0.4)] transition-all"
+              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:shadow-[0_8px_30px_-6px_rgba(74,91,224,0.4)] transition-all"
             >
               {heroCms.primaryCta}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -571,7 +638,7 @@ export function PricingPage() {
           {/* Highlight pill */}
           <motion.div
             layoutId="billing-pill"
-            className="absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] shadow-sm pointer-events-none"
+            className="absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] shadow-sm pointer-events-none"
             animate={{
               x: billingPeriod === "monthly" ? "0%" : "100%",
             }}
@@ -619,7 +686,7 @@ export function PricingPage() {
             One-time Event Licenses
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
-            For Individuals & Couples
+            Individuals & Couples (Invitation Pro)
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
             Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
@@ -628,103 +695,103 @@ export function PricingPage() {
         </div>
 
         <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          {personalPlansCms.map((plan: any) => (
-            <div
-              key={plan.id}
-              onClick={() => handleSelectPlan(plan.id)}
-              className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
-                selectedPlanId === plan.id
-                  ? plan.highlighted
-                    ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_12px_40px_-12px_rgba(168,85,247,0.3)]"
-                    : isDark
-                      ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
-                      : "border-[#5B7FFF] bg-blue-50/30"
-                  : isDark
-                    ? "border-white/10 bg-white/[0.02] hover:border-white/20"
-                    : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
-              }`}
-            >
-              {plan.highlighted && (
-                <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
-                  Recommended
-                </div>
-              )}
+          {personalPlansCms.map((plan: any) => {
+            // isOfferLive matters here too: without it these cards kept showing founder
+            // prices after the offer was switched off, while the calculator below and
+            // the server both moved to list price.
+            const pricing = resolvePromotion(plan.id, "one-time", {}, isOfferLive, promos);
+            const price = pricing.finalPrice;
+            const originalPriceVal = pricing.originalPrice;
 
-              <div>
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`text-xs uppercase tracking-wider font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
-                  >
-                    {plan.bestFor}
-                  </span>
-                  {(resolvePromotion(plan.id, "one-time", {}, isOfferLive).founderStatus || plan.badge) && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300">
-                      <Sparkles className="h-2 w-2" /> {plan.badge || "Founder"}
-                    </span>
-                  )}
-                  {selectedPlanId === plan.id && (
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  )}
-                </div>
-                <h3 className="mt-3 text-2xl font-bold">{plan.name}</h3>
-                <p
-                  className={`mt-2 text-xs leading-relaxed ${isDark ? "text-white/50" : "text-black/50"}`}
-                >
-                  {plan.description}
-                </p>
-
-                {(() => {
-                  const pricing = resolvePromotion(plan.id, "one-time", {}, isOfferLive);
-                  const finalPrice = plan.price !== undefined ? plan.price : pricing.finalPrice;
-                  const originalPrice = plan.originalPrice !== undefined ? plan.originalPrice : pricing.originalPrice;
-                  return (
-                    <div className="mt-6 flex items-baseline gap-1.5 flex-wrap">
-                      <span className="text-4xl font-bold tracking-tight font-mono">₹{finalPrice}</span>
-                      {originalPrice > finalPrice && (
-                        <span className={`text-sm line-through font-mono ${isDark ? "text-white/30" : "text-black/30"}`}>
-                          ₹{originalPrice}
-                        </span>
-                      )}
-                      <span
-                        className={`text-xs font-semibold ${isDark ? "text-white/40" : "text-black/40"}`}
-                      >
-                        one-time per event
-                      </span>
-                    </div>
-                  );
-                })()}
-
-                <ul className="mt-8 space-y-3.5 text-xs">
-                  {plan.features.map((feat: string) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <div className="mt-0.5 rounded-full bg-[#5B7FFF]/10 p-0.5">
-                        <Check className="h-3 w-3 text-[#5B7FFF]" />
-                      </div>
-                      <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-8">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
-                  }}
-                  className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
-                    selectedPlanId === plan.id
-                      ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
+            return (
+              <div
+                key={plan.id}
+                onClick={() => handleSelectPlan(plan.id)}
+                className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                  selectedPlanId === plan.id
+                    ? plan.highlighted
+                      ? "border-[#7F45DA] bg-[#7F45DA]/5 shadow-[0_12px_40px_-12px_rgba(127,69,218,0.3)]"
                       : isDark
-                        ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
-                        : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
-                  }`}
-                >
-                  {plan.cta}
-                </button>
+                        ? "border-[#4A5BE0] bg-[#4A5BE0]/5 shadow-[0_12px_40px_-12px_rgba(74,91,224,0.2)]"
+                        : "border-[#4A5BE0] bg-blue-50/30"
+                    : isDark
+                      ? "border-white/10 bg-white/[0.02] hover:border-white/20"
+                      : "border-black/10 bg-white hover:border-black/20 hover:shadow-md"
+                }`}
+              >
+                {plan.highlighted && (
+                  <div className="absolute -top-3 right-8 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-md">
+                    Recommended
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col gap-1">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? "text-[#9BA5F4]" : "text-blue-600"}`}
+                      >
+                        {plan.name}
+                      </span>
+                      <span className="text-lg font-bold tracking-tight">{plan.licenseType}</span>
+                    </div>
+                    {selectedPlanId === plan.id && (
+                      <span className="h-2 w-2 rounded-full bg-[#4A5BE0] animate-pulse" />
+                    )}
+                  </div>
+
+                  <p
+                    className={`mt-3 text-xs leading-relaxed ${isDark ? "text-white/60" : "text-black/60"}`}
+                  >
+                    {plan.description}
+                  </p>
+
+                  <div className="mt-5 flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-3xl font-bold tracking-tight">₹{price}</span>
+                    {originalPriceVal > price && (
+                      <span
+                        className={`text-sm line-through ${isDark ? "text-white/30" : "text-black/30"}`}
+                      >
+                        ₹{originalPriceVal}
+                      </span>
+                    )}
+                    <span className={`text-xs ${isDark ? "text-white/40" : "text-black/40"}`}>
+                      / event website
+                    </span>
+                  </div>
+
+                  <ul className="mt-6 space-y-3.5 border-t border-white/5 pt-5 text-xs text-left">
+                    {plan.features.map((feat: string) => (
+                      <li key={feat} className="flex items-start gap-2.5">
+                        <div className="mt-0.5 rounded-full bg-[#4A5BE0]/10 p-0.5">
+                          <Check className="h-3 w-3 text-[#4A5BE0]" />
+                        </div>
+                        <span className={isDark ? "text-white/80" : "text-black/80"}>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-8">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.location.href = `/signup?plan=${plan.dbKey}&type=invitation`;
+                    }}
+                    className={`w-full rounded-full py-3 text-xs font-bold transition-all duration-300 ${
+                      selectedPlanId === plan.id
+                        ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                        : isDark
+                          ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                          : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                    }`}
+                  >
+                    {plan.cta}
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -748,37 +815,50 @@ export function PricingPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 items-stretch">
           {dynamicBusinessPlans.map((plan) => {
             const isStudio = plan.id === "studio";
+            const isComingSoon = plan.id === "growth" || plan.id === "enterprise";
             const billingPeriod = isYearly ? "yearly" : "monthly";
-            const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive);
+            const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive, promos);
             const hasPromo = pricing.promotionApplied !== null;
-            const price = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice) : null;
-            const originalPriceVal = plan.priceMonthly > 0 ? (isYearly ? Math.round(pricing.originalPrice / 12) : pricing.originalPrice) : null;
+            const price =
+              !isComingSoon && plan.priceMonthly > 0
+                ? isYearly
+                  ? Math.round(pricing.finalPrice / 12)
+                  : pricing.finalPrice
+                : null;
+            const originalPriceVal =
+              !isComingSoon && plan.priceMonthly > 0
+                ? isYearly
+                  ? Math.round(pricing.originalPrice / 12)
+                  : pricing.originalPrice
+                : null;
 
             return (
               <div
                 key={plan.id}
-                onClick={() => handleSelectPlan(plan.id)}
-                className={`relative cursor-pointer rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
-                  selectedPlanId === plan.id
-                    ? isStudio
-                      ? "border-[#a855f7] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(168,85,247,0.45)] ring-2 ring-[#a855f7]/30"
-                      : isDark
-                        ? "border-[#5B7FFF] bg-[#5B7FFF]/5 shadow-[0_12px_40px_-12px_rgba(91,127,255,0.2)]"
-                        : "border-[#5B7FFF] bg-blue-50/30 text-black"
-                    : isStudio
-                      ? "border-[#a855f7]/30 bg-black text-white hover:border-[#a855f7]/60 hover:shadow-lg shadow-sm"
-                      : isDark
-                        ? "border-white/10 bg-white/[0.02] hover:border-white/20"
-                        : "border-black/10 bg-white hover:border-black/20 hover:shadow-md text-black"
+                onClick={() => !isComingSoon && handleSelectPlan(plan.id)}
+                className={`relative rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
+                  isComingSoon
+                    ? "opacity-50 cursor-not-allowed border-dashed border-white/15 bg-white/[0.01]"
+                    : selectedPlanId === plan.id
+                      ? isStudio
+                        ? "border-[#7F45DA] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(127,69,218,0.45)] ring-2 ring-[#7F45DA]/30 cursor-pointer"
+                        : isDark
+                          ? "border-[#4A5BE0] bg-[#4A5BE0]/5 shadow-[0_12px_40px_-12px_rgba(74,91,224,0.2)] cursor-pointer"
+                          : "border-[#4A5BE0] bg-blue-50/30 text-black cursor-pointer"
+                      : isStudio
+                        ? "border-[#7F45DA]/30 bg-black text-white hover:border-[#7F45DA]/60 hover:shadow-lg shadow-sm cursor-pointer"
+                        : isDark
+                          ? "border-white/10 bg-white/[0.02] hover:border-white/20 cursor-pointer"
+                          : "border-black/10 bg-white hover:border-black/20 hover:shadow-md text-black cursor-pointer"
                 }`}
               >
                 {/* Purple soft glow for Studio */}
                 {isStudio && (
-                  <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.18),transparent)] pointer-events-none" />
+                  <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.18),transparent)] pointer-events-none" />
                 )}
 
                 {isStudio && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-lg">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-lg">
                     Studio Selection
                   </div>
                 )}
@@ -798,13 +878,13 @@ export function PricingPage() {
                             ? "Advanced Scale"
                             : "Enterprise Grade"}
                     </span>
-                    {pricing.founderStatus && (
+                    {!isComingSoon && pricing.founderStatus && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-300 shrink-0">
                         <Sparkles className="h-2.5 w-2.5" /> Founder
                       </span>
                     )}
-                    {selectedPlanId === plan.id && (
-                      <span className="h-2 w-2 rounded-full bg-[#a855f7] animate-pulse shrink-0" />
+                    {selectedPlanId === plan.id && !isComingSoon && (
+                      <span className="h-2 w-2 rounded-full bg-[#7F45DA] animate-pulse shrink-0" />
                     )}
                   </div>
 
@@ -819,17 +899,27 @@ export function PricingPage() {
 
                   <div className="mt-6 flex flex-col gap-0.5">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
-                      {price !== null ? (
+                      {isComingSoon ? (
+                        <span className="text-3xl font-bold tracking-tight text-white/40">
+                          Coming Soon
+                        </span>
+                      ) : price !== null ? (
                         <>
                           <span className="text-4xl font-bold tracking-tight">₹{price}</span>
                           {originalPriceVal !== null && originalPriceVal > price && (
-                            <span className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}>
+                            <span
+                              className={`text-sm line-through ${isStudio ? "text-white/40" : isDark ? "text-white/30" : "text-black/30"}`}
+                            >
                               ₹{originalPriceVal}
                             </span>
                           )}
                           <span
                             className={`text-xs font-semibold ${
-                              isStudio ? "text-white/50" : isDark ? "text-white/40" : "text-black/40"
+                              isStudio
+                                ? "text-white/50"
+                                : isDark
+                                  ? "text-white/40"
+                                  : "text-black/40"
                             }`}
                           >
                             / month
@@ -839,9 +929,10 @@ export function PricingPage() {
                         <span className="text-4xl font-bold tracking-tight">Custom</span>
                       )}
                     </div>
-                    {price !== null && isYearly && (
+                    {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
-                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save 20%
+                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save
+                        20%
                       </span>
                     )}
                   </div>
@@ -879,11 +970,11 @@ export function PricingPage() {
                       <li key={feat} className="flex items-start gap-2.5">
                         <div
                           className={`mt-0.5 rounded-full p-0.5 ${
-                            isStudio ? "bg-purple-400/20" : "bg-[#5B7FFF]/10"
+                            isStudio ? "bg-purple-400/20" : "bg-[#4A5BE0]/10"
                           }`}
                         >
                           <Check
-                            className={`h-3 w-3 ${isStudio ? "text-purple-400" : "text-[#5B7FFF]"}`}
+                            className={`h-3 w-3 ${isStudio ? "text-purple-400" : "text-[#4A5BE0]"}`}
                           />
                         </div>
                         <span
@@ -909,23 +1000,29 @@ export function PricingPage() {
                   </div>
 
                   <button
+                    disabled={isComingSoon}
                     onClick={(e) => {
                       e.stopPropagation();
-                      window.location.href = `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
+                      if (isComingSoon) return;
+                      window.location.href = isLoggedIn
+                        ? `/app/settings?tab=billing&plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`
+                        : `/signup?plan=${plan.dbKey}&billing=${isYearly ? "yearly" : "monthly"}`;
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
-                      selectedPlanId === plan.id
-                        ? isStudio
-                          ? "bg-white text-black hover:bg-white/90"
-                          : "bg-black text-white dark:bg-white dark:text-black"
-                        : isStudio
-                          ? "bg-purple-600 text-white hover:bg-purple-700"
-                          : isDark
-                            ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
-                            : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
+                      isComingSoon
+                        ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
+                        : selectedPlanId === plan.id
+                          ? isStudio
+                            ? "bg-white text-black hover:bg-white/90"
+                            : "bg-black text-white dark:bg-white dark:text-black"
+                          : isStudio
+                            ? "bg-purple-600 text-white hover:bg-purple-700"
+                            : isDark
+                              ? "border border-white/10 bg-white/5 text-white hover:bg-white/10"
+                              : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
                     }`}
                   >
-                    {plan.cta}
+                    {isComingSoon ? "Coming Soon" : plan.cta}
                   </button>
                 </div>
               </div>
@@ -946,7 +1043,7 @@ export function PricingPage() {
               {/* Storage Section */}
               <div className="space-y-6">
                 <div>
-                  <span className="text-[10px] font-bold tracking-widest text-[#a855f7] uppercase">
+                  <span className="text-[10px] font-bold tracking-widest text-[#7F45DA] uppercase">
                     Storage Add-on
                   </span>
                   <h3 className="text-2xl font-bold font-display mt-1">Choose Extra Storage</h3>
@@ -975,7 +1072,7 @@ export function PricingPage() {
                           disabled
                             ? "opacity-40 cursor-not-allowed border-dashed bg-transparent"
                             : extraStorageId === tier.id
-                              ? "border-[#a855f7] bg-[#a855f7]/5 shadow-[0_8px_30px_rgba(168,85,247,0.15)] cursor-pointer"
+                              ? "border-[#7F45DA] bg-[#7F45DA]/5 shadow-[0_8px_30px_rgba(127,69,218,0.15)] cursor-pointer"
                               : isDark
                                 ? "border-white/10 bg-white/[0.02] hover:border-white/20 cursor-pointer"
                                 : "border-black/10 bg-white hover:border-black/20 cursor-pointer"
@@ -983,10 +1080,10 @@ export function PricingPage() {
                       >
                         <div className="flex items-center justify-between">
                           <HardDrive
-                            className={`h-5 w-5 ${extraStorageId === tier.id ? "text-[#a855f7]" : "opacity-60"}`}
+                            className={`h-5 w-5 ${extraStorageId === tier.id ? "text-[#7F45DA]" : "opacity-60"}`}
                           />
                           {extraStorageId === tier.id && (
-                            <div className="h-2 w-2 rounded-full bg-[#a855f7]" />
+                            <div className="h-2 w-2 rounded-full bg-[#7F45DA]" />
                           )}
                         </div>
                         <div className="mt-6">
@@ -998,7 +1095,9 @@ export function PricingPage() {
                                 <span className="text-[10px] opacity-60">/mo</span>
                               </>
                             ) : (
-                              <span className="text-[10px] font-semibold opacity-60">Contact Sales</span>
+                              <span className="text-[10px] font-semibold opacity-60">
+                                Contact Sales
+                              </span>
                             )}
                           </div>
                         </div>
@@ -1022,7 +1121,7 @@ export function PricingPage() {
               {/* Add-ons Section */}
               <div className="space-y-6">
                 <div>
-                  <span className="text-[10px] font-bold tracking-widest text-[#a855f7] uppercase">
+                  <span className="text-[10px] font-bold tracking-widest text-[#7F45DA] uppercase">
                     Custom Integrations
                   </span>
                   <h3 className="text-2xl font-bold font-display mt-1">Select Custom Add-ons</h3>
@@ -1055,20 +1154,20 @@ export function PricingPage() {
                           disabled
                             ? "opacity-30 cursor-not-allowed border-dashed"
                             : isSelected
-                              ? "border-[#a855f7] bg-[#a855f7]/10 text-white dark:text-white"
+                              ? "border-[#7F45DA] bg-[#7F45DA]/10 text-white dark:text-white"
                               : isDark
                                 ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20"
                                 : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
                         }`}
                       >
                         <AddonIcon
-                          className={`h-4 w-4 ${isSelected ? "text-[#a855f7]" : "opacity-60"}`}
+                          className={`h-4 w-4 ${isSelected ? "text-[#7F45DA]" : "opacity-60"}`}
                         />
                         <span>{addon.name}</span>
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold ${
                             isSelected
-                              ? "bg-[#a855f7]/20 text-[#a855f7]"
+                              ? "bg-[#7F45DA]/20 text-[#7F45DA]"
                               : isDark
                                 ? "bg-white/10 text-white/60"
                                 : "bg-black/10 text-black/60"
@@ -1129,7 +1228,7 @@ export function PricingPage() {
               <div
                 className={`rounded-3xl border p-8 space-y-6 ${
                   isDark
-                    ? "bg-black border-[#a855f7]/30 shadow-[0_20px_50px_rgba(168,85,247,0.15)]"
+                    ? "bg-black border-[#7F45DA]/30 shadow-[0_20px_50px_rgba(127,69,218,0.15)]"
                     : "bg-white border-black/10 shadow-lg"
                 }`}
               >
@@ -1210,9 +1309,11 @@ export function PricingPage() {
                     href={
                       selectedPlanId === "enterprise"
                         ? "/book-demo"
-                        : `/signup?plan=${selectedPlanId}`
+                        : isLoggedIn
+                          ? `/app/settings?tab=billing&plan=${selectedPlanId.toUpperCase()}&billing=${isYearly ? "yearly" : "monthly"}${extraStorageId ? "&storage=" + extraStorageId : ""}`
+                          : buildCheckoutUrl()
                     }
-                    className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(91,127,255,0.4)] transition-all"
+                    className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(74,91,224,0.4)] transition-all"
                   >
                     <span>
                       {selectedPlanId === "enterprise" ? "Book Demo Call" : "Get Started Now"}
@@ -1270,7 +1371,7 @@ export function PricingPage() {
               <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
                 <td
                   colSpan={7}
-                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]"
+                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#7F45DA]"
                 >
                   Operational Limits
                 </td>
@@ -1316,7 +1417,7 @@ export function PricingPage() {
               <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
                 <td
                   colSpan={7}
-                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]"
+                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#7F45DA]"
                 >
                   Module access
                 </td>
@@ -1330,67 +1431,67 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Website Builder</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" />
+                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">Digital Invitations</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#5B7FFF]" />
+                  <Check className="h-4 w-4 mx-auto text-opacity-50 text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">RSVP & Guest Management</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1402,10 +1503,10 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1417,10 +1518,10 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1432,10 +1533,10 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1445,10 +1546,10 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1456,16 +1557,16 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1477,10 +1578,10 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1492,10 +1593,10 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
 
@@ -1503,7 +1604,7 @@ export function PricingPage() {
               <tr className={isDark ? "bg-white/[0.02]" : "bg-black/[0.01]"}>
                 <td
                   colSpan={7}
-                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#a855f7]"
+                  className="p-4 font-bold tracking-wide text-[10px] uppercase text-[#7F45DA]"
                 >
                   Hosting & Customization
                 </td>
@@ -1526,10 +1627,10 @@ export function PricingPage() {
                   <Check className="h-4.5 w-4.5 mx-auto text-purple-400" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1539,10 +1640,10 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1553,7 +1654,7 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#5B7FFF]" />
+                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
                 </td>
               </tr>
               <tr>
@@ -1575,7 +1676,7 @@ export function PricingPage() {
       {/* FAQ Section */}
       <section className="py-20 border-t border-white/5 relative z-10 max-w-4xl mx-auto px-6">
         <div className="text-center mb-16">
-          <HelpCircle className="h-8 w-8 mx-auto text-[#a855f7] mb-3" />
+          <HelpCircle className="h-8 w-8 mx-auto text-[#7F45DA] mb-3" />
           <h2 className="text-3xl font-semibold tracking-tight font-display">
             Frequently Asked Questions
           </h2>
@@ -1594,8 +1695,8 @@ export function PricingPage() {
                 className={`rounded-2xl border transition-all duration-300 ${
                   isOpen
                     ? isDark
-                      ? "border-[#a855f7] bg-white/[0.02]"
-                      : "border-[#a855f7] bg-black/[0.01]"
+                      ? "border-[#7F45DA] bg-white/[0.02]"
+                      : "border-[#7F45DA] bg-black/[0.01]"
                     : isDark
                       ? "border-white/5 bg-white/[0.01]"
                       : "border-black/5 bg-white hover:border-black/15"
@@ -1605,13 +1706,15 @@ export function PricingPage() {
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                   className="w-full flex items-center justify-between p-6 text-left"
                 >
-                  <span className="text-sm font-semibold tracking-tight">{faq.question || faq.q}</span>
+                  <span className="text-sm font-semibold tracking-tight">
+                    {faq.question || faq.q}
+                  </span>
                   <motion.div
                     animate={{ rotate: isOpen ? 180 : 0 }}
                     transition={{ duration: 0.25 }}
                   >
                     <ChevronDown
-                      className={`h-4.5 w-4.5 ${isOpen ? "text-[#a855f7]" : "opacity-50"}`}
+                      className={`h-4.5 w-4.5 ${isOpen ? "text-[#7F45DA]" : "opacity-50"}`}
                     />
                   </motion.div>
                 </button>
@@ -1643,14 +1746,14 @@ export function PricingPage() {
       <section className="relative py-32 overflow-hidden border-t border-white/5">
         {/* Glow effect */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute -bottom-40 left-1/2 -translate-x-1/2 h-[400px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.18),transparent)] filter blur-3xl" />
+          <div className="absolute -bottom-40 left-1/2 -translate-x-1/2 h-[400px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.18),transparent)] filter blur-3xl" />
         </div>
 
         <div className="relative mx-auto max-w-4xl px-6 text-center">
           <h2 className="font-display text-4xl sm:text-6xl font-bold tracking-tight leading-[0.98]">
             Grow your business
             <br />
-            <span className="italic font-serif font-normal bg-gradient-to-r from-[#a5b8ff] via-white to-[#d4b8ff] bg-clip-text text-transparent">
+            <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
               without operational friction.
             </span>
           </h2>

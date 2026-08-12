@@ -1,333 +1,954 @@
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Mail, Lock, User, Phone, ArrowRight, Loader2, Sparkles, ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { useNavigate, Link } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  Sparkles,
+  ShieldCheck,
+  Mail,
+  Lock,
+  User,
+  Briefcase,
+  CheckCircle2,
+  KeyRound,
+  Loader2,
+} from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { isGoogleAuthEnabled } from "@/lib/env";
+import { RyzionLogo } from "@/components/brand/logo";
+import { Route } from "@/routes/signup";
 import { useServerFn } from "@tanstack/react-start";
-import { signUpUser } from "@/lib/auth.functions";
-import { performRoleBasedRedirect } from "../../lib/domain";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { resolvePromotion } from "@/lib/promotion";
+import { STORAGE_TIERS } from "@/lib/pricing.config";
+import {
+  createStudioSignupOrder,
+  completeStudioSignup,
+  checkSignupEmailAvailable,
+} from "@/lib/auth.functions";
+import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
+import { authErrorMessage } from "@/lib/auth-error";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function loadRazorpay() {
+  return new Promise((resolve) => {
+    if ((window as any).Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export function SignUpPage() {
-  const navigate = useNavigate();
-  const registerUser = useServerFn(signUpUser);
+  // Router-supplied search, so the server and the client agree. Reading
+  // window.location.search here instead made the server always fall through to
+  // the STUDIO default — see the note on validateSearch in @/routes/signup.
+  const search = Route.useSearch();
+  // FREE is the default. It used to be STUDIO, so a bare /signup — and every
+  // "Start Free" button on the site — dropped the visitor onto a ₹13,482
+  // checkout instead of the free trial they were promised.
+  const selectedPlan = search.plan || "FREE";
+  const billingCycle = search.billing || "yearly";
+  const storageTierId = search.storage || "";
 
-  const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const selectedPlan = searchParams.get("plan");
-  const billingPeriod = searchParams.get("billing") || "monthly";
+  const selectedPlanUpper = selectedPlan.toUpperCase();
+  const plan = (
+    selectedPlanUpper === "CREATOR"
+      ? "CREATOR"
+      : selectedPlanUpper === "STARTER" || selectedPlanUpper === "STANDARD"
+        ? "STARTER"
+        : selectedPlanUpper === "PREMIUM"
+          ? "PREMIUM"
+          : selectedPlanUpper === "STUDIO"
+            ? "STUDIO"
+            : "FREE"
+  ) as "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
+  const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as
+    "monthly" | "yearly";
+
+  const isFree = plan === "FREE";
+  const isOneTime = plan === "STARTER" || plan === "PREMIUM";
+  const planIdForPromo =
+    plan === "STARTER" ? "starter" : plan === "PREMIUM" ? "premium" : plan.toLowerCase();
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [agreeTerms, setAgreeTerms] = useState(false);
-  const [marketingOptIn, setMarketingOptIn] = useState(false);
-
+  const [studioName, setStudioName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+
+  // Email verification gate. Nothing below the email field can be submitted —
+  // no account finished, no rupee charged — until the visitor types back a code
+  // we mailed to the address they typed in. `verifiedEmail` records WHICH
+  // address was proven, so editing the field after the fact re-locks the form
+  // instead of carrying the proof over to a stranger's inbox.
+  const [otpStage, setOtpStage] = useState<"idle" | "sent" | "verified">("idle");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailVerified = otpStage === "verified" && verifiedEmail === normalizedEmail;
+
+  const createOrder = useServerFn(createStudioSignupOrder);
+  const completeSignup = useServerFn(completeStudioSignup);
+  const checkEmailAvailable = useServerFn(checkSignupEmailAvailable);
+  const preflight = useServerFn(preflightAuthRateLimit);
+  const navigate = useNavigate();
+
+  // Resend cooldown countdown, same 60s budget the phone OTP on /login uses.
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
+
+  // Resolve Pricing using dynamic Promotion engine.
+  // FREE has no pricing.config entry and resolvePromotion throws on an unknown
+  // plan id, so it must not be called on the free path.
+  const pricing = isFree
+    ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
+    : resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
+
+  // Resolve storage addon price
+  const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
+  let storagePrice = 0;
+  if (!isFree && !isOneTime && storageOpt && storageOpt.priceMonthly > 0) {
+    if (billing === "yearly") {
+      storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
+    } else {
+      storagePrice = storageOpt.priceMonthly;
+    }
+  }
+
+  const amount = pricing.finalPrice + storagePrice;
+
+  const resolvedPlanName = isFree
+    ? "Free Trial"
+    : isOneTime
+      ? plan === "STARTER"
+        ? "Invitation"
+        : "Invitation Pro"
+      : plan === "CREATOR"
+        ? "Creator"
+        : "Studio";
 
   async function handleGoogleSignUp() {
     setError(null);
+    setLoading(true);
+
+    // Save selected checkout config to sessionStorage so we can restore it on welcome/onboarding
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem("ryzion.pending_signup_plan", plan);
+      window.sessionStorage.setItem("ryzion.pending_signup_billing", billing);
+      if (storageTierId) {
+        window.sessionStorage.setItem("ryzion.pending_signup_storage", storageTierId);
+      }
+      if (studioName.trim()) {
+        window.sessionStorage.setItem("ryzion.pending_signup_studio", studioName.trim());
+      }
+    }
+
+    // Carry the intent in the URL, not just sessionStorage. OAuth returns to
+    // login.<domain> and performRoleBasedRedirect then hops to app.<domain>; sessionStorage
+    // is per-origin, so on production the chosen plan was dropped and a paid signup landed
+    // on FREE without ever being charged. welcome.tsx already prefers ?plan= over
+    // sessionStorage — it was simply never populated.
+    const callbackParams = new URLSearchParams({ plan, billing });
+    if (storageTierId) callbackParams.set("storage", storageTierId);
+    if (studioName.trim()) callbackParams.set("studio", studioName.trim());
+    const callbackBase = `${window.location.origin}/auth/callback?${callbackParams.toString()}`;
+
     const { error: googleErr } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/app`,
+        redirectTo: callbackBase,
       },
     });
+    setLoading(false);
     if (googleErr) setError(googleErr.message);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // Step 1 of the gate: mail a 6-digit code to the address in the form.
+  //
+  // signInWithOtp with shouldCreateUser creates the auth user now, unconfirmed
+  // and without a password — it is a placeholder, not an account. Nothing that
+  // makes it a real customer (profile type, organization, subscription,
+  // payment) happens until the code comes back, and checkSignupEmailAvailable
+  // treats such a placeholder as a free address so an abandoned signup never
+  // locks anyone out of their own email.
+  async function handleSendCode() {
     setError(null);
-    setNotice(null);
+    setOtpNotice(null);
 
-    // Validations
-    if (!firstName || !lastName || !email || !password || !confirmPassword) {
-      return setError("All fields are required");
-    }
-    if (password.length < 8) {
-      return setError("Password must be at least 8 characters");
-    }
-    if (password !== confirmPassword) {
-      return setError("Passwords do not match");
-    }
-    if (!agreeTerms) {
-      return setError("You must agree to the Terms of Service & Privacy Policy");
+    if (!EMAIL_RE.test(normalizedEmail)) {
+      return setError("Enter a valid email address first.");
     }
 
-    setLoading(true);
+    setOtpBusy(true);
     try {
-      await registerUser({
-        data: {
-          firstName,
-          lastName,
-          email,
-          country: "India",
-          password,
+      const gate = await preflight({ data: { action: "signup", email: normalizedEmail } });
+      if (!gate.allowed) {
+        return setError(gate.message ?? "Too many attempts. Try again shortly.");
+      }
+
+      const { available } = await checkEmailAvailable({ data: { email: normalizedEmail } });
+      if (!available) {
+        return setError("That email already has a Ryzion OS account. Sign in instead.");
+      }
+
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: {
+          shouldCreateUser: true,
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
+            ...(studioName.trim() ? { studio_name: studioName.trim() } : {}),
+            country: "India",
+          },
         },
       });
-      setLoading(false);
-      setNotice("Account created successfully!");
 
-      // Auto sign-in locally
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      // Through authErrorMessage: a failed SMTP send comes back from Supabase
+      // as a 500 with an empty body, and rendering that raw put a literal "{}"
+      // in front of the user.
+      if (otpErr) return setError(authErrorMessage(otpErr, "Could not send the code."));
 
-      if (signInErr) {
-        setNotice("Account created! Please log in.");
-        setTimeout(() => navigate({ to: "/login" }), 2000);
-      } else {
-        const { data: userDetails } = await supabase.auth.getUser();
-        if (userDetails.user) {
-          await performRoleBasedRedirect(userDetails.user.id, navigate);
-        } else {
-          navigate({ to: "/app" });
-        }
-      }
-    } catch (err: any) {
-      setLoading(false);
-      setError(err?.message || "Failed to create account. Please try again.");
+      setOtpStage("sent");
+      setOtpCode("");
+      setOtpCooldown(60);
+      // No expiry promised in the copy: how long a code lives is a Supabase
+      // project setting, so any number hard-coded here is a lie waiting for
+      // someone to change that setting.
+      setOtpNotice(`We sent a verification code to ${normalizedEmail}. Enter it below to continue.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the verification code.");
+    } finally {
+      setOtpBusy(false);
     }
   }
 
+  // Step 2: the code comes back. A correct one confirms the address and signs
+  // the visitor in, which is what lets the rest of the flow write as them.
+  async function handleVerifyCode(e?: React.FormEvent) {
+    e?.preventDefault();
+    setError(null);
+    setOtpNotice(null);
+
+    const code = otpCode.trim();
+    if (code.length < 6 || code.length > 8) {
+      return setError("Enter the verification code from your email.");
+    }
+
+    setOtpBusy(true);
+    try {
+      const { data: verified, error: verifyErr } = await supabase.auth.verifyOtp({
+        email: normalizedEmail,
+        token: code,
+        type: "email",
+      });
+
+      if (verifyErr || !verified.session) {
+        // Supabase answers a wrong OR an expired code with the same
+        // "Token has expired or is invalid", which reads as though the code was
+        // never going to work. Say what to do about it instead.
+        const raw = verifyErr?.message ?? "";
+        return setError(
+          /expired|invalid/i.test(raw)
+            ? "That code is wrong or has expired. Check the latest email, or send a new code."
+            : authErrorMessage(verifyErr, "That code did not match. Check it and try again."),
+        );
+      }
+
+      setVerifiedEmail(normalizedEmail);
+      setOtpStage("verified");
+      setOtpCode("");
+      toast.success("Email verified.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not verify that code.");
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  // Signing out matters here: a verified session belongs to one address, and
+  // the paid path completes the signup as whoever is signed in. Keeping the old
+  // session while the form showed a new email is how you charge one person and
+  // hand the workspace to another.
+  async function handleUseDifferentEmail() {
+    setError(null);
+    setOtpNotice(null);
+    setOtpStage("idle");
+    setOtpCode("");
+    setOtpCooldown(0);
+    setVerifiedEmail(null);
+    await supabase.auth.signOut();
+  }
+
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    // The submit button only renders once the address is verified, so this is
+    // the backstop for a stale render or a form submitted with Enter.
+    if (!emailVerified) {
+      return setError("Verify your email address before continuing.");
+    }
+
+    setLoading(true);
+
+    // FREE trial: create the account and stop. No Razorpay, no order.
+    // The organization, its FREE plan and its trial_ends_at are all set
+    // server-side by onboardStudio() once the user reaches /app/welcome —
+    // nothing here decides the plan, because the client cannot be trusted to.
+    if (isFree) {
+      if (
+        !firstName.trim() ||
+        !lastName.trim() ||
+        !email.trim() ||
+        !password.trim() ||
+        !studioName.trim()
+      ) {
+        setLoading(false);
+        return setError("All fields are required.");
+      }
+      try {
+        // Not signUp(): the account already exists and the address is already
+        // confirmed — verifyOtp created it and signed us in. What is still
+        // missing is the password and the profile metadata, so fill those in.
+        const { error: claimErr } = await supabase.auth.updateUser({
+          password: password,
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            full_name: `${firstName} ${lastName}`,
+            studio_name: studioName.trim(),
+            country: "India",
+          },
+        });
+
+        if (claimErr) {
+          throw new Error(claimErr.message);
+        }
+
+        if (typeof window !== "undefined" && studioName.trim()) {
+          window.sessionStorage.setItem("ryzion.pending_signup_studio", studioName.trim());
+        }
+
+        toast.success("Account created. Your 14-day free trial has started.");
+        window.location.href = "/app/welcome";
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Registration failed.");
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (isOneTime) {
+      if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim()) {
+        setLoading(false);
+        return setError("All fields are required.");
+      }
+      try {
+        // As on the free path: claim the verified account rather than creating
+        // a second one. This also retires the old "confirm email is enabled, so
+        // there is no session yet" branch — the code exchange upstream
+        // guarantees both a confirmed address and a session by this point.
+        const { data: claimed, error: claimErr } = await supabase.auth.updateUser({
+          password: password,
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            full_name: `${firstName} ${lastName}`,
+            country: "India",
+          },
+        });
+
+        if (claimErr || !claimed.user) {
+          throw new Error(claimErr?.message ?? "Failed to create account");
+        }
+
+        // The trigger handle_new_user() already created the profile row; update
+        // it rather than
+        // upserting, because PostgREST compiles upsert to INSERT ... ON CONFLICT
+        // and public.profiles has no INSERT policy — only "own profile read"
+        // (SELECT) and "own profile update" (UPDATE).
+        //
+        // Non-fatal by design: the profile already exists and onboardInvitation
+        // sets user_type server-side with the service role. Failing the whole
+        // signup over one metadata column is what made this a dead end before.
+        const { error: profErr } = await supabase
+          .from("profiles")
+          .update({
+            email: email.trim().toLowerCase(),
+            full_name: `${firstName} ${lastName}`,
+            user_type: "INVITATION",
+          })
+          .eq("id", claimed.user.id);
+
+        if (profErr) {
+          console.warn("Could not set profile user_type at signup:", profErr.message);
+        }
+
+        toast.success("Account created successfully! Welcome to Ryzion OS.");
+        window.location.href = "/app/welcome";
+      } catch (err: any) {
+        setError(err.message || "Registration failed.");
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (
+      !firstName.trim() ||
+      !lastName.trim() ||
+      !email.trim() ||
+      !password.trim() ||
+      !studioName.trim()
+    ) {
+      setLoading(false);
+      return setError("All fields are required.");
+    }
+
+    try {
+      const rzpLoaded = await loadRazorpay();
+      if (!rzpLoaded) {
+        setLoading(false);
+        return setError("Failed to load Razorpay checkout script.");
+      }
+
+      const order = await createOrder({
+        data: {
+          plan,
+          billing,
+          email: email.trim().toLowerCase(),
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          studioName: studioName.trim(),
+          password,
+          storage: storageTierId || undefined,
+        },
+      });
+
+      const options = {
+        key: order.razorpayKeyId,
+        amount: Math.round(order.amount * 100),
+        currency: "INR",
+        name: "Ryzion OS",
+        description: `${plan} Workspace Registration - ${billing}`,
+        order_id: order.razorpayOrderId,
+        handler: async function (response: any) {
+          try {
+            setLoading(true);
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
+            await completeSignup({
+              data: {
+                orderId: order.razorpayOrderId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+                signupData: {
+                  plan,
+                  billing,
+                  email: email.trim().toLowerCase(),
+                  firstName: firstName.trim(),
+                  lastName: lastName.trim(),
+                  studioName: studioName.trim(),
+                  password,
+                  storage: storageTierId || undefined,
+                },
+              },
+            });
+
+            // Auto-login
+            const { error: signInErr } = await supabase.auth.signInWithPassword({
+              email: email.trim().toLowerCase(),
+              password: password,
+            });
+
+            if (signInErr) {
+              toast.success("Registration completed! Please sign in.");
+              navigate({ to: "/login" });
+            } else {
+              toast.success("Workspace created successfully! Welcome to Ryzion OS.");
+              window.location.href = "/app";
+            }
+          } catch (err: any) {
+            setError(err.message || "Failed to complete registration.");
+            setLoading(false);
+          }
+        },
+        prefill: {
+          name: `${firstName} ${lastName}`,
+          email: email,
+          contact: "",
+        },
+        theme: {
+          color: "#4A5BE0",
+        },
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
+      setLoading(false);
+    } catch (err: any) {
+      setError(err.message || "Registration failed.");
+      setLoading(false);
+    }
+  }
+
+  // Mirrors the FREE row seeded into subscription_limits by
+  // 20260807010000_free_trial_plan.sql. Change both together.
+  const features = isFree
+    ? [
+        "14 days, no card required",
+        "1 organization",
+        "1 team member",
+        "1 client",
+        "1 event",
+        "5 GB storage",
+        "Upgrade any time to unlock more",
+      ]
+    : plan === "STUDIO"
+      ? [
+          "Up to 10 team seats",
+          "Unlimited clients & events",
+          "Client CRM & Portals",
+          "Wedding Website Builder & RSVPs",
+          "Client Gallery Delivery system",
+          "Universal Planning Calendar",
+          "Staff Roles & Permissions",
+          "Dedicated AI Assistant",
+        ]
+      : plan === "CREATOR"
+        ? [
+            "Up to 3 team seats",
+            "Up to 100 clients & 25 events",
+            "Standard Client Portals",
+            "Basic Wedding Website templates",
+            "Universal Planning Calendar",
+            "Standard invoicing",
+          ]
+        : plan === "PREMIUM"
+          ? [
+              "Everything in Starter",
+              "Access to Premium Themes",
+              "Separate Bride & Groom Websites",
+              "Separate Subdomains (bride.ryzion, groom.ryzion)",
+              "Unlimited Website Editing",
+              "Priority Support",
+            ]
+          : [
+              "1 Event Invitation Website",
+              "Single Invitation Website (Bride OR Groom)",
+              "Basic Theme Preset",
+              "Digital RSVP Collection",
+            ];
+
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 relative overflow-hidden flex items-center justify-center">
       {/* Background decoration */}
-      <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.18),transparent)]" />
-        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(168,85,247,0.15),transparent)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]" />
+      <div className="pointer-events-none fixed inset-0 z-0">
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.08),transparent)]" />
+        <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.07),transparent)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.01)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.01)_1px,transparent_1px)] bg-[size:60px_60px]" />
       </div>
 
-      <div className="relative flex min-h-screen items-center justify-center p-6">
-        <motion.form
-          onSubmit={handleSubmit}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl"
-        >
-          <div className="mb-6 flex items-center justify-between text-sm">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
-                R
-              </span>
-              <span className="font-medium">Ryzion</span>
-              <span className="text-white/40">· Event OS</span>
-            </div>
-            <Link to="/" className="text-xs text-white/50 hover:text-white transition">
-              ← Go home
-            </Link>
-          </div>
-
-          {selectedPlan && (
-            <div className="mb-5 p-3.5 rounded-2xl bg-gradient-to-r from-purple-500/15 via-indigo-500/10 to-blue-500/15 border border-purple-500/30 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2.5">
-                <div className="p-1.5 rounded-xl bg-purple-500/20 text-purple-300">
-                  <Sparkles className="h-4 w-4" />
-                </div>
-                <div>
-                  <span className="font-bold text-white uppercase tracking-wider">{selectedPlan} PLAN SELECTED</span>
-                  <p className="text-white/60 text-[11px] mt-0.5">
-                    {billingPeriod === "yearly" ? "Billed Annually — 25% Off Founder Discount Applied" : "Monthly Subscription Tier"}
-                  </p>
-                </div>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase border border-emerald-500/40">
-                Active Offer
-              </span>
-            </div>
-          )}
-
-          <div className="mb-4 inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-            <Sparkles className="h-3 w-3 text-[#5B7FFF]" /> Get Started
-          </div>
-          <h2 className="text-3xl font-semibold tracking-tight">Create your account</h2>
-          <p className="mt-2 text-sm text-white/50">
-            Join thousands of studios, couples, and wedding professionals on Ryzion.
-          </p>
-
-          {/* Social Sign Up */}
-          <button
-            type="button"
-            onClick={handleGoogleSignUp}
-            className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] py-2.5 text-sm font-medium hover:bg-white/[0.05] transition"
+      <div className="w-full max-w-5xl z-10 px-6">
+        <div className="grid gap-8 lg:grid-cols-12 items-stretch">
+          {/* Left Column: Pricing & Features Info */}
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5 }}
+            className="lg:col-span-5 flex flex-col justify-between rounded-3xl border border-white/10 bg-white/[0.02] p-8 backdrop-blur-2xl space-y-8"
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24">
-              <path
-                fill="currentColor"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="currentColor"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="currentColor"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-              />
-              <path
-                fill="currentColor"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-              />
-            </svg>
-            Sign up with Google
-          </button>
+            <div className="space-y-6">
+              <RyzionLogo size={34} tone="dark" className="text-white" />
 
-          <div className="relative my-6 flex items-center justify-center">
-            <span className="absolute inset-x-0 h-px bg-white/10" />
-            <span className="relative bg-[#0d0d0f] px-3 text-xs uppercase tracking-widest text-white/30">
-              Or email register
-            </span>
-          </div>
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">
+                  <Sparkles className="h-3 w-3" /> Selected Workspace Plan
+                </div>
+                <h2 className="text-4xl font-extrabold text-white tracking-tight capitalize">
+                  {resolvedPlanName} Plan
+                </h2>
+                <p className="text-white/50 text-sm">
+                  {isFree
+                    ? "No card required. Your workspace is ready as soon as you confirm your email."
+                    : "Complete checkout to instant-onboard and unlock your studio workspace dashboard."}
+                </p>
+              </div>
 
-          <div className="space-y-4">
-            {/* Name fields */}
-            <div className="grid grid-cols-2 gap-4">
-              <label className="block">
-                <span className="text-[11px] text-white/50">First Name</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
-                  <User className="h-4 w-4 text-white/40" />
-                  <input
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="John"
-                    className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                  />
+              <div className="border-t border-white/5 pt-6 space-y-4">
+                <div className="flex justify-between items-baseline text-xs text-white/60">
+                  <span>Base Plan ({resolvedPlanName}):</span>
+                  <span>
+                    ₹{pricing.finalPrice}{" "}
+                    {isFree
+                      ? "for 14 days"
+                      : isOneTime
+                        ? "one-time"
+                        : `/${billing === "yearly" ? "year" : "mo"}`}
+                  </span>
                 </div>
-              </label>
-              <label className="block">
-                <span className="text-[11px] text-white/50">Last Name</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
-                  <User className="h-4 w-4 text-white/40" />
-                  <input
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Doe"
-                    className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                  />
+
+                {storageOpt && !isOneTime && (
+                  <div className="flex justify-between items-baseline text-xs text-white/60">
+                    <span>Extra Storage ({storageOpt.size}):</span>
+                    <span>
+                      ₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-baseline border-t border-white/5 pt-3">
+                  <span className="text-white/40 text-sm font-semibold">Total Price:</span>
+                  <div className="text-right">
+                    {pricing.discountAmount > 0 && (
+                      <span className="text-xs text-white/30 line-through mr-2">
+                        ₹
+                        {pricing.originalPrice +
+                          (storageOpt && !isOneTime
+                            ? billing === "yearly"
+                              ? storageOpt.priceMonthly * 12
+                              : storageOpt.priceMonthly
+                            : 0)}
+                      </span>
+                    )}
+                    <span className="text-2xl font-bold text-white">₹{amount}</span>
+                    <span className="text-xs text-white/40">
+                      {" "}
+                      {isFree
+                        ? "for 14 days"
+                        : isOneTime
+                          ? "one-time"
+                          : `/${billing === "yearly" ? "year" : "mo"}`}
+                    </span>
+                  </div>
                 </div>
-              </label>
+                {pricing.discountAmount > 0 && (
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 text-xs text-emerald-400 font-semibold flex items-center justify-between">
+                    <span>Founder Discount Applied:</span>
+                    <span>- ₹{pricing.discountAmount}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-white/5 pt-6 space-y-3">
+                <h4 className="text-xs font-bold text-white/40 uppercase tracking-widest">
+                  Included Features:
+                </h4>
+                <ul className="space-y-2.5">
+                  {features.map((feature, i) => (
+                    <li key={i} className="flex items-start gap-2.5 text-xs text-white/70">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
-            {/* Email */}
-            <label className="block">
-              <span className="text-[11px] text-white/50">Email Address</span>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
-                <Mail className="h-4 w-4 text-white/40" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@domain.com"
-                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
-                />
-              </div>
-            </label>
+            <div className="text-[10px] text-white/30 pt-6">
+              {isFree
+                ? "Free for 14 days. No card required, and nothing is charged unless you choose a paid plan."
+                : "Tax included. Secured and processed securely via Razorpay. Billed automatically depending on selected cycle."}
+            </div>
+          </motion.div>
 
-            {/* Passwords */}
-            <div className="grid grid-cols-2 gap-4">
-              <label className="block">
-                <span className="text-[11px] text-white/50">Password</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
-                  <Lock className="h-4 w-4 text-white/40" />
+          {/* Right Column: Interactive Registration Form */}
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5 }}
+            className="lg:col-span-7 rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl space-y-6"
+          >
+            <div className="flex items-center justify-between">
+              <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#737FEA]" /> Secure Checkout & Account
+                Creation
+              </div>
+              <Link to="/login" className="text-xs text-[#737FEA] hover:underline">
+                Sign in instead →
+              </Link>
+            </div>
+
+            {/* Gated on VITE_ENABLE_GOOGLE_AUTH — see isGoogleAuthEnabled(). The
+                "or create with email" divider below is inside the gate too: on its
+                own, with nothing above it, it reads like a missing option. */}
+            {isGoogleAuthEnabled() && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignUp}
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-white/5 py-3 text-xs font-bold text-white hover:bg-white/10 transition disabled:opacity-50"
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24">
+                    <path
+                      fill="currentColor"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="currentColor"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="currentColor"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                    />
+                    <path
+                      fill="currentColor"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                    />
+                  </svg>
+                  <span>Sign up with Google</span>
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-white/10" />
+                  <span className="text-[10px] uppercase font-bold text-white/30">
+                    or create with email
+                  </span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+              </>
+            )}
+
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    First Name
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                    <input
+                      type="text"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="Jane"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    Last Name
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                    <input
+                      type="text"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Doe"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {!isOneTime && (
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    Studio / Business Name
+                  </label>
+                  <div className="relative">
+                    <Briefcase className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                    <input
+                      type="text"
+                      value={studioName}
+                      onChange={(e) => setStudioName(e.target.value)}
+                      placeholder="Epic Frames Photography"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[10px] font-bold uppercase text-white/40">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="jane@example.com"
+                    // Locked once a code is in flight: the code went to the
+                    // address as it read at that moment, and letting it drift
+                    // afterwards only produces "wrong code" for a code that was
+                    // never wrong.
+                    disabled={loading || otpStage !== "idle"}
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              {/* The verification gate. Idle → ask for a code; sent → take the
+                  code; verified → a receipt, and the submit button appears. */}
+              {otpStage === "idle" && (
+                <button
+                  type="button"
+                  onClick={handleSendCode}
+                  disabled={otpBusy || loading || !EMAIL_RE.test(normalizedEmail)}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#4A5BE0]/40 bg-[#4A5BE0]/10 py-3 text-xs font-bold text-[#9aa6f5] hover:bg-[#4A5BE0]/20 transition disabled:opacity-40 disabled:hover:bg-[#4A5BE0]/10"
+                >
+                  {otpBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <KeyRound className="h-3.5 w-3.5" /> Send verification code
+                    </>
+                  )}
+                </button>
+              )}
+
+              {otpStage === "sent" && (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-white/40">
+                      Verification Code
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <KeyRound className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={8}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                          placeholder="Code"
+                          disabled={otpBusy}
+                          className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm tracking-[0.4em] text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleVerifyCode}
+                        disabled={otpBusy || otpCode.length < 6 || otpCode.length > 8}
+                        className="rounded-xl bg-[#4A5BE0] px-5 text-xs font-bold text-white hover:bg-[#4669eb] transition disabled:opacity-40"
+                      >
+                        {otpBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {otpNotice && <p className="text-[11px] text-white/50">{otpNotice}</p>}
+
+                  <div className="flex items-center justify-between text-[11px]">
+                    <button
+                      type="button"
+                      onClick={handleSendCode}
+                      disabled={otpBusy || otpCooldown > 0}
+                      className="text-[#737FEA] hover:underline disabled:text-white/30 disabled:no-underline"
+                    >
+                      {otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : "Resend code"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleUseDifferentEmail}
+                      disabled={otpBusy}
+                      className="text-white/40 hover:text-white/70 transition"
+                    >
+                      Use a different email
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {otpStage === "verified" && (
+                <div className="flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-300">
+                  <span className="flex items-center gap-2 font-medium">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {verifiedEmail} verified
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleUseDifferentEmail}
+                    disabled={loading}
+                    className="text-emerald-300/60 hover:text-emerald-200 transition disabled:opacity-40"
+                  >
+                    Change
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[10px] font-bold uppercase text-white/40">
+                  Account Password
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-3 h-4 w-4 text-white/30" />
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="flex-1 bg-transparent text-sm outline-none"
+                    placeholder="••••••••"
+                    disabled={loading}
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                   />
                 </div>
-              </label>
-              <label className="block">
-                <span className="text-[11px] text-white/50">Confirm Password</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
-                  <Lock className="h-4 w-4 text-white/40" />
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="flex-1 bg-transparent text-sm outline-none"
-                  />
+              </div>
+
+              {error && (
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3.5 text-xs text-red-300">
+                  {error}
                 </div>
-              </label>
-            </div>
+              )}
 
-            {/* Checkboxes */}
-            <div className="space-y-2 pt-2">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={agreeTerms}
-                  onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="mt-0.5 rounded border-white/10 bg-white/5 text-[#5B7FFF]"
-                />
-                <span className="text-xs text-white/50 leading-tight select-none">
-                  I agree to the{" "}
-                  <a href="/terms" className="text-white hover:underline">
-                    Terms of Service
-                  </a>{" "}
-                  &{" "}
-                  <a href="/privacy" className="text-white hover:underline">
-                    Privacy Policy
-                  </a>
-                  .
-                </span>
-              </label>
-
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={marketingOptIn}
-                  onChange={(e) => setMarketingOptIn(e.target.checked)}
-                  className="mt-0.5 rounded border-white/10 bg-white/5 text-[#5B7FFF]"
-                />
-                <span className="text-xs text-white/50 leading-tight select-none">
-                  Receive product updates, tips, and promotional offers.
-                </span>
-              </label>
-            </div>
-          </div>
-
-          {error && (
-            <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
-              {notice}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
-          >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <>
-                Create account <ArrowRight className="h-4 w-4" />
-              </>
-            )}
-          </button>
-
-          <div className="mt-6 text-center text-xs text-white/40">
-            Already have an account?{" "}
-            <Link
-              to="/login"
-              className="text-white/60 hover:text-white underline underline-offset-2 font-medium"
-            >
-              Sign in
-            </Link>
-          </div>
-        </motion.form>
+              {/* Only rendered once the address is proven. Until then the
+                  verification block above is the primary action, so there is
+                  never a moment with nothing to click — and never a moment
+                  where an unverified address can start a payment. */}
+              {emailVerified ? (
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-[#4A5BE0] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {loading ? (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  ) : (
+                    <>
+                      {isFree
+                        ? "Start 14-Day Free Trial"
+                        : isOneTime
+                          ? "Create Free Account & Design"
+                          : `Pay ₹${amount} & Launch Workspace`}
+                    </>
+                  )}
+                </button>
+              ) : (
+                <p className="text-center text-[11px] text-white/35">
+                  Verify your email address to continue.
+                </p>
+              )}
+            </form>
+          </motion.div>
+        </div>
       </div>
     </div>
   );

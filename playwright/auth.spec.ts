@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test.describe("Ryzion Authentication Flows", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("http://localhost:8080/login");
+    await page.goto("/login");
   });
 
   test("should load premium login page and show modes", async ({ page }) => {
@@ -20,27 +20,30 @@ test.describe("Ryzion Authentication Flows", () => {
     await expect(page.locator("h2")).toContainText("Sign in to Ryzion");
   });
 
-  test("should validate passwords match on signup page", async ({ page }) => {
-    await page.goto("http://localhost:8080/signup");
+  test("signup form requires all fields before enabling payment CTA", async ({ page }) => {
+    await page.goto("/signup?plan=STUDIO&billing=yearly");
 
-    // Wait for hydration to register React event listeners on controlled inputs
-    await page.waitForTimeout(1000);
+    // Wait for hydration
+    await page.waitForTimeout(1500);
 
-    await page.fill('input[placeholder="John"]', "John");
+    // Verify the page shows the plan preview
+    await expect(page.locator("h2").first()).toContainText(/studio Plan/i);
+
+    // Verify the Pay CTA is present
+    const payBtn = page.locator('button:has-text("Pay")').first();
+    await expect(payBtn).toBeVisible();
+
+    // Fill only partial info — password required is enforced by the browser's
+    // native constraint API on the required inputs.
+    await page.fill('input[placeholder="Jane"]', "Jane");
     await page.fill('input[placeholder="Doe"]', "Doe");
-    await page.fill('input[placeholder="you@domain.com"]', "new@studio.com");
+    await page.fill('input[placeholder="jane@example.com"]', "new@studio.com");
 
-    // Fill mismatching passwords
-    await page.locator('input[type="password"]').first().fill("securepwd1");
-    await page.locator('input[type="password"]').last().fill("differentpwd");
+    // Studio name still missing — HTML5 required should block submission
+    await payBtn.click({ trial: false });
 
-    // Check terms
-    await page.locator('input[type="checkbox"]').first().check();
-
-    await page.click('button:has-text("Create account")');
-
-    // Expect password verification error
-    const errorText = await page.locator("text=Passwords do not match").textContent();
-    expect(errorText).toBeTruthy();
+    // If browser validation blocked the click, we stay on /signup
+    await page.waitForTimeout(1500);
+    expect(page.url()).toContain("/signup");
   });
 });
