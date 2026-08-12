@@ -85,12 +85,23 @@ export const ACTIVE_PROMOTIONS: Promotion[] = [
 
 /**
  * Resolves pricing and discounts for any plan using the active promotions and context.
+ *
+ * `offerActive` must be the SAME value on the server as on the pricing page. It is
+ * what the superadmin's offer toggle and countdown control, and it changes the price
+ * charged — not just the price displayed. Passing the default from a billing path
+ * quotes one number and charges another. Server callers should get it from
+ * `resolveFounderOfferState()` in promotion.server.ts.
+ *
+ * `promotions` defaults to the hardcoded list so pure/unit callers stay deterministic.
+ * Server callers should pass `fetchActivePromotionsFromDb()` so a campaign edited in
+ * the admin takes effect without a deploy.
  */
 export function resolvePromotion(
   planId: string,
   billingPeriod: "monthly" | "yearly" | "one-time",
   context: EligibilityContext = {},
   offerActive: boolean = true,
+  promotions: Promotion[] = ACTIVE_PROMOTIONS,
 ): ResolvedPricing {
   // 1. Get Base Plan Details
   const personalPlan = PERSONAL_PLANS.find((p) => p.id === planId);
@@ -136,7 +147,8 @@ export function resolvePromotion(
   }
 
   // 3. Filter Eligible Promotions
-  const eligiblePromos = ACTIVE_PROMOTIONS.filter((promo) => {
+  const nowMs = Date.now();
+  const eligiblePromos = promotions.filter((promo) => {
     if (promo.status !== "active") return false;
 
     // Check plan support
@@ -144,6 +156,21 @@ export function resolvePromotion(
 
     // Check pricing scope
     if (!promo.pricing_scope.includes(billingPeriod)) return false;
+
+    // Honour the campaign window. Checked here rather than only in the DB query
+    // because this function is also the one billing paths price from, and an
+    // expired campaign must stop discounting even if a caller hands it over.
+    if (promo.start_date && new Date(promo.start_date).getTime() > nowMs) return false;
+    if (promo.end_date && new Date(promo.end_date).getTime() < nowMs) return false;
+
+    // A founder campaign that has hit its cap is no longer an offer to anyone.
+    if (
+      promo.type === "founder_member" &&
+      promo.founder_limit != null &&
+      (promo.current_claims ?? 0) >= promo.founder_limit
+    ) {
+      return false;
+    }
 
     // If coupon code required (type coupon) and does not match
     if (promo.type === "coupon" && context.couponCode !== promo.slug) return false;

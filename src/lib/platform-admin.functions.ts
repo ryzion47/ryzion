@@ -463,7 +463,9 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
 
     try {
       const { resolvePromotion } = await import("./promotion");
-      const pricing = resolvePromotion(planId, "monthly");
+      const { fetchPricingContext } = await import("./promotion.server");
+      const { promotions, offerActive } = await fetchPricingContext();
+      const pricing = resolvePromotion(planId, "monthly", {}, offerActive, promotions);
       originalPrice = pricing.originalPrice;
       finalPrice = pricing.finalPrice;
       discount = pricing.discountAmount;
@@ -738,7 +740,9 @@ export const adminGrantPurchase = createServerFn({ method: "POST" })
 
         try {
           const { resolvePromotion } = await import("./promotion");
-          const pricing = resolvePromotion(planId, "one-time");
+          const { fetchPricingContext } = await import("./promotion.server");
+          const { promotions, offerActive } = await fetchPricingContext();
+          const pricing = resolvePromotion(planId, "one-time", {}, offerActive, promotions);
           originalPrice = pricing.originalPrice;
           finalPrice = pricing.finalPrice;
           discount = pricing.discountAmount;
@@ -1046,44 +1050,62 @@ export const adminUpdatePricingOffer = createServerFn({ method: "POST" })
       bannerText?: string;
       discountPercent?: number;
       badgeLabel?: string;
-      countdownEndAt?: string;
+      // null clears the countdown. Previously the form coerced an empty field to
+      // undefined, which the handler skipped, so a countdown once set could never
+      // be removed — only pushed further out.
+      countdownEndAt?: string | null;
       active?: boolean;
     }) => data,
   )
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Save to local file store (always succeeds & persists)
-    saveLocalPricingSettings((prev) => ({
-      ...prev,
-      offer: {
-        ...prev.offer,
-        code: data.code || prev.offer.code,
-        banner_text: data.bannerText !== undefined ? data.bannerText : prev.offer.banner_text,
-        discount_percent:
-          data.discountPercent !== undefined ? data.discountPercent : prev.offer.discount_percent,
-        badge_label: data.badgeLabel !== undefined ? data.badgeLabel : prev.offer.badge_label,
-        countdown_end_at:
-          data.countdownEndAt !== undefined ? data.countdownEndAt : prev.offer.countdown_end_at,
-        active: data.active !== undefined ? data.active : prev.offer.active,
-      },
-    }));
+    // Typed rather than Record<string, any>: the previous version cast the client to
+    // `any`, which is how a filter on a non-existent row went unnoticed.
+    const payload: {
+      banner_text?: string;
+      discount_percent?: number;
+      badge_label?: string;
+      countdown_end_at?: string | null;
+      active?: boolean;
+    } = {};
+    if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
+    if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
+    if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
+    if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
+    if (data.active !== undefined) payload.active = data.active;
 
-    // Try Supabase if table exists (ignore PGRST205 table missing error)
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const admin = supabaseAdmin as any;
-      const payload: Record<string, any> = {};
-      if (data.bannerText !== undefined) payload.banner_text = data.bannerText;
-      if (data.discountPercent !== undefined) payload.discount_percent = data.discountPercent;
-      if (data.badgeLabel !== undefined) payload.badge_label = data.badgeLabel;
-      if (data.countdownEndAt !== undefined) payload.countdown_end_at = data.countdownEndAt;
-      if (data.active !== undefined) payload.active = data.active;
-      await admin.from("pricing_offers").update(payload).eq("code", data.code);
-    } catch (err) {
-      // Ignore Supabase missing table errors
+    // Target the row that exists rather than the code the form happens to default to.
+    // This previously filtered on data.code — "LAUNCH25" — while the seeded row is
+    // FOUNDER_OFFER, so it matched zero rows and the swallowed result hid it. The
+    // update is also no longer wrapped in a try/catch: a save the superadmin is told
+    // succeeded must actually have changed something.
+    const { data: existing, error: readErr } = await supabaseAdmin
+      .from("pricing_offers")
+      .select("code")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (readErr) throw new Error(`Could not read the offer row: ${readErr.message}`);
+
+    const { data: saved, error: writeErr } = await supabaseAdmin
+      .from("pricing_offers")
+      .update(payload)
+      .eq("code", existing?.code ?? data.code)
+      .select("code")
+      .maybeSingle();
+    if (writeErr) throw new Error(`Could not save the offer: ${writeErr.message}`);
+    if (!saved) {
+      throw new Error(
+        `No offer row matched "${existing?.code ?? data.code}" — nothing was saved. Seed pricing_offers first.`,
+      );
     }
+
+    // The offer gates pricing on both the page and every checkout path, and both read
+    // through a 60s cache. Drop it so the change is live immediately.
+    const { invalidateFounderOfferCache } = await import("@/lib/promotion.server");
+    invalidateFounderOfferCache();
 
     return { ok: true, code: data.code };
   });
@@ -1126,47 +1148,100 @@ export const adminUpdatePricingCMS = createServerFn({ method: "POST" })
   .validator((data: { key: string; payload: any }) => data)
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
-    const { saveLocalPricingSettings } = await import("@/lib/pricing-store.server");
-    saveLocalPricingSettings((prev) => ({
-      ...prev,
-      cms: {
-        ...prev.cms,
-        [data.key]: data.payload,
-      },
-    }));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const admin = supabaseAdmin as any;
-      await admin
-        .from("pricing_cms")
-        .upsert(
-          { key: data.key, data: data.payload, updated_at: new Date().toISOString() },
-          { onConflict: "key" },
-        );
-    } catch (err) {
-      // Ignore missing table error
-    }
+    // Postgres is the only store. The filesystem copy this used to write alongside
+    // could not persist on a serverless deploy, and having two stores meant the page
+    // read whichever one happened to answer.
+    const { error } = await supabaseAdmin
+      .from("pricing_cms")
+      .upsert(
+        { key: data.key, data: data.payload, updated_at: new Date().toISOString() },
+        { onConflict: "key" },
+      );
+    if (error) throw new Error(`Could not save "${data.key}": ${error.message}`);
 
     return { ok: true, key: data.key };
   });
 
+/** Collapses pricing_cms rows into the `{ hero, faqs, addons, ... }` object the page reads. */
+async function readPricingCms(): Promise<Record<string, any>> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.from("pricing_cms").select("key, data");
+  if (error || !data) return {};
+  return Object.fromEntries(data.map((row: any) => [row.key, row.data]));
+}
+
 export const getPricingCMS = createServerFn({ method: "GET" }).handler(async () => {
-  const { getLocalPricingSettings } = await import("@/lib/pricing-store.server");
-  const settings = getLocalPricingSettings();
-  return settings.cms;
+  try {
+    return await readPricingCms();
+  } catch {
+    return {};
+  }
 });
 
+/**
+ * Everything the public pricing page renders from.
+ *
+ * Reads Postgres, not the filesystem. The previous implementation read a JSON file
+ * under process.cwd(), which does not survive a serverless deploy — the file was
+ * never found, so this always returned its compiled-in defaults and the admin's
+ * pricing screens had no effect on the live page.
+ *
+ * Failure is deliberately silent and empty rather than partial: PricingPage falls
+ * back to src/lib/pricing.config.ts whenever `plans` or `storagePacks` is empty, and
+ * that config is also what the checkout paths charge from. Returning half a price
+ * list would quote numbers nobody is going to be billed.
+ */
 export const getPublicPricingData = createServerFn({ method: "GET" }).handler(async () => {
-  const { getLocalPricingSettings } = await import("@/lib/pricing-store.server");
-  const localSettings = getLocalPricingSettings();
-
-  return {
-    plans: [],
-    storagePacks: [],
-    offer: localSettings.offer,
-    cms: localSettings.cms,
+  const empty = {
+    plans: [] as any[],
+    storagePacks: [] as any[],
+    offer: null as any,
+    cms: {} as Record<string, any>,
+    promotions: [] as any[],
+    offerLive: true,
   };
+
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { fetchActivePromotionsFromDb, fetchFounderOfferFromDb } =
+      await import("@/lib/promotion.server");
+
+    const [plansRes, packsRes, cms, promotions, offer] = await Promise.all([
+      supabaseAdmin
+        .from("plans")
+        .select(
+          "code, name, headline, price_monthly, price_yearly, offer_price_monthly, offer_price_yearly, storage_included_gb, max_team_members, features",
+        )
+        .eq("active", true),
+      supabaseAdmin
+        .from("storage_pricing_packs")
+        .select("code, name, size_gb, price_monthly, price_yearly")
+        .eq("active", true)
+        .order("size_gb", { ascending: true }),
+      readPricingCms(),
+      fetchActivePromotionsFromDb(),
+      fetchFounderOfferFromDb(),
+    ]);
+
+    if (plansRes.error) console.warn("[pricing] plans read failed:", plansRes.error.message);
+    if (packsRes.error) console.warn("[pricing] packs read failed:", packsRes.error.message);
+
+    return {
+      plans: plansRes.error ? [] : (plansRes.data ?? []),
+      storagePacks: packsRes.error ? [] : (packsRes.data ?? []),
+      offer,
+      cms,
+      promotions,
+      // The one value the page and every billing path must agree on. See
+      // resolveFounderOfferState in promotion.server.ts.
+      offerLive: offer.live,
+    };
+  } catch (err) {
+    console.warn("[pricing] public read failed, using static config:", (err as Error).message);
+    return empty;
+  }
 });
 
 import { z } from "zod";

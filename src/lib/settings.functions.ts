@@ -128,7 +128,9 @@ export const createSubscriptionUpgradeOrder = createServerFn({ method: "POST" })
     const planId = data.plan.toLowerCase(); // creator or studio
     const billingPeriod = data.billing; // monthly or yearly
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, billingPeriod);
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
     const amount = pricing.finalPrice;
 
     const { assertPaymentEnv } = await import("./payments-guard.server");
@@ -226,7 +228,9 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
     const planId = data.plan.toLowerCase(); // creator or studio
     const billingPeriod = data.billing; // monthly or yearly
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, billingPeriod);
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
     const finalPrice = pricing.finalPrice;
 
     const rzpAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");

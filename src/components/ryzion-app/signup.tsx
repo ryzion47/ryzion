@@ -1,6 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Sparkles, ShieldCheck, Mail, Lock, User, Briefcase, CheckCircle2 } from "lucide-react";
+import {
+  Sparkles,
+  ShieldCheck,
+  Mail,
+  Lock,
+  User,
+  Briefcase,
+  CheckCircle2,
+  KeyRound,
+  Loader2,
+} from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isGoogleAuthEnabled } from "@/lib/env";
 import { RyzionLogo } from "@/components/brand/logo";
@@ -10,7 +20,15 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
 import { STORAGE_TIERS } from "@/lib/pricing.config";
-import { createStudioSignupOrder, completeStudioSignup } from "@/lib/auth.functions";
+import {
+  createStudioSignupOrder,
+  completeStudioSignup,
+  checkSignupEmailAvailable,
+} from "@/lib/auth.functions";
+import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
+import { authErrorMessage } from "@/lib/auth-error";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -65,13 +83,34 @@ export function SignUpPage() {
   const [studioName, setStudioName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set when Supabase has "Confirm email" enabled: signUp() returns a user but no
-  // session, so there is nothing to redirect into until the link is clicked.
-  const [confirmSentTo, setConfirmSentTo] = useState<string | null>(null);
+
+  // Email verification gate. Nothing below the email field can be submitted —
+  // no account finished, no rupee charged — until the visitor types back a code
+  // we mailed to the address they typed in. `verifiedEmail` records WHICH
+  // address was proven, so editing the field after the fact re-locks the form
+  // instead of carrying the proof over to a stranger's inbox.
+  const [otpStage, setOtpStage] = useState<"idle" | "sent" | "verified">("idle");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailVerified = otpStage === "verified" && verifiedEmail === normalizedEmail;
 
   const createOrder = useServerFn(createStudioSignupOrder);
   const completeSignup = useServerFn(completeStudioSignup);
+  const checkEmailAvailable = useServerFn(checkSignupEmailAvailable);
+  const preflight = useServerFn(preflightAuthRateLimit);
   const navigate = useNavigate();
+
+  // Resend cooldown countdown, same 60s budget the phone OTP on /login uses.
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
 
   // Resolve Pricing using dynamic Promotion engine.
   // FREE has no pricing.config entry and resolvePromotion throws on an unknown
@@ -139,9 +178,134 @@ export function SignUpPage() {
     if (googleErr) setError(googleErr.message);
   }
 
+  // Step 1 of the gate: mail a 6-digit code to the address in the form.
+  //
+  // signInWithOtp with shouldCreateUser creates the auth user now, unconfirmed
+  // and without a password — it is a placeholder, not an account. Nothing that
+  // makes it a real customer (profile type, organization, subscription,
+  // payment) happens until the code comes back, and checkSignupEmailAvailable
+  // treats such a placeholder as a free address so an abandoned signup never
+  // locks anyone out of their own email.
+  async function handleSendCode() {
+    setError(null);
+    setOtpNotice(null);
+
+    if (!EMAIL_RE.test(normalizedEmail)) {
+      return setError("Enter a valid email address first.");
+    }
+
+    setOtpBusy(true);
+    try {
+      const gate = await preflight({ data: { action: "signup", email: normalizedEmail } });
+      if (!gate.allowed) {
+        return setError(gate.message ?? "Too many attempts. Try again shortly.");
+      }
+
+      const { available } = await checkEmailAvailable({ data: { email: normalizedEmail } });
+      if (!available) {
+        return setError("That email already has a Ryzion OS account. Sign in instead.");
+      }
+
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: {
+          shouldCreateUser: true,
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
+            ...(studioName.trim() ? { studio_name: studioName.trim() } : {}),
+            country: "India",
+          },
+        },
+      });
+
+      // Through authErrorMessage: a failed SMTP send comes back from Supabase
+      // as a 500 with an empty body, and rendering that raw put a literal "{}"
+      // in front of the user.
+      if (otpErr) return setError(authErrorMessage(otpErr, "Could not send the code."));
+
+      setOtpStage("sent");
+      setOtpCode("");
+      setOtpCooldown(60);
+      // No expiry promised in the copy: how long a code lives is a Supabase
+      // project setting, so any number hard-coded here is a lie waiting for
+      // someone to change that setting.
+      setOtpNotice(`We sent a verification code to ${normalizedEmail}. Enter it below to continue.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the verification code.");
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  // Step 2: the code comes back. A correct one confirms the address and signs
+  // the visitor in, which is what lets the rest of the flow write as them.
+  async function handleVerifyCode(e?: React.FormEvent) {
+    e?.preventDefault();
+    setError(null);
+    setOtpNotice(null);
+
+    const code = otpCode.trim();
+    if (code.length < 6 || code.length > 8) {
+      return setError("Enter the verification code from your email.");
+    }
+
+    setOtpBusy(true);
+    try {
+      const { data: verified, error: verifyErr } = await supabase.auth.verifyOtp({
+        email: normalizedEmail,
+        token: code,
+        type: "email",
+      });
+
+      if (verifyErr || !verified.session) {
+        // Supabase answers a wrong OR an expired code with the same
+        // "Token has expired or is invalid", which reads as though the code was
+        // never going to work. Say what to do about it instead.
+        const raw = verifyErr?.message ?? "";
+        return setError(
+          /expired|invalid/i.test(raw)
+            ? "That code is wrong or has expired. Check the latest email, or send a new code."
+            : authErrorMessage(verifyErr, "That code did not match. Check it and try again."),
+        );
+      }
+
+      setVerifiedEmail(normalizedEmail);
+      setOtpStage("verified");
+      setOtpCode("");
+      toast.success("Email verified.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not verify that code.");
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  // Signing out matters here: a verified session belongs to one address, and
+  // the paid path completes the signup as whoever is signed in. Keeping the old
+  // session while the form showed a new email is how you charge one person and
+  // hand the workspace to another.
+  async function handleUseDifferentEmail() {
+    setError(null);
+    setOtpNotice(null);
+    setOtpStage("idle");
+    setOtpCode("");
+    setOtpCooldown(0);
+    setVerifiedEmail(null);
+    await supabase.auth.signOut();
+  }
+
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    // The submit button only renders once the address is verified, so this is
+    // the backstop for a stale render or a form submitted with Enter.
+    if (!emailVerified) {
+      return setError("Verify your email address before continuing.");
+    }
+
     setLoading(true);
 
     // FREE trial: create the account and stop. No Razorpay, no order.
@@ -160,30 +324,22 @@ export function SignUpPage() {
         return setError("All fields are required.");
       }
       try {
-        const { data: authUser, error: authErr } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
+        // Not signUp(): the account already exists and the address is already
+        // confirmed — verifyOtp created it and signed us in. What is still
+        // missing is the password and the profile metadata, so fill those in.
+        const { error: claimErr } = await supabase.auth.updateUser({
           password: password,
-          options: {
-            data: {
-              first_name: firstName.trim(),
-              last_name: lastName.trim(),
-              full_name: `${firstName} ${lastName}`,
-              studio_name: studioName.trim(),
-              country: "India",
-            },
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            full_name: `${firstName} ${lastName}`,
+            studio_name: studioName.trim(),
+            country: "India",
           },
         });
 
-        if (authErr || !authUser.user) {
-          throw new Error(authErr?.message ?? "Failed to create account");
-        }
-
-        // Email confirmation on: no session yet, so there is nothing to redirect
-        // into. Same branch as the one-time path below.
-        if (!authUser.session) {
-          setConfirmSentTo(email.trim().toLowerCase());
-          setLoading(false);
-          return;
+        if (claimErr) {
+          throw new Error(claimErr.message);
         }
 
         if (typeof window !== "undefined" && studioName.trim()) {
@@ -205,38 +361,26 @@ export function SignUpPage() {
         return setError("All fields are required.");
       }
       try {
-        const { data: authUser, error: authErr } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
+        // As on the free path: claim the verified account rather than creating
+        // a second one. This also retires the old "confirm email is enabled, so
+        // there is no session yet" branch — the code exchange upstream
+        // guarantees both a confirmed address and a session by this point.
+        const { data: claimed, error: claimErr } = await supabase.auth.updateUser({
           password: password,
-          options: {
-            data: {
-              first_name: firstName.trim(),
-              last_name: lastName.trim(),
-              full_name: `${firstName} ${lastName}`,
-              country: "India",
-            },
+          data: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            full_name: `${firstName} ${lastName}`,
+            country: "India",
           },
         });
 
-        if (authErr || !authUser.user) {
-          throw new Error(authErr?.message ?? "Failed to create account");
+        if (claimErr || !claimed.user) {
+          throw new Error(claimErr?.message ?? "Failed to create account");
         }
 
-        // When Supabase has "Confirm email" enabled, signUp() returns a user but
-        // NO session — the account is unusable until the link is clicked. Two
-        // things then cannot work, and both were failing in production:
-        //   - writing to profiles runs unauthenticated, so auth.uid() is null and
-        //     RLS answers 401 "permission denied for table profiles"
-        //   - redirecting into /app/welcome just bounces to /login
-        // So branch on the session rather than assuming one exists.
-        if (!authUser.session) {
-          setConfirmSentTo(email.trim().toLowerCase());
-          setLoading(false);
-          return;
-        }
-
-        // Session present, so email confirmation is disabled. The trigger
-        // handle_new_user() already created the row; update it rather than
+        // The trigger handle_new_user() already created the profile row; update
+        // it rather than
         // upserting, because PostgREST compiles upsert to INSERT ... ON CONFLICT
         // and public.profiles has no INSERT policy — only "own profile read"
         // (SELECT) and "own profile update" (UPDATE).
@@ -251,7 +395,7 @@ export function SignUpPage() {
             full_name: `${firstName} ${lastName}`,
             user_type: "INVITATION",
           })
-          .eq("id", authUser.user.id);
+          .eq("id", claimed.user.id);
 
         if (profErr) {
           console.warn("Could not set profile user_type at signup:", profErr.message);
@@ -651,11 +795,106 @@ export function SignUpPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="jane@example.com"
-                    disabled={loading}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                    // Locked once a code is in flight: the code went to the
+                    // address as it read at that moment, and letting it drift
+                    // afterwards only produces "wrong code" for a code that was
+                    // never wrong.
+                    disabled={loading || otpStage !== "idle"}
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition disabled:opacity-60"
                   />
                 </div>
               </div>
+
+              {/* The verification gate. Idle → ask for a code; sent → take the
+                  code; verified → a receipt, and the submit button appears. */}
+              {otpStage === "idle" && (
+                <button
+                  type="button"
+                  onClick={handleSendCode}
+                  disabled={otpBusy || loading || !EMAIL_RE.test(normalizedEmail)}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#4A5BE0]/40 bg-[#4A5BE0]/10 py-3 text-xs font-bold text-[#9aa6f5] hover:bg-[#4A5BE0]/20 transition disabled:opacity-40 disabled:hover:bg-[#4A5BE0]/10"
+                >
+                  {otpBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <KeyRound className="h-3.5 w-3.5" /> Send verification code
+                    </>
+                  )}
+                </button>
+              )}
+
+              {otpStage === "sent" && (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-white/40">
+                      Verification Code
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <KeyRound className="absolute left-3 top-3 h-4 w-4 text-white/30" />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={8}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                          placeholder="Code"
+                          disabled={otpBusy}
+                          className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm tracking-[0.4em] text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleVerifyCode}
+                        disabled={otpBusy || otpCode.length < 6 || otpCode.length > 8}
+                        className="rounded-xl bg-[#4A5BE0] px-5 text-xs font-bold text-white hover:bg-[#4669eb] transition disabled:opacity-40"
+                      >
+                        {otpBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {otpNotice && <p className="text-[11px] text-white/50">{otpNotice}</p>}
+
+                  <div className="flex items-center justify-between text-[11px]">
+                    <button
+                      type="button"
+                      onClick={handleSendCode}
+                      disabled={otpBusy || otpCooldown > 0}
+                      className="text-[#737FEA] hover:underline disabled:text-white/30 disabled:no-underline"
+                    >
+                      {otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : "Resend code"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleUseDifferentEmail}
+                      disabled={otpBusy}
+                      className="text-white/40 hover:text-white/70 transition"
+                    >
+                      Use a different email
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {otpStage === "verified" && (
+                <div className="flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-300">
+                  <span className="flex items-center gap-2 font-medium">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {verifiedEmail} verified
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleUseDifferentEmail}
+                    disabled={loading}
+                    className="text-emerald-300/60 hover:text-emerald-200 transition disabled:opacity-40"
+                  >
+                    Change
+                  </button>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="block text-[10px] font-bold uppercase text-white/40">
@@ -674,41 +913,39 @@ export function SignUpPage() {
                 </div>
               </div>
 
-              {confirmSentTo && (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
-                  <p className="font-medium">Check your inbox</p>
-                  <p className="mt-1 text-emerald-200/80">
-                    We sent a confirmation link to{" "}
-                    <span className="font-medium">{confirmSentTo}</span>. Click it to activate your
-                    account, then sign in to finish setting up your{" "}
-                    {isFree ? "workspace" : "invitation"}.
-                  </p>
-                </div>
-              )}
-
               {error && (
                 <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3.5 text-xs text-red-300">
                   {error}
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full rounded-xl bg-[#4A5BE0] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                ) : (
-                  <>
-                    {isFree
-                      ? "Start 14-Day Free Trial"
-                      : isOneTime
-                        ? "Create Free Account & Design"
-                        : `Pay ₹${amount} & Launch Workspace`}
-                  </>
-                )}
-              </button>
+              {/* Only rendered once the address is proven. Until then the
+                  verification block above is the primary action, so there is
+                  never a moment with nothing to click — and never a moment
+                  where an unverified address can start a payment. */}
+              {emailVerified ? (
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-[#4A5BE0] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {loading ? (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  ) : (
+                    <>
+                      {isFree
+                        ? "Start 14-Day Free Trial"
+                        : isOneTime
+                          ? "Create Free Account & Design"
+                          : `Pay ₹${amount} & Launch Workspace`}
+                    </>
+                  )}
+                </button>
+              ) : (
+                <p className="text-center text-[11px] text-white/35">
+                  Verify your email address to continue.
+                </p>
+              )}
             </form>
           </motion.div>
         </div>
