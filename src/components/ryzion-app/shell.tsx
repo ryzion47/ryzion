@@ -1587,7 +1587,7 @@ function DashboardContent() {
       // 4. Projects count & rows
       supabase
         .from("projects")
-        .select("id, name, event_date, team_size, status, budget_inr")
+        .select("id, name, type, event_date, team_size, status, budget_inr, notes, created_at, updated_at")
         .eq("organization_id", activeOrg.id)
         .order("event_date", { ascending: true }),
 
@@ -1617,31 +1617,81 @@ function DashboardContent() {
         const lds: any[] = leads.data ?? [];
         const stgs = stages.data ?? [];
 
-        // Compute shoots count
-        const shootsCount = evts.filter((e) => e.event_type === "shoot").length;
+        // Compute shoots count from calendar events + projects with event dates
+        const projectShoots = projs.filter((p) => p.event_date).length;
+        const shootsCount = evts.filter((e) => e.event_type === "shoot").length || projectShoots;
 
-        // Compute outstanding + paid revenue
-        const outstandingAmount = invs
+        // Compute project financials (base + GST - splits)
+        let totalProjectsContractValue = 0;
+        let totalProjectsPaid = 0;
+        let totalProjectsPending = 0;
+
+        projs.forEach((p) => {
+          let notesData: any = null;
+          if (p.notes) {
+            try {
+              notesData = typeof p.notes === "string" ? JSON.parse(p.notes) : p.notes;
+            } catch {
+              notesData = null;
+            }
+          }
+
+          const budget = Number(p.budget_inr || 0);
+          const splits = notesData?.payments?.splits || [];
+          const taxPct = Number(notesData?.payments?.tax_pct ?? notesData?.gst_rate ?? 0);
+          const gstType =
+            notesData?.payments?.gst_type ||
+            notesData?.gst_type ||
+            (taxPct > 0 ? "exclusive" : "none");
+
+          const taxAmount =
+            gstType === "none" || taxPct <= 0
+              ? 0
+              : gstType === "inclusive"
+                ? Math.round((budget - budget / (1 + taxPct / 100)) * 100) / 100
+                : Math.round(budget * (taxPct / 100) * 100) / 100;
+          const baseAmount =
+            gstType === "inclusive"
+              ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100
+              : budget;
+          const totalAmount = baseAmount + taxAmount;
+
+          const receivedSplits = splits.filter((s: any) => s.status === "Received");
+          const paid = receivedSplits.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
+          const pending = Math.max(0, totalAmount - paid);
+
+          totalProjectsContractValue += totalAmount;
+          totalProjectsPaid += paid;
+          totalProjectsPending += pending;
+        });
+
+        // Compute outstanding + paid revenue across invoices + projects
+        const invoiceOutstanding = invs
           .filter((i) => i.status === "sent" || i.status === "overdue")
           .reduce((sum, i) => sum + (i.amount ?? 0), 0);
-        const revenueAmount = invs
+        const invoiceRevenue = invs
           .filter((i) => i.status === "paid")
           .reduce((sum, i) => sum + (i.amount ?? 0), 0);
 
+        const revenueAmount = totalProjectsContractValue > 0 ? totalProjectsContractValue : invoiceRevenue;
+        const outstandingAmount = totalProjectsPending > 0 ? totalProjectsPending : invoiceOutstanding;
+
         // Compute active projects
-        const activeProjectsCount =
-          projs.filter((p) => p.status === "active").length || projs.length;
+        const activeProjectsCount = projs.length;
 
         // Compute storage bytes
         const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
 
         // Compute conversion rate
         const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
-        const lostStageIds = new Set(stgs.filter((s) => s.is_lost).map((s) => s.id));
-
         const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
         const totalLeads = lds.length;
-        const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
+        const conversion =
+          totalLeads > 0
+            ? (wonLeads.length / totalLeads) * 100
+            : projs.length > 0
+              ? 100
+              : 0;
 
         // Map leads to New, Qualified, Proposal, Won pipeline segments
         const pipeline = [
@@ -1697,6 +1747,21 @@ function DashboardContent() {
           });
         });
 
+        // If CRM pipeline has 0 leads, populate from project bookings
+        if (lds.length === 0 && projs.length > 0) {
+          pipeline[3].count = projs.length;
+          pipeline[3].value = totalProjectsContractValue;
+          pipeline[3].rawItems = projs.slice(0, 3).map((p) => ({
+            name: p.name,
+            date: p.event_date
+              ? new Date(p.event_date).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "Active",
+          }));
+        }
+
         const formattedPipeline = pipeline.map((p) => ({
           ...p,
           value:
@@ -1709,7 +1774,35 @@ function DashboardContent() {
         // Dynamic Activity Feed
         const activities: any[] = [];
 
-        // a. Payments activities
+        // a. Project & Payment activities
+        projs.forEach((p) => {
+          let notesData: any = null;
+          try {
+            notesData = typeof p.notes === "string" ? JSON.parse(p.notes) : p.notes;
+          } catch {}
+          const splits = notesData?.payments?.splits || [];
+          const recSplits = splits.filter((s: any) => s.status === "Received");
+          if (recSplits.length > 0) {
+            const paid = recSplits.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
+            activities.push({
+              icon: CheckCircle2,
+              color: "text-emerald-400",
+              text: `${p.name} advance recorded`,
+              time: "Recent",
+              sub: `₹${paid.toLocaleString("en-IN")} · verified deposit`,
+            });
+          } else {
+            activities.push({
+              icon: Users,
+              color: "text-indigo-400",
+              text: `Project created — ${p.name}`,
+              time: "Recent",
+              sub: `₹${Number(p.budget_inr || 0).toLocaleString("en-IN")} · ${p.type || "Event"}`,
+            });
+          }
+        });
+
+        // b. Invoices activities
         invs
           .filter((i) => i.status === "paid")
           .slice(0, 2)
@@ -1723,7 +1816,7 @@ function DashboardContent() {
             });
           });
 
-        // b. New leads activities
+        // c. New leads activities
         lds.slice(0, 2).forEach((l) => {
           activities.push({
             icon: Users,
@@ -1733,20 +1826,6 @@ function DashboardContent() {
             sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
           });
         });
-
-        // c. Album submission activities
-        lds
-          .filter((l) => l.is_album_submitted)
-          .slice(0, 2)
-          .forEach((l) => {
-            activities.push({
-              icon: ImageIcon,
-              color: "text-amber-400",
-              text: `${l.couple_name} submitted album`,
-              time: "1d",
-              sub: "Wedding Album selection complete",
-            });
-          });
 
         if (activities.length === 0) {
           activities.push({

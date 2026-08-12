@@ -25,7 +25,7 @@ import {
   completeStudioSignup,
   checkSignupEmailAvailable,
 } from "@/lib/auth.functions";
-import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
+
 import { authErrorMessage } from "@/lib/auth-error";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -102,7 +102,6 @@ export function SignUpPage() {
   const createOrder = useServerFn(createStudioSignupOrder);
   const completeSignup = useServerFn(completeStudioSignup);
   const checkEmailAvailable = useServerFn(checkSignupEmailAvailable);
-  const preflight = useServerFn(preflightAuthRateLimit);
   const navigate = useNavigate();
 
   // Resend cooldown countdown, same 60s budget the phone OTP on /login uses.
@@ -196,13 +195,11 @@ export function SignUpPage() {
 
     setOtpBusy(true);
     try {
-      const gate = await preflight({ data: { action: "signup", email: normalizedEmail } });
-      if (!gate.allowed) {
-        return setError(gate.message ?? "Too many attempts. Try again shortly.");
+      const res = await checkEmailAvailable({ data: { email: normalizedEmail } });
+      if (!res.allowed) {
+        return setError(res.message ?? "Too many attempts. Try again shortly.");
       }
-
-      const { available } = await checkEmailAvailable({ data: { email: normalizedEmail } });
-      if (!available) {
+      if (!res.available) {
         return setError("That email already has a Ryzion OS account. Sign in instead.");
       }
 
@@ -815,7 +812,10 @@ export function SignUpPage() {
                   className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#4A5BE0]/40 bg-[#4A5BE0]/10 py-3 text-xs font-bold text-[#9aa6f5] hover:bg-[#4A5BE0]/20 transition disabled:opacity-40 disabled:hover:bg-[#4A5BE0]/10"
                 >
                   {otpBusy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin text-[#9aa6f5]" />
+                      <span>Sending verification code...</span>
+                    </>
                   ) : (
                     <>
                       <KeyRound className="h-3.5 w-3.5" /> Send verification code

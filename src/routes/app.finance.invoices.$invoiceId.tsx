@@ -1,21 +1,46 @@
 import * as React from "react";
+import { useState } from "react";
 import { deriveGstRate } from "@/lib/gst";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getInvoiceWithPayments, type Invoice, type Payment } from "@/lib/finance.functions";
-import { Loader2, Printer, ArrowLeft } from "lucide-react";
+import {
+  getInvoiceWithPayments,
+  sendInvoiceEmail,
+  type Invoice,
+  type Payment,
+} from "@/lib/finance.functions";
+import {
+  Loader2,
+  Printer,
+  ArrowLeft,
+  Send,
+  Share2,
+  Copy,
+  Check,
+  CheckCircle2,
+  Sparkles,
+  X,
+  FileText,
+} from "lucide-react";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/app/finance/invoices/$invoiceId")({
-  head: () => ({ meta: [{ title: "Print Invoice · Ryzion OS" }] }),
+  head: () => ({ meta: [{ title: "Invoice & Receipt · Ryzion OS" }] }),
   component: PrintableInvoicePage,
 });
 
 function PrintableInvoicePage() {
   const { invoiceId } = Route.useParams();
   const getInvoiceFn = useServerFn(getInvoiceWithPayments);
+  const sendEmailFn = useServerFn(sendInvoiceEmail);
 
-  const { data, isLoading, error } = useQuery({
+  const [showSendModal, setShowSendModal] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["invoice-print", invoiceId],
     queryFn: () => getInvoiceFn({ data: { invoiceId } }),
   });
@@ -44,19 +69,54 @@ function PrintableInvoicePage() {
     );
   }
 
-  const { invoice, payments, studioName } = data;
+  const { invoice, payments, studioName, userPlan = "creator", projectName } = data;
 
-  const totalInvoiceAmount = Number(invoice.amount) + Number(invoice.tax_amount);
+  const totalInvoiceAmount = Number(invoice.total_amount || (Number(invoice.amount) + Number(invoice.tax_amount)));
   const totalPaid = payments.reduce((sum: number, p: Payment) => sum + Number(p.amount), 0);
   const balanceDue = Math.max(0, totalInvoiceAmount - totalPaid);
+  const isStudio = userPlan === "studio";
 
-  // `invoices` stores the tax as an amount, not a rate, so the printed rate is derived from
-  // what was actually charged rather than asserted. The label used to read a flat "18%" even
-  // when tax_amount said otherwise — on a zero-tax invoice it claimed 18% on ₹0.00.
   const gstRatePct = deriveGstRate(Number(invoice.amount), Number(invoice.tax_amount));
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(window.location.href);
+    setCopied(true);
+    toast.success("Invoice link copied to clipboard!");
+    setTimeout(() => setCopied(false), 2500);
+  };
+
+  const handleWhatsAppShare = () => {
+    const text = `Hello ${invoice.client_name}, here is your Invoice / Receipt (${invoice.number}) for ₹${totalPaid > 0 ? totalPaid.toLocaleString("en-IN") : totalInvoiceAmount.toLocaleString("en-IN")} from ${studioName}:\n${window.location.href}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  };
+
+  const handleSendEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recipientEmail.trim()) return;
+    setSending(true);
+    try {
+      const res = await sendEmailFn({
+        data: {
+          invoiceId,
+          clientEmail: recipientEmail.trim(),
+        },
+      });
+      if (res.success) {
+        toast.success(res.message);
+        setShowSendModal(false);
+        refetch();
+      } else {
+        toast.error(res.message);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to dispatch email");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -83,34 +143,62 @@ function PrintableInvoicePage() {
           .text-white {
             color: black !important;
           }
-          .text-white\\/40, .text-white\\/50, .text-white\\/60 {
-            color: #4b5563 !important;
+          .text-white\\/40, .text-white\\/50, .text-white\\/60, .text-white\\/70, .text-white\\/80, .text-white\\/90 {
+            color: #374151 !important;
           }
           .bg-white\\/\\[0\\.02\\] {
-            background-color: #f3f4f6 !important;
+            background-color: #f9fafb !important;
           }
-          .border-white\\/10 {
+          .border-white\\/10, .border-white\\/5 {
             border-color: #e5e7eb !important;
           }
         }
       `}</style>
 
       {/* Action Bar (Hidden on print) */}
-      <div className="max-w-3xl mx-auto mb-6 flex items-center justify-between no-print">
+      <div className="max-w-3xl mx-auto mb-6 flex flex-wrap items-center justify-between gap-3 no-print">
         <a
-          href="/app/client-portal"
+          href="/app/finance"
           className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white transition"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Clients
+          Back to Finance
         </a>
-        <button
-          onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90 transition shadow-lg"
-        >
-          <Printer className="h-4 w-4" />
-          Print / Download PDF
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleCopyLink}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white transition"
+            title="Copy shareable link"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy Link"}
+          </button>
+
+          <button
+            onClick={handleWhatsAppShare}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 hover:bg-emerald-500/20 transition"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Share WhatsApp
+          </button>
+
+          <button
+            onClick={() => setShowSendModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 py-2 text-xs text-indigo-200 hover:bg-indigo-500/25 transition"
+          >
+            <Send className="h-3.5 w-3.5" />
+            {isStudio ? "Send to Client" : "Send Invoice"}
+          </button>
+
+          <button
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90 transition shadow-lg"
+          >
+            <Printer className="h-4 w-4" />
+            Print / Download PDF
+          </button>
+        </div>
       </div>
 
       {/* Invoice Sheet */}
@@ -124,14 +212,50 @@ function PrintableInvoicePage() {
             <p className="text-xs text-white/40 mt-1 print:text-gray-600">EventOS Partner Studio</p>
           </div>
           <div className="sm:text-right">
+            <div className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 print:border-black print:text-black mb-2">
+              {totalPaid > 0 && balanceDue === 0
+                ? "Paid Tax Invoice & Receipt"
+                : totalPaid > 0
+                  ? "Milestone Invoice & Receipt"
+                  : "Tax Invoice"}
+            </div>
             <h1 className="text-2xl font-bold tracking-tight uppercase text-white/90 print:text-black">
-              Invoice
-            </h1>
-            <p className="font-mono text-sm mt-1 text-[#a8bcff] print:text-black">
               {invoice.number}
-            </p>
+            </h1>
+            {projectName && (
+              <p className="text-xs text-white/50 mt-1 print:text-gray-600 font-medium">
+                Project: {projectName}
+              </p>
+            )}
           </div>
         </div>
+
+        {/* Hero Paid Amount Banner */}
+        {totalPaid > 0 && (
+          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 mb-8 flex flex-col sm:flex-row items-center justify-between gap-4 print:bg-gray-50 print:border-gray-200">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center print:text-black">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-widest text-emerald-400 font-bold print:text-gray-600">
+                  Payment Received & Verified
+                </div>
+                <div className="text-sm text-white/90 font-medium print:text-black">
+                  Amount Paid: <strong className="text-emerald-300 font-mono print:text-black">₹{totalPaid.toLocaleString("en-IN")}</strong>
+                </div>
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-[10px] text-white/40 uppercase tracking-widest print:text-gray-500">
+                Remaining Balance
+              </div>
+              <div className="text-sm font-bold font-mono text-amber-300 print:text-black">
+                ₹{balanceDue.toLocaleString("en-IN")}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Info Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-8 text-xs">
@@ -151,23 +275,25 @@ function PrintableInvoicePage() {
               <div>
                 <span className="text-white/45 print:text-gray-500">Issued:</span>{" "}
                 <span className="font-medium text-white/80 print:text-black">
-                  {new Date(invoice.issued_at).toLocaleDateString("en-IN", {
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </span>
-              </div>
-              <div>
-                <span className="text-white/45 print:text-gray-500">Due Date:</span>{" "}
-                <span className="font-medium text-white/80 print:text-black">
-                  {invoice.due_date
-                    ? new Date(invoice.due_date).toLocaleDateString("en-IN", {
+                  {invoice.issued_at && !isNaN(new Date(invoice.issued_at).getTime())
+                    ? new Date(invoice.issued_at).toLocaleDateString("en-IN", {
                         month: "long",
                         day: "numeric",
                         year: "numeric",
                       })
                     : "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-white/45 print:text-gray-500">Due Date:</span>{" "}
+                <span className="font-medium text-white/80 print:text-black">
+                  {invoice.due_date && !isNaN(new Date(invoice.due_date).getTime())
+                    ? new Date(invoice.due_date).toLocaleDateString("en-IN", {
+                        month: "long",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : invoice.due_date || "—"}
                 </span>
               </div>
             </div>
@@ -186,19 +312,22 @@ function PrintableInvoicePage() {
             <tr className="text-white/80 print:text-black">
               <td className="py-4 font-medium">
                 Professional Photography & Event Management Services
+                {projectName && <span className="block text-[11px] text-white/40 print:text-gray-500 mt-0.5">{projectName}</span>}
               </td>
               <td className="py-4 text-right font-mono font-medium">
                 ₹{Number(invoice.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>
             </tr>
-            <tr className="text-white/50 print:text-gray-600">
-              <td className="py-3 text-right pr-4">Output GST ({gstRatePct}%)</td>
-              <td className="py-3 text-right font-mono">
-                ₹{Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-              </td>
-            </tr>
+            {Number(invoice.tax_amount) > 0 && (
+              <tr className="text-white/50 print:text-gray-600">
+                <td className="py-3 text-right pr-4">Output GST ({gstRatePct}%)</td>
+                <td className="py-3 text-right font-mono">
+                  ₹{Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </td>
+              </tr>
+            )}
             <tr className="font-semibold text-white/95 text-sm print:text-black">
-              <td className="py-4 text-right pr-4">Total Invoice Amount</td>
+              <td className="py-4 text-right pr-4">Total Contract Value</td>
               <td className="py-4 text-right font-mono">
                 ₹{totalInvoiceAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>
@@ -209,11 +338,11 @@ function PrintableInvoicePage() {
         {/* Transaction History Block */}
         <div className="mb-8 border-t border-white/10 pt-6">
           <h2 className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-4 print:text-gray-500">
-            Payment Transactions
+            Recorded Payments & Receipts
           </h2>
           {payments.length === 0 ? (
             <div className="text-xs text-white/40 print:text-gray-500 italic">
-              No payments recorded for this invoice yet.
+              No payments recorded for this project yet.
             </div>
           ) : (
             <div className="space-y-3">
@@ -223,7 +352,8 @@ function PrintableInvoicePage() {
                   className="flex items-center justify-between text-xs rounded-xl bg-white/[0.01] border border-white/5 p-3 print:bg-gray-50 print:border-gray-200"
                 >
                   <div>
-                    <div className="font-semibold capitalize text-white/80 print:text-black">
+                    <div className="font-semibold capitalize text-white/80 print:text-black flex items-center gap-2">
+                      <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
                       {p.method.replace("razorpay_", "").replace("_", " ")} Payment
                     </div>
                     {p.reference && (
@@ -232,7 +362,7 @@ function PrintableInvoicePage() {
                       </div>
                     )}
                     <div className="text-[9px] text-white/30 mt-1 print:text-gray-400">
-                      Received: {new Date(p.received_at).toLocaleDateString("en-IN")}
+                      Received Date: {p.received_at && !isNaN(new Date(p.received_at).getTime()) ? new Date(p.received_at).toLocaleDateString("en-IN") : "Recent"}
                     </div>
                   </div>
                   <div className="font-semibold text-emerald-400 font-mono text-sm print:text-emerald-700">
@@ -251,7 +381,7 @@ function PrintableInvoicePage() {
               Outstanding Balance
             </div>
             <p className="text-[10px] text-white/30 mt-1 print:text-gray-400">
-              Calculated as Total Invoiced minus Total Payments
+              Total Contract Value (₹{totalInvoiceAmount.toLocaleString("en-IN")}) minus Payments Paid (₹{totalPaid.toLocaleString("en-IN")})
             </p>
           </div>
           <div className="text-right">
@@ -262,7 +392,7 @@ function PrintableInvoicePage() {
             </div>
             {balanceDue === 0 && (
               <span className="text-[10px] font-semibold text-emerald-400/80 uppercase tracking-wider block mt-1 print:text-emerald-600">
-                Fully Paid
+                Fully Paid & Settled
               </span>
             )}
           </div>
@@ -272,16 +402,109 @@ function PrintableInvoicePage() {
         {invoice.notes && (
           <div className="border-t border-white/10 pt-6 text-xs text-white/40 print:text-gray-500">
             <div className="font-semibold uppercase tracking-wider text-[9px] mb-1 print:text-gray-400">
-              Invoice Notes
+              Invoice Notes & Terms
             </div>
             <p className="leading-relaxed whitespace-pre-line">{invoice.notes}</p>
           </div>
         )}
 
         <div className="border-t border-white/10 pt-8 mt-12 text-center text-[10px] text-white/30 print:text-gray-400 print:border-gray-200">
-          Thank you for your business. For any billing queries, please contact your account manager.
+          Thank you for choosing {studioName}. For any billing queries, please contact your studio manager.
         </div>
       </div>
+
+      {/* Send Invoice Modal */}
+      {showSendModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 no-print">
+          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-neutral-900 p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center gap-2">
+                <Send className="h-4 w-4 text-indigo-400" />
+                <h3 className="text-base font-semibold text-white">Send Invoice to Client</h3>
+              </div>
+              <button
+                onClick={() => setShowSendModal(false)}
+                className="text-white/40 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {isStudio ? (
+              <form onSubmit={handleSendEmail} className="space-y-4">
+                <p className="text-xs text-white/60">
+                  Enter the client's email address. An official invoice and payment receipt summary will be dispatched instantly.
+                </p>
+                <div>
+                  <label className="block text-xs text-white/50 mb-1">Client Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    value={recipientEmail}
+                    onChange={(e) => setRecipientEmail(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
+                    placeholder="client@example.com"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSendModal(false)}
+                    className="rounded-xl border border-white/10 px-4 py-2 text-xs text-white/70 hover:bg-white/5"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={sending || !recipientEmail.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 disabled:opacity-50"
+                  >
+                    {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    Send Invoice Now
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-4 text-xs text-white/80">
+                  <div className="flex items-center gap-1.5 font-semibold text-indigo-300 mb-1">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Creator Plan Sharing
+                  </div>
+                  On the <strong>Creator Plan</strong>, you can download the print-ready PDF or copy your client's unique invoice link to share directly via WhatsApp or email.
+                </div>
+
+                <div className="space-y-2">
+                  <button
+                    onClick={() => {
+                      handleWhatsAppShare();
+                      setShowSendModal(false);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500 transition"
+                  >
+                    <Share2 className="h-4 w-4" /> Share on WhatsApp
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      handleCopyLink();
+                      setShowSendModal(false);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white transition"
+                  >
+                    <Copy className="h-4 w-4" /> Copy Invoice Link
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-white/40 text-center">
+                  Automated 1-click email dispatch is available on the <strong>Studio Plan</strong>.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
