@@ -16,6 +16,9 @@ import {
   ArrowDownRight,
   X,
   Loader2,
+  FileText,
+  Printer,
+  ExternalLink,
 } from "lucide-react";
 import {
   getFinanceOverview,
@@ -253,63 +256,105 @@ export function FinancePage() {
             <table className="w-full text-sm">
               <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
                 <tr>
-                  <th className="px-5 py-3 text-left font-medium">Invoice</th>
-                  <th className="px-5 py-3 text-left font-medium">Client</th>
-                  <th className="px-5 py-3 text-right font-medium">Amount</th>
-                  <th className="px-5 py-3 text-left font-medium">Due</th>
-                  <th className="px-5 py-3 text-left font-medium">Status</th>
-                  <th className="px-5 py-3"></th>
+                  <th className="px-4 py-3 text-left font-medium">Invoice</th>
+                  <th className="px-4 py-3 text-left font-medium">Client</th>
+                  <th className="px-4 py-3 text-right font-medium">Total</th>
+                  <th className="px-4 py-3 text-right font-medium text-emerald-400">Paid</th>
+                  <th className="px-4 py-3 text-right font-medium text-amber-400">Pending</th>
+                  <th className="px-4 py-3 text-left font-medium">Due</th>
+                  <th className="px-4 py-3 text-left font-medium">Status</th>
+                  <th className="px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody>
-                {invoicesFiltered.map((inv) => (
-                  <tr key={inv.id} className="border-t border-white/5 hover:bg-white/[0.03]">
-                    <td className="px-5 py-3 font-mono text-[11px]">{inv.number}</td>
-                    <td className="px-5 py-3 font-medium">{inv.client_name}</td>
-                    <td className="px-5 py-3 text-right">
-                      ₹{(Number(inv.amount) + Number(inv.tax_amount)).toLocaleString("en-IN")}
-                    </td>
-                    <td className="px-5 py-3 text-white/60">
-                      {inv.due_date
-                        ? new Date(inv.due_date).toLocaleDateString("en-IN", {
-                            month: "short",
-                            day: "numeric",
-                          })
-                        : "—"}
-                    </td>
-                    <td className="px-5 py-3">
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${STATUS_TINT[inv.status]}`}
-                      >
-                        {inv.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      {inv.status === "paid" ? (
-                        <span className="text-[10px] text-emerald-300 inline-flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Paid
+                {invoicesFiltered.map((inv) => {
+                  const total = Number(inv.total_amount || (Number(inv.amount) + Number(inv.tax_amount)));
+                  const paid = Number(inv.paid_amount || 0);
+                  const pending = Number(
+                    inv.pending_amount !== undefined
+                      ? inv.pending_amount
+                      : Math.max(0, total - paid),
+                  );
+
+                  return (
+                    <tr key={inv.id} className="border-t border-white/5 hover:bg-white/[0.03] transition">
+                      <td className="px-4 py-3 font-mono text-[11px]">
+                        <a
+                          href={`/app/finance/invoices/${inv.id}`}
+                          className="text-white/80 hover:text-white underline decoration-white/20 underline-offset-2"
+                        >
+                          {inv.number}
+                        </a>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-white/90">
+                        <a
+                          href={`/app/finance/invoices/${inv.id}`}
+                          className="hover:text-white"
+                        >
+                          {inv.client_name}
+                        </a>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-medium text-white/90">
+                        ₹{total.toLocaleString("en-IN")}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-medium text-emerald-400">
+                        ₹{paid.toLocaleString("en-IN")}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-medium text-amber-300">
+                        ₹{pending.toLocaleString("en-IN")}
+                      </td>
+                      <td className="px-4 py-3 text-white/60 text-xs">
+                        {inv.due_date && !isNaN(new Date(inv.due_date).getTime())
+                          ? new Date(inv.due_date).toLocaleDateString("en-IN", {
+                              month: "short",
+                              day: "numeric",
+                            })
+                          : inv.due_date || "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${STATUS_TINT[inv.status]}`}
+                        >
+                          {inv.status}
                         </span>
-                      ) : (
-                        <div className="inline-flex gap-1">
-                          <button
-                            onClick={() => remind(inv)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px]"
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          <a
+                            href={`/app/finance/invoices/${inv.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2.5 py-1 text-[10px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition"
+                            title="View & Print Invoice / Receipt PDF"
                           >
-                            <Send className="h-3 w-3" />
-                            Remind
-                          </button>
-                          <button
-                            onClick={() => markPaid(inv)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black"
-                          >
-                            Mark paid
-                          </button>
+                            <FileText className="h-3 w-3 text-indigo-300" />
+                            PDF
+                          </a>
+                          {inv.status === "paid" ? (
+                            <span className="text-[10px] text-emerald-300 inline-flex items-center gap-1 px-1">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Settled
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => remind(inv)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
+                              >
+                                <Send className="h-3 w-3" />
+                                Share
+                              </button>
+                              <button
+                                onClick={() => markPaid(inv)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black hover:bg-white/90"
+                              >
+                                Mark paid
+                              </button>
+                            </>
+                          )}
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -338,7 +383,14 @@ export function FinancePage() {
                       </span>
                     </div>
                     <div className="mt-0.5 text-[11px] text-white/40">
-                      {p.client_name ?? "—"} · {new Date(p.received_at).toLocaleDateString()}
+                      {p.client_name ?? "—"} ·{" "}
+                      {p.received_at && !isNaN(new Date(p.received_at).getTime())
+                        ? new Date(p.received_at).toLocaleDateString("en-IN", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })
+                        : "Recent"}
                     </div>
                   </div>
                 </div>
