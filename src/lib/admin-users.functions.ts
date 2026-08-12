@@ -43,25 +43,19 @@ export const adminListUsers = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const [{ data: profiles }, { data: roles }, { data: authList }] = await Promise.all([
+    const { authUsersById } = await import("./auth-users.server");
+
+    // authUsersById pages GoTrue exhaustively. A single 200-row page here left
+    // every user past the boundary with a null banned_until, which the console
+    // renders as "not suspended".
+    const [{ data: profiles }, { data: roles }, authMap] = await Promise.all([
       admin.from("profiles").select("*").order("created_at", { ascending: false }),
       admin.from("user_roles").select("user_id,role"),
-      admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
+      authUsersById(admin),
     ]);
 
     const roleMap = new Map<string, string>();
     (roles ?? []).forEach((r: any) => roleMap.set(r.user_id, r.role));
-
-    const authMap = new Map<
-      string,
-      { banned_until: string | null; last_sign_in_at: string | null }
-    >();
-    (authList?.users ?? []).forEach((u: any) =>
-      authMap.set(u.id, {
-        banned_until: u.banned_until ?? null,
-        last_sign_in_at: u.last_sign_in_at ?? null,
-      }),
-    );
 
     return (profiles ?? []).map((p: any) => ({
       ...p,

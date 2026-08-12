@@ -4,4 +4,4 @@ Disallow: /app/
 Disallow: /invitations/
 Disallow: /api/
 
-Sitemap: https://ryzion.site/sitemap.xml
+Sitemap: https://ryzionos.com/sitemap.xml

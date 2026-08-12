@@ -28,6 +28,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { getCrmBoard } from "@/lib/crm.functions";
+import { DEFAULT_GST_RATE, computeGstAmount } from "@/lib/gst";
 import {
   getProposals,
   saveProposal,
@@ -39,7 +40,7 @@ import {
 export const Route = createFileRoute("/app/proposals")({
   head: () => ({
     meta: [
-      { title: "Proposals — Ryzion Studio" },
+      { title: "Proposals — Ryzion OS Studio" },
       {
         name: "description",
         content:
@@ -67,6 +68,7 @@ type Proposal = {
   items: any[];
   milestones: any[];
   gst_enabled: boolean;
+  gst_rate: number;
   subtotal: number;
   gst_amount: number;
   total_amount: number;
@@ -176,7 +178,7 @@ function ProposalsPage() {
   const [selectedLeadId, setSelectedLeadId] = useState("");
   const [title, setTitle] = useState("Premium Wedding Photography Proposal");
   const [compName, setCompName] = useState(
-    user?.studio || user?.organization_name || "Ryzion Studio",
+    user?.studio || user?.organization_name || "Ryzion OS Studio",
   );
   const [compAddress, setCompAddress] = useState("");
   const [compGstin, setCompGstin] = useState("");
@@ -188,6 +190,7 @@ function ProposalsPage() {
     { description: "", quantity: 1, unit: "day", rate: 0, amount: 0 },
   ]);
   const [gstEnabled, setGstEnabled] = useState(false);
+  const [gstRate, setGstRate] = useState(DEFAULT_GST_RATE);
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState(
     "1. Booking advance is non-refundable.\n2. Final deliverables will be shared after full payment completion.\n3. Turnaround time for photos is 30 days.",
@@ -235,6 +238,9 @@ function ProposalsPage() {
     setValidUntil(p.valid_until || "");
     setItems(p.items);
     setGstEnabled(p.gst_enabled);
+    // Rows written before gst_rate existed read back as the column default; the ?? keeps
+    // a proposal fetched from a not-yet-migrated environment from rendering NaN.
+    setGstRate(Number(p.gst_rate ?? DEFAULT_GST_RATE));
     setNotes(p.notes || "");
     setTerms(p.terms_conditions || "");
     setMilestones(p.milestones || []);
@@ -245,7 +251,7 @@ function ProposalsPage() {
     setEditingProposal(null);
     setSelectedLeadId("");
     setTitle("Premium Wedding Photography Proposal");
-    setCompName(user?.studio || user?.organization_name || "Ryzion Studio");
+    setCompName(user?.studio || user?.organization_name || "Ryzion OS Studio");
     setCompAddress("");
     setCompGstin("");
     setClientName("");
@@ -254,6 +260,7 @@ function ProposalsPage() {
     setValidUntil("");
     setItems([{ description: "", quantity: 1, unit: "day", rate: 0, amount: 0 }]);
     setGstEnabled(false);
+    setGstRate(DEFAULT_GST_RATE);
     setNotes("");
     setTerms(
       "1. Booking advance is non-refundable.\n2. Final deliverables will be shared after full payment completion.\n3. Turnaround time for photos is 30 days.",
@@ -277,8 +284,8 @@ function ProposalsPage() {
   }, [items]);
 
   const gstAmount = useMemo(() => {
-    return gstEnabled ? Math.round(subtotal * 0.18 * 100) / 100 : 0;
-  }, [subtotal, gstEnabled]);
+    return computeGstAmount(subtotal, gstEnabled, gstRate);
+  }, [subtotal, gstEnabled, gstRate]);
 
   const totalAmount = useMemo(() => {
     return subtotal + gstAmount;
@@ -317,6 +324,7 @@ function ProposalsPage() {
       items,
       milestones,
       gst_enabled: gstEnabled,
+      gst_rate: gstRate,
       subtotal,
       gst_amount: gstAmount,
       total_amount: totalAmount,
@@ -455,7 +463,10 @@ function ProposalsPage() {
                             ₹{p.total_amount.toLocaleString("en-IN")}
                           </div>
                           <p className="text-[11px] text-white/40 mt-0.5">
-                            GST {p.gst_enabled ? "Included (18%)" : "Excluded"}
+                            GST{" "}
+                            {p.gst_enabled
+                              ? `Included (${Number(p.gst_rate ?? DEFAULT_GST_RATE)}%)`
+                              : "Excluded"}
                           </p>
                         </div>
                       </div>
@@ -590,7 +601,7 @@ function ProposalsPage() {
                   <div className="space-y-4 pt-2">
                     <label className="flex items-center justify-between cursor-pointer group">
                       <span className="text-[12.5px] text-white/70 group-hover:text-white">
-                        Enable GST (18%)
+                        Enable GST
                       </span>
                       <button
                         onClick={() => setGstEnabled(!gstEnabled)}
@@ -605,6 +616,33 @@ function ProposalsPage() {
                         />
                       </button>
                     </label>
+
+                    {/* 18% is only the most common slab, not the law — event services also bill
+                        at 5% and 12%. Shown only when GST is on, so the toggle stays the
+                        single decision when a studio does not charge it at all. */}
+                    {gstEnabled && (
+                      <label className="flex items-center justify-between gap-3">
+                        <span className="text-[12.5px] text-white/70">GST rate</span>
+                        <span className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            value={gstRate}
+                            onChange={(e) => {
+                              // Clamped to the column's CHECK so the builder can never
+                              // assemble a payload the database will reject.
+                              const n = Number(e.target.value);
+                              if (Number.isNaN(n)) return;
+                              setGstRate(Math.min(100, Math.max(0, n)));
+                            }}
+                            className="w-16 rounded-lg border border-[var(--op-line)] bg-white/[0.02] px-2 py-1 text-right text-[12.5px] text-white/90 outline-none focus:border-[var(--op-brand)]"
+                          />
+                          <span className="text-[12.5px] text-white/40">%</span>
+                        </span>
+                      </label>
+                    )}
                   </div>
                 </div>
               </div>
@@ -997,7 +1035,7 @@ function ProposalsPage() {
                     </div>
                     {gstEnabled && (
                       <div className="flex justify-between text-[11.5px] text-white/50">
-                        <span>GST (18%)</span>
+                        <span>GST ({gstRate}%)</span>
                         <span className="font-mono tabular-nums">
                           ₹{gstAmount.toLocaleString("en-IN")}
                         </span>

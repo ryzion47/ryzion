@@ -9,6 +9,6 @@ export const Route = createFileRoute("/accept-invite")({
   validateSearch: (search: Record<string, unknown>): InviteSearch => ({
     token: (search.token as string) || "",
   }),
-  head: () => ({ meta: [{ title: "Accept Invitation · Ryzion" }] }),
+  head: () => ({ meta: [{ title: "Accept Invitation · Ryzion OS" }] }),
   component: AcceptInvitePage,
 });

@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Menu, X } from "lucide-react";
+import { RyzionLogo } from "@/components/brand/logo";
 
-const links = ["Platform", "Solutions", "Industries", "Pricing", "Resources", "Company"];
+// Each of these resolves to a real section anchor or route. "Company" used to sit
+// at the end pointing at /#company, an anchor that does not exist on the page.
+const links = ["Platform", "Solutions", "Industries", "Pricing", "Resources"];
 
 export function Nav() {
   const [scrolled, setScrolled] = useState(false);
@@ -32,14 +35,9 @@ export function Nav() {
               : "border-black/10 bg-white/80 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-black/75 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)]"
           } px-4 sm:px-5 py-2.5`}
         >
-          <a href="#top" className="flex items-center gap-2 group">
-            <div className="relative h-7 w-7 rounded-lg bg-black flex items-center justify-center overflow-hidden">
-              <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,#5B7FFF_0deg,#a855f7_180deg,#5B7FFF_360deg)] opacity-70 blur-sm" />
-              <span className="relative text-white text-[13px] font-black tracking-tighter">R</span>
-            </div>
-            <span className="text-[15px] font-semibold tracking-tight text-black dark:text-white">
-              RYZION
-            </span>
+          <a href="#top" className="flex items-center group" aria-label="Ryzion OS — home">
+            {/* The pill renders near-black, so the centre takes the deep pair. */}
+            <RyzionLogo size={38} tone="dark" className="text-[#0A0B0F] dark:text-white" />
           </a>
 
           <nav className="hidden md:flex items-center gap-1">
@@ -63,9 +61,9 @@ export function Nav() {
             </a>
             <a
               href="/pricing"
-              className="group relative inline-flex items-center gap-1.5 rounded-full bg-black dark:bg-white px-4 py-2 text-[13.5px] font-medium text-white dark:text-black shadow-[0_4px_20px_-4px_rgba(0,0,0,0.4)] dark:shadow-[0_4px_20px_-4px_rgba(255,255,255,0.2)] hover:shadow-[0_8px_30px_-6px_rgba(91,127,255,0.5)] transition-all"
+              className="group relative inline-flex items-center gap-1.5 rounded-full bg-black dark:bg-white px-4 py-2 text-[13.5px] font-medium text-white dark:text-black shadow-[0_4px_20px_-4px_rgba(0,0,0,0.4)] dark:shadow-[0_4px_20px_-4px_rgba(255,255,255,0.2)] hover:shadow-[0_8px_30px_-6px_rgba(74,91,224,0.5)] transition-all"
             >
-              <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#5B7FFF] to-[#a855f7] opacity-0 group-hover:opacity-100 transition-opacity" />
+              <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] opacity-0 group-hover:opacity-100 transition-opacity" />
               <span className="relative">Start Free</span>
               <span className="relative">→</span>
             </a>

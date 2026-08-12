@@ -1,6 +1,21 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+
+/** The caller's own RLS-scoped client, as the auth middleware supplies it on
+ *  `context.supabase` — deliberately not the service-role client. */
+type RequestScopedClient = SupabaseClient<Database>;
+
+/**
+ * `profiles.disabled_modules` is a `Json` column, so the generated type is
+ * `Json`, not `string[]`. The old code read it straight into a `string[]` under
+ * a file-level `any` disable and would have happily carried a number or an
+ * object into the module resolver. Narrow it once, here.
+ */
+function toStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
 
 export type ModuleState =
   | "Visible"
@@ -57,7 +72,11 @@ export const ALL_MODULE_CODES = [
   "marketing",
 ];
 
-async function assertSuperAdmin(context: { supabase: any; userId: string; realUserId?: string }) {
+async function assertSuperAdmin(context: {
+  supabase: RequestScopedClient;
+  userId: string;
+  realUserId?: string;
+}) {
   const checkUserId = context.realUserId || context.userId;
   const { data, error } = await context.supabase.rpc("has_role", {
     _user_id: checkUserId,
@@ -97,7 +116,7 @@ export async function resolveUserModuleAccess(
   if (cached && Date.now() - cached.at < RESOLVE_TTL_MS) return cached.value;
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const admin = supabaseAdmin as any;
+  const admin = supabaseAdmin;
 
   // 1. Fetch User Profile and Roles
   const [{ data: profile }, { data: userRoles }] = await Promise.all([
@@ -106,26 +125,20 @@ export async function resolveUserModuleAccess(
   ]);
 
   const orgId = profile?.current_organization_id;
-  const queries: Promise<any>[] = [];
 
-  if (orgId) {
-    queries.push(admin.from("organizations").select("*").eq("id", orgId).maybeSingle());
-  } else {
-    queries.push(Promise.resolve({ data: null }));
-  }
-
-  // Fall back to studios historical lookup scoped by owner email
-  queries.push(
+  // Was an untyped `Promise<any>[]` built by pushing, which erased the row types
+  // of both results. Two entries, so a tuple says the same thing and keeps them.
+  // The second is the historical fallback: studios scoped by owner email.
+  const [{ data: org }, { data: studio }] = await Promise.all([
+    orgId
+      ? admin.from("organizations").select("*").eq("id", orgId).maybeSingle()
+      : Promise.resolve({ data: null }),
     admin
       .from("studios")
       .select("*")
       .eq("owner_email", profile?.email || "")
       .maybeSingle(),
-  );
-
-  const [orgRes, studioRes] = await Promise.all(queries);
-  const org = orgRes?.data;
-  const studio = studioRes?.data;
+  ]);
 
   let userPlan = org?.plan || studio?.plan || "FREE";
   // Normalize legacy plans for backward compatibility
@@ -166,24 +179,24 @@ export async function resolveUserModuleAccess(
 
   // Index maps for lookup
   const planMap = new Map<string, string>();
-  (planDefaults || []).forEach((d: any) => planMap.set(d.module_code, d.state));
+  (planDefaults || []).forEach((d) => planMap.set(d.module_code, d.state));
 
   const studioMap = new Map<string, string>();
-  (studioOverrides || []).forEach((d: any) => studioMap.set(d.module_code, d.state));
+  (studioOverrides || []).forEach((d) => studioMap.set(d.module_code, d.state));
 
   const roleMap = new Map<string, string>();
-  (roleOverrides || []).forEach((d: any) => roleMap.set(d.module_code, d.state));
+  (roleOverrides || []).forEach((d) => roleMap.set(d.module_code, d.state));
 
   const userMap = new Map<string, string>();
-  (userOverrides || []).forEach((d: any) => userMap.set(d.module_code, d.state));
+  (userOverrides || []).forEach((d) => userMap.set(d.module_code, d.state));
 
   const manualMap = new Map<string, { state: string; reason: string }>();
-  (manualOverrides || []).forEach((d: any) =>
+  (manualOverrides || []).forEach((d) =>
     manualMap.set(d.module_code, { state: d.state, reason: d.reason }),
   );
 
   // Legacy profile disabled_modules check fallback
-  const disabledSet = new Set(profile?.disabled_modules || []);
+  const disabledSet = new Set(toStringArray(profile?.disabled_modules));
 
   const result: Record<string, ResolvedModulePermission> = {};
 
@@ -298,7 +311,7 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin as any;
+    const admin = supabaseAdmin;
 
     // Fetch Old State for Audit Log
     const { data: oldRow } = await admin
@@ -332,7 +345,7 @@ export const setManualModuleOverride = createServerFn({ method: "POST" })
         .select("disabled_modules")
         .eq("id", data.targetId)
         .maybeSingle();
-      const currentDisabled: string[] = profile?.disabled_modules || [];
+      const currentDisabled: string[] = toStringArray(profile?.disabled_modules);
       let updatedDisabled: string[];
       if (data.state === "Hidden" || data.state === "Disabled") {
         updatedDisabled = Array.from(new Set([...currentDisabled, data.moduleCode]));
@@ -384,7 +397,7 @@ export const setPlanModuleDefault = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin as any;
+    const admin = supabaseAdmin;
 
     await admin.from("plan_module_defaults").upsert(
       {

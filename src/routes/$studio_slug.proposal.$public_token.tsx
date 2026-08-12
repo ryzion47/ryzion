@@ -30,7 +30,7 @@ import {
 export const Route = createFileRoute("/$studio_slug/proposal/$public_token")({
   head: ({ params }) => ({
     meta: [
-      { title: `Proposal — ${params.studio_slug} | Ryzion` },
+      { title: `Proposal — ${params.studio_slug} | Ryzion OS` },
       {
         name: "description",
         content: `Review the proposal and estimate from ${params.studio_slug}.`,
@@ -57,6 +57,7 @@ type Proposal = {
   items: any[];
   milestones: any[];
   gst_enabled: boolean;
+  gst_rate: number;
   subtotal: number;
   gst_amount: number;
   total_amount: number;
@@ -128,7 +129,7 @@ function PublicProposalPage() {
       qc.invalidateQueries({ queryKey: ["public-proposal", public_token] });
       setCredentials(res as any);
       setBookingStep("confirmed");
-      toast.success("Booking confirmed! Welcome to Ryzion.");
+      toast.success("Booking confirmed! Welcome to Ryzion OS.");
     },
     onError: (err) => toast.error(err.message),
   });
@@ -185,7 +186,7 @@ function PublicProposalPage() {
               to="/"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
             >
-              Go to Ryzion <ArrowRight className="h-4 w-4" />
+              Go to Ryzion OS <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -200,7 +201,7 @@ function PublicProposalPage() {
         <div className="flex items-center gap-2">
           <Sparkles className="h-5 w-5 text-[#a3b8ff]" />
           <span className="text-[15px] font-bold tracking-tight">
-            {proposal.organizations?.name || "Ryzion Workspace"}
+            {proposal.organizations?.name || "Ryzion OS Workspace"}
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -324,7 +325,7 @@ function PublicProposalPage() {
               </div>
               {proposal.gst_enabled && (
                 <div className="flex justify-between text-[13px] text-white/50">
-                  <span>GST (18% output)</span>
+                  <span>GST ({Number(proposal.gst_rate ?? 18)}% output)</span>
                   <span className="font-mono tabular-nums">
                     ₹{proposal.gst_amount.toLocaleString("en-IN")}
                   </span>

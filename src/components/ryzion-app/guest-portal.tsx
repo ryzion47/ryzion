@@ -211,7 +211,7 @@ export function GuestPortalPage() {
         </div>
 
         <div className="mt-8 text-center text-[11px] text-stone-500">
-          Powered by Ryzion · Made with love in India
+          Powered by Ryzion OS · Made with love in India
         </div>
       </div>
     </div>

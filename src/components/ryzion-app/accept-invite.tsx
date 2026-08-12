@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { Lock, User, Phone, ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { RyzionLogo } from "@/components/brand/logo";
 import { Route } from "@/routes/accept-invite";
 import { useServerFn } from "@tanstack/react-start";
 import { acceptEmployeeInvite } from "@/lib/auth.functions";
@@ -71,9 +72,9 @@ export function AcceptInvitePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#5B7FFF]/30 py-12">
+    <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12">
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(91,127,255,0.18),transparent)]" />
+        <div className="absolute -top-40 left-1/3 h-[600px] w-[600px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.18),transparent)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:60px_60px]" />
       </div>
 
@@ -85,16 +86,12 @@ export function AcceptInvitePage() {
           transition={{ duration: 0.5 }}
           className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl"
         >
-          <div className="mb-6 flex items-center gap-2 text-sm">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[13px] font-semibold text-black">
-              R
-            </span>
-            <span className="font-medium">Ryzion</span>
-            <span className="text-white/40">· Event OS</span>
+          <div className="mb-6">
+            <RyzionLogo size={34} tone="dark" className="text-white" />
           </div>
 
           <div className="mb-4 inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-            <Sparkles className="h-3 w-3 text-[#5B7FFF]" /> Join Workspace
+            <Sparkles className="h-3 w-3 text-[#737FEA]" /> Join Workspace
           </div>
           <h2 className="text-3xl font-semibold tracking-tight">Accept Invitation</h2>
           <p className="mt-2 text-sm text-white/50">
@@ -105,7 +102,7 @@ export function AcceptInvitePage() {
             <div className="grid grid-cols-2 gap-4">
               <label className="block">
                 <span className="text-[11px] text-white/50">First Name</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <User className="h-4 w-4 text-white/40" />
                   <input
                     value={firstName}
@@ -117,7 +114,7 @@ export function AcceptInvitePage() {
               </label>
               <label className="block">
                 <span className="text-[11px] text-white/50">Last Name</span>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                   <User className="h-4 w-4 text-white/40" />
                   <input
                     value={lastName}
@@ -131,7 +128,7 @@ export function AcceptInvitePage() {
 
             <label className="block">
               <span className="text-[11px] text-white/50">Phone Number</span>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                 <Phone className="h-4 w-4 text-white/40" />
                 <input
                   type="tel"
@@ -145,7 +142,7 @@ export function AcceptInvitePage() {
 
             <label className="block">
               <span className="text-[11px] text-white/50">Password</span>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                 <Lock className="h-4 w-4 text-white/40" />
                 <input
                   type="password"
@@ -158,7 +155,7 @@ export function AcceptInvitePage() {
 
             <label className="block">
               <span className="text-[11px] text-white/50">Confirm Password</span>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#5B7FFF]/50">
+              <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-[#4A5BE0]/50">
                 <Lock className="h-4 w-4 text-white/40" />
                 <input
                   type="password"

@@ -21,7 +21,7 @@ export const Route = createFileRoute("/reset-password")({
     }
   },
   head: () => ({
-    meta: [{ title: "Reset password — Ryzion" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "Reset password — Ryzion OS" }, { name: "robots", content: "noindex" }],
   }),
   component: ResetPasswordPage,
 });

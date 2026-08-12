@@ -243,7 +243,7 @@ export function WeddingRenderer({
       </div>
 
       <div className="py-4 text-[9px] uppercase tracking-[0.2em] opacity-40">
-        Created via Ryzion
+        Created via Ryzion OS
       </div>
     </div>
   );
@@ -370,7 +370,7 @@ export function InvitationDashboard() {
                 target="_blank"
                 className="mt-2 text-rose-400 flex items-center gap-1 hover:underline"
               >
-                <LinkIcon className="h-3 w-3" /> ryzion.app/
+                <LinkIcon className="h-3 w-3" /> ryzionos.com/
                 {(account as any)?.public_slug || (account as any)?.slug}
               </a>
             )}
@@ -1098,7 +1098,7 @@ export function InvitationPublish() {
         key: (order as any).razorpayKeyId || "rzp_test_placeholder",
         amount: Math.round(order.amount * 100),
         currency: "INR",
-        name: "Ryzion Event OS",
+        name: "Ryzion OS",
         description: `Wedding Website - ${planSelected} Plan`,
         order_id: order.razorpay_order_id,
         handler: async function (response: any) {
@@ -1198,7 +1198,7 @@ export function InvitationPublish() {
                   target="_blank"
                   className="block font-bold hover:underline flex items-center gap-1 mt-1 text-white"
                 >
-                  <LinkIcon className="h-4 w-4" /> ryzion.app/
+                  <LinkIcon className="h-4 w-4" /> ryzionos.com/
                   {(account as any)?.public_slug || account?.slug}
                 </a>
               </div>
@@ -1505,7 +1505,7 @@ export function InvitationProfile() {
           <label className="block">
             <span className="text-[11px] text-white/50">Wedding Website URL</span>
             <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
-              <span className="text-xs text-white/30 font-medium">ryzion.app/i/</span>
+              <span className="text-xs text-white/30 font-medium">ryzionos.com/i/</span>
               <input
                 value={slug}
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))}

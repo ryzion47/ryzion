@@ -15,6 +15,9 @@ const proposalInput = z.object({
   items: z.array(z.any()),
   milestones: z.array(z.any()),
   gst_enabled: z.boolean(),
+  // A percentage (18 means 18%), matching the column's CHECK. Bounded here too so a bad
+  // client payload fails as a validation error rather than a constraint violation.
+  gst_rate: z.number().min(0).max(100),
   subtotal: z.number(),
   gst_amount: z.number(),
   total_amount: z.number(),
@@ -207,6 +210,7 @@ export const saveProposal = createServerFn({ method: "POST" })
           items: data.items,
           milestones: data.milestones,
           gst_enabled: data.gst_enabled,
+          gst_rate: data.gst_rate,
           subtotal: data.subtotal,
           gst_amount: data.gst_amount,
           total_amount: data.total_amount,
@@ -238,6 +242,7 @@ export const saveProposal = createServerFn({ method: "POST" })
           items: data.items,
           milestones: data.milestones,
           gst_enabled: data.gst_enabled,
+          gst_rate: data.gst_rate,
           subtotal: data.subtotal,
           gst_amount: data.gst_amount,
           total_amount: data.total_amount,
@@ -271,6 +276,9 @@ export const createProposalVersion = createServerFn({ method: "POST" })
 
     if (!proposal) throw new Error("Proposal not found");
 
+    // One cast for the whole copy instead of repeating `(proposal as any)` on every field.
+    const src = proposal as any;
+
     // De-activate current version
     await (supabase as any)
       .from("crm_proposals")
@@ -281,27 +289,30 @@ export const createProposalVersion = createServerFn({ method: "POST" })
     const { data: newVersion, error } = await (supabase as any)
       .from("crm_proposals")
       .insert({
-        organization_id: (proposal as any).organization_id,
-        lead_id: (proposal as any).lead_id,
-        parent_id: (proposal as any).parent_id || (proposal as any).id,
-        version: ((proposal as any).version || 1) + 1,
+        organization_id: src.organization_id,
+        lead_id: src.lead_id,
+        parent_id: src.parent_id || src.id,
+        version: (src.version || 1) + 1,
         is_current: true,
-        title: (proposal as any).title,
-        company_name: (proposal as any).company_name,
-        company_address: (proposal as any).company_address,
-        company_gstin: (proposal as any).company_gstin,
-        client_name: (proposal as any).client_name,
-        client_email: (proposal as any).client_email,
-        client_phone: (proposal as any).client_phone,
-        items: (proposal as any).items,
-        milestones: (proposal as any).milestones,
-        gst_enabled: (proposal as any).gst_enabled,
-        subtotal: (proposal as any).subtotal,
-        gst_amount: (proposal as any).gst_amount,
-        total_amount: (proposal as any).total_amount,
-        notes: (proposal as any).notes,
-        terms_conditions: (proposal as any).terms_conditions,
-        valid_until: (proposal as any).valid_until,
+        title: src.title,
+        company_name: src.company_name,
+        company_address: src.company_address,
+        company_gstin: src.company_gstin,
+        client_name: src.client_name,
+        client_email: src.client_email,
+        client_phone: src.client_phone,
+        items: src.items,
+        milestones: src.milestones,
+        gst_enabled: src.gst_enabled,
+        // Carry the rate onto the new version. Omitting it would let the column default
+        // silently relabel a 5% proposal as 18% the moment someone revised it.
+        gst_rate: src.gst_rate,
+        subtotal: src.subtotal,
+        gst_amount: src.gst_amount,
+        total_amount: src.total_amount,
+        notes: src.notes,
+        terms_conditions: src.terms_conditions,
+        valid_until: src.valid_until,
         status: "draft",
       })
       .select()
