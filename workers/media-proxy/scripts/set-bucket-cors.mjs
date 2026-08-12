@@ -1,52 +1,47 @@
 /**
- * Sets CORS rules on a Backblaze B2 bucket via the S3 API.
+ * Sets CORS rules on a Backblaze B2 bucket, via the B2 Native API.
  *
- * Why this exists: B2's web console can only apply canned rules, and every one of
- * them is download-only. Confirmed against ryzion-prod after selecting "share with
- * all HTTPS origins":
+ * Two things force this shape, both learned the hard way against ryzion-prod:
  *
- *   OPTIONS ... Access-Control-Request-Method: GET  -> 200, allow-methods: GET
- *   OPTIONS ... Access-Control-Request-Method: PUT  -> 403, no CORS headers
+ * 1. Every canned rule the B2 web console offers is download-only. After picking
+ *    "share with all HTTPS origins", the endpoint answered:
  *
- * Browser uploads go straight to B2 with a presigned PUT (see signPut in
- * src/storage/backblaze.provider.ts), so a GET-only policy blocks every upload at
- * the preflight while downloads look fine. The console itself says custom rules
- * need the CLI; this is that, over the S3 API instead.
+ *      OPTIONS ?Access-Control-Request-Method: GET  -> 200, allow-methods: GET
+ *      OPTIONS ?Access-Control-Request-Method: PUT  -> 403, no CORS headers
  *
- * Reads never need these rules — they go through the media Worker, which sets its
- * own CORS headers. This is purely about uploads.
+ *    Browser uploads go straight to B2 with a presigned PUT (signPut in
+ *    src/storage/backblaze.provider.ts), so a GET-only policy blocks every upload
+ *    while downloads look perfectly healthy. The browser only reports "no
+ *    Access-Control-Allow-Origin" and never mentions which method was refused.
  *
- * Credentials come from the environment and are never arguments, so they stay out
- * of shell history. Nothing is defaulted: pointing this at the wrong bucket is the
- * one mistake worth making impossible.
+ * 2. Once the console has written rules, they are B2 *native* rules, and the S3
+ *    API refuses to touch them: "The bucket contains B2 Native CORS rules. Please
+ *    use B2 Native API instead." So this uses the native API, which also happens
+ *    to be the only one that can express s3_put.
  *
- *   B2_BUCKET=ryzion-prod \
- *   B2_ENDPOINT=https://s3.us-east-005.backblazeb2.com \
- *   B2_REGION=us-east-005 \
- *   B2_KEY_ID=... B2_APPLICATION_KEY=... \
- *   node scripts/set-bucket-cors.mjs
+ * Reads never need any of this — they go through the media Worker, which sets its
+ * own CORS headers. These rules exist purely so the browser may upload.
  *
- * The key must be able to write bucket settings — that is the app's read/write
- * key, not the Worker's read-only one.
+ *   B2_BUCKET=ryzion-prod B2_KEY_ID=... B2_APPLICATION_KEY=... \
+ *     node scripts/set-bucket-cors.mjs
+ *
+ * The key must carry writeBuckets — the app's read/write key, not the Worker's
+ * read-only one. keyID and applicationKey must be halves of the SAME key, or B2
+ * answers SignatureDoesNotMatch, which reads like a permissions problem and is not.
  */
-import crypto from "node:crypto";
-import { AwsClient } from "aws4fetch";
-
-const required = ["B2_BUCKET", "B2_ENDPOINT", "B2_REGION", "B2_KEY_ID", "B2_APPLICATION_KEY"];
+const required = ["B2_BUCKET", "B2_KEY_ID", "B2_APPLICATION_KEY"];
 const missing = required.filter((k) => !process.env[k]);
 if (missing.length) {
   console.error(`Missing required environment variables:\n  ${missing.join("\n  ")}`);
   process.exit(1);
 }
 
-const bucket = process.env.B2_BUCKET;
-const endpoint = process.env.B2_ENDPOINT.replace(/\/+$/, "");
-const region = process.env.B2_REGION;
+const bucketName = process.env.B2_BUCKET;
 
 /**
- * Origins that perform browser uploads. Listed explicitly rather than "*": the
- * bucket holds customers' photographs, and a wildcard is a claim the security
- * page would then have to soften. Add an origin here when a new host uploads.
+ * Origins that perform browser uploads. Enumerated rather than "*": the bucket
+ * holds customers' photographs, and the security page claims media is private and
+ * scoped. Add an origin here when a new host starts uploading.
  */
 const ORIGINS = process.env.B2_CORS_ORIGINS
   ? process.env.B2_CORS_ORIGINS.split(",")
@@ -61,39 +56,62 @@ const ORIGINS = process.env.B2_CORS_ORIGINS
       "https://login.ryzionos.com",
     ];
 
-// PUT and POST are the upload path; GET/HEAD are harmless and make direct reads
-// work if the Worker is ever bypassed. DELETE covers in-app removal.
-const corsXml = `<?xml version="1.0" encoding="UTF-8"?>
-<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
-  <CORSRule>
-${ORIGINS.map((o) => `    <AllowedOrigin>${o}</AllowedOrigin>`).join("\n")}
-    <AllowedMethod>GET</AllowedMethod>
-    <AllowedMethod>HEAD</AllowedMethod>
-    <AllowedMethod>PUT</AllowedMethod>
-    <AllowedMethod>POST</AllowedMethod>
-    <AllowedMethod>DELETE</AllowedMethod>
-    <AllowedHeader>*</AllowedHeader>
-    <ExposeHeader>ETag</ExposeHeader>
-    <MaxAgeSeconds>3600</MaxAgeSeconds>
-  </CORSRule>
-</CORSConfiguration>`;
+const basic = Buffer.from(
+  `${process.env.B2_KEY_ID}:${process.env.B2_APPLICATION_KEY}`,
+  "utf8",
+).toString("base64");
 
-const client = new AwsClient({
-  accessKeyId: process.env.B2_KEY_ID,
-  secretAccessKey: process.env.B2_APPLICATION_KEY,
-  service: "s3",
-  region,
+const authRes = await fetch("https://api.backblazeb2.com/b2api/v3/b2_authorize_account", {
+  headers: { Authorization: `Basic ${basic}` },
 });
+if (!authRes.ok) {
+  console.error(`\nAuthorize failed (HTTP ${authRes.status}):\n${await authRes.text()}`);
+  console.error("\nA 401 here means the keyID and applicationKey are not from the same key.");
+  process.exit(1);
+}
+const auth = await authRes.json();
+const api = auth.apiInfo.storageApi;
 
-console.log(`Setting CORS on bucket "${bucket}" for:\n${ORIGINS.map((o) => `  ${o}`).join("\n")}`);
+// A bucket-restricted key already names its bucket; an account-wide key has to look it up.
+let bucketId = api.bucketId;
+if (!bucketId) {
+  const listRes = await fetch(`${api.apiUrl}/b2api/v3/b2_list_buckets`, {
+    method: "POST",
+    headers: { Authorization: auth.authorizationToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ accountId: auth.accountId, bucketName }),
+  });
+  const list = await listRes.json();
+  bucketId = list.buckets?.[0]?.bucketId;
+  if (!bucketId) {
+    console.error(`\nCould not resolve a bucketId for "${bucketName}".`);
+    process.exit(1);
+  }
+} else if (api.bucketName && api.bucketName !== bucketName) {
+  console.error(
+    `\nThis key is restricted to bucket "${api.bucketName}", but B2_BUCKET is "${bucketName}".`,
+  );
+  process.exit(1);
+}
 
-const res = await client.fetch(`${endpoint}/${bucket}?cors`, {
-  method: "PUT",
-  headers: {
-    "Content-Type": "application/xml",
-    "Content-MD5": crypto.createHash("md5").update(corsXml, "utf8").digest("base64"),
+// s3_* because the app signs with SigV4 against the S3-compatible endpoint. The
+// b2_* upload operations are deliberately absent: nothing here uses that API.
+const corsRules = [
+  {
+    corsRuleName: "ryzionBrowserUploads",
+    allowedOrigins: ORIGINS,
+    allowedOperations: ["s3_put", "s3_post", "s3_get", "s3_head", "s3_delete"],
+    allowedHeaders: ["*"],
+    exposeHeaders: ["etag"],
+    maxAgeSeconds: 3600,
   },
-  body: corsXml,
+];
+
+console.log(`Setting CORS on "${bucketName}" for:\n${ORIGINS.map((o) => `  ${o}`).join("\n")}`);
+
+const res = await fetch(`${api.apiUrl}/b2api/v3/b2_update_bucket`, {
+  method: "POST",
+  headers: { Authorization: auth.authorizationToken, "Content-Type": "application/json" },
+  body: JSON.stringify({ accountId: auth.accountId, bucketId, corsRules }),
 });
 
 if (!res.ok) {
@@ -101,9 +119,12 @@ if (!res.ok) {
   process.exit(1);
 }
 
-console.log(`\n✅ CORS applied to "${bucket}".`);
-console.log("Verify the preflight that actually matters — PUT, not GET:\n");
+const s3 = api.s3ApiUrl ?? "https://s3.us-east-005.backblazeb2.com";
+
+console.log(`\n✅ CORS applied to "${bucketName}".`);
+console.log("\nVerify the preflight that actually matters — PUT, not GET:\n");
 console.log(
-  `  curl -sSI -X OPTIONS "${endpoint}/${bucket}/probe.jpg" \\\n` +
-    `    -H "Origin: ${ORIGINS[0]}" -H "Access-Control-Request-Method: PUT" | grep -i access-control`,
+  `  curl -sSI -X OPTIONS "${s3}/${bucketName}/probe.jpg" \\\n` +
+    `    -H "Origin: ${ORIGINS[2]}" -H "Access-Control-Request-Method: PUT" | grep -i access-control`,
 );
+console.log("\nLook for PUT in access-control-allow-methods. Changes take about a minute.");
