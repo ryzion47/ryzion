@@ -235,7 +235,15 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
 
     const planId = data.plan === "STANDARD" ? "starter" : "premium";
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, "one-time", { couponCode: data.promoCode });
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(
+      planId,
+      "one-time",
+      { couponCode: data.promoCode },
+      offerActive,
+      promotions,
+    );
     const amount = pricing.finalPrice;
 
     const { assertPaymentEnv } = await import("./payments-guard.server");

@@ -28,6 +28,13 @@ const ALLOWED = new Set([
   "createSubscriptionUpgradeOrder",
   "updateSubscriptionPlan",
   "getOnboardingStatus",
+  // Paid signup. These became authenticated when /signup started proving the
+  // email with a code before charging anything, so the caller is a user who
+  // has verified an address and has no subscription at all yet — there is
+  // nothing for the trial lock to judge, and refusing them would block the
+  // one action that buys a subscription.
+  "createStudioSignupOrder",
+  "completeStudioSignup",
 ]);
 
 type Fn = { file: string; name: string; permissive: boolean };
@@ -41,7 +48,14 @@ function serverFunctions(): Fn[] {
     let m: RegExpExecArray | null;
     while ((m = re.exec(src))) {
       const name = m[1];
-      const tail = src.slice(m.index, m.index + 400);
+      // Look between the declaration and its `.handler(` — every `.middleware`
+      // and `.validator` sits in that span. This used to be a flat 400-character
+      // window, which quietly stopped finding the middleware as soon as a
+      // function carried a long comment above it: such a function counted as
+      // "has no middleware" and was skipped, so a permissive one could be added
+      // without this guard ever seeing it.
+      const end = src.indexOf(".handler(", m.index);
+      const tail = src.slice(m.index, end === -1 ? m.index + 400 : end);
       const mw = /\.middleware\(\[([^\]]*)\]\)/.exec(tail);
       if (!mw) continue;
       out.push({ file, name, permissive: mw[1].includes(PERMISSIVE) });

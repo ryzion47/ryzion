@@ -25,13 +25,12 @@ import { supabase } from "@/integrations/supabase/client";
 
 import {
   PERSONAL_PLANS,
-  BUSINESS_PLANS,
   STORAGE_TIERS,
   ADDONS as CONFIG_ADDONS,
   type PersonalPlanConfig as PersonalPlan,
-  type BusinessPlanConfig as BusinessPlan,
   type StorageTierConfig as StorageTier,
 } from "@/lib/pricing.config";
+import { mergeBusinessPlans } from "@/lib/pricing-display";
 import { resolvePromotion } from "@/lib/promotion";
 
 const ADDONS = CONFIG_ADDONS.map((a) => {
@@ -134,7 +133,19 @@ export function PricingPage() {
   }, [dbPricing?.offer?.countdown_end_at]);
 
   // Master flag: is the offer actually live on the website?
-  const isOfferLive = dbPricing?.offer?.active !== false && !offerExpired;
+  //
+  // Must match what the server charges. The billing paths derive the same value from
+  // pricing_offers via fetchPricingContext(), so this reads the server's own verdict
+  // (`offerLive`) rather than recomputing it, and only falls back to the local
+  // countdown while the payload is still in flight.
+  const isOfferLive =
+    dbPricing?.offerLive !== undefined
+      ? dbPricing.offerLive && !offerExpired
+      : dbPricing?.offer?.active !== false && !offerExpired;
+
+  // Campaigns as the server sees them. Undefined until the payload lands, in which
+  // case resolvePromotion falls back to its compiled-in list.
+  const promos = dbPricing?.promotions?.length ? dbPricing.promotions : undefined;
 
   // Calculator State
   const [selectedPlanId, setSelectedPlanId] = useState<string>("studio");
@@ -147,53 +158,27 @@ export function PricingPage() {
 
   // Helper values
   const isYearly = billingPeriod === "yearly";
-  const discountMultiplier = useMemo(() => {
-    if (!isYearly) return 1.0;
-    const resolved = resolvePromotion("studio", "yearly", {}, isOfferLive);
-    return 1 - (resolved.annualDiscountApplied || 20) / 100;
-  }, [isYearly, isOfferLive]);
 
-  // Merge DB plans into business plans
-  const dynamicBusinessPlans = useMemo(() => {
-    if (!dbPricing?.plans || dbPricing.plans.length === 0) return BUSINESS_PLANS;
+  // The yearly saving the campaign actually applies. Every "Save X%" on this page reads
+  // this rather than a literal: the founder campaign's annual_discount is 25, and the page
+  // was advertising a flat 20% while charging 25% off — quoting one number and billing
+  // another, in the customer's favour this time, which is still two sources of truth.
+  const annualDiscountPct = useMemo(() => {
+    const resolved = resolvePromotion("studio", "yearly", {}, isOfferLive, promos);
+    return resolved.annualDiscountApplied || 20;
+  }, [isOfferLive, promos]);
 
-    return BUSINESS_PLANS.map((plan) => {
-      const dbMatch = dbPricing.plans.find(
-        (p: any) => p.code.toLowerCase() === plan.id.toLowerCase(),
-      );
-      if (!dbMatch) return plan;
+  const discountMultiplier = useMemo(
+    () => (isYearly ? 1 - annualDiscountPct / 100 : 1.0),
+    [isYearly, annualDiscountPct],
+  );
 
-      // Only use offer pricing when offer is live; otherwise use regular price
-      const effectivePrice =
-        isOfferLive &&
-        dbMatch.offer_price_monthly !== undefined &&
-        dbMatch.offer_price_monthly !== null
-          ? dbMatch.offer_price_monthly
-          : dbMatch.price_monthly;
-
-      return {
-        ...plan,
-        name: dbMatch.name || plan.name,
-        description: dbMatch.headline || plan.description,
-        priceMonthly: effectivePrice,
-        storageGb: dbMatch.storage_included_gb || plan.storageGb,
-        storageDesc: dbMatch.storage_included_gb
-          ? `${dbMatch.storage_included_gb} GB Included`
-          : plan.storageDesc,
-        limits: {
-          ...plan.limits,
-          team:
-            dbMatch.max_team_members >= 999
-              ? "Unlimited Team Seats"
-              : `${dbMatch.max_team_members} Team Members`,
-        },
-        features:
-          Array.isArray(dbMatch.features) && dbMatch.features.length > 0
-            ? dbMatch.features
-            : plan.features,
-      };
-    });
-  }, [dbPricing, isOfferLive]);
+  // Merge DB plans into business plans. Shared with Settings → Billing & plan, which
+  // shows the same four cards and must quote the same numbers.
+  const dynamicBusinessPlans = useMemo(
+    () => mergeBusinessPlans(dbPricing?.plans, isOfferLive),
+    [dbPricing, isOfferLive],
+  );
 
   // Find active plan details
   const activeBusinessPlan = useMemo(() => {
@@ -242,7 +227,9 @@ export function PricingPage() {
     if (!dbPricing?.storagePacks || dbPricing.storagePacks.length === 0) return STORAGE_TIERS;
     return dbPricing.storagePacks.map((p: any) => ({
       id: p.code.toLowerCase(),
-      size: `${p.size_gb >= 1024 ? p.size_gb / 1024 + " TB" : p.size_gb + " GB"}`,
+      // 1000, not 1024: the tiers are sold as decimal TB and pricing.config stores
+      // them as 1000/2000/5000, which a 1024 threshold rendered as "1000 GB".
+      size: `${p.size_gb >= 1000 ? p.size_gb / 1000 + " TB" : p.size_gb + " GB"}`,
       sizeGb: p.size_gb,
       priceMonthly: p.price_monthly,
     }));
@@ -262,7 +249,7 @@ export function PricingPage() {
     // Base Plan
     if (activePersonalPlan) {
       isOneTime = true;
-      const pricing = resolvePromotion(activePersonalPlan.id, "one-time", {}, isOfferLive);
+      const pricing = resolvePromotion(activePersonalPlan.id, "one-time", {}, isOfferLive, promos);
       subtotal += pricing.finalPrice;
       details.push({
         label: `${activePersonalPlan.name} Plan`,
@@ -276,6 +263,7 @@ export function PricingPage() {
           isYearly ? "yearly" : "monthly",
           {},
           isOfferLive,
+          promos,
         );
         const planPrice = isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice;
         subtotal += planPrice;
@@ -464,8 +452,11 @@ export function PricingPage() {
             <Sparkles className="h-3 w-3" /> {dbPricing?.offer?.badge_label || "Founder Launch"}
           </span>
           <span className="font-semibold">
+            {/* The fallback names the annual discount specifically. Written as a flat
+                "25% off", it overstated the monthly founder saving, which is 9% on
+                Creator (₹1,098 → ₹998), 17% on Studio and 20% on Growth. */}
             {dbPricing?.offer?.banner_text ||
-              "Claim locked founding pricing + annual discounts (25% off) and Founder Badge."}
+              "Claim locked founding pricing, 25% off annual billing, and the Founder Badge."}
           </span>
           {dbPricing?.offer?.countdown_end_at && (
             <div className="font-mono flex items-center gap-1 bg-black/30 border border-white/5 px-2.5 py-0.5 rounded-lg text-[#d4b8ff]">
@@ -647,7 +638,8 @@ export function PricingPage() {
         </div>
 
         <span className="mt-3 text-xs font-semibold text-purple-500 flex items-center gap-1">
-          <Sparkles className="h-3 w-3" /> Save 20% yearly on subscriptions & storage
+          <Sparkles className="h-3 w-3" /> Save {annualDiscountPct}% yearly on subscriptions &
+          storage
         </span>
       </section>
 
@@ -670,7 +662,10 @@ export function PricingPage() {
 
         <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
           {personalPlansCms.map((plan: any) => {
-            const pricing = resolvePromotion(plan.id, "one-time");
+            // isOfferLive matters here too: without it these cards kept showing founder
+            // prices after the offer was switched off, while the calculator below and
+            // the server both moved to list price.
+            const pricing = resolvePromotion(plan.id, "one-time", {}, isOfferLive, promos);
             const price = pricing.finalPrice;
             const originalPriceVal = pricing.originalPrice;
 
@@ -788,7 +783,7 @@ export function PricingPage() {
             const isStudio = plan.id === "studio";
             const isComingSoon = plan.id === "growth" || plan.id === "enterprise";
             const billingPeriod = isYearly ? "yearly" : "monthly";
-            const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive);
+            const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive, promos);
             const hasPromo = pricing.promotionApplied !== null;
             const price =
               !isComingSoon && plan.priceMonthly > 0
@@ -902,8 +897,8 @@ export function PricingPage() {
                     </div>
                     {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
-                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save
-                        20%
+                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save{" "}
+                        {annualDiscountPct}%
                       </span>
                     )}
                   </div>
