@@ -30,7 +30,7 @@ function AppAuthBoundary() {
     let active = true;
 
     const redirectToLogin = () => {
-      const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+      const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
       if (shouldUseSubdomains(host)) {
         const loginUrl = getDomainUrl("login", host);
         window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;

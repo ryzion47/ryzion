@@ -527,7 +527,7 @@ export function WelcomeSelectionPage() {
     }
   }
 
-  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
   const displayHost = host.replace("app.", "").replace("login.", "");
 
   if (loadingProfile) {

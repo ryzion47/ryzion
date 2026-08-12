@@ -21,8 +21,8 @@ function getCookieDomain() {
     return `.${configured}`;
   }
 
-  if (host.endsWith("ryzion.site")) {
-    return ".ryzion.site";
+  if (host.endsWith("ryzionos.com")) {
+    return ".ryzionos.com";
   }
 
   const parts = host.split(".");
