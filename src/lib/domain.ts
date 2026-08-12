@@ -1,4 +1,9 @@
-import { getConfiguredBaseDomain, getSubdomainsEnabled, LEGACY_BASE_DOMAINS } from "./env";
+import {
+  getConfiguredBaseDomain,
+  getRootDomain,
+  getSubdomainsEnabled,
+  LEGACY_BASE_DOMAINS,
+} from "./env";
 
 /**
  * The domain the app falls back to when nothing is configured.
@@ -7,7 +12,7 @@ import { getConfiguredBaseDomain, getSubdomainsEnabled, LEGACY_BASE_DOMAINS } fr
  * behaving exactly as it did before `VITE_BASE_DOMAIN` was introduced. Once every
  * environment sets that variable, this constant and the `legacy*` helpers below can go.
  */
-const LEGACY_DEFAULT_BASE = "ryzion.site";
+const LEGACY_DEFAULT_BASE = "ryzionos.com";
 
 export type DomainContext =
   | "marketing"
@@ -56,7 +61,7 @@ export function detectDomainContext(host: string): DomainContext {
 }
 
 /**
- * Resolves the base domain name (e.g., dev.ryzion.site, test.ryzion.site, or ryzion.site) for multi-environment subdomains.
+ * Resolves the base domain name (e.g., dev.ryzionos.com, test.ryzionos.com, or ryzionos.com) for multi-environment subdomains.
  */
 export function getBaseDomain(host?: string): string {
   const h = getHostname(host).toLowerCase();
@@ -83,15 +88,15 @@ export function getBaseDomain(host?: string): string {
  * unchanged by the refactor. Delete once every environment sets the variable.
  *
  * Note this is where the old silent fallback lived: any unrecognised host resolved to
- * `ryzion.site`, so a half-migrated app emitted old-domain links while looking healthy.
+ * `ryzionos.com`, so a half-migrated app emitted old-domain links while looking healthy.
  * It still does that, but only when nothing is configured, and now it says so.
  */
 function legacyBaseDomain(h: string): string {
-  if (h.endsWith("ryzion.site")) {
-    if (h.endsWith("dev.ryzion.site")) return "dev.ryzion.site";
-    if (h.endsWith("test.ryzion.site")) return "test.ryzion.site";
-    if (h.endsWith("testing.ryzion.site")) return "testing.ryzion.site";
-    return "ryzion.site";
+  if (h.endsWith("ryzionos.com")) {
+    if (h.endsWith("dev.ryzionos.com")) return "dev.ryzionos.com";
+    if (h.endsWith("test.ryzionos.com")) return "test.ryzionos.com";
+    if (h.endsWith("testing.ryzionos.com")) return "testing.ryzionos.com";
+    return "ryzionos.com";
   }
 
   warnUnconfiguredHost(h);
@@ -133,14 +138,14 @@ export function shouldUseSubdomains(host?: string): boolean {
   const configured = getSubdomainsEnabled();
   if (configured !== null) return configured;
 
-  // If on dev/staging environment, only enforce subdomains if we are already visiting a subdomain host (e.g. login.dev.ryzion.site)
+  // If on dev/staging environment, only enforce subdomains if we are already visiting a subdomain host (e.g. login.dev.ryzionos.com)
   if (
-    h.endsWith("dev.ryzion.site") ||
-    h.endsWith("test.ryzion.site") ||
-    h.endsWith("testing.ryzion.site")
+    h.endsWith("dev.ryzionos.com") ||
+    h.endsWith("test.ryzionos.com") ||
+    h.endsWith("testing.ryzionos.com")
   ) {
     const parts = h.split(".");
-    return parts.length > 3; // e.g. dev.ryzion.site is length 3, login.dev.ryzion.site is length 4
+    return parts.length > 3; // e.g. dev.ryzionos.com is length 3, login.dev.ryzionos.com is length 4
   }
 
   return true;
@@ -186,7 +191,7 @@ export function getDomainUrl(context: DomainContext, currentHost?: string): stri
   }
 
   // 3. Every real domain — production, staging and dev alike. There used to be a separate
-  //    `base === "ryzion.site"` branch here, but it expanded to exactly these two lines.
+  //    `base === "ryzionos.com"` branch here, but it expanded to exactly these two lines.
   if (context === "marketing") return `https://${base}`;
   return `https://${context}.${base}`;
 }
@@ -194,14 +199,14 @@ export function getDomainUrl(context: DomainContext, currentHost?: string): stri
 /**
  * Open-redirect allowlist for the `?redirectTo=` parameter.
  *
- * During the parallel run both the configured domain and the legacy one are legitimate:
- * old links 301 to the new domain, and published invitation slugs are still served from
- * `ryzion.site`. Miss the configured domain here and every `redirectTo` pointing at the new
- * domain is silently rejected, dropping the user on the default route with nothing to
- * explain it.
+ * The allowlist falls back to the registrable domain rather than to nothing. An empty
+ * list rejects every absolute URL, which does not fail loudly — it drops the user on the
+ * default route after login with no message, and looks like a routing bug rather than a
+ * config one. LEGACY_BASE_DOMAINS is empty now that the previous domain is retired, so
+ * without this fallback an unconfigured environment would allow no external host at all.
  *
  * The suffix test is dot-anchored. The previous implementation used a bare
- * `hostname.endsWith("ryzion.site")`, which also accepts `evil-ryzion.site` — an
+ * `hostname.endsWith("ryzionos.com")`, which also accepts `evil-ryzionos.com` — an
  * attacker-registrable domain, and an open redirect out of the login flow.
  */
 export function isRedirectAllowed(url: string): boolean {
@@ -212,7 +217,9 @@ export function isRedirectAllowed(url: string): boolean {
     const hostname = parsed.hostname.toLowerCase();
     if (hostname === "localhost" || hostname === "127.0.0.1") return true;
 
-    const allowed = [getConfiguredBaseDomain(), ...LEGACY_BASE_DOMAINS].filter(Boolean) as string[];
+    const allowed = [getConfiguredBaseDomain() ?? getRootDomain(), ...LEGACY_BASE_DOMAINS].filter(
+      Boolean,
+    ) as string[];
     return allowed.some((d) => hostname === d || hostname.endsWith(`.${d}`));
   } catch {
     return false;
@@ -249,7 +256,7 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
 
   const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
 
-  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
 
   // Carry the signup intent across the hop.
   //

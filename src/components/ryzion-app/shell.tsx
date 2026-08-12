@@ -75,7 +75,7 @@ export function clearSessionUserCache() {
 
 export async function performSignOutRedirect(navigate: any) {
   clearSessionUserCache();
-  const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+  const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
   if (shouldUseSubdomains(host)) {
     window.location.href = `${getDomainUrl("login", host)}/logout`;
   } else {
@@ -428,7 +428,7 @@ export function Layout({
 
   useEffect(() => {
     const redirectToLogin = () => {
-      const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+      const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
       if (shouldUseSubdomains(host)) {
         const loginUrl = getDomainUrl("login", host);
         window.location.href = `${loginUrl}/login?redirectTo=${encodeURIComponent(window.location.href)}`;
@@ -467,7 +467,7 @@ export function Layout({
     if (!user) return;
 
     // Subdomain Role-Based Enforcement Redirects
-    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
     const context = detectDomainContext(host);
     if (shouldUseSubdomains(host)) {
       if (user.role === "superadmin") {

@@ -302,7 +302,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const total = milestones.length || 1;
 
   async function handleSignOut() {
-    const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+    const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
     const { getDomainUrl, shouldUseSubdomains } = await import("../../lib/domain");
     if (shouldUseSubdomains(host)) {
       window.location.href = `${getDomainUrl("login", host)}/logout`;

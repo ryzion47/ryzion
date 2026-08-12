@@ -218,7 +218,7 @@ export function InvitesPage() {
           {active && (
             <>
               <a
-                href={`https://ryzion.site/i/${active.rsvp_slug}`}
+                href={`https://ryzionos.com/i/${active.rsvp_slug}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
@@ -349,7 +349,7 @@ export function InvitesPage() {
                   <div>{active.venue || "Venue TBD"}</div>
                 </div>
                 <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-black/20 px-4 py-1.5 text-[10px] tracking-widest">
-                  RSVP · ryzion.site/i/{active.rsvp_slug || "…"}
+                  RSVP · ryzionos.com/i/{active.rsvp_slug || "…"}
                 </div>
                 <div className="pointer-events-none absolute -bottom-8 -right-8 h-40 w-40 rounded-full bg-white/40 blur-3xl" />
               </motion.div>
@@ -410,7 +410,7 @@ export function InvitesPage() {
                     value={active.rsvp_slug}
                     disabled={isLocked}
                     onCommit={(v) => patch({ rsvp_slug: v })}
-                    prefix="ryzion.site/i/"
+                    prefix="ryzionos.com/i/"
                   />
                   <div>
                     <label className="text-[10px] uppercase tracking-widest text-white/40">
@@ -483,13 +483,13 @@ export function InvitesPage() {
                   preference.
                 </p>
                 <a
-                  href={`https://ryzion.site/i/${active.rsvp_slug}`}
+                  href={`https://ryzionos.com/i/${active.rsvp_slug}`}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-[#a8bcff] hover:underline"
                 >
                   <ExternalLink className="h-3 w-3" />
-                  ryzion.site/i/{active.rsvp_slug}
+                  ryzionos.com/i/{active.rsvp_slug}
                 </a>
               </div>
             </>

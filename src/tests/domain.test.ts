@@ -17,10 +17,10 @@ afterEach(() => vi.unstubAllEnvs());
  */
 describe("unconfigured — pre-migration behaviour is preserved", () => {
   it("resolves the environment ladder from the host", () => {
-    expect(getBaseDomain("login.dev.ryzion.site")).toBe("dev.ryzion.site");
-    expect(getBaseDomain("app.testing.ryzion.site")).toBe("testing.ryzion.site");
-    expect(getBaseDomain("app.ryzion.site")).toBe("ryzion.site");
-    expect(getBaseDomain("ryzion.site")).toBe("ryzion.site");
+    expect(getBaseDomain("login.dev.ryzionos.com")).toBe("dev.ryzionos.com");
+    expect(getBaseDomain("app.testing.ryzionos.com")).toBe("testing.ryzionos.com");
+    expect(getBaseDomain("app.ryzionos.com")).toBe("ryzionos.com");
+    expect(getBaseDomain("ryzionos.com")).toBe("ryzionos.com");
   });
 
   it("keeps localhost and vercel.app special", () => {
@@ -31,27 +31,27 @@ describe("unconfigured — pre-migration behaviour is preserved", () => {
 
   it("still falls back for an unknown host, but says so", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(getBaseDomain("something-else.example.com")).toBe("ryzion.site");
+    expect(getBaseDomain("something-else.example.com")).toBe("ryzionos.com");
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
 
   it("enables subdomains only where it used to", () => {
-    expect(shouldUseSubdomains("ryzion.site")).toBe(true);
-    expect(shouldUseSubdomains("login.dev.ryzion.site")).toBe(true);
-    // Three-label apexes are single-host: this is why testing.ryzion.site is path-routed.
-    expect(shouldUseSubdomains("dev.ryzion.site")).toBe(false);
-    expect(shouldUseSubdomains("testing.ryzion.site")).toBe(false);
+    expect(shouldUseSubdomains("ryzionos.com")).toBe(true);
+    expect(shouldUseSubdomains("login.dev.ryzionos.com")).toBe(true);
+    // Three-label apexes are single-host: this is why testing.ryzionos.com is path-routed.
+    expect(shouldUseSubdomains("dev.ryzionos.com")).toBe(false);
+    expect(shouldUseSubdomains("testing.ryzionos.com")).toBe(false);
     expect(shouldUseSubdomains("localhost")).toBe(false);
     expect(shouldUseSubdomains("x.vercel.app")).toBe(false);
   });
 
   it("builds the same URLs as before", () => {
-    expect(getDomainUrl("marketing", "ryzion.site")).toBe("https://ryzion.site");
-    expect(getDomainUrl("app", "ryzion.site")).toBe("https://app.ryzion.site");
-    expect(getDomainUrl("login", "app.dev.ryzion.site")).toBe("https://login.dev.ryzion.site");
+    expect(getDomainUrl("marketing", "ryzionos.com")).toBe("https://ryzionos.com");
+    expect(getDomainUrl("app", "ryzionos.com")).toBe("https://app.ryzionos.com");
+    expect(getDomainUrl("login", "app.dev.ryzionos.com")).toBe("https://login.dev.ryzionos.com");
     // Subdomains off — every context collapses onto the one host.
-    expect(getDomainUrl("login", "testing.ryzion.site")).toBe("https://testing.ryzion.site");
+    expect(getDomainUrl("login", "testing.ryzionos.com")).toBe("https://testing.ryzionos.com");
   });
 });
 
@@ -89,7 +89,7 @@ describe("configured — VITE_BASE_DOMAIN drives every generated link", () => {
 /** Context detection keys off subdomain prefixes and must survive the rename untouched. */
 describe("detectDomainContext is domain-independent", () => {
   it("reads the prefix, not the domain", () => {
-    for (const domain of ["ryzion.site", "ryzionos.com", "dev.ryzionos.com", "localhost"]) {
+    for (const domain of ["ryzionos.com", "ryzionos.com", "dev.ryzionos.com", "localhost"]) {
       expect(detectDomainContext(`login.${domain}`)).toBe("login");
       expect(detectDomainContext(`app.${domain}`)).toBe("app");
       expect(detectDomainContext(`invitation.${domain}`)).toBe("invitation");
@@ -104,24 +104,36 @@ describe("detectDomainContext is domain-independent", () => {
 });
 
 describe("isRedirectAllowed", () => {
-  it("allows relative paths and the legacy domain", () => {
+  it("allows relative paths, and absolute URLs on the live domain when unconfigured", () => {
+    // Unconfigured, the allowlist falls back to getRootDomain() rather than to an empty
+    // set. Empty would reject every absolute redirect silently and drop the user on the
+    // default route after login, which reads as a routing bug rather than missing config.
     expect(isRedirectAllowed("/app/projects")).toBe(true);
-    expect(isRedirectAllowed("https://app.ryzion.site/app")).toBe(true);
-    expect(isRedirectAllowed("https://ryzion.site/")).toBe(true);
+    expect(isRedirectAllowed("https://app.ryzionos.com/app")).toBe(true);
+    expect(isRedirectAllowed("https://ryzionos.com/")).toBe(true);
   });
 
-  it("allows the configured domain during the parallel run", () => {
+  it("allows the configured domain", () => {
     vi.stubEnv("VITE_BASE_DOMAIN", "ryzionos.com");
     expect(isRedirectAllowed("https://app.ryzionos.com/app")).toBe(true);
-    // The old domain stays valid: published invitation slugs are still served from it.
-    expect(isRedirectAllowed("https://ryzion.site/i/some-slug")).toBe(true);
+    expect(isRedirectAllowed("https://ryzionos.com/i/some-slug")).toBe(true);
+  });
+
+  it("no longer accepts the retired domain", () => {
+    // LEGACY_BASE_DOMAINS was emptied when ryzion.site was retired. Every host on it
+    // answers 308 to its ryzionos.com counterpart, so a redirectTo aimed there would
+    // bounce the user through a dead hop — and keeping it whitelisted only widened the
+    // open-redirect surface this function exists to narrow.
+    vi.stubEnv("VITE_BASE_DOMAIN", "ryzionos.com");
+    expect(isRedirectAllowed("https://ryzion.site/")).toBe(false);
+    expect(isRedirectAllowed("https://app.ryzion.site/app")).toBe(false);
   });
 
   it("rejects a lookalike domain that the old suffix check accepted", () => {
-    // "evil-ryzion.site".endsWith("ryzion.site") is true — the previous implementation
+    // "evil-ryzionos.com".endsWith("ryzionos.com") is true — the previous implementation
     // treated this attacker-registrable domain as first-party.
-    expect(isRedirectAllowed("https://evil-ryzion.site/steal")).toBe(false);
-    expect(isRedirectAllowed("https://notryzion.site/")).toBe(false);
+    expect(isRedirectAllowed("https://evil-ryzionos.com/steal")).toBe(false);
+    expect(isRedirectAllowed("https://notryzionos.com/")).toBe(false);
   });
 
   it("rejects unrelated hosts and junk", () => {
@@ -145,8 +157,8 @@ describe("getRootDomain", () => {
   });
 
   it("falls back to the current domain when unconfigured, not the retired one", () => {
-    // A missing VITE_BASE_DOMAIN used to yield ryzion.site, which put
-    // sales@ryzion.site in the footer and on the trial paywall. That domain now
+    // A missing VITE_BASE_DOMAIN used to yield ryzionos.com, which put
+    // sales@ryzionos.com in the footer and on the trial paywall. That domain now
     // only 301s to ryzionos.com and a redirect does not forward email.
     expect(getRootDomain()).toBe("ryzionos.com");
   });
