@@ -107,7 +107,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     //
     // Deliberately NOT derived from `host` above: getHostname() falls back to
     // LEGACY_DEFAULT_BASE when VITE_BASE_DOMAIN is unset, which still resolves to
-    // the retired ryzion.site — that fallback put the old domain into og:image on
+    // the retired ryzionos.com — that fallback put the old domain into og:image on
     // every unconfigured render. A stale card is not a visible failure, so it
     // would have gone unnoticed. Fall back to the canonical apex instead.
     const ogOrigin = context?.host ? `https://${context.host}` : `https://${getRootDomain()}`;

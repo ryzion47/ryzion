@@ -29,7 +29,7 @@ function readViteVar(name: string): string | undefined {
 }
 
 /**
- * The domain this environment is served from — `dev.ryzion.site`, `ryzionos.com`, and so on.
+ * The domain this environment is served from — `dev.ryzionos.com`, `ryzionos.com`, and so on.
  *
  * Set `VITE_BASE_DOMAIN` per Vercel environment (branch-scoped for Preview, since dev and
  * test share that scope). Until every environment sets it, an unset value means "fall back
@@ -37,7 +37,7 @@ function readViteVar(name: string): string | undefined {
  * behaviour-neutral while the domains run in parallel.
  *
  * Returns undefined rather than a default on purpose: the old `getBaseDomain()` silently
- * returned "ryzion.site" for any unrecognised host, which is precisely why a half-migrated
+ * returned the legacy domain for any unrecognised host, which is precisely why a half-migrated
  * app looked healthy while emitting links to the old domain. Callers have to decide.
  */
 export function getConfiguredBaseDomain(): string | undefined {
@@ -58,13 +58,16 @@ export function getSubdomainsEnabled(): boolean | null {
 }
 
 /**
- * Domains that stay valid as redirect targets after the move.
+ * Extra domains accepted as redirect targets beyond the configured base.
  *
- * `ryzion.site` is pinned here deliberately and must not be removed when the migration
- * finishes: published invitation slugs are served from it and only ever 301 to the new
- * domain, so links back to it remain legitimate.
+ * Empty, and it should stay that way unless a domain is genuinely being run in
+ * parallel. This existed to keep the previous domain accepted during the migration.
+ * That domain is now retired — every host on it answers 308 to its ryzionos.com
+ * counterpart — so a `redirectTo` pointing at it would bounce the user through a
+ * dead hop, and leaving it whitelisted only widens the open-redirect surface that
+ * `isRedirectAllowed` exists to narrow.
  */
-export const LEGACY_BASE_DOMAINS = ["ryzion.site"] as const;
+export const LEGACY_BASE_DOMAINS = [] as const as readonly string[];
 
 /**
  * The registrable domain, with any environment prefix stripped:
@@ -76,12 +79,10 @@ export const LEGACY_BASE_DOMAINS = ["ryzion.site"] as const;
  * actively trying to pay.
  *
  * The unconfigured fallback is the *current* domain, not the legacy one. It used to be
- * `ryzion.site`, which meant a missing VITE_BASE_DOMAIN silently advertised a mailbox on
- * the retired domain in the footer and on the trial paywall. ryzion.site now only 301s
+ * the legacy domain, which meant a missing VITE_BASE_DOMAIN silently advertised a mailbox
+ * on a retired host in the footer and on the trial paywall. That domain now only 308s
  * to ryzionos.com, and a redirect does nothing for email — mail to that address depends
  * on MX records for a domain being retired. Wrong-but-reachable beats wrong-and-bouncing.
- * `LEGACY_BASE_DOMAINS` is unaffected: the old domain remains a valid redirect target,
- * which is a separate question from what we default to when told nothing.
  */
 export function getRootDomain(): string {
   const base = getConfiguredBaseDomain() ?? "ryzionos.com";

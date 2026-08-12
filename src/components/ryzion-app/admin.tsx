@@ -532,7 +532,7 @@ export function AdminPanel() {
         }
 
         const { getDomainUrl } = await import("../../lib/domain");
-        const host = typeof window !== "undefined" ? window.location.hostname : "ryzion.site";
+        const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
         const targetUrl = getDomainUrl(targetContext, host) + targetPath;
 
         setImpersonateModal({ open: false, user: null });
