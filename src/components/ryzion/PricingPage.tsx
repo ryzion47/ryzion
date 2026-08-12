@@ -25,13 +25,12 @@ import { supabase } from "@/integrations/supabase/client";
 
 import {
   PERSONAL_PLANS,
-  BUSINESS_PLANS,
   STORAGE_TIERS,
   ADDONS as CONFIG_ADDONS,
   type PersonalPlanConfig as PersonalPlan,
-  type BusinessPlanConfig as BusinessPlan,
   type StorageTierConfig as StorageTier,
 } from "@/lib/pricing.config";
+import { mergeBusinessPlans } from "@/lib/pricing-display";
 import { resolvePromotion } from "@/lib/promotion";
 
 const ADDONS = CONFIG_ADDONS.map((a) => {
@@ -159,61 +158,27 @@ export function PricingPage() {
 
   // Helper values
   const isYearly = billingPeriod === "yearly";
-  const discountMultiplier = useMemo(() => {
-    if (!isYearly) return 1.0;
+
+  // The yearly saving the campaign actually applies. Every "Save X%" on this page reads
+  // this rather than a literal: the founder campaign's annual_discount is 25, and the page
+  // was advertising a flat 20% while charging 25% off — quoting one number and billing
+  // another, in the customer's favour this time, which is still two sources of truth.
+  const annualDiscountPct = useMemo(() => {
     const resolved = resolvePromotion("studio", "yearly", {}, isOfferLive, promos);
-    return 1 - (resolved.annualDiscountApplied || 20) / 100;
-  }, [isYearly, isOfferLive, promos]);
+    return resolved.annualDiscountApplied || 20;
+  }, [isOfferLive, promos]);
 
-  // Merge DB plans into business plans
-  const dynamicBusinessPlans = useMemo(() => {
-    if (!dbPricing?.plans || dbPricing.plans.length === 0) return BUSINESS_PLANS;
+  const discountMultiplier = useMemo(
+    () => (isYearly ? 1 - annualDiscountPct / 100 : 1.0),
+    [isYearly, annualDiscountPct],
+  );
 
-    return BUSINESS_PLANS.map((plan) => {
-      const dbMatch = dbPricing.plans.find(
-        (p: any) => p.code.toLowerCase() === plan.id.toLowerCase(),
-      );
-      if (!dbMatch) return plan;
-
-      // Only use offer pricing when offer is live; otherwise use regular price
-      const effectivePrice =
-        isOfferLive &&
-        dbMatch.offer_price_monthly !== undefined &&
-        dbMatch.offer_price_monthly !== null
-          ? dbMatch.offer_price_monthly
-          : dbMatch.price_monthly;
-
-      return {
-        ...plan,
-        name: dbMatch.name || plan.name,
-        description: dbMatch.headline || plan.description,
-        priceMonthly: effectivePrice,
-        storageGb: dbMatch.storage_included_gb || plan.storageGb,
-        // Sentinel and singular cases are spelled out so a row seeded to match
-        // pricing.config renders the same copy the static fallback does. Deriving
-        // naively produced "1 Team Members" and "99999 GB Included".
-        storageDesc:
-          dbMatch.storage_included_gb >= 99999
-            ? "Unlimited Storage (Custom)"
-            : dbMatch.storage_included_gb
-              ? `${dbMatch.storage_included_gb} GB Included`
-              : plan.storageDesc,
-        limits: {
-          ...plan.limits,
-          team:
-            dbMatch.max_team_members >= 999
-              ? "Unlimited Team Seats"
-              : dbMatch.max_team_members === 1
-                ? "1 Team Member (Admin)"
-                : `${dbMatch.max_team_members} Team Members`,
-        },
-        features:
-          Array.isArray(dbMatch.features) && dbMatch.features.length > 0
-            ? dbMatch.features
-            : plan.features,
-      };
-    });
-  }, [dbPricing, isOfferLive]);
+  // Merge DB plans into business plans. Shared with Settings → Billing & plan, which
+  // shows the same four cards and must quote the same numbers.
+  const dynamicBusinessPlans = useMemo(
+    () => mergeBusinessPlans(dbPricing?.plans, isOfferLive),
+    [dbPricing, isOfferLive],
+  );
 
   // Find active plan details
   const activeBusinessPlan = useMemo(() => {
@@ -673,7 +638,8 @@ export function PricingPage() {
         </div>
 
         <span className="mt-3 text-xs font-semibold text-purple-500 flex items-center gap-1">
-          <Sparkles className="h-3 w-3" /> Save 20% yearly on subscriptions & storage
+          <Sparkles className="h-3 w-3" /> Save {annualDiscountPct}% yearly on subscriptions &
+          storage
         </span>
       </section>
 
@@ -931,8 +897,8 @@ export function PricingPage() {
                     </div>
                     {!isComingSoon && price !== null && isYearly && (
                       <span className="text-[10px] font-medium text-emerald-400">
-                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save
-                        20%
+                        Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}/yr) · Save{" "}
+                        {annualDiscountPct}%
                       </span>
                     )}
                   </div>

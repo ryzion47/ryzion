@@ -4,8 +4,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
-import { planMeetsMinimum } from "@/lib/pricing.config";
+import { startPlanCheckout, startStorageCheckout, type PlanCode } from "@/lib/checkout";
+import { planMeetsMinimum, STORAGE_TIERS } from "@/lib/pricing.config";
+import { mergeBusinessPlans } from "@/lib/pricing-display";
+import { resolvePromotion } from "@/lib/promotion";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
 import {
   getStudioBranding,
   updateOrganizationLogo,
@@ -22,6 +25,8 @@ import {
   getSubscriptionDetails,
   updateSubscriptionPlan,
   createSubscriptionUpgradeOrder,
+  createStorageAddonOrder,
+  confirmStorageAddonPurchase,
 } from "@/lib/settings.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
@@ -49,6 +54,26 @@ type Preferences = {
   marketplace_listing: boolean;
   copilot_enabled: boolean;
 };
+
+/** What getSubscriptionDetails returns. Every field but `plan` is null on a workspace
+ *  with no subscriptions row — a trial, a superadmin grant, or seeded data. */
+type SubscriptionDetails = {
+  plan: string;
+  status: string | null;
+  billingPeriod: "monthly" | "yearly" | null;
+  purchasedAt: string | null;
+  renewsAt: string | null;
+  daysRemaining: number | null;
+  amount: number | null;
+  founderStatus: boolean;
+  storageGb: number | null;
+  includedStorageGb: number | null;
+};
+
+const fmtDate = (iso: string | null | undefined) =>
+  iso
+    ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : "—";
 
 type Profile = {
   id: string;
@@ -146,6 +171,8 @@ export function SettingsPage() {
   const getSub = useServerFn(getSubscriptionDetails);
   const updateSub = useServerFn(updateSubscriptionPlan);
   const createUpgradeOrder = useServerFn(createSubscriptionUpgradeOrder);
+  const createStorageOrder = useServerFn(createStorageAddonOrder);
+  const confirmStorage = useServerFn(confirmStorageAddonPurchase);
 
   const search = useSearch({ strict: false }) as any;
   const initialTab = search?.tab === "billing" ? 3 : 0;
@@ -157,6 +184,75 @@ export function SettingsPage() {
   // Subscription plan states
   const [currentPlan, setCurrentPlan] = useState("FREE");
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionDetails | null>(null);
+  const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">(
+    search?.billing === "monthly" ? "monthly" : "yearly",
+  );
+  const [purchasingPack, setPurchasingPack] = useState<string | null>(null);
+
+  // The same payload the public /pricing page reads, so the compare-plans cards below
+  // quote what that page quotes and what checkout charges — including anything the
+  // Control Center has edited. Until the payload lands, mergeBusinessPlans falls back
+  // to pricing.config, which is also what the billing paths price from.
+  const fetchPricing = useServerFn(getPublicPricingData);
+  const { data: dbPricing } = useQuery({
+    queryKey: ["public-pricing"],
+    queryFn: () => fetchPricing(),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // The server's verdict on whether the founder offer is live, not a local guess: it
+  // decides both the price shown here and the price charged at checkout.
+  const offerLive = dbPricing?.offerLive !== false;
+  const promos = dbPricing?.promotions?.length ? dbPricing.promotions : undefined;
+  const businessPlans = mergeBusinessPlans(dbPricing?.plans, offerLive);
+
+  // The yearly saving the campaign actually applies, read rather than hardcoded — the
+  // public page advertised a flat 20% while charging 25% off, and this section should
+  // not reintroduce the same mismatch.
+  const annualDiscountPct =
+    resolvePromotion("studio", "yearly", {}, offerLive, promos).annualDiscountApplied || 0;
+
+  // Storage packs the Control Center is selling, falling back to the config. The
+  // quote-only tier (-1) is dropped: there is nothing to charge, so nothing to click.
+  const storagePacks = (
+    dbPricing?.storagePacks?.length
+      ? dbPricing.storagePacks.map((p: any) => ({
+          id: String(p.code).toLowerCase(),
+          size: p.size_gb >= 1000 ? `${p.size_gb / 1000} TB` : `${p.size_gb} GB`,
+          sizeGb: p.size_gb,
+          priceMonthly: p.price_monthly,
+          priceYearly: p.price_yearly,
+        }))
+      : STORAGE_TIERS
+  ).filter((p: { priceMonthly: number }) => p.priceMonthly > 0);
+
+  // A studio on the yearly cycle is charged the pack's yearly price, so that is the
+  // number its tiles must show. Quoting the monthly rate to a yearly customer would put
+  // ₹199 on screen and ₹1,791 through their card. The fallback mirrors what the server
+  // charges when the packs table has no yearly column seeded: twelve months less 25%.
+  const storagePrice = (pack: { priceMonthly: number; priceYearly?: number }) =>
+    (subscription?.billingPeriod ?? "monthly") === "yearly"
+      ? (pack.priceYearly ?? Math.round(pack.priceMonthly * 12 * 0.75))
+      : pack.priceMonthly;
+
+  const planUpper = currentPlan.toUpperCase();
+  const isFreePlan = planUpper === "FREE";
+  const planLabel = isFreePlan
+    ? "Free Tier"
+    : `${planUpper.charAt(0)}${planUpper.slice(1).toLowerCase()} Plan`;
+  const planInitial = planUpper.charAt(0);
+  // 7 days is the window the renewal notice in the shell already uses.
+  const isExpiring =
+    subscription?.daysRemaining !== null && (subscription?.daysRemaining ?? 99) <= 7;
+
+  // What the studio can actually store today: the add-on total once one has been bought,
+  // otherwise the plan's included GB. Mirrors resolveStorageAllowanceMb, which is what
+  // the upload path enforces — a different number here would be a promise the app breaks.
+  const currentStorageGb =
+    subscription?.storageGb && subscription.storageGb > 0
+      ? subscription.storageGb
+      : (subscription?.includedStorageGb ?? 0);
 
   // Shared with the trial-expired paywall in shell.tsx. This was two near-identical
   // 70-line handlers inline in the plan cards before the paywall needed a third copy.
@@ -164,7 +260,10 @@ export function SettingsPage() {
     setUpdatingPlan(plan);
     void startPlanCheckout({
       plan,
-      billing: "yearly",
+      // What the toggle above the cards is set to, so a customer is charged the cycle
+      // they were quoted. This was pinned to "yearly" while the card showed a monthly
+      // price, which meant clicking a ₹998/month card opened a ₹8,982 checkout.
+      billing: billingPeriod,
       createOrder: createUpgradeOrder,
       verifyPayment: updateSub,
       prefill: {
@@ -174,6 +273,7 @@ export function SettingsPage() {
       },
       onSuccess: (upgraded) => {
         setCurrentPlan(upgraded);
+        void refreshSubscription();
         toast.success(
           `Successfully upgraded to ${upgraded === "CREATOR" ? "Creator" : "Studio"} Plan!`,
         );
@@ -183,12 +283,48 @@ export function SettingsPage() {
     });
   };
 
+  const buyStorage = (packId: string, sizeLabel: string) => {
+    setPurchasingPack(packId);
+    void startStorageCheckout({
+      pack: packId,
+      createOrder: createStorageOrder,
+      confirmPurchase: confirmStorage,
+      prefill: {
+        name: profile?.full_name || "",
+        email: profile?.email || "",
+        contact: profile?.phone || "",
+      },
+      onSuccess: ({ totalGb }) => {
+        void refreshSubscription();
+        toast.success(`${sizeLabel} added. Your studio now has ${totalGb} GB.`);
+      },
+      onError: (message) => toast.error(message),
+      onFinally: () => setPurchasingPack(null),
+    });
+  };
+
+  const refreshSubscription = async () => {
+    const sub = (await getSub()) as SubscriptionDetails;
+    setSubscription(sub);
+    setCurrentPlan(sub.plan || "FREE");
+    return sub;
+  };
+
   useEffect(() => {
     (async () => {
       const p = (await load()) as unknown as Profile | null;
       setProfile(p);
-      const sub = await getSub();
-      setCurrentPlan(sub.plan || "FREE");
+      const sub = await refreshSubscription();
+      // Open on the cycle the studio is actually paying for, so the prices on screen are
+      // the ones they recognise from their own invoice. Yearly for anyone with no
+      // subscription yet, which is what the cards quoted before this toggle existed.
+      //
+      // A cycle named in the URL wins: /pricing has always linked here with
+      // `?tab=billing&plan=…&billing=…` (PricingPage.tsx), and until now this page ignored
+      // it — a customer who picked Monthly there landed on Yearly prices.
+      if (search?.billing !== "monthly" && search?.billing !== "yearly" && sub.billingPeriod) {
+        setBillingPeriod(sub.billingPeriod);
+      }
     })();
   }, []);
 
@@ -394,7 +530,11 @@ export function SettingsPage() {
               {/* Section-specific placeholders that clearly state they route elsewhere */}
               {active === 3 && (
                 <div className="space-y-6">
-                  {/* Studio Plan Banner */}
+                  {/* Studio Plan Banner
+                      The status block used to say "Active billing cycle" on every paid plan
+                      and nothing else — no cycle, no dates. These four facts all come from
+                      the subscriptions row, and each renders "—" rather than a guess when
+                      the workspace has no such row (trial, superadmin grant, seeded data). */}
                   <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
                     <h2 className="text-base font-semibold text-white/90">Studio Plan</h2>
                     <p className="text-xs text-white/40 mt-1">
@@ -404,440 +544,358 @@ export function SettingsPage() {
                     <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/5 bg-white/[0.01] p-4">
                       <div className="flex items-center gap-3">
                         <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white font-semibold">
-                          {currentPlan.toUpperCase() === "FREE"
-                            ? "F"
-                            : currentPlan.toUpperCase() === "CREATOR"
-                              ? "C"
-                              : currentPlan.toUpperCase() === "STUDIO"
-                                ? "S"
-                                : currentPlan.toUpperCase() === "GROWTH"
-                                  ? "G"
-                                  : "E"}
+                          {planInitial}
                         </span>
                         <div>
-                          <div className="text-sm font-semibold text-white/90">
-                            {currentPlan.toUpperCase() === "FREE"
-                              ? "Free Tier"
-                              : currentPlan.toUpperCase() === "CREATOR"
-                                ? "Creator Plan"
-                                : currentPlan.toUpperCase() === "STUDIO"
-                                  ? "Studio Plan"
-                                  : currentPlan.toUpperCase() === "GROWTH"
-                                    ? "Growth Plan"
-                                    : "Enterprise Plan"}
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-white/90">{planLabel}</span>
+                            {subscription?.billingPeriod && (
+                              <span className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-white/50">
+                                {subscription.billingPeriod === "yearly" ? "Yearly" : "Monthly"}
+                              </span>
+                            )}
+                            {subscription?.founderStatus && (
+                              <span className="rounded-md border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-purple-300">
+                                Founder
+                              </span>
+                            )}
                           </div>
                           <div className="text-xs text-white/40 mt-0.5">
-                            {currentPlan.toUpperCase() === "FREE"
+                            {isFreePlan
                               ? "Your studio is currently on the free version"
-                              : "Active billing cycle"}
+                              : subscription?.amount
+                                ? `₹${subscription.amount.toLocaleString("en-IN")} per ${
+                                    subscription.billingPeriod === "yearly" ? "year" : "month"
+                                  }`
+                                : "Active billing cycle"}
                           </div>
                         </div>
                       </div>
-                      <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-400 animate-pulse">
-                        Active
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          isExpiring
+                            ? "bg-amber-400/10 text-amber-300"
+                            : "bg-emerald-400/10 text-emerald-400"
+                        }`}
+                      >
+                        {subscription?.status || (isFreePlan ? "Free" : "Active")}
                       </span>
                     </div>
+
+                    {!isFreePlan && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-2xl border border-white/5 bg-white/[0.01] p-4">
+                          <div className="text-[10px] uppercase tracking-wider text-white/35">
+                            Purchased on
+                          </div>
+                          <div className="mt-1 text-sm font-semibold text-white/85">
+                            {fmtDate(subscription?.purchasedAt)}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl border border-white/5 bg-white/[0.01] p-4">
+                          <div className="text-[10px] uppercase tracking-wider text-white/35">
+                            {/* Nothing in this codebase auto-charges: renews_at is the date the
+                                plan stops, not the date a card gets billed. Calling it "Renews
+                                on" would promise a charge that never happens. */}
+                            Valid until
+                          </div>
+                          <div className="mt-1 text-sm font-semibold text-white/85">
+                            {fmtDate(subscription?.renewsAt)}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl border border-white/5 bg-white/[0.01] p-4">
+                          <div className="text-[10px] uppercase tracking-wider text-white/35">
+                            Days remaining
+                          </div>
+                          <div
+                            className={`mt-1 text-sm font-semibold ${
+                              isExpiring ? "text-amber-300" : "text-white/85"
+                            }`}
+                          >
+                            {subscription?.daysRemaining === null ||
+                            subscription?.daysRemaining === undefined
+                              ? "—"
+                              : `${subscription.daysRemaining} days`}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Compare Plans Header */}
-                  <div>
+                  {/* Compare Plans Header + billing cycle toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="text-sm font-medium text-white/70">Compare Plans</h3>
+                    <div className="flex items-center gap-3">
+                      <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.02] p-1">
+                        {(["monthly", "yearly"] as const).map((period) => (
+                          <button
+                            key={period}
+                            onClick={() => setBillingPeriod(period)}
+                            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold capitalize transition ${
+                              billingPeriod === period
+                                ? "bg-white/[0.12] text-white"
+                                : "text-white/45 hover:text-white/70"
+                            }`}
+                          >
+                            {period}
+                          </button>
+                        ))}
+                      </div>
+                      {annualDiscountPct > 0 && (
+                        <span className="text-[11px] font-semibold text-emerald-400">
+                          Save {annualDiscountPct}% yearly
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Plan Cards Grid */}
+                  {/* Plan Cards Grid
+                      Rendered from mergeBusinessPlans + resolvePromotion — the same two
+                      sources /pricing uses — rather than a fourth hand-written copy of the
+                      numbers. As hardcoded JSX these cards had drifted to ₹374 struck from
+                      ₹599, "3 Team Seats" and "Bring Your Own Storage" while the config,
+                      the public page and every billing path used ₹998 struck from ₹1,098,
+                      one seat and 500 GB included. */}
                   <div className="grid gap-6 grid-cols-1 md:grid-cols-2 xl:grid-cols-4">
-                    {/* Creator Plan */}
-                    <div
-                      className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
-                        currentPlan.toUpperCase() === "CREATOR"
-                          ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]"
-                          : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
-                          Best for Freelancers
-                        </span>
-                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">
-                          FOUNDER
-                        </span>
-                      </div>
-                      <h4 className="text-2xl font-bold text-white mt-3">Creator</h4>
-                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">
-                        Perfect for Freelancers and Solo Event Planners.
-                      </p>
+                    {businessPlans.map((plan) => {
+                      const isStudio = plan.id === "studio";
+                      // Growth and Enterprise are not sellable yet — checkout only accepts
+                      // CREATOR and STUDIO (see PlanCode in lib/checkout).
+                      const isComingSoon = plan.id === "growth" || plan.id === "enterprise";
+                      const isCurrent = currentPlan.toUpperCase() === plan.dbKey;
+                      // Priced for whichever cycle the toggle is on — and beginUpgrade checks
+                      // out on that same cycle, so the card and the Razorpay modal always
+                      // agree. Yearly is quoted per month with the annual total spelled out
+                      // beneath, exactly as /pricing does it.
+                      const pricing = resolvePromotion(
+                        plan.id,
+                        billingPeriod,
+                        {},
+                        offerLive,
+                        promos,
+                      );
+                      const isCustom = pricing.finalPrice === -1;
+                      const perMonth =
+                        billingPeriod === "yearly"
+                          ? Math.round(pricing.finalPrice / 12)
+                          : pricing.finalPrice;
+                      const strikePerMonth =
+                        billingPeriod === "yearly"
+                          ? Math.round(pricing.originalPrice / 12)
+                          : pricing.originalPrice;
+                      const eyebrow =
+                        plan.id === "creator"
+                          ? "Best for Freelancers"
+                          : plan.id === "studio"
+                            ? "Most Popular"
+                            : plan.id === "growth"
+                              ? "Advanced Scale"
+                              : "Enterprise Grade";
 
-                      <div className="mt-4 min-h-[56px]">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-3xl font-bold text-white">₹374</span>
-                          <span className="text-xs text-white/40 line-through">₹599</span>
-                          <span className="text-xs text-white/40">/ month</span>
-                        </div>
-                        <div className="text-[10px] text-emerald-400 mt-1 font-medium">
-                          Billed annually (₹4,499/yr) • Save 20%
-                        </div>
-                      </div>
+                      return (
+                        <div
+                          key={plan.id}
+                          className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
+                            isStudio
+                              ? isCurrent
+                                ? "border-purple-500 bg-purple-500/[0.03] shadow-[0_0_35px_-5px_rgba(127,69,218,0.15)]"
+                                : "border-purple-500/25 bg-white/[0.01] hover:border-purple-500/50 hover:bg-white/[0.02]"
+                              : isCurrent
+                                ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]"
+                                : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
+                          }`}
+                        >
+                          {isStudio && (
+                            <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-purple-600 px-3.5 py-0.5 text-[9px] font-bold text-white tracking-widest uppercase">
+                              STUDIO SELECTION
+                            </span>
+                          )}
 
-                      {/* Main Metrics */}
-                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
-                        <div className="flex justify-between">
-                          <span>Organizations:</span>
-                          <span className="font-semibold text-white">1 Organization</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Team Seats:</span>
-                          <span className="font-semibold text-white">3 Team Members</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Clients:</span>
-                          <span className="font-semibold text-white">100 Clients</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Events:</span>
-                          <span className="font-semibold text-white">25 Active Events</span>
-                        </div>
-                      </div>
+                          <div className="flex items-center justify-between">
+                            <span
+                              className={`text-xs font-semibold uppercase tracking-wider ${
+                                isStudio ? "text-purple-400" : "text-white/40"
+                              }`}
+                            >
+                              {eyebrow}
+                            </span>
+                            {pricing.founderStatus && (
+                              <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">
+                                FOUNDER
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="text-2xl font-bold text-white mt-3">{plan.name}</h4>
+                          <p className="text-xs text-white/40 mt-1 min-h-[32px]">
+                            {plan.description}
+                          </p>
 
-                      {/* Feature List */}
-                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> 1 Organization Workspace
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Up to 3 Team Seats
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Up to 100 Clients
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Up to 25 Active Events
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Universal Calendar
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Task Management
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Invoice Management
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Standard Email Support
-                        </li>
-                        <li className="text-white/30 text-[10px] italic">
-                          Storage: Bring Your Own Storage
-                        </li>
-                      </ul>
+                          <div className="mt-4 min-h-[56px]">
+                            {isCustom ? (
+                              <>
+                                <span className="text-3xl font-bold text-white">Custom</span>
+                                <div className="text-[10px] text-white/40 mt-1 font-medium">
+                                  Billed annually • Custom quotes
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-3xl font-bold text-white">
+                                    ₹{perMonth.toLocaleString("en-IN")}
+                                  </span>
+                                  {strikePerMonth > perMonth && (
+                                    <span className="text-xs text-white/40 line-through">
+                                      ₹{strikePerMonth.toLocaleString("en-IN")}
+                                    </span>
+                                  )}
+                                  <span className="text-xs text-white/40">/ month</span>
+                                </div>
+                                {billingPeriod === "yearly" ? (
+                                  <div className="text-[10px] text-emerald-400 mt-1 font-medium">
+                                    Billed annually (₹{pricing.finalPrice.toLocaleString("en-IN")}
+                                    /yr)
+                                    {pricing.annualDiscountApplied > 0 &&
+                                      ` • Save ${pricing.annualDiscountApplied}%`}
+                                  </div>
+                                ) : (
+                                  <div className="text-[10px] text-white/40 mt-1 font-medium">
+                                    Billed monthly
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
 
-                      <button
-                        onClick={() => beginUpgrade("CREATOR")}
-                        disabled={currentPlan.toUpperCase() === "CREATOR" || updatingPlan !== null}
-                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
-                          currentPlan.toUpperCase() === "CREATOR"
-                            ? "bg-white/5 text-white/40 cursor-default"
-                            : "bg-white/[0.08] hover:bg-white/15 text-white"
-                        }`}
-                      >
-                        {updatingPlan === "CREATOR"
-                          ? "Updating..."
-                          : currentPlan.toUpperCase() === "CREATOR"
-                            ? "Current Plan"
-                            : "Upgrade to Creator"}
-                      </button>
-                    </div>
+                          {/* Main Metrics */}
+                          <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
+                            <div className="flex justify-between">
+                              <span>Organizations:</span>
+                              <span className="font-semibold text-white">{plan.limits.orgs}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Team Seats:</span>
+                              <span className="font-semibold text-white">{plan.limits.team}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Active Clients:</span>
+                              <span className="font-semibold text-white">
+                                {plan.limits.clients}
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Active Events:</span>
+                              <span className="font-semibold text-white">{plan.limits.events}</span>
+                            </div>
+                          </div>
 
-                    {/* Studio Plan */}
-                    <div
-                      className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
-                        currentPlan.toUpperCase() === "STUDIO"
-                          ? "border-purple-500 bg-purple-500/[0.03] shadow-[0_0_35px_-5px_rgba(127,69,218,0.15)]"
-                          : "border-purple-500/25 bg-white/[0.01] hover:border-purple-500/50 hover:bg-white/[0.02]"
-                      }`}
-                    >
-                      {/* Highlighted Banner */}
-                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-purple-600 px-3.5 py-0.5 text-[9px] font-bold text-white tracking-widest uppercase">
-                        STUDIO SELECTION
-                      </span>
+                          {/* Feature List */}
+                          <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
+                            {plan.features.map((feature) => (
+                              <li
+                                key={feature}
+                                className={`flex items-center gap-2 ${
+                                  feature.startsWith("Everything in")
+                                    ? "font-medium text-purple-300"
+                                    : ""
+                                }`}
+                              >
+                                <span className="text-purple-400">✓</span> {feature}
+                              </li>
+                            ))}
+                            <li className="text-white/30 text-[10px] italic pt-1">
+                              Storage: {plan.storageDesc}
+                            </li>
+                          </ul>
 
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-purple-400">
-                          Most Popular
-                        </span>
-                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">
-                          FOUNDER
-                        </span>
-                      </div>
-                      <h4 className="text-2xl font-bold text-white mt-3">Studio</h4>
-                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">
-                        The suite for active planning and photography studios.
-                      </p>
-
-                      <div className="mt-4 min-h-[56px]">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-3xl font-bold text-white">₹749</span>
-                          <span className="text-xs text-white/40 line-through">₹1299</span>
-                          <span className="text-xs text-white/40">/ month</span>
+                          <button
+                            onClick={() =>
+                              !isComingSoon && !isCurrent && beginUpgrade(plan.dbKey as PlanCode)
+                            }
+                            disabled={isComingSoon || isCurrent || updatingPlan !== null}
+                            className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                              isComingSoon || isCurrent
+                                ? "bg-white/5 text-white/40 cursor-default"
+                                : isStudio
+                                  ? "bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/20"
+                                  : "bg-white/[0.08] hover:bg-white/15 text-white"
+                            }`}
+                          >
+                            {isComingSoon
+                              ? "Coming Soon"
+                              : updatingPlan === plan.dbKey
+                                ? "Updating..."
+                                : isCurrent
+                                  ? "Current Plan"
+                                  : `Upgrade to ${plan.name}`}
+                          </button>
                         </div>
-                        <div className="text-[10px] text-emerald-400 mt-1 font-medium">
-                          Billed annually (₹8,999/yr) • Save 20%
-                        </div>
-                      </div>
-
-                      {/* Main Metrics */}
-                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
-                        <div className="flex justify-between">
-                          <span>Organizations:</span>
-                          <span className="font-semibold text-white">1 Organization</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Team Seats:</span>
-                          <span className="font-semibold text-white">10 Team Members</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Clients:</span>
-                          <span className="font-semibold text-white">Unlimited Clients</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Events:</span>
-                          <span className="font-semibold text-white">Unlimited Events</span>
-                        </div>
-                      </div>
-
-                      {/* Feature List */}
-                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
-                        <li className="flex items-center gap-2 font-medium text-purple-300">
-                          <span className="text-purple-400">✓</span> Everything in Creator
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Up to 10 Team Seats
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Unlimited Clients & Events
-                        </li>
-                        <li className="flex items-center gap-2 text-purple-200">
-                          <span className="text-purple-400">✓</span> Client CRM (Unlocked)
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Website Builder & Invites
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Guest Management & RSVPs
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Client Gallery Delivery
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Interactive Client Portal
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Staff Portals & Permissions
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Finance Dashboard & Reports
-                        </li>
-                        <li className="flex items-center gap-2 text-purple-200">
-                          <span className="text-purple-400">✓</span> Dedicated AI Assistant
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Priority Email Support
-                        </li>
-                      </ul>
-
-                      <button
-                        onClick={() => beginUpgrade("STUDIO")}
-                        disabled={currentPlan.toUpperCase() === "STUDIO" || updatingPlan !== null}
-                        className={`mt-6 w-full rounded-xl py-2.5 text-xs font-semibold transition ${
-                          currentPlan.toUpperCase() === "STUDIO"
-                            ? "bg-white/5 text-white/40 cursor-default"
-                            : "bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/20"
-                        }`}
-                      >
-                        {updatingPlan === "STUDIO"
-                          ? "Updating..."
-                          : currentPlan.toUpperCase() === "STUDIO"
-                            ? "Current Plan"
-                            : "Upgrade to Studio"}
-                      </button>
-                    </div>
-
-                    {/* Growth Plan */}
-                    <div
-                      className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
-                        currentPlan.toUpperCase() === "GROWTH"
-                          ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]"
-                          : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
-                          Advanced Scale
-                        </span>
-                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[9px] font-semibold text-purple-400 tracking-wider">
-                          FOUNDER
-                        </span>
-                      </div>
-                      <h4 className="text-2xl font-bold text-white mt-3">Growth</h4>
-                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">
-                        Payroll and workflow automation tools for scaling agencies.
-                      </p>
-
-                      <div className="mt-4 min-h-[56px]">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-3xl font-bold text-white">₹1499</span>
-                          <span className="text-xs text-white/40 line-through">₹2499</span>
-                          <span className="text-xs text-white/40">/ month</span>
-                        </div>
-                        <div className="text-[10px] text-emerald-400 mt-1 font-medium">
-                          Billed annually (₹17,999/yr) • Save 20%
-                        </div>
-                      </div>
-
-                      {/* Main Metrics */}
-                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
-                        <div className="flex justify-between">
-                          <span>Organizations:</span>
-                          <span className="font-semibold text-white">1 Organization</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Team Seats:</span>
-                          <span className="font-semibold text-white">30 Team Members</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Clients:</span>
-                          <span className="font-semibold text-white">Unlimited Clients</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Events:</span>
-                          <span className="font-semibold text-white">Unlimited Events</span>
-                        </div>
-                      </div>
-
-                      {/* Feature List */}
-                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
-                        <li className="flex items-center gap-2 font-medium text-purple-300">
-                          <span className="text-purple-400">✓</span> Everything in Studio
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Up to 30 Team Seats
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Studio Payroll & Compensation
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Staff Attendance & HR Tracker
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Leave & Document Management
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Advanced Workflow Automation
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Developer API & Webhooks
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> WhatsApp & SMS Campaign
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Advanced Analytics Reports
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Priority Customer Support
-                        </li>
-                      </ul>
-
-                      <button
-                        disabled={true}
-                        className="mt-6 w-full rounded-xl py-2.5 text-xs font-semibold bg-white/5 text-white/40 cursor-default"
-                      >
-                        Coming Soon
-                      </button>
-                    </div>
-
-                    {/* Enterprise Plan */}
-                    <div
-                      className={`relative flex flex-col rounded-3xl border p-6 backdrop-blur-xl transition-all duration-300 ${
-                        currentPlan.toUpperCase() === "ENTERPRISE"
-                          ? "border-white/20 bg-white/[0.03] shadow-[0_0_25px_-5px_rgba(255,255,255,0.05)]"
-                          : "border-white/5 bg-white/[0.01] hover:border-white/10 hover:bg-white/[0.02]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
-                          Enterprise Grade
-                        </span>
-                      </div>
-                      <h4 className="text-2xl font-bold text-white mt-3">Enterprise</h4>
-                      <p className="text-xs text-white/40 mt-1 min-h-[32px]">
-                        Custom capabilities for high-volume groups and networks.
-                      </p>
-
-                      <div className="mt-4 min-h-[56px] flex flex-col justify-center">
-                        <span className="text-3xl font-bold text-white">Custom</span>
-                        <div className="text-[10px] text-white/40 mt-1 font-medium">
-                          Billed annually • Custom quotes
-                        </div>
-                      </div>
-
-                      {/* Main Metrics */}
-                      <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
-                        <div className="flex justify-between">
-                          <span>Organizations:</span>
-                          <span className="font-semibold text-white">Unlimited Orgs</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Team Seats:</span>
-                          <span className="font-semibold text-white">Unlimited Seats</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Clients:</span>
-                          <span className="font-semibold text-white">Unlimited Clients</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Active Events:</span>
-                          <span className="font-semibold text-white">Unlimited Events</span>
-                        </div>
-                      </div>
-
-                      {/* Feature List */}
-                      <ul className="mt-5 space-y-2 text-[11px] text-white/60 flex-1 border-t border-white/5 pt-4">
-                        <li className="flex items-center gap-2 font-medium text-purple-300">
-                          <span className="text-purple-400">✓</span> Everything in Growth
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Unlimited Organizations & Users
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> White Label & Custom Branding
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> SSO & Directory Integration
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Dedicated Infrastructure & SLAs
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Dedicated Account Manager
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Staff Training & Workshops
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Unlimited Custom Storage
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <span className="text-purple-400">✓</span> Custom Third-party Integrations
-                        </li>
-                      </ul>
-
-                      <button
-                        disabled={true}
-                        className="mt-6 w-full rounded-xl py-2.5 text-xs font-semibold bg-white/5 text-white/40 cursor-default"
-                      >
-                        Coming Soon
-                      </button>
-                    </div>
+                      );
+                    })}
                   </div>
+
+                  {/* Storage add-ons
+                      Extra storage could only ever be bought during signup, bundled into the
+                      plan order. A studio that filled up afterwards had nowhere to buy more —
+                      the two buttons on the Storage page were wired to nothing. This is that
+                      path. The charge is for the studio's own billing cycle, resolved on the
+                      server from its subscription rather than from anything sent here. */}
+                  {!isFreePlan && (
+                    <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-base font-semibold text-white/90">Add storage</h3>
+                          <p className="text-xs text-white/40 mt-1">
+                            Top up your studio's allocation at any time. Added instantly once
+                            payment clears.
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-white/5 bg-white/[0.02] px-4 py-2 text-right">
+                          <div className="text-[10px] uppercase tracking-wider text-white/35">
+                            Current allocation
+                          </div>
+                          <div className="text-sm font-semibold text-white/85">
+                            {currentStorageGb >= 1000
+                              ? `${(currentStorageGb / 1000).toFixed(currentStorageGb % 1000 ? 1 : 0)} TB`
+                              : `${currentStorageGb} GB`}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-5 grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+                        {storagePacks.map((pack: any) => {
+                          const cycleLabel =
+                            (subscription?.billingPeriod ?? "monthly") === "yearly" ? "yr" : "mo";
+                          return (
+                            <button
+                              key={pack.id}
+                              onClick={() => buyStorage(pack.id, pack.size)}
+                              disabled={purchasingPack !== null}
+                              className={`rounded-2xl border p-4 text-left transition ${
+                                purchasingPack === pack.id
+                                  ? "border-purple-500/50 bg-purple-500/10"
+                                  : "border-white/5 bg-white/[0.01] hover:border-white/20 hover:bg-white/[0.03]"
+                              } ${purchasingPack !== null && purchasingPack !== pack.id ? "opacity-40" : ""}`}
+                            >
+                              <div className="text-sm font-bold text-white">{pack.size}</div>
+                              <div className="text-[11px] text-white/45 mt-0.5">
+                                ₹{storagePrice(pack).toLocaleString("en-IN")}/{cycleLabel}
+                              </div>
+                              <div className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-purple-300">
+                                {purchasingPack === pack.id ? "Opening…" : "Add storage"}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <p className="mt-4 text-[10.5px] leading-relaxed text-white/30">
+                        Storage is added to your allocation and stays with the workspace. Nothing in
+                        your billing renews automatically — you will be asked before anything is
+                        charged again.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
               {active === 4 && (

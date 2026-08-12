@@ -420,69 +420,145 @@
 
 /* Blanket remap: components across /app were authored with hardcoded
    text-white/bg-white/border-white utilities. In light mode we flip those
-   to ink-on-light so text stays legible. Scoped to the light wrapper only. */
+   to ink-on-light so text stays legible. Scoped to the light wrapper only.
+   ---------------------------------------------------------------------------
+   Every tiered selector below carries a PLAIN slash. They were written
+   `[class*="text-white\\/9"]`, and inside a CSS string `\\` is an escaped
+   backslash — so they searched the class attribute for `text-white\/9` while
+   the attribute actually holds `text-white/90`. Not one of them ever matched.
+   Only the bare `text-white` rule fired, which is why light mode collapsed all
+   six opacity tiers onto a single ink colour, and why every `bg-white/…` panel
+   and `border-white/…` hairline stayed white-on-white and vanished. */
 .op-scope > div:not(.dark) [class*="text-white"] {
   color: var(--op-fg) !important;
 }
-.op-scope > div:not(.dark) [class*="text-white\\/9"],
-.op-scope > div:not(.dark) [class*="text-white\\/8"] {
+.op-scope > div:not(.dark) [class*="text-white/9"],
+.op-scope > div:not(.dark) [class*="text-white/8"] {
   color: color-mix(in oklab, var(--op-fg) 92%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="text-white\\/7"],
-.op-scope > div:not(.dark) [class*="text-white\\/6"] {
+.op-scope > div:not(.dark) [class*="text-white/7"],
+.op-scope > div:not(.dark) [class*="text-white/6"] {
   color: color-mix(in oklab, var(--op-fg) 70%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="text-white\\/5"],
-.op-scope > div:not(.dark) [class*="text-white\\/4"] {
+.op-scope > div:not(.dark) [class*="text-white/5"],
+.op-scope > div:not(.dark) [class*="text-white/4"] {
   color: color-mix(in oklab, var(--op-fg) 55%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="text-white\\/3"],
-.op-scope > div:not(.dark) [class*="text-white\\/2"] {
+.op-scope > div:not(.dark) [class*="text-white/3"],
+.op-scope > div:not(.dark) [class*="text-white/2"] {
   color: color-mix(in oklab, var(--op-fg) 42%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="text-white\\/1"] {
+.op-scope > div:not(.dark) [class*="text-white/1"] {
   color: color-mix(in oklab, var(--op-fg) 30%, transparent) !important;
 }
 
-.op-scope > div:not(.dark) [class*="bg-white\\/"] {
+.op-scope > div:not(.dark) [class*="bg-white/"] {
   background-color: color-mix(in oklab, oklch(0 0 0) 4%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="bg-white\\/1"] {
+.op-scope > div:not(.dark) [class*="bg-white/1"] {
   background-color: color-mix(in oklab, oklch(0 0 0) 3%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="bg-white\\/2"],
-.op-scope > div:not(.dark) [class*="bg-white\\/3"] {
+.op-scope > div:not(.dark) [class*="bg-white/2"],
+.op-scope > div:not(.dark) [class*="bg-white/3"] {
   background-color: color-mix(in oklab, oklch(0 0 0) 5%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="bg-white\\/4"],
-.op-scope > div:not(.dark) [class*="bg-white\\/5"] {
+.op-scope > div:not(.dark) [class*="bg-white/4"],
+.op-scope > div:not(.dark) [class*="bg-white/5"] {
   background-color: color-mix(in oklab, oklch(0 0 0) 7%, transparent) !important;
 }
 
-.op-scope > div:not(.dark) [class*="border-white\\/"] {
+/* `bg-white` + `text-black` is the primary-button idiom on a dark shell: a white
+   pill with a black label. On a light surface that is a white button on white —
+   invisible — so it inverts to an ink pill.
+   Both tokens are required, and matched with `class~=` (whole token), because
+   solid `bg-white` on its own is NOT always a button: the website builder paints
+   its canvas sections with it (builder-sections.tsx) and the admin toggles use it
+   for the knob. Those are meant to be white on a light page, and inverting them
+   would turn the builder canvas black. `bg-white/5` and `hover:bg-white/90` are
+   separate tokens and stay with the surface rules above. */
+.op-scope > div:not(.dark) [class~="bg-white"][class~="text-black"] {
+  background-color: var(--op-fg) !important;
+  color: var(--op-bg) !important;
+}
+
+.op-scope > div:not(.dark) [class*="border-white/"] {
   border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="divide-white\\/"] > * + * {
+.op-scope > div:not(.dark) [class*="divide-white/"] > * + * {
   border-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important;
 }
-.op-scope > div:not(.dark) [class*="ring-white\\/"] {
+.op-scope > div:not(.dark) [class*="ring-white/"] {
   --tw-ring-color: color-mix(in oklab, oklch(0 0 0) 10%, transparent) !important;
 }
 
 /* Hard-coded near-black backgrounds used as page/panel surfaces */
+.op-scope > div:not(.dark) [class*="bg-[#050505]"],
 .op-scope > div:not(.dark) [class*="bg-[#0a0a0b]"],
 .op-scope > div:not(.dark) [class*="bg-[#0b0b0c]"],
 .op-scope > div:not(.dark) [class*="bg-[#0b0b10]"],
 .op-scope > div:not(.dark) [class*="bg-[#0b0b12]"],
 .op-scope > div:not(.dark) [class*="bg-[#0b0d10]"],
 .op-scope > div:not(.dark) [class*="bg-[#0b0d12]"],
+.op-scope > div:not(.dark) [class*="bg-[#0c0c0e]"],
 .op-scope > div:not(.dark) [class*="bg-[#0c0d10]"],
 .op-scope > div:not(.dark) [class*="bg-[#0d0d0f]"],
 .op-scope > div:not(.dark) [class*="bg-[#0e1220]"],
+.op-scope > div:not(.dark) [class*="bg-[#0f0f11]"],
+.op-scope > div:not(.dark) [class*="bg-[#0f172a]"],
 .op-scope > div:not(.dark) [class*="bg-[#101012]"],
+.op-scope > div:not(.dark) [class*="bg-[#141416]"],
+.op-scope > div:not(.dark) [class*="bg-neutral-9"],
+.op-scope > div:not(.dark) [class*="bg-zinc-9"],
 .op-scope > div:not(.dark) [class*="bg-black"] {
   background-color: var(--op-panel) !important;
   color: var(--op-fg);
+}
+
+/* …but `bg-black/60` is a modal scrim, not a surface. It matches `bg-black`
+   above, which painted it opaque panel-white: the dimming vanished and every
+   dialog was left floating on a blank sheet with no separation from the page
+   (the New event dialog had no visible panel at all). Restated after that rule
+   so it wins, and kept translucent so the page still reads underneath.
+   Low alphas stay a faint tint — `bg-black/20` is used as a card fill. */
+.op-scope > div:not(.dark) [class*="bg-black/"] {
+  background-color: color-mix(in oklab, oklch(0 0 0) 5%, transparent) !important;
+}
+.op-scope > div:not(.dark) [class*="bg-black/4"],
+.op-scope > div:not(.dark) [class*="bg-black/5"],
+.op-scope > div:not(.dark) [class*="bg-black/6"],
+.op-scope > div:not(.dark) [class*="bg-black/7"],
+.op-scope > div:not(.dark) [class*="bg-black/8"],
+.op-scope > div:not(.dark) [class*="bg-black/9"] {
+  background-color: oklch(0 0 0 / 0.32) !important;
+}
+
+/* Labels on a saturated fill stay white in BOTH themes.
+   `text-white` on a purple button is white because the button is dark, not
+   because the page is — flipping it to ink puts near-black text on a purple
+   pill. The tier rules above cannot tell the two apart, so the exception is
+   restated here, last, where it wins.
+   Matched with `class~=` (whole token) so the solid fills listed here are hit
+   while their tint variants are not: `bg-emerald-500/10` is a pale wash that
+   carries dark text and must keep flipping. */
+.op-scope > div:not(.dark) [class~="bg-purple-500"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-purple-600"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-purple-700"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-indigo-500"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-indigo-600"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-blue-500"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-blue-600"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-emerald-500"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-emerald-600"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-rose-500"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-rose-600"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-red-500"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-red-600"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-[#4A5BE0]"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-[#7F45DA]"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="bg-[var(--op-brand)]"][class*="text-white"],
+.op-scope > div:not(.dark) [class~="op-brand-gradient"][class*="text-white"],
+.op-scope > div:not(.dark) [class*="bg-gradient-to-"][class*="text-white"] {
+  color: oklch(0.99 0 0) !important;
 }
 
 /* Gradients from-black etc — soften in light mode */

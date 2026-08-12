@@ -71,6 +71,53 @@ export type ExpectedPurchase = {
   amountPaise: number;
 };
 
+export type ExpectedStorageAddon = {
+  orderId: string;
+  pack: string; // "100gb" | "250gb" | ...
+  billing: string; // "monthly" | "yearly"
+  userId: string;
+  amountPaise: number;
+};
+
+/** Terse to the caller by design: the log carries detail, the client gets no oracle. */
+function rejector(orderId: string, userId: string) {
+  return (why: string): never => {
+    console.error(`[payments] order ${orderId} rejected for user ${userId}: ${why}`);
+    throw new Error("Payment could not be verified against the order on record.");
+  };
+}
+
+/**
+ * The checks that are the same whatever was bought: the order exists, it is the one
+ * claimed, the money actually settled, and the amount is to the rupee what the server
+ * expects. What the money BOUGHT is checked by the callers below, from server-authored
+ * notes the browser cannot influence.
+ */
+function assertOrderSettled(
+  order: RazorpayOrder | null | undefined,
+  expected: { orderId: string; amountPaise: number },
+  reject: (why: string) => never,
+): void {
+  if (!order || !order.id) reject("order not found at Razorpay");
+  if (order!.id !== expected.orderId) {
+    reject(`order id mismatch (razorpay=${order!.id})`);
+  }
+
+  // `paid` is set once the payment against the order is captured. `created` and
+  // `attempted` both mean no money has settled.
+  if (order!.status !== "paid") {
+    reject(`order status is "${order!.status}", expected "paid"`);
+  }
+
+  if (order!.currency && order!.currency !== "INR") {
+    reject(`currency is ${order!.currency}, expected INR`);
+  }
+
+  if (order!.amount !== expected.amountPaise) {
+    reject(`amount ${order!.amount} paise != expected ${expected.amountPaise} paise`);
+  }
+}
+
 /**
  * Verifies that the order Razorpay holds is the order the client claims to have paid.
  *
@@ -93,33 +140,9 @@ export function assertOrderMatchesPurchase(
   order: RazorpayOrder | null | undefined,
   expected: ExpectedPurchase,
 ): void {
-  const reject = (why: string): never => {
-    // Deliberately terse to the caller. The server log carries the detail; the client
-    // gets no oracle for probing which field it got wrong.
-    console.error(
-      `[payments] order ${expected.orderId} rejected for user ${expected.userId}: ${why}`,
-    );
-    throw new Error("Payment could not be verified against the order on record.");
-  };
+  const reject = rejector(expected.orderId, expected.userId);
 
-  if (!order || !order.id) reject("order not found at Razorpay");
-  if (order!.id !== expected.orderId) {
-    reject(`order id mismatch (razorpay=${order!.id})`);
-  }
-
-  // `paid` is set once the payment against the order is captured. `created` and
-  // `attempted` both mean no money has settled.
-  if (order!.status !== "paid") {
-    reject(`order status is "${order!.status}", expected "paid"`);
-  }
-
-  if (order!.currency && order!.currency !== "INR") {
-    reject(`currency is ${order!.currency}, expected INR`);
-  }
-
-  if (order!.amount !== expected.amountPaise) {
-    reject(`amount ${order!.amount} paise != expected ${expected.amountPaise} paise`);
-  }
+  assertOrderSettled(order, expected, reject);
 
   // Notes are set by createSubscriptionUpgradeOrder and are server-authored. An order
   // without them predates this check and cannot be trusted to describe its own purchase.
@@ -134,6 +157,41 @@ export function assertOrderMatchesPurchase(
     reject(`billing mismatch (ordered=${notes.billing}, claimed=${expected.billing})`);
   }
   // Stops one user from completing an order somebody else paid for.
+  if (notes.user_id !== expected.userId) {
+    reject(`order belongs to user ${notes.user_id}`);
+  }
+}
+
+/**
+ * The same contract for a storage add-on, which grants GB rather than a plan.
+ *
+ * Kept as its own function rather than a `type` field on the one above, because the
+ * failure it guards against is specifically cross-purchase substitution: an order for
+ * the ₹199 100 GB pack must not be redeemable as the ₹2,800 2 TB one, and a plan order
+ * must not be redeemable for storage at all. `notes.type` is asserted for exactly that
+ * reason — a plan order carries no `type`, so it can never satisfy this check.
+ */
+export function assertOrderMatchesStorageAddon(
+  order: RazorpayOrder | null | undefined,
+  expected: ExpectedStorageAddon,
+): void {
+  const reject = rejector(expected.orderId, expected.userId);
+
+  assertOrderSettled(order, expected, reject);
+
+  const notes = order!.notes ?? {};
+  if (!notes.pack || !notes.billing || !notes.user_id) {
+    reject("order carries no server-authored notes; cannot confirm what was purchased");
+  }
+  if (notes.type !== "storage_addon") {
+    reject(`order type is "${notes.type ?? "(none)"}", expected "storage_addon"`);
+  }
+  if (notes.pack.toLowerCase() !== expected.pack.toLowerCase()) {
+    reject(`pack mismatch (ordered=${notes.pack}, claimed=${expected.pack})`);
+  }
+  if (notes.billing.toLowerCase() !== expected.billing.toLowerCase()) {
+    reject(`billing mismatch (ordered=${notes.billing}, claimed=${expected.billing})`);
+  }
   if (notes.user_id !== expected.userId) {
     reject(`order belongs to user ${notes.user_id}`);
   }

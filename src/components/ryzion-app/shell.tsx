@@ -8,7 +8,6 @@ import {
   ModuleRegistryProvider,
   useModuleRegistry,
   BUSINESS_TYPES,
-  MODULES,
   type BusinessType,
 } from "@/components/ryzion-app/modules";
 
@@ -867,8 +866,16 @@ function SidebarSkeleton() {
 function Sidebar({ activePath }: { activePath: string }) {
   const { user, loading } = useSessionUser();
   const navigate = useNavigate();
-  const { grouped, businessType, setBusinessType, disabled, toggleModule, role } =
-    useModuleRegistry();
+  const {
+    grouped,
+    businessType,
+    setBusinessType,
+    disabled,
+    toggleModule,
+    role,
+    availableModules,
+    visibleModules,
+  } = useModuleRegistry();
   const { orgs, active: activeOrg, switchOrg } = useOrganizations();
   const [btOpen, setBtOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
@@ -896,11 +903,14 @@ function Sidebar({ activePath }: { activePath: string }) {
       .filter((g) => g.items.length > 0);
   }, [grouped, q]);
 
-  // Modules the current role can see, for the toggle drawer.
-  const toggleable = useMemo(
-    () => MODULES.filter((m) => role && m.roles.includes(role) && !m.core),
-    [role],
-  );
+  // Modules this workspace can actually switch on, for the toggle drawer.
+  //
+  // This used to filter the whole MODULES catalogue by role alone, so a Creator workspace
+  // was offered CRM, Proposals, Vendor Marketplace and Guest Portal — every one of which
+  // is a Studio capability that lands on the "Feature Locked" wall when opened. The
+  // registry's own entitlement list is the honest set: role, business type and plan, the
+  // same three the sidebar navigation is built from.
+  const toggleable = useMemo(() => availableModules.filter((m) => !m.core), [availableModules]);
 
   if (loading || !user || !role) {
     return <SidebarSkeleton />;
@@ -1160,8 +1170,12 @@ function Sidebar({ activePath }: { activePath: string }) {
         >
           <Zap className="h-3.5 w-3.5" />
           <span className="tracking-tight">Manage modules</span>
+          {/* On of available, not of the whole catalogue. This read "20/20" on a Creator
+              workspace that can open seven modules — it counted tiers the plan does not
+              include, and subtracted a `disabled` set that may name modules the workspace
+              never had, so the numerator could drift below the truth as well. */}
           <span className="ml-auto text-[10px] text-white/40">
-            {MODULES.length - disabled.size}/{MODULES.length}
+            {visibleModules.length}/{availableModules.length}
           </span>
         </button>
 
@@ -1213,6 +1227,18 @@ function Sidebar({ activePath }: { activePath: string }) {
           )}
         </AnimatePresence>
 
+        {/* Ryzion AI Pro upsell — PARKED, not deleted. Kept for the Growth plan's AI tier.
+
+            Its Upgrade button carried no onClick, so the card advertised a product and then
+            did nothing when clicked. There is also nothing behind it yet: no AI Pro SKU
+            exists in pricing.config or the plans table, so there is no price to charge and
+            no entitlement to grant. Hiding it is the honest state until Growth ships.
+
+            To bring it back: give the button a handler (the Link to /app/settings with
+            search={{ tab: "billing" }} is the pattern the other upsells in this file use),
+            and only render it when the workspace is below the plan that includes the AI
+            tier — an unconditional upsell shows "Upgrade" to customers who already paid.
+
         <div className="rounded-2xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/15 via-transparent to-[#7F45DA]/10 p-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 text-[#a3b8ff]" />
@@ -1225,6 +1251,7 @@ function Sidebar({ activePath }: { activePath: string }) {
             Upgrade
           </button>
         </div>
+        */}
       </div>
     </aside>
   );

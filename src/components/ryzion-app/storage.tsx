@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Layout } from "./shell";
 import {
   Cloud,
@@ -375,9 +376,16 @@ export function StoragePage() {
                   until you add a storage plan.
                 </p>
               </div>
-              <button className="rounded-xl bg-rose-500 text-white font-bold text-xs px-4 py-2 hover:bg-rose-600 transition-colors shadow-lg">
+              {/* Both this and the quota-full button below rendered as buttons with no
+                  handler — clicking them did nothing at all. They now go to the one place
+                  storage can actually be bought. */}
+              <Link
+                to="/app/settings"
+                search={{ tab: "billing" }}
+                className="shrink-0 rounded-xl bg-rose-500 text-white font-bold text-xs px-4 py-2 hover:bg-rose-600 transition-colors shadow-lg"
+              >
                 Add Storage Plan
-              </button>
+              </Link>
             </div>
           )}
 
@@ -390,9 +398,13 @@ export function StoragePage() {
                   storage plan to continue uploading.
                 </p>
               </div>
-              <button className="rounded-xl bg-amber-500 text-black font-bold text-xs px-4 py-2 hover:bg-amber-400 transition-colors shadow-lg">
+              <Link
+                to="/app/settings"
+                search={{ tab: "billing" }}
+                className="shrink-0 rounded-xl bg-amber-500 text-black font-bold text-xs px-4 py-2 hover:bg-amber-400 transition-colors shadow-lg"
+              >
                 Upgrade Storage Plan
-              </button>
+              </Link>
             </div>
           )}
 
