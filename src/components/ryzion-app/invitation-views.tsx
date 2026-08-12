@@ -1222,6 +1222,8 @@ export function InvitationPublish() {
   const createOrder = useServerFn(createInvitationOrder);
   const verifyPayment = useServerFn(verifyInvitationPayment);
   const executePublish = useServerFn(publishInvitation);
+  const checkSlugFn = useServerFn(checkSlugAvailability);
+  const updateSlugFn = useServerFn(updateInvitationSlug);
 
   const { data: account, refetch } = useQuery({
     queryKey: ["invitation-account", user?.id],
@@ -1233,11 +1235,71 @@ export function InvitationPublish() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // These cards used to hard-code ₹499 and ₹899, but createInvitationOrder bills
-  // resolvePromotion(...).finalPrice — so with the founder discount live the page
-  // quoted ₹899 and charged ₹699. Read the same source the server bills from.
+  // URL Availability Checker State
+  const initialSlug = (account as any)?.public_slug || account?.slug || "";
+  const [slugInput, setSlugInput] = useState(initialSlug);
+  const [checkingSlug, setCheckingSlug] = useState(false);
+  const [savingSlug, setSavingSlug] = useState(false);
+  const [slugResult, setSlugResult] = useState<{
+    available: boolean;
+    error: string | null;
+    suggestions: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (account && !slugInput) {
+      setSlugInput((account as any)?.public_slug || account?.slug || "");
+    }
+  }, [account]);
+
   const starterPricing = resolvePromotion("starter", "one-time");
   const premiumPricing = resolvePromotion("premium", "one-time");
+
+  async function handleCheckSlug(targetSlug?: string) {
+    const slugToCheck = (targetSlug || slugInput).trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+    if (!slugToCheck) return;
+    setSlugInput(slugToCheck);
+    setCheckingSlug(true);
+    setSlugResult(null);
+    try {
+      const res = await checkSlugFn({ data: { slug: slugToCheck } });
+      setSlugResult({
+        available: res.available,
+        error: res.error || null,
+        suggestions: res.suggestions || [],
+      });
+    } catch (e: any) {
+      setSlugResult({
+        available: false,
+        error: e.message || "Failed to check availability",
+        suggestions: [],
+      });
+    } finally {
+      setCheckingSlug(false);
+    }
+  }
+
+  async function handleSaveSlug() {
+    const clean = slugInput.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+    if (!clean) return;
+    setSavingSlug(true);
+    setError(null);
+    try {
+      await updateSlugFn({
+        data: {
+          websiteName: (account as any)?.website_name || "Wedding Invitation",
+          publicSlug: clean,
+        },
+      });
+      setSuccess(`Website URL successfully updated to: ryzionos.com/${clean}`);
+      setSlugResult(null);
+      refetch();
+    } catch (e: any) {
+      setError(e.message || "Failed to update URL");
+    } finally {
+      setSavingSlug(false);
+    }
+  }
 
   async function handleCheckout(planSelected: "STANDARD" | "PREMIUM") {
     setError(null);
@@ -1257,7 +1319,7 @@ export function InvitationPublish() {
         amount: Math.round(order.amount * 100),
         currency: "INR",
         name: "Ryzion OS",
-        description: `Wedding Website - ${planSelected} Plan`,
+        description: `Wedding Website - ${planSelected === "STANDARD" ? "Invitation" : "Invitation Pro"} Plan`,
         order_id: order.razorpay_order_id,
         handler: async function (response: any) {
           try {
@@ -1374,73 +1436,190 @@ export function InvitationPublish() {
             </div>
           )}
 
+          {/* URL Availability Checker Component */}
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-indigo-400" /> Check Website URL Availability
+                </h4>
+                <p className="text-xs text-white/50 mt-0.5">
+                  Verify and reserve your custom web address for Invitation & Invitation Pro.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-white/40 select-none">
+                  ryzionos.com/
+                </span>
+                <input
+                  type="text"
+                  value={slugInput}
+                  onChange={(e) => setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
+                  placeholder="your-wedding-name"
+                  className="w-full rounded-xl border border-white/10 bg-black/40 pl-28 pr-3 py-2.5 text-xs text-white placeholder:text-white/30 focus:border-indigo-500 focus:outline-none font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCheckSlug()}
+                disabled={checkingSlug || !slugInput.trim()}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-white transition flex items-center gap-1.5 shrink-0"
+              >
+                {checkingSlug ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Check"}
+              </button>
+            </div>
+
+            {/* Check Results Feedback */}
+            {slugResult && (
+              <div className="space-y-2 pt-1">
+                {slugResult.available ? (
+                  <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs text-emerald-300">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <CheckCircle className="h-4 w-4 text-emerald-400" />
+                      URL is available: <strong className="font-mono text-white">ryzionos.com/{slugInput}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSaveSlug}
+                      disabled={savingSlug}
+                      className="rounded-lg bg-emerald-500 text-black font-bold px-3 py-1 text-[11px] hover:bg-emerald-400 transition"
+                    >
+                      {savingSlug ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save & Lock URL"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2 rounded-xl bg-rose-500/10 border border-rose-500/20 p-3 text-xs text-rose-300">
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <AlertCircle className="h-4 w-4 text-rose-400" />
+                      {slugResult.error || "This URL is already taken."}
+                    </div>
+                    {slugResult.suggestions && slugResult.suggestions.length > 0 && (
+                      <div className="pt-1">
+                        <span className="text-[11px] text-white/50 block mb-1">Available Suggestions:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {slugResult.suggestions.map((sug) => (
+                            <button
+                              key={sug}
+                              type="button"
+                              onClick={() => handleCheckSlug(sug)}
+                              className="rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 px-2.5 py-1 text-[11px] font-mono text-indigo-300 transition"
+                            >
+                              {sug}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Dual URL Preview for Invitation Pro */}
+            <div className="pt-2 border-t border-white/5 text-[11px] text-white/50 flex flex-wrap gap-x-4 gap-y-1">
+              <span>
+                <strong className="text-white/70 font-semibold">Invitation Pro Dual Sites Preview:</strong>
+              </span>
+              <span className="font-mono text-indigo-300">bride-{slugInput || "wedding"}</span>
+              <span className="font-mono text-indigo-300">groom-{slugInput || "wedding"}</span>
+            </div>
+          </div>
+
           {!isPaid ? (
             <div className="space-y-4 border-t border-white/5 pt-6">
               <h4 className="text-sm font-semibold text-white/80">Choose Plan & Unlock Website:</h4>
               <div className="grid gap-4 sm:grid-cols-2">
+                {/* Invitation (Standard) Plan */}
                 <button
                   type="button"
                   onClick={() => handleCheckout("STANDARD")}
                   disabled={loading}
-                  className="rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.01] p-4 text-left hover:bg-white/[0.03] transition flex flex-col justify-between"
+                  className="rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.01] p-5 text-left hover:bg-white/[0.03] transition flex flex-col justify-between group relative overflow-hidden"
                 >
                   <div>
-                    <span className="text-xs font-bold text-white/40 uppercase block">Starter</span>
-                    <span className="text-xl font-bold text-white mt-1 block">
+                    <span className="text-xs font-extrabold text-white/60 uppercase tracking-wider block">
+                      Invitation
+                    </span>
+                    <span className="text-2xl font-bold text-white mt-1.5 block">
                       {starterPricing.discountAmount > 0 && (
                         <span className="text-sm font-normal text-white/30 line-through mr-2">
                           ₹{starterPricing.originalPrice}
                         </span>
                       )}
-                      ₹{starterPricing.finalPrice}
+                      ₹{starterPricing.finalPrice}{" "}
+                      <span className="text-xs font-normal text-white/40">/ event website</span>
                     </span>
-                    <span className="text-xs text-white/50 mt-2 block leading-relaxed">
-                      Single event website (Bride OR Groom site), basic theme, and RSVP collection.
-                    </span>
+                    <ul className="text-xs text-white/60 mt-3 space-y-1.5 leading-relaxed">
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> 1 Event Invitation Website
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Single Site (Bride OR Groom)
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Basic Theme Preset
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Digital RSVP Collection
+                      </li>
+                    </ul>
                   </div>
-                  <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
+                  <span className="text-xs text-rose-400 font-bold mt-5 block group-hover:translate-x-1 transition-transform">
+                    Create Invitation →
+                  </span>
                 </button>
 
+                {/* Invitation Pro (Premium) Plan */}
                 <button
                   type="button"
                   onClick={() => handleCheckout("PREMIUM")}
                   disabled={loading}
-                  className="rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.01] p-4 text-left hover:bg-white/[0.03] transition flex flex-col justify-between"
+                  className="rounded-2xl border border-purple-500/40 hover:border-purple-400 bg-purple-950/10 p-5 text-left hover:bg-purple-950/20 transition flex flex-col justify-between group relative overflow-hidden ring-1 ring-purple-500/20"
                 >
+                  <div className="absolute top-3 right-3">
+                    <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500 text-white shadow-sm">
+                      RECOMMENDED
+                    </span>
+                  </div>
+
                   <div>
-                    <span className="text-xs font-bold text-white/40 uppercase block">Premium</span>
-                    <span className="text-xl font-bold text-white mt-1 block">
+                    <span className="text-xs font-extrabold text-purple-300 uppercase tracking-wider block">
+                      Invitation Pro
+                    </span>
+                    <span className="text-2xl font-bold text-white mt-1.5 block">
                       {premiumPricing.discountAmount > 0 && (
                         <span className="text-sm font-normal text-white/30 line-through mr-2">
                           ₹{premiumPricing.originalPrice}
                         </span>
                       )}
-                      ₹{premiumPricing.finalPrice}
+                      ₹{premiumPricing.finalPrice}{" "}
+                      <span className="text-xs font-normal text-white/40">/ event website</span>
                     </span>
-                    <span className="text-xs text-white/50 mt-2 block leading-relaxed">
-                      Separate Bride & Groom sites, premium themes, separate URLs, and unlimited
-                      editing.
-                    </span>
+                    <ul className="text-xs text-white/70 mt-3 space-y-1.5 leading-relaxed">
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Everything in Invitation
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Access to Premium Themes
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate Bride & Groom Sites
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate URLs (bride & groom)
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Unlimited Website Editing
+                      </li>
+                    </ul>
                   </div>
-                  <span className="text-xs text-rose-400 font-semibold mt-4 block">Buy Now</span>
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-rose-300 font-semibold">
-                  <CreditCard className="h-4 w-4 text-rose-400" />
-                  <span>Direct Payment & Manual Admin Activation</span>
-                </div>
-                <p className="text-white/60 leading-relaxed">
-                  Transferred payment directly via UPI / Cash / Bank Transfer? Superadmin can verify
-                  your payment and grant instant access manually from the Superadmin Panel.
-                </p>
-                <div className="pt-1 flex items-center justify-between text-[11px] text-white/40 border-t border-white/5">
-                  <span>
-                    Direct UPI: <strong className="text-white/80">ryzion@upi</strong>
+                  <span className="text-xs text-purple-300 font-bold mt-5 block group-hover:translate-x-1 transition-transform">
+                    Go Premium →
                   </span>
-                  <span className="text-rose-400 font-medium">Instant Activation Available</span>
-                </div>
+                </button>
               </div>
             </div>
           ) : !isPublished ? (
