@@ -1248,11 +1248,14 @@ export function AdminPanel() {
                 {/* 1. Promo Offer Banner */}
                 {commerceSubTab === "offer" &&
                   (() => {
+                    // Mirrors the seeded pricing_offers row. The code matters: it used
+                    // to read LAUNCH25, and the save filtered on it, so every save
+                    // missed the real FOUNDER_OFFER row and silently changed nothing.
                     const offer = pricingData.offer || {
-                      code: "LAUNCH25",
+                      code: "FOUNDER_OFFER",
                       banner_text:
-                        "🎉 Exclusive Founder Special: Get 25% Off Lifetime Subscriptions",
-                      discount_percent: 25,
+                        "Founder pricing — save up to 20% on subscriptions, 25% on yearly billing",
+                      discount_percent: 20,
                       badge_label: "FOUNDER LAUNCH",
                       active: true,
                     };
@@ -1291,17 +1294,26 @@ export function AdminPanel() {
                               parseInt(formData.get("discountPercent") as string) || 25;
                             const badgeLabel = formData.get("badgeLabel") as string;
                             const active = formData.get("active") === "true";
-                            const countdownEndAt = formData.get("countdownEndAt") as string;
+                            const countdownLocal = formData.get("countdownEndAt") as string;
+
+                            // A datetime-local field yields naive wall time ("2026-08-13T20:04").
+                            // Sending it as-is let Postgres read it as UTC, landing an IST 8:04pm
+                            // deadline at 1:34am the next day. new Date() parses it in the admin's
+                            // own timezone, so toISOString() carries the right instant. Empty
+                            // becomes null, which clears the countdown.
+                            const countdownEndAt = countdownLocal
+                              ? new Date(countdownLocal).toISOString()
+                              : null;
 
                             try {
                               await updatePricingOfferFn({
                                 data: {
-                                  code: offer.code || "LAUNCH25",
+                                  code: offer.code || "FOUNDER_OFFER",
                                   bannerText,
                                   discountPercent,
                                   badgeLabel,
                                   active,
-                                  countdownEndAt: countdownEndAt || undefined,
+                                  countdownEndAt,
                                 },
                               });
                               setPricingData((prev: any) => ({
@@ -1312,7 +1324,7 @@ export function AdminPanel() {
                                   discount_percent: discountPercent,
                                   badge_label: badgeLabel,
                                   active,
-                                  countdown_end_at: countdownEndAt || undefined,
+                                  countdown_end_at: countdownEndAt,
                                 },
                               }));
                               toast.success(
@@ -1397,11 +1409,16 @@ export function AdminPanel() {
                             <input
                               type="datetime-local"
                               name="countdownEndAt"
-                              defaultValue={
-                                offer.countdown_end_at
-                                  ? new Date(offer.countdown_end_at).toISOString().slice(0, 16)
-                                  : ""
-                              }
+                              // Rendered in the admin's local timezone, not UTC.
+                              // toISOString().slice(0,16) showed an IST admin a time
+                              // 5.5 hours earlier than the one they had saved.
+                              defaultValue={(() => {
+                                if (!offer.countdown_end_at) return "";
+                                const d = new Date(offer.countdown_end_at);
+                                if (Number.isNaN(d.getTime())) return "";
+                                const p = (n: number) => String(n).padStart(2, "0");
+                                return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+                              })()}
                               className="w-full rounded-xl border border-white/10 bg-black/50 p-2.5 text-white focus:outline-none focus:border-amber-500"
                             />
                             <p className="text-[10px] text-white/30">

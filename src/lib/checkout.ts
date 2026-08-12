@@ -141,3 +141,98 @@ export async function startPlanCheckout(args: {
     onFinally?.();
   }
 }
+
+type CreateStorageOrderFn = (args: { data: { pack: string } }) => Promise<{
+  razorpayOrderId: string;
+  amount: number;
+  sizeGb: number;
+  billing: BillingPeriod;
+  razorpayKeyId: string;
+}>;
+
+type ConfirmStorageFn = (args: {
+  data: {
+    pack: string;
+    orderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  };
+}) => Promise<{ addedGb: number; totalGb: number }>;
+
+/**
+ * Opens Razorpay for a storage add-on and settles it server-side.
+ *
+ * Same shape as startPlanCheckout, including the `ondismiss` handler that clears the
+ * caller's pending state when the modal is closed. What differs is what the server does
+ * with it: confirmStorageAddonPurchase grants GB rather than a plan, and reports back the
+ * studio's new total so the caller can show it without another round trip.
+ */
+export async function startStorageCheckout(args: {
+  pack: string;
+  createOrder: CreateStorageOrderFn;
+  confirmPurchase: ConfirmStorageFn;
+  prefill?: { name?: string; email?: string; contact?: string };
+  onSuccess: (result: { addedGb: number; totalGb: number }) => void;
+  onError: (message: string) => void;
+  onFinally?: () => void;
+}): Promise<void> {
+  const { pack, createOrder, confirmPurchase, prefill, onSuccess, onError, onFinally } = args;
+
+  try {
+    if (!(await loadRazorpayScript())) {
+      throw new Error("Failed to load Razorpay checkout script.");
+    }
+
+    const order = await createOrder({ data: { pack } });
+    const period = order.billing === "yearly" ? "Yearly" : "Monthly";
+
+    const options = {
+      key: order.razorpayKeyId,
+      amount: Math.round(order.amount * 100),
+      currency: "INR",
+      name: "Ryzion OS",
+      description: `Storage add-on: ${order.sizeGb} GB (${period})`,
+      order_id: order.razorpayOrderId,
+      handler: async (response: { razorpay_payment_id?: string; razorpay_signature?: string }) => {
+        try {
+          if (!response.razorpay_payment_id || !response.razorpay_signature) {
+            throw new Error("Razorpay did not return a valid payment id / signature.");
+          }
+          const result = await confirmPurchase({
+            data: {
+              pack,
+              orderId: order.razorpayOrderId,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            },
+          });
+          onSuccess(result);
+        } catch (err) {
+          onError(
+            `Payment went through but the storage could not be added: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        } finally {
+          onFinally?.();
+        }
+      },
+      prefill: {
+        name: prefill?.name || "",
+        email: prefill?.email || "",
+        contact: prefill?.contact || "",
+      },
+      theme: { color: "#4A5BE0" },
+      modal: {
+        ondismiss: () => onFinally?.(),
+      },
+    };
+
+    const Razorpay = (window as unknown as { Razorpay: new (o: unknown) => { open: () => void } })
+      .Razorpay;
+    new Razorpay(options).open();
+  } catch (err) {
+    onError(err instanceof Error ? err.message : String(err));
+    onFinally?.();
+  }
+}

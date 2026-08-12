@@ -71,3 +71,6 @@ memory/test_credentials.md
 
 # Supabase CLI local link state
 supabase/.temp/
+
+# Legacy local pricing store — pricing now lives in Postgres (see getPublicPricingData)
+.data/

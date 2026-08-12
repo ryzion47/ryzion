@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  requireSupabaseAuth,
+  requireSupabaseAuthAllowExpired,
+} from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
 // Create auth.functions.ts for identity RPCs
@@ -987,6 +990,65 @@ export const getRequestHost = createServerFn({ method: "GET" }).handler(async ()
   return hostHeader.split(":")[0];
 });
 
+/**
+ * Is this profile a real, finished account — or just the shell left behind by
+ * an email verification?
+ *
+ * handle_new_user() inserts a profiles row inside the auth.users INSERT, and
+ * /signup now creates that auth user the moment the visitor asks for an email
+ * verification code — before any password, payment or workspace exists. So
+ * "a profiles row exists for this email" no longer means "this email is
+ * taken"; it usually means someone started a signup. Only a claimed account —
+ * onboarded, in an organization, or typed — blocks a new signup.
+ *
+ * Getting this wrong in either direction is expensive: too strict and nobody
+ * who ever abandoned a signup can ever sign up again; too loose and a paid
+ * signup silently overwrites a live account.
+ */
+function isClaimedProfile(
+  profile: {
+    user_type?: string | null;
+    onboarded_at?: string | null;
+    current_organization_id?: string | null;
+  } | null,
+): boolean {
+  if (!profile) return false;
+  return Boolean(profile.user_type || profile.onboarded_at || profile.current_organization_id);
+}
+
+/**
+ * Pre-flight for the /signup email verification step: may we send a code to
+ * this address, or does it already belong to somebody?
+ *
+ * Deliberately says nothing beyond yes/no — this endpoint is unauthenticated,
+ * so it must not become an oracle for which emails hold which kind of account.
+ */
+export const checkSignupEmailAvailable = createServerFn({ method: "POST" })
+  .validator((d: unknown) => z.object({ email: z.string().email() }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { enforce, clientIpFromRequest } = await import("@/lib/rate-limit.server");
+
+    // Answering "is this address registered?" for anybody who asks, as often as
+    // they like, is an account-enumeration oracle. The browser already burns a
+    // `signup` token before calling this; the cap here is what stops someone
+    // who skips the browser and posts straight at the endpoint.
+    const ip = clientIpFromRequest(getRequest());
+    const hit = await enforce("public_form", `signup_email:ip:${ip}`);
+    if (!hit.allowed) {
+      throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
+    }
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("id, user_type, onboarded_at, current_organization_id")
+      .eq("email", data.email.trim().toLowerCase())
+      .maybeSingle();
+
+    return { available: !isClaimedProfile(profile) };
+  });
+
 const CreateStudioOrderInput = z.object({
   plan: z.enum(["CREATOR", "STUDIO"]),
   billing: z.enum(["monthly", "yearly"]),
@@ -999,18 +1061,28 @@ const CreateStudioOrderInput = z.object({
 });
 
 export const createStudioSignupOrder = createServerFn({ method: "POST" })
+  // Authenticated, because /signup now proves control of the email with a code
+  // BEFORE anything is charged: by the time an order is created the visitor is
+  // signed in as the freshly verified user. Expired-trial users are let through
+  // — paying is exactly how they stop being locked out.
+  .middleware([requireSupabaseAuthAllowExpired])
   .validator((d: unknown) => CreateStudioOrderInput.parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // 1. Check if email already registered
-    const { data: extEmail } = await supabaseAdmin
+    // 1. The order must be for the caller's own verified address, and that
+    //    account must not already be a finished one.
+    const { data: caller } = await supabaseAdmin
       .from("profiles")
-      .select("id")
-      .eq("email", data.email.trim().toLowerCase())
+      .select("id, email, user_type, onboarded_at, current_organization_id")
+      .eq("id", context.userId)
       .maybeSingle();
 
-    if (extEmail) {
+    if (!caller || caller.email?.toLowerCase() !== data.email.trim().toLowerCase()) {
+      throw new Error("Verify this email address before continuing.");
+    }
+
+    if (isClaimedProfile(caller)) {
       throw new Error("Email already registered");
     }
 
@@ -1019,8 +1091,11 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     const billingPeriod = data.billing; // monthly or yearly
 
     const { resolvePromotion } = await import("./promotion");
-    // Get Founding Member price if active
-    const pricing = resolvePromotion(planId, billingPeriod);
+    const { fetchPricingContext } = await import("./promotion.server");
+    // Get Founding Member price if active. offerActive and promotions come from the
+    // DB so this charges exactly what the pricing page quoted.
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
     let amount = pricing.finalPrice;
 
     // Resolve extra storage price
@@ -1089,8 +1164,11 @@ const CompleteStudioSignupInput = z.object({
 });
 
 export const completeStudioSignup = createServerFn({ method: "POST" })
+  // See createStudioSignupOrder: the caller is the email-verified user this
+  // workspace is being built for, not an anonymous browser.
+  .middleware([requireSupabaseAuthAllowExpired])
   .validator((d: unknown) => CompleteStudioSignupInput.parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
     const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
@@ -1114,20 +1192,33 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       throw new Error("Payment signature verification failed");
     }
 
-    // 2. Prevent duplicate signup race conditions
-    const { data: extEmail } = await supabaseAdmin
+    // 2. The account already exists: /signup created it when the visitor proved
+    //    control of the address with an emailed code, and it has been sitting
+    //    there unclaimed — no password, no organization — ever since. So this
+    //    step claims that user rather than creating a second one, which would
+    //    fail on the unique email anyway. It must still be the caller's own
+    //    address, and it must not already be a finished account (the duplicate
+    //    race this check has always guarded).
+    const userId = context.userId;
+
+    const { data: caller } = await supabaseAdmin
       .from("profiles")
-      .select("id")
-      .eq("email", signupData.email.trim().toLowerCase())
+      .select("id, email, user_type, onboarded_at, current_organization_id")
+      .eq("id", userId)
       .maybeSingle();
 
-    if (extEmail) {
+    if (!caller || caller.email?.toLowerCase() !== signupData.email.trim().toLowerCase()) {
+      throw new Error("Verify this email address before continuing.");
+    }
+
+    if (isClaimedProfile(caller)) {
       throw new Error("Email already registered during payment window");
     }
 
-    // 3. Create auth user in Supabase
-    const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-      email: signupData.email.trim().toLowerCase(),
+    // 3. Set the password the visitor chose, and confirm the address.
+    //    verifyOtp already confirmed it; email_confirm is set again so this
+    //    holds even if the session came from some other confirmed path.
+    const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
       password: signupData.password,
       email_confirm: true,
       user_metadata: {
@@ -1136,11 +1227,9 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       },
     });
 
-    if (authErr || !authUser.user) {
-      throw new Error(authErr?.message ?? "Failed to create user account");
+    if (authErr) {
+      throw new Error(authErr.message ?? "Failed to finish creating the account");
     }
-
-    const userId = authUser.user.id;
 
     // 4. Create Profile
     const { error: profErr } = await supabaseAdmin.from("profiles").upsert({
@@ -1152,8 +1241,13 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       company_type: "photography",
     });
 
+    // No longer deletes the user on failure. This code used to own the account
+    // — it had just created it — so throwing it away was a clean rollback. Now
+    // the account predates this call: the customer verified their email, and by
+    // this line they have also paid. Deleting it would log them out of an
+    // identity they proved and leave the payment attached to nothing. Failing
+    // loudly leaves an unclaimed profile that a retry, or support, can finish.
     if (profErr) {
-      await supabaseAdmin.auth.admin.deleteUser(userId);
       throw new Error(profErr.message);
     }
 
@@ -1176,8 +1270,16 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       .select("id")
       .single();
 
+    // Same reasoning as the profile failure above, plus one extra step: step 4
+    // stamped user_type on the profile, which is one of the things that marks
+    // an account as claimed. Left set with no organization behind it, it would
+    // make every later attempt bounce off the duplicate check at step 2. So put
+    // the profile back to unclaimed rather than deleting the person.
     if (orgErr || !org) {
-      await supabaseAdmin.auth.admin.deleteUser(userId);
+      await supabaseAdmin
+        .from("profiles")
+        .update({ user_type: null, studio: null, company_type: null })
+        .eq("id", userId);
       throw new Error(orgErr?.message ?? "Failed to create studio workspace");
     }
 
@@ -1240,7 +1342,9 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     // 9. Resolve pricing to create subscriptions entry
     const planId = signupData.plan.toLowerCase();
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, billingPeriod);
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
     const amount = pricing.finalPrice + storagePrice;
 
     // Create Subscription record (defensive against pre-migration schema)
@@ -1276,6 +1380,15 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     }
     if (subInsert.error) {
       console.error("[signup subscriptions] insert failed:", subInsert.error);
+    }
+
+    // Count the founder slot, now that the subscription exists. Without this
+    // current_claims never moved, so founder_limit could never close the campaign
+    // and the "limited founding member" offer was unbounded. Deliberately after the
+    // insert and non-fatal: a counter that failed to move must not fail a paid signup.
+    if (!subInsert.error && pricing.founderStatus && pricing.promotionApplied?.slug) {
+      const { bumpFounderClaim } = await import("./promotion.server");
+      await bumpFounderClaim(pricing.promotionApplied.slug);
     }
 
     // 10. Log signup audit events
@@ -1314,7 +1427,9 @@ export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST"
     const billingPeriod = data.billing; // monthly or yearly
 
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, billingPeriod);
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
     let amount = pricing.finalPrice;
 
     // Resolve extra storage price
@@ -1383,7 +1498,9 @@ export const createGoogleInvitationOnboardingOrder = createServerFn({ method: "P
     // 1. Resolve pricing
     const planId = data.plan === "STARTER" ? "starter" : "premium";
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, "one-time");
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, "one-time", {}, offerActive, promotions);
     const amount = pricing.finalPrice;
 
     // 2. Assert payment environment and get keys
@@ -1576,7 +1693,9 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
     const planId = onboardingData.plan.toLowerCase();
     const billingPeriod = onboardingData.billing;
     const { resolvePromotion } = await import("./promotion");
-    const pricing = resolvePromotion(planId, billingPeriod);
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
     const amount = pricing.finalPrice + storagePrice;
 
     // Create Subscription record
@@ -1605,6 +1724,12 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       /column .* does not exist|Could not find the/i.test(subInsert.error.message)
     ) {
       subInsert = await supabaseAdmin.from("subscriptions").insert(basicSub);
+    }
+
+    // Count the founder slot — see the matching note in completeStudioSignup.
+    if (!subInsert.error && pricing.founderStatus && pricing.promotionApplied?.slug) {
+      const { bumpFounderClaim } = await import("./promotion.server");
+      await bumpFounderClaim(pricing.promotionApplied.slug);
     }
 
     // 10. Log audit events

@@ -8,7 +8,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { getPermissionsForPlan } from "@/lib/permissions";
+import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
 import {
   LayoutDashboard,
   Users,
@@ -328,9 +328,74 @@ type RegistryCtx = {
   disabled: Set<string>;
   toggleModule: (id: string) => void;
   isEnabled: (id: string) => boolean;
+  /** Everything this workspace is entitled to — role, business type and plan — whether
+   *  or not the user has since switched it off. This is the set the "Manage modules"
+   *  drawer must offer: `visibleModules` has already had the switched-off ones removed,
+   *  and MODULES is the whole catalogue including tiers they have not bought. */
+  availableModules: ModuleDef[];
   visibleModules: ModuleDef[];
   grouped: { section: ModuleSection; items: ModuleDef[] }[];
 };
+
+/**
+ * Which capability in the plan matrix each module needs.
+ *
+ * Lives at module scope, not inside the resolver, because two places have to agree on it:
+ * the sidebar, and the route gate in shell.tsx that shows "Feature Locked". A module
+ * missing from this map is on every plan.
+ */
+export const MODULE_CAPABILITIES: Record<string, keyof UserPermissions> = {
+  crm: "canUseCRM",
+  proposals: "canUseCRM",
+  builder: "canUseWebsiteBuilder",
+  "website-builder": "canUseWebsiteBuilder",
+  invites: "canUseInvitations",
+  invitation: "canUseInvitations",
+  rsvp: "canUseInvitations",
+  guests: "canUseInvitations",
+  gallery: "canUseGallery",
+  clients: "canUseClientPortal",
+  "client-portal": "canUseClientPortal",
+  "staff-portal": "canUseStaffPortal",
+  team: "canUseStaffPortal",
+  finance: "canUseFinance",
+  payroll: "canUsePayroll",
+  hr: "canUsePayroll",
+  attendance: "canUseAttendance",
+  automation: "canUseAutomation",
+  ai: "canUseCRM",
+};
+
+/**
+ * Everything a workspace is entitled to: role, business type and plan.
+ *
+ * Entitlement, deliberately separate from preference. These are two different questions —
+ * "may this workspace have the module at all" and "has the user switched it off" — and
+ * answering them in one pass is what left the Manage-modules drawer offering CRM,
+ * Proposals, Vendor Marketplace and Guest Portal to a Creator workspace that cannot open
+ * any of them: the drawer had to start from a list with the switched-off ones still in it,
+ * so it went back to the raw MODULES catalogue and lost the plan filter on the way.
+ *
+ * Pure, so the plan boundaries are unit-testable without rendering the shell.
+ */
+export function resolveAvailableModules(
+  role: Role | null | undefined,
+  businessType: BusinessType,
+  plan: string | null | undefined,
+): ModuleDef[] {
+  if (!role) return [];
+  const permissions = getPermissionsForPlan(plan || "FREE");
+
+  return MODULES.filter((m) => {
+    if (!m.roles.includes(role)) return false;
+    if (m.businessTypes && !m.businessTypes.includes(businessType)) return false;
+
+    const cap = MODULE_CAPABILITIES[m.id];
+    if (cap && !permissions[cap]) return false;
+
+    return true;
+  });
+}
 
 const Ctx = createContext<RegistryCtx | null>(null);
 const STORAGE = "ryzion.modules.v1";
@@ -417,42 +482,15 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
 
   const isEnabled = useCallback((id: string) => !disabled.has(id), [disabled]);
 
-  const visibleModules = useMemo(() => {
-    if (!role) return [];
-    const permissions = getPermissionsForPlan(user?.plan || "FREE") as any;
-    const MODULE_CAPABILITIES: Record<string, string> = {
-      crm: "canUseCRM",
-      proposals: "canUseCRM",
-      builder: "canUseWebsiteBuilder",
-      "website-builder": "canUseWebsiteBuilder",
-      invites: "canUseInvitations",
-      invitation: "canUseInvitations",
-      rsvp: "canUseInvitations",
-      guests: "canUseInvitations",
-      gallery: "canUseGallery",
-      clients: "canUseClientPortal",
-      "client-portal": "canUseClientPortal",
-      "staff-portal": "canUseStaffPortal",
-      team: "canUseStaffPortal",
-      finance: "canUseFinance",
-      payroll: "canUsePayroll",
-      hr: "canUsePayroll",
-      attendance: "canUseAttendance",
-      automation: "canUseAutomation",
-      ai: "canUseCRM",
-    };
+  const availableModules = useMemo(
+    () => resolveAvailableModules(role, businessType, user?.plan),
+    [role, businessType, user?.plan],
+  );
 
-    return MODULES.filter((m) => {
-      if (!m.roles.includes(role)) return false;
-      if (m.businessTypes && !m.businessTypes.includes(businessType)) return false;
-      if (!m.core && disabled.has(m.id)) return false;
-
-      const cap = MODULE_CAPABILITIES[m.id];
-      if (cap && !permissions[cap]) return false;
-
-      return true;
-    });
-  }, [role, businessType, disabled, user?.plan]);
+  const visibleModules = useMemo(
+    () => availableModules.filter((m) => m.core || !disabled.has(m.id)),
+    [availableModules, disabled],
+  );
 
   const grouped = useMemo(() => {
     const bySection = new Map<ModuleSection, ModuleDef[]>();
@@ -476,6 +514,7 @@ export function ModuleRegistryProvider({ children, user }: { children: ReactNode
         disabled,
         toggleModule,
         isEnabled,
+        availableModules,
         visibleModules,
         grouped,
       }}
