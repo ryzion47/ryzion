@@ -1028,25 +1028,34 @@ export const checkSignupEmailAvailable = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
-    const { enforce, clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const { enforce, clientIpFromRequest, normalizeEmail } = await import("@/lib/rate-limit.server");
 
-    // Answering "is this address registered?" for anybody who asks, as often as
-    // they like, is an account-enumeration oracle. The browser already burns a
-    // `signup` token before calling this; the cap here is what stops someone
-    // who skips the browser and posts straight at the endpoint.
     const ip = clientIpFromRequest(getRequest());
-    const hit = await enforce("public_form", `signup_email:ip:${ip}`);
-    if (!hit.allowed) {
-      throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
+    const email = normalizeEmail(data.email);
+
+    // Fast parallel execution: rate limit check + profile availability in 1 roundtrip
+    const [ipHit, emailHit, { data: profile }] = await Promise.all([
+      enforce("signup", `ip:${ip}`),
+      email ? enforce("signup", `email:${email}`) : Promise.resolve(null),
+      supabaseAdmin
+        .from("profiles")
+        .select("id, user_type, onboarded_at, current_organization_id")
+        .eq("email", email)
+        .maybeSingle(),
+    ]);
+
+    const blocked = !ipHit.allowed || (emailHit && !emailHit.allowed);
+    if (blocked) {
+      const worst =
+        emailHit && !emailHit.allowed && emailHit.retryAfter > ipHit.retryAfter ? emailHit : ipHit;
+      return {
+        allowed: false,
+        available: false,
+        message: `Too many signup attempts. Please try again in ${worst.retryAfter}s.`,
+      };
     }
 
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("id, user_type, onboarded_at, current_organization_id")
-      .eq("email", data.email.trim().toLowerCase())
-      .maybeSingle();
-
-    return { available: !isClaimedProfile(profile) };
+    return { allowed: true, available: !isClaimedProfile(profile) };
   });
 
 const CreateStudioOrderInput = z.object({

@@ -140,7 +140,9 @@ export function ProjectDetailsPage() {
   const [notesData, setNotesData] = useState<any>(null);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [schedName, setSchedName] = useState("");
-  const [schedTime, setSchedTime] = useState("");
+  const [schedDate, setSchedDate] = useState("");
+  const [schedStartTime, setSchedStartTime] = useState("");
+  const [schedEndTime, setSchedEndTime] = useState("");
   const [schedDetails, setSchedDetails] = useState("");
 
   const [showDelivModal, setShowDelivModal] = useState(false);
@@ -457,16 +459,50 @@ export function ProjectDetailsPage() {
   // Add / Edit elements helper
   const addScheduleEntry = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!schedName.trim()) return;
+
+    let timeFormatted = "";
+    if (schedDate) {
+      const d = new Date(schedDate);
+      const dateStr = !isNaN(d.getTime())
+        ? d.toLocaleDateString("en-IN", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })
+        : schedDate;
+
+      if (schedStartTime && schedEndTime) {
+        timeFormatted = `${dateStr} · ${schedStartTime} - ${schedEndTime}`;
+      } else if (schedStartTime) {
+        timeFormatted = `${dateStr} · ${schedStartTime}`;
+      } else {
+        timeFormatted = dateStr;
+      }
+    } else if (schedStartTime) {
+      timeFormatted = schedEndTime ? `${schedStartTime} - ${schedEndTime}` : schedStartTime;
+    }
+
     const updated = {
       ...notesData,
       schedule: [
         ...notesData.schedule,
-        { name: schedName, time: schedTime, details: schedDetails },
+        {
+          name: schedName.trim(),
+          time: timeFormatted || "TBD",
+          date: schedDate || null,
+          start_time: schedStartTime || null,
+          end_time: schedEndTime || null,
+          details: schedDetails,
+        },
       ],
     };
     saveNotesData(updated);
     setSchedName("");
-    setSchedTime("");
+    setSchedDate("");
+    setSchedStartTime("");
+    setSchedEndTime("");
     setSchedDetails("");
     setShowScheduleModal(false);
   };
@@ -530,17 +566,49 @@ export function ProjectDetailsPage() {
   };
 
   // Calculations for Payments
-  const calcInclTax = () => {
-    const total = notesData.payments.total_amount;
-    const tax = total * (notesData.payments.tax_pct / 100);
-    return total + tax;
+  const calcTaxAmounts = () => {
+    const rawTotal = Number(notesData.payments?.total_amount || 0);
+    const taxPct = Number(notesData.payments?.tax_pct ?? 18);
+    const gstType = notesData.payments?.gst_type || notesData.gst_type || "exclusive";
+
+    if (gstType === "none" || taxPct <= 0) {
+      return {
+        baseAmount: rawTotal,
+        taxAmount: 0,
+        totalWithTax: rawTotal,
+        gstType: "none",
+        taxPct: 0,
+      };
+    }
+
+    if (gstType === "inclusive") {
+      const base = rawTotal / (1 + taxPct / 100);
+      const tax = rawTotal - base;
+      return {
+        baseAmount: Math.round(base * 100) / 100,
+        taxAmount: Math.round(tax * 100) / 100,
+        totalWithTax: rawTotal,
+        gstType: "inclusive",
+        taxPct,
+      };
+    }
+
+    // Exclusive
+    const tax = rawTotal * (taxPct / 100);
+    return {
+      baseAmount: rawTotal,
+      taxAmount: Math.round(tax * 100) / 100,
+      totalWithTax: Math.round((rawTotal + tax) * 100) / 100,
+      gstType: "exclusive",
+      taxPct,
+    };
   };
 
   const calcBalance = () => {
-    const totalWithTax = calcInclTax();
-    const received = notesData.payments.splits
+    const { totalWithTax } = calcTaxAmounts();
+    const received = (notesData.payments?.splits || [])
       .filter((s: any) => s.status === "Received")
-      .reduce((acc: number, s: any) => acc + s.amount, 0);
+      .reduce((acc: number, s: any) => acc + Number(s.amount || 0), 0);
     return totalWithTax - received;
   };
 
@@ -842,43 +910,70 @@ export function ProjectDetailsPage() {
               <div>
                 <h3 className="text-lg font-semibold text-white/80">Payment Overview</h3>
                 <p className="text-xs text-white/40 mt-1">
-                  Tax rate: {notesData.payments.tax_pct}%
+                  Tax rate: {notesData.payments?.tax_pct ?? 18}% (
+                  {notesData.payments?.gst_type === "inclusive"
+                    ? "GST Inclusive"
+                    : notesData.payments?.gst_type === "none"
+                      ? "No GST"
+                      : "GST Exclusive"}
+                  )
                 </p>
               </div>
-              <button
-                onClick={() => setShowPaymentModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200"
-              >
-                <PlusCircle className="h-4 w-4" /> Record Payment
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`/app/finance/invoices/${projectId}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white transition"
+                >
+                  <FileText className="h-4 w-4 text-indigo-300" /> View Invoice & PDF
+                </a>
+                <button
+                  onClick={() => setShowPaymentModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200"
+                >
+                  <PlusCircle className="h-4 w-4" /> Record Payment
+                </button>
+              </div>
             </div>
 
-            <div className="grid gap-4 grid-cols-2 md:grid-cols-4 mb-8">
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Total Amount</span>
-                <span className="font-bold text-lg">
-                  ₹{Number(notesData.payments.total_amount).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Tax (18%)</span>
-                <span className="font-bold text-lg">
-                  ₹{Number(notesData.payments.total_amount * 0.18).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Total Incl. Tax</span>
-                <span className="font-bold text-lg">
-                  ₹{Number(calcInclTax()).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                <span className="block text-xs text-white/40">Balance Due</span>
-                <span className="font-bold text-lg text-amber-400">
-                  ₹{Number(calcBalance()).toLocaleString("en-IN")}
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const { baseAmount, taxAmount, totalWithTax, gstType, taxPct } = calcTaxAmounts();
+              return (
+                <div className="grid gap-4 grid-cols-2 md:grid-cols-4 mb-8">
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">Base Amount</span>
+                    <span className="font-bold text-lg">
+                      ₹{Number(baseAmount).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">
+                      GST ({taxPct}%{" "}
+                      {gstType === "inclusive"
+                        ? "Incl."
+                        : gstType === "exclusive"
+                          ? "Excl."
+                          : "None"}
+                      )
+                    </span>
+                    <span className="font-bold text-lg text-indigo-300">
+                      ₹{Number(taxAmount).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">Total Project Value</span>
+                    <span className="font-bold text-lg text-emerald-400">
+                      ₹{Number(totalWithTax).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
+                    <span className="block text-xs text-white/40">Balance Due</span>
+                    <span className="font-bold text-lg text-amber-400">
+                      ₹{Number(calcBalance()).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="overflow-hidden rounded-2xl border border-white/5">
               <table className="w-full text-sm text-left">
@@ -1355,7 +1450,7 @@ export function ProjectDetailsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-base font-semibold">Add Event to Schedule</h3>
+              <h3 className="text-base font-semibold text-white">Add Event to Schedule</h3>
               <button
                 onClick={() => setShowScheduleModal(false)}
                 className="text-white/40 hover:text-white"
@@ -1365,27 +1460,49 @@ export function ProjectDetailsPage() {
             </div>
             <form onSubmit={addScheduleEntry} className="space-y-4">
               <div>
-                <label className="block text-xs text-white/50 mb-1">Event Name</label>
+                <label className="block text-xs text-white/50 mb-1">Event / Ceremony Name</label>
                 <input
                   type="text"
                   required
                   value={schedName}
                   onChange={(e) => setSchedName(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
-                  placeholder="e.g. Wedding Shoot"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                  placeholder="e.g. Sangeet / Muhurtham / Reception"
                 />
               </div>
+
               <div>
-                <label className="block text-xs text-white/50 mb-1">Date & Time</label>
+                <label className="block text-xs text-white/50 mb-1">Event Date</label>
                 <input
-                  type="text"
+                  type="date"
                   required
-                  value={schedTime}
-                  onChange={(e) => setSchedTime(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
-                  placeholder="e.g. Wed, 30 Dec, 2026 - 6:00 PM"
+                  value={schedDate}
+                  onChange={(e) => setSchedDate(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
                 />
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-white/50 mb-1">Start Time</label>
+                  <input
+                    type="time"
+                    value={schedStartTime}
+                    onChange={(e) => setSchedStartTime(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-white/50 mb-1">End Time (Optional)</label>
+                  <input
+                    type="time"
+                    value={schedEndTime}
+                    onChange={(e) => setSchedEndTime(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs text-white/50 mb-1">
                   Details / Staff Allocations
@@ -1394,7 +1511,7 @@ export function ProjectDetailsPage() {
                   required
                   value={schedDetails}
                   onChange={(e) => setSchedDetails(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white h-24"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white h-24 outline-none focus:border-white/30"
                   placeholder="e.g. Drone: 1, Traditional: 1, LED Screen: 6x10 ft"
                 />
               </div>
@@ -1448,7 +1565,7 @@ export function ProjectDetailsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-base font-semibold">Record Payment Split</h3>
+              <h3 className="text-base font-semibold text-white">Record Payment Split</h3>
               <button
                 onClick={() => setShowPaymentModal(false)}
                 className="text-white/40 hover:text-white"
@@ -1464,30 +1581,31 @@ export function ProjectDetailsPage() {
                   required
                   value={payLabel}
                   onChange={(e) => setPayLabel(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
-                  placeholder="e.g. Advance / Balance"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                  placeholder="e.g. Advance / 2nd Milestone / Final Balance"
                 />
               </div>
               <div>
                 <label className="block text-xs text-white/50 mb-1">Amount (INR)</label>
                 <input
                   type="number"
+                  min={0}
+                  step={100}
                   required
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
                   placeholder="e.g. 10000"
                 />
               </div>
               <div>
                 <label className="block text-xs text-white/50 mb-1">Due Date</label>
                 <input
-                  type="text"
+                  type="date"
                   required
                   value={payDueDate}
                   onChange={(e) => setPayDueDate(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
-                  placeholder="e.g. 14 Jul 2026"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
                 />
               </div>
               <button
