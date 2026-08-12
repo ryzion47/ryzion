@@ -57,7 +57,7 @@ pattern = "cdn.ryzionos.com/*"
 zone_name = "ryzionos.com"
 
 [env.production.vars]
-B2_ENDPOINT = "FILL_prod_b2_endpoint"    # e.g. https://s3.us-east-005.backblazeb2.com
-B2_REGION = "FILL_prod_b2_region"        # must match the endpoint's region
-B2_BUCKET = "FILL_prod_bucket_name"      # the production bucket, NOT ryzion-media-dev
+B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"    # e.g. https://s3.us-east-005.backblazeb2.com
+B2_REGION = "us-east-005"        # must match the endpoint's region
+B2_BUCKET = "ryzion-prod"      # the production bucket, NOT ryzion-media-dev
 MEDIA_CACHE_TTL = "86400"

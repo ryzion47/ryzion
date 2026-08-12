@@ -434,6 +434,59 @@ export function FinalCTA() {
 
 /* ---------- Footer ---------- */
 
+/* ---------- About / data-use disclosure ---------- */
+
+/**
+ * Plain-language statement of what the product is and what Google data it asks
+ * for. Not marketing — Google's OAuth homepage requirements ask the homepage to
+ * "explain with transparency the purpose for which your app requests user data",
+ * and branding verification failed on exactly that. The rest of this page
+ * describes the product well enough; nothing on it mentioned sign-in or scopes.
+ *
+ * Keep this accurate rather than reassuring. It must match the scopes actually
+ * requested (email, profile, openid — signInWithOAuth passes no `scopes` option)
+ * and the wording in /privacy. If the scopes change, this changes with them.
+ */
+export function AboutAndDataUse() {
+  return (
+    <section id="about" className="border-t border-black/10 bg-white py-20">
+      <div className="mx-auto grid max-w-5xl gap-10 px-6 md:grid-cols-2">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">About Ryzion OS</h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-black/65">
+            Ryzion OS is an operating system for event businesses — photography studios, wedding and
+            event planners, venues, decorators and caterers. It brings client records, projects,
+            quotes, invoices, payments, photo galleries, guest lists and event websites into a
+            single workspace, so a studio can run its whole operation without stitching together a
+            CRM, a spreadsheet and a file-sharing account.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Signing in with Google</h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-black/65">
+            If you choose to sign in with Google, Ryzion OS receives your name, email address and
+            profile picture — nothing else. We use them to create your account, to sign you in, and
+            to show your teammates who you are inside a shared workspace. We do not use Google user
+            data for advertising, and we do not sell it or share it with anyone for their own
+            purposes.
+          </p>
+          <p className="mt-4 text-[15px] leading-relaxed text-black/65">
+            Our{" "}
+            <a href="/privacy" className="text-[#4A5BE0] underline underline-offset-2">
+              Privacy Policy
+            </a>{" "}
+            sets out how we handle every category of data, and our{" "}
+            <a href="/security" className="text-[#4A5BE0] underline underline-offset-2">
+              security overview
+            </a>{" "}
+            describes the controls protecting it.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Social accounts. Fill in a URL and the link appears; leave it empty and it is
  * omitted rather than rendered as a dead "#".

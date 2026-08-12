@@ -10,7 +10,15 @@ import {
   Features,
   Integrations,
 } from "@/components/ryzion/sections";
-import { Analytics, Pricing, Testimonials, FAQ, FinalCTA, Footer } from "@/components/ryzion/rest";
+import {
+  Analytics,
+  Pricing,
+  Testimonials,
+  FAQ,
+  FinalCTA,
+  AboutAndDataUse,
+  Footer,
+} from "@/components/ryzion/rest";
 import { getHostname, detectDomainContext } from "../lib/domain";
 
 export const Route = createFileRoute("/")({
@@ -63,6 +71,7 @@ function RyzionLanding() {
         <Testimonials />
         <FAQ />
         <FinalCTA />
+        <AboutAndDataUse />
       </main>
       <Footer />
     </div>
