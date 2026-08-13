@@ -1,6 +1,59 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { generateClientPin, isWeakClientPin, pinsEqual } from "@/lib/client-pin";
+
+/**
+ * Ensures the notes JSON carries a strong, server-generated client_pin.
+ *
+ * Two modes, because the create and update paths need different guarantees:
+ *
+ * - `mode: "ensure"` (createProject): the project MUST end up with a PIN. A null / non-JSON
+ *   `raw`, an absent PIN, or a weak one all get a fresh CSPRNG PIN. Every new project gets
+ *   a strong unique secret regardless of what the client sent — this is the F2 fix.
+ *
+ * - `mode: "harden"` (updateProject): only *upgrade* a PIN that is present AND weak.
+ *   Crucially it does NOT inject a PIN when the field is absent — an update that doesn't
+ *   echo client_pin (a rename, a status change) must leave the stored PIN alone, not
+ *   silently rotate it. So a studio can never hand-save "0000", but ordinary edits are
+ *   left untouched.
+ *
+ * Either way, every other field the caller put in `notes` is preserved.
+ */
+export function withServerPin(raw: string | null, mode: "ensure" | "harden"): string | null {
+  let parsed: Record<string, unknown> = {};
+  let wasObject = false;
+  if (raw) {
+    try {
+      const p = JSON.parse(raw);
+      if (p && typeof p === "object" && !Array.isArray(p)) {
+        parsed = p as Record<string, unknown>;
+        wasObject = true;
+      } else {
+        parsed = { legacyText: String(raw) };
+      }
+    } catch {
+      parsed = { legacyText: raw };
+    }
+  }
+
+  const existing = parsed.client_pin;
+  const hasPin = typeof existing === "string";
+
+  if (mode === "harden") {
+    // Leave non-JSON / no-pin updates exactly as they arrived — do not rotate the PIN.
+    if (!wasObject || !hasPin) return raw;
+    if (!isWeakClientPin(existing as string)) return raw;
+    parsed.client_pin = generateClientPin();
+    return JSON.stringify(parsed);
+  }
+
+  // mode === "ensure"
+  if (!hasPin || isWeakClientPin(existing as string)) {
+    parsed.client_pin = generateClientPin();
+  }
+  return JSON.stringify(parsed);
+}
 
 export type ProjectRow = {
   id: string;
@@ -72,6 +125,13 @@ export const createProject = createServerFn({ method: "POST" })
     const { assertWithinLimit } = await import("./subscription.server");
     await assertWithinLimit(context.userId, "events");
 
+    // The client-portal PIN is generated HERE, server-side, and stamped into the notes
+    // blob regardless of what the client sent. The create form used to seed it as "0000"
+    // on every project (F2): a shared, guessable default guarding an unauthenticated,
+    // RLS-bypassing gallery. The rest of the client's notes JSON (schedule, payments, gst…)
+    // is preserved; only client_pin is overwritten.
+    const notes = withServerPin(data.notes ?? null, "ensure");
+
     const { data: row, error } = await context.supabase
       .from("projects")
       .insert({
@@ -83,7 +143,7 @@ export const createProject = createServerFn({ method: "POST" })
         budget_inr: data.budget_inr ?? 0,
         status: data.status ?? "Planning",
         accent: data.accent ?? "from-rose-400 to-orange-300",
-        notes: data.notes ?? null,
+        notes,
       })
       .select("*")
       .single();
@@ -144,6 +204,11 @@ export const updateProject = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const { id, ...patch } = data;
+    // Stop a weak PIN being hand-saved through the notes editor, without rotating the PIN
+    // on edits that don't touch it. RLS still scopes the update to the caller's own rows.
+    if (patch.notes !== undefined) {
+      patch.notes = withServerPin(patch.notes ?? null, "harden");
+    }
     const { data: row, error } = await context.supabase
       .from("projects")
       .update(patch)
@@ -282,7 +347,9 @@ async function assertClientPin(supabaseAdmin: any, projectId: string, pin: strin
   }
 
   if (!expectedPin) throw new Error("PIN_NOT_SET");
-  if (!pin || pin !== expectedPin) throw new Error("INVALID_PIN");
+  // Constant-time: a plain `pin !== expectedPin` short-circuits on the first wrong digit,
+  // leaking through timing how many leading digits matched.
+  if (!pin || !pinsEqual(pin, expectedPin)) throw new Error("INVALID_PIN");
 
   return proj;
 }
