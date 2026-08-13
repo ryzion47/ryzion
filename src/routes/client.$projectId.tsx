@@ -113,20 +113,25 @@ function ClientProjectPortalPage() {
             </span>
             <h1 className="text-2xl font-bold tracking-tight">Access Your Client Portal</h1>
             <p className="mt-2 text-sm text-white/40">
-              Enter the 4-digit PIN provided by your photographer or studio.
+              Enter the PIN provided by your photographer or studio.
             </p>
           </div>
 
           <form onSubmit={handleUnlock} className="mt-6 space-y-4">
             <div className="relative flex justify-center">
+              {/* Up to 6 digits: new projects get a 6-digit PIN, but studio-set legacy PINs
+                  may still be 4, so accept either rather than forcing a length. */}
               <input
                 type="password"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 required
-                maxLength={4}
+                minLength={4}
+                maxLength={6}
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-                placeholder="••••"
-                className="w-40 text-center tracking-[1em] text-2xl font-mono rounded-xl border border-white/10 bg-white/5 px-3 py-3 focus:border-white focus:outline-none"
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="••••••"
+                className="w-60 text-center tracking-[0.6em] text-2xl font-mono rounded-xl border border-white/10 bg-white/5 px-3 py-3 focus:border-white focus:outline-none"
               />
             </div>
             <button

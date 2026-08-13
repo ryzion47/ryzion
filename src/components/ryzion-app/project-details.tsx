@@ -134,7 +134,7 @@ export function ProjectDetailsPage() {
 
   // State for sharing/PIN
   const [copied, setCopied] = useState(false);
-  const [pin, setPin] = useState("0000");
+  const [pin, setPin] = useState("");
   const [editingPin, setEditingPin] = useState(false);
 
   // Form states for stubs
@@ -739,13 +739,15 @@ export function ProjectDetailsPage() {
                   {editingPin ? (
                     <input
                       type="text"
+                      inputMode="numeric"
                       value={pin}
-                      onChange={(e) => setPin(e.target.value.slice(0, 4))}
-                      className="w-20 rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-center text-sm font-semibold"
+                      // 6 digits now (server-generated); slice(0,4) truncated the new PINs.
+                      onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      className="w-24 rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-center text-sm font-semibold"
                     />
                   ) : (
                     <span className="font-mono text-sm tracking-wider bg-white/5 px-2 py-1 rounded-lg">
-                      {pin}
+                      {pin || "Not set"}
                     </span>
                   )}
                   <button
