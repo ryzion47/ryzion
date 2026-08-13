@@ -220,9 +220,7 @@ export function ProjectsPage() {
                       params={{ projectId: p.id }}
                       className="font-medium hover:underline flex items-center gap-2"
                     >
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full bg-gradient-to-br ${p.accent}`}
-                      />
+                      <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-br ${p.accent}`} />
                       {p.name}
                     </Link>
                   </td>
@@ -461,7 +459,9 @@ function NewProjectModal({
 
             const notesData = {
               legacyText: "",
-              client_pin: "0000",
+              // Placeholder only — createProject overwrites this with a strong, unique,
+              // server-generated PIN. Never persist "0000" as a shared default (F2).
+              client_pin: "",
               schedule: [],
               quote_url: "",
               deliverables: [],
@@ -592,7 +592,10 @@ function NewProjectModal({
 
               <div className="pt-2 border-t border-white/5 flex items-center justify-between text-xs text-white/60">
                 <span>
-                  Base: <strong className="text-white font-mono">₹{baseAmount.toLocaleString("en-IN")}</strong>
+                  Base:{" "}
+                  <strong className="text-white font-mono">
+                    ₹{baseAmount.toLocaleString("en-IN")}
+                  </strong>
                 </span>
                 <span>
                   GST ({gstRate}%):{" "}
