@@ -3,10 +3,11 @@
  * Do NOT import from client-reachable code.
  */
 
-import { getAppEnv } from "@/lib/env";
+import { isDevSeedingEnabled } from "@/lib/env";
 
 export async function seedSuperAdminFromEnv() {
-  if (getAppEnv() !== "development")
+  // Two gates: development AND ENABLE_DEV_SEEDING=true. Fails closed to production.
+  if (!isDevSeedingEnabled())
     return { ok: false as const, reason: "Refusing to seed outside development" };
 
   const email = process.env.DEV_SUPER_ADMIN_EMAIL;

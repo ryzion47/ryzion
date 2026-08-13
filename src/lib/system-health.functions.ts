@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { getAppEnv } from "@/lib/env";
 
 export type SystemHealth = {
   ts: string;
@@ -71,7 +72,9 @@ export const getSystemHealth = createServerFn({ method: "GET" })
     return {
       ts: new Date().toISOString(),
       version: process.env.APP_VERSION ?? "dev",
-      env: process.env.VITE_APP_ENV ?? "development",
+      // Resolved the same way security decisions are — a missing VITE_APP_ENV shows
+      // here as "production" (fail-closed), which is the signal to go set it.
+      env: getAppEnv(),
       checks: {
         database: { ok: !dbPing.error, ms: dbMs },
         auth: { ok: true },
