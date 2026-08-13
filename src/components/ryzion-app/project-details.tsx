@@ -1,6 +1,7 @@
 import { useParams, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { isWeakClientPin } from "@/lib/client-pin";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Layout } from "./shell";
@@ -159,12 +160,14 @@ export function ProjectDetailsPage() {
       const parsed = parseProjectNotes(data.project.notes);
       if (parsed) {
         setNotesData(parsed);
-        setPin(parsed.client_pin || "0000");
+        // Show the real server-generated PIN. Empty (legacy projects predating the backfill)
+        // renders as "not set" rather than suggesting a guessable "0000".
+        setPin(parsed.client_pin || "");
       } else {
         // Defaults
         const defaultNotes = {
           legacyText: data.project.notes || "",
-          client_pin: "0000",
+          client_pin: "",
           schedule: [],
           quote_url: "",
           deliverables: [],
@@ -175,7 +178,7 @@ export function ProjectDetailsPage() {
           },
         };
         setNotesData(defaultNotes);
-        setPin("0000");
+        setPin("");
       }
     }
   }, [data]);
@@ -197,6 +200,13 @@ export function ProjectDetailsPage() {
   };
 
   const handleSavePin = async () => {
+    // The portal is unauthenticated and RLS-bypassing — the PIN is its only lock. Reject
+    // guessable PINs here with a clear message; the server also rejects them (harden mode),
+    // so this is UX, not the security boundary.
+    if (isWeakClientPin(pin)) {
+      toast.error("Choose a stronger PIN — at least 4 digits, not 0000 or 1234.");
+      return;
+    }
     try {
       const updated = {
         ...notesData,
