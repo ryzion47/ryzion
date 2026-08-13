@@ -1,23 +1,65 @@
 // Runtime environment helper.
 // Set VITE_APP_ENV in .env per project: "development" | "staging" | "production".
-// Defaults to "development" when unset so local work is never mistaken for prod.
 
 export type AppEnv = "development" | "staging" | "production";
+
+/**
+ * Resolve a raw VITE_APP_ENV string to an AppEnv, FAILING CLOSED to production.
+ *
+ * Pure and exported so the fail-closed rule is unit-tested directly, without the
+ * import.meta/process indirection getAppEnv() needs.
+ *
+ * The old version defaulted the *other* way: anything it did not recognise — an
+ * empty value, a typo, a trailing space — fell through to "development". That
+ * default is the only thing gating the seed endpoints (seed-demo plants a
+ * known-password superadmin), so a production deploy that forgot to set
+ * VITE_APP_ENV, or mis-set it, silently ran in development mode with those
+ * endpoints live. "development" is now an explicit allow-list; everything else,
+ * including empty, resolves to production — the least-privileged mode.
+ */
+export function normalizeAppEnv(raw: string | null | undefined): AppEnv {
+  const v = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  if (v === "development" || v === "dev" || v === "local") return "development";
+  if (v === "staging" || v === "stage" || v === "test" || v === "qa") return "staging";
+  // Fail closed: production, prod, live, unknown values, and unset all land here.
+  return "production";
+}
 
 export function getAppEnv(): AppEnv {
   const raw =
     (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_APP_ENV) ||
     (typeof process !== "undefined" && process.env?.VITE_APP_ENV) ||
-    "development";
-  const v = String(raw).toLowerCase();
-  if (v === "production" || v === "prod" || v === "live") return "production";
-  if (v === "staging" || v === "stage" || v === "test" || v === "qa") return "staging";
-  return "development";
+    "";
+  return normalizeAppEnv(raw);
 }
 
 export const isProduction = () => getAppEnv() === "production";
 export const isStaging = () => getAppEnv() === "staging";
 export const isDevelopment = () => getAppEnv() === "development";
+
+/**
+ * Whether the destructive dev-seeding endpoints may run.
+ *
+ * Two INDEPENDENT gates, both required — a single misconfiguration must not open
+ * a superadmin-seeding endpoint:
+ *   1. the resolved environment is development (fails closed to production above), AND
+ *   2. an explicit opt-in flag, ENABLE_DEV_SEEDING="true", is present.
+ *
+ * seed-demo.ts and seed-dev-admin.ts create accounts with credentials that are
+ * either hardcoded in source or read from env; either way they are catastrophic
+ * if reachable in a deployed environment. Requiring the explicit flag means that
+ * even if VITE_APP_ENV is wrong and the app resolves to development in a place it
+ * should not, seeding still stays off unless someone deliberately enabled it.
+ */
+export function computeDevSeedingAllowed(env: AppEnv, flag: string | null | undefined): boolean {
+  return env === "development" && String(flag ?? "").toLowerCase() === "true";
+}
+
+export function isDevSeedingEnabled(): boolean {
+  return computeDevSeedingAllowed(getAppEnv(), readViteVar("ENABLE_DEV_SEEDING"));
+}
 
 /** Reads a VITE_* var on either side of the SSR boundary. */
 function readViteVar(name: string): string | undefined {

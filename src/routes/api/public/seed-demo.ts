@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getAppEnv } from "@/lib/env";
+import { isDevSeedingEnabled } from "@/lib/env";
 
 type Role = "superadmin" | "admin" | "staff" | "photographer" | "client" | "vendor";
 
@@ -71,7 +71,10 @@ export const Route = createFileRoute("/api/public/seed-demo")({
 });
 
 async function handle() {
-  if (getAppEnv() !== "development") {
+  // This endpoint plants accounts with hardcoded, source-visible passwords — including a
+  // superadmin. It must NEVER run in a deployed environment. Two gates: development AND
+  // ENABLE_DEV_SEEDING=true, failing closed to production.
+  if (!isDevSeedingEnabled()) {
     return new Response(
       JSON.stringify({ error: "Forbidden — demo seeding is disabled outside development" }),
       {
