@@ -51,6 +51,7 @@ import { Route as AppVendorRouteImport } from './routes/app.vendor'
 import { Route as AppWelcomeRouteImport } from './routes/app.welcome'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ClientProjectIdRouteImport } from './routes/client.$projectId'
+import { Route as EventsGalleryRouteImport } from './routes/events.gallery'
 import { Route as InvitationsIndexRouteImport } from './routes/invitations.index'
 import { Route as InvitationsBillingRouteImport } from './routes/invitations.billing'
 import { Route as InvitationsBuilderRouteImport } from './routes/invitations.builder'
@@ -70,6 +71,7 @@ import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/s
 import { Route as AppFinanceIndexRouteImport } from './routes/app.finance.index'
 import { Route as AppProjectsIndexRouteImport } from './routes/app.projects.index'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/app.projects.$projectId'
+import { Route as EventsGalleryAlbumIdRouteImport } from './routes/events.gallery.$albumId'
 import { Route as ApiPublicWebhooksRazorpayRouteImport } from './routes/api/public/webhooks.razorpay'
 import { Route as AppFinanceInvoicesInvoiceIdRouteImport } from './routes/app.finance.invoices.$invoiceId'
 
@@ -283,6 +285,11 @@ const ClientProjectIdRoute = ClientProjectIdRouteImport.update({
   path: '/client/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventsGalleryRoute = EventsGalleryRouteImport.update({
+  id: '/events/gallery',
+  path: '/events/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InvitationsIndexRoute = InvitationsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -380,6 +387,11 @@ const AppProjectsProjectIdRoute = AppProjectsProjectIdRouteImport.update({
   path: '/$projectId',
   getParentRoute: () => AppProjectsRoute,
 } as any)
+const EventsGalleryAlbumIdRoute = EventsGalleryAlbumIdRouteImport.update({
+  id: '/$albumId',
+  path: '/$albumId',
+  getParentRoute: () => EventsGalleryRoute,
+} as any)
 const ApiPublicWebhooksRazorpayRoute =
   ApiPublicWebhooksRazorpayRouteImport.update({
     id: '/api/public/webhooks/razorpay',
@@ -435,6 +447,7 @@ export interface FileRoutesByFullPath {
   '/app/welcome': typeof AppWelcomeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
+  '/events/gallery': typeof EventsGalleryRouteWithChildren
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -453,6 +466,7 @@ export interface FileRoutesByFullPath {
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
   '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
@@ -496,6 +510,7 @@ export interface FileRoutesByTo {
   '/app/welcome': typeof AppWelcomeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
+  '/events/gallery': typeof EventsGalleryRouteWithChildren
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -514,6 +529,7 @@ export interface FileRoutesByTo {
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
   '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance': typeof AppFinanceIndexRoute
   '/app/projects': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
@@ -562,6 +578,7 @@ export interface FileRoutesById {
   '/app/welcome': typeof AppWelcomeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
+  '/events/gallery': typeof EventsGalleryRouteWithChildren
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -580,6 +597,7 @@ export interface FileRoutesById {
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
   '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
@@ -629,6 +647,7 @@ export interface FileRouteTypes {
     | '/app/welcome'
     | '/auth/callback'
     | '/client/$projectId'
+    | '/events/gallery'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -647,6 +666,7 @@ export interface FileRouteTypes {
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
     | '/app/projects/$projectId'
+    | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
     | '/api/public/webhooks/razorpay'
@@ -690,6 +710,7 @@ export interface FileRouteTypes {
     | '/app/welcome'
     | '/auth/callback'
     | '/client/$projectId'
+    | '/events/gallery'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -708,6 +729,7 @@ export interface FileRouteTypes {
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
     | '/app/projects/$projectId'
+    | '/events/gallery/$albumId'
     | '/app/finance'
     | '/app/projects'
     | '/api/public/webhooks/razorpay'
@@ -755,6 +777,7 @@ export interface FileRouteTypes {
     | '/app/welcome'
     | '/auth/callback'
     | '/client/$projectId'
+    | '/events/gallery'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -773,6 +796,7 @@ export interface FileRouteTypes {
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
     | '/app/projects/$projectId'
+    | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
     | '/api/public/webhooks/razorpay'
@@ -800,6 +824,7 @@ export interface RootRouteChildren {
   VerifyPhoneRoute: typeof VerifyPhoneRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ClientProjectIdRoute: typeof ClientProjectIdRoute
+  EventsGalleryRoute: typeof EventsGalleryRouteWithChildren
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
@@ -1106,6 +1131,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/events/gallery': {
+      id: '/events/gallery'
+      path: '/events/gallery'
+      fullPath: '/events/gallery'
+      preLoaderRoute: typeof EventsGalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invitations/': {
       id: '/invitations/'
       path: '/'
@@ -1239,6 +1271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectIdRouteImport
       parentRoute: typeof AppProjectsRoute
     }
+    '/events/gallery/$albumId': {
+      id: '/events/gallery/$albumId'
+      path: '/$albumId'
+      fullPath: '/events/gallery/$albumId'
+      preLoaderRoute: typeof EventsGalleryAlbumIdRouteImport
+      parentRoute: typeof EventsGalleryRoute
+    }
     '/api/public/webhooks/razorpay': {
       id: '/api/public/webhooks/razorpay'
       path: '/api/public/webhooks/razorpay'
@@ -1364,6 +1403,18 @@ const InvitationsRouteWithChildren = InvitationsRoute._addFileChildren(
   InvitationsRouteChildren,
 )
 
+interface EventsGalleryRouteChildren {
+  EventsGalleryAlbumIdRoute: typeof EventsGalleryAlbumIdRoute
+}
+
+const EventsGalleryRouteChildren: EventsGalleryRouteChildren = {
+  EventsGalleryAlbumIdRoute: EventsGalleryAlbumIdRoute,
+}
+
+const EventsGalleryRouteWithChildren = EventsGalleryRoute._addFileChildren(
+  EventsGalleryRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Public_slugRoute: Public_slugRoute,
@@ -1385,6 +1436,7 @@ const rootRouteChildren: RootRouteChildren = {
   VerifyPhoneRoute: VerifyPhoneRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ClientProjectIdRoute: ClientProjectIdRoute,
+  EventsGalleryRoute: EventsGalleryRouteWithChildren,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,
