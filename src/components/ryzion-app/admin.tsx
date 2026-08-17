@@ -27,6 +27,7 @@ import {
   adminListInfluencerCoupons,
   adminCreateInfluencerCoupon,
   adminUpdateInfluencerCoupon,
+  adminPreviewInfluencerCoupon,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
@@ -311,6 +312,7 @@ export function AdminPanel() {
   const fetchCouponsFn = useServerFn(adminListInfluencerCoupons);
   const createCouponFn = useServerFn(adminCreateInfluencerCoupon);
   const updateCouponFn = useServerFn(adminUpdateInfluencerCoupon);
+  const previewCouponFn = useServerFn(adminPreviewInfluencerCoupon);
 
   const loadInvitationAccounts = async () => {
     setLoadingInvitations(true);
@@ -451,6 +453,11 @@ export function AdminPanel() {
   const [coupons, setCoupons] = useState<any[]>([]);
   const [loadingGrowth, setLoadingGrowth] = useState(false);
   const [expandedCoupon, setExpandedCoupon] = useState<string | null>(null);
+  // Dry-run state, keyed by coupon id: what a buyer on the chosen plan would get. Writes
+  // nothing — see adminPreviewInfluencerCoupon.
+  const [couponTest, setCouponTest] = useState<
+    Record<string, { plan: "creator" | "studio"; billing: "monthly" | "yearly"; result?: any }>
+  >({});
   const [newCoupon, setNewCoupon] = useState({
     code: "",
     label: "",
@@ -2746,6 +2753,117 @@ export function AdminPanel() {
                                     </div>
                                   ))}
                                 </div>
+
+                                {/* Dry run. Consumes no slot and writes nothing, so it is
+                                    safe against a live campaign. */}
+                                {(() => {
+                                  const t = couponTest[c.id] ?? {
+                                    plan: "studio" as const,
+                                    billing: "yearly" as const,
+                                  };
+                                  const set = (patch: any) =>
+                                    setCouponTest((s) => ({
+                                      ...s,
+                                      [c.id]: { ...t, ...patch },
+                                    }));
+                                  return (
+                                    <div className="rounded-xl border border-white/10 bg-black/20 p-3 space-y-2">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-[10px] font-bold text-white/40 uppercase tracking-wider">
+                                          Test as a buyer
+                                        </span>
+                                        <select
+                                          value={t.plan}
+                                          onChange={(e) =>
+                                            set({ plan: e.target.value, result: undefined })
+                                          }
+                                          className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-[11px] text-white"
+                                        >
+                                          <option value="creator">Creator</option>
+                                          <option value="studio">Studio</option>
+                                        </select>
+                                        <select
+                                          value={t.billing}
+                                          onChange={(e) =>
+                                            set({ billing: e.target.value, result: undefined })
+                                          }
+                                          className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-[11px] text-white"
+                                        >
+                                          <option value="yearly">Yearly</option>
+                                          <option value="monthly">Monthly</option>
+                                        </select>
+                                        <Btn
+                                          variant="ghost"
+                                          onClick={async () => {
+                                            try {
+                                              const res = await previewCouponFn({
+                                                data: {
+                                                  couponId: c.id,
+                                                  plan: t.plan,
+                                                  billing: t.billing,
+                                                },
+                                              });
+                                              set({ result: res });
+                                            } catch (err: any) {
+                                              toast.error(err.message || "Preview failed");
+                                            }
+                                          }}
+                                        >
+                                          Run test
+                                        </Btn>
+                                        <span className="text-[10px] text-white/30">
+                                          consumes no redemption
+                                        </span>
+                                      </div>
+
+                                      {t.result &&
+                                        (t.result.eligible ? (
+                                          <div className="text-[11px] text-white/70 space-y-0.5">
+                                            <div>
+                                              Plan:{" "}
+                                              {t.result.discount > 0 ? (
+                                                <>
+                                                  <span className="line-through text-white/30">
+                                                    {inr(t.result.planPriceBefore)}
+                                                  </span>{" "}
+                                                  <span className="text-emerald-300 font-semibold">
+                                                    {inr(t.result.planPriceAfter)}
+                                                  </span>{" "}
+                                                  <span className="text-white/40">
+                                                    ({inr(t.result.discount)} off)
+                                                  </span>
+                                                </>
+                                              ) : (
+                                                <span className="text-white/70">
+                                                  {inr(t.result.planPriceAfter)}{" "}
+                                                  <span className="text-white/40">
+                                                    (no discount)
+                                                  </span>
+                                                </span>
+                                              )}
+                                            </div>
+                                            {t.result.months > 0 && (
+                                              <div className="text-purple-300">
+                                                +{t.result.months} months free
+                                              </div>
+                                            )}
+                                            <div className="text-white/40">
+                                              Renews{" "}
+                                              {new Date(t.result.renewsAt).toLocaleDateString(
+                                                "en-IN",
+                                                { day: "numeric", month: "short", year: "numeric" },
+                                              )}
+                                              {" · storage always full price"}
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <p className="text-[11px] text-amber-300">
+                                            Would be refused — {t.result.reason.replace(/_/g, " ")}
+                                          </p>
+                                        ))}
+                                    </div>
+                                  );
+                                })()}
 
                                 {c.redemptions.length > 0 && (
                                   <div>

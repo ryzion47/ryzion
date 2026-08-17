@@ -1935,3 +1935,84 @@ export const adminUpdateInfluencerCoupon = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/**
+ * Dry-run a coupon: what would a buyer on this plan actually get?
+ *
+ * Runs the REAL rules — the same `checkCouponEligibility` and `applyCouponDiscount` the
+ * signup quote uses, and the same `addMonths` the grant uses — but writes nothing: no slot is
+ * consumed, no redemption row, no counter moved. That makes it safe to run against a live
+ * campaign mid-flight, which is the whole point: a superadmin can confirm a code works
+ * without burning one of the "first 100" or pushing a real payment through Razorpay.
+ *
+ * It reports the eligibility answer as it stands right now. The binding decision is still
+ * `redeem_influencer_coupon()` at checkout — a coupon one slot from its cap will preview as
+ * fine and then legitimately refuse the second buyer of a race.
+ */
+export const adminPreviewInfluencerCoupon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        couponId: z.string().uuid(),
+        plan: z.enum(["creator", "studio"]),
+        billing: z.enum(["monthly", "yearly"]),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { data: coupon } = await admin
+      .from("influencer_coupons")
+      .select("*")
+      .eq("id", data.couponId)
+      .maybeSingle();
+    if (!coupon) throw new Error("Coupon not found");
+
+    const { applyCouponDiscount, checkCouponEligibility, couponMonths } =
+      await import("./influencer-coupon");
+    const { addMonths } = await import("./referral");
+    const { resolvePromotion } = await import("./promotion");
+    const { fetchPricingContext } = await import("./promotion.server");
+
+    // Price the plan exactly as the signup would, founder offer and annual discount included.
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(data.plan, data.billing, {}, offerActive, promotions);
+
+    const eligible = checkCouponEligibility(coupon, data.billing);
+    if (!eligible.ok) {
+      return {
+        eligible: false as const,
+        reason: eligible.reason,
+        planPriceBefore: pricing.finalPrice,
+        planPriceAfter: pricing.finalPrice,
+        discount: 0,
+        months: 0,
+        renewsAt: null as string | null,
+      };
+    }
+
+    const months = couponMonths(coupon);
+    const { price, discount } = applyCouponDiscount(
+      pricing.finalPrice,
+      coupon.reward_type === "percent_off_yearly" ? coupon.discount_percent : 0,
+    );
+    // The term a buyer signing up today would end with — the same arithmetic
+    // completeStudioSignup does, so the preview shows the real renewal date.
+    const baseRenewsAt = new Date(
+      Date.now() + (data.billing === "yearly" ? 365 : 30) * 86400000,
+    ).toISOString();
+
+    return {
+      eligible: true as const,
+      reason: null,
+      planPriceBefore: pricing.finalPrice,
+      planPriceAfter: price,
+      discount,
+      months,
+      renewsAt: months > 0 ? addMonths(baseRenewsAt, months) : baseRenewsAt,
+    };
+  });
