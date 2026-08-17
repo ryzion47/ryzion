@@ -10,6 +10,11 @@ import {
   ImageIcon,
   ArrowLeft,
   FolderPlus,
+  Sparkles,
+  CheckCircle2,
+  Share2,
+  Copy,
+  Check,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,6 +30,7 @@ import {
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
+import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -57,6 +63,7 @@ export function GalleryPage() {
   const _requestUploadUrl = useServerFn(requestUploadUrl);
   const _finalizeUpload = useServerFn(finalizeUpload);
   const _processDerivatives = useServerFn(processDerivativesNow);
+  const _triggerFaceIndex = useServerFn(triggerAlbumFaceIndex);
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -64,7 +71,10 @@ export function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [activeAlbum, setActiveAlbum] = useState<Album | null>(null);
   const [modal, setModal] = useState(false);
+  const [shareModal, setShareModal] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [uploading, setUploading] = useState(0);
+  const [indexingAI, setIndexingAI] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refreshAlbums = async () => {
@@ -224,6 +234,29 @@ export function GalleryPage() {
     setAlbums((prev) => prev.filter((x) => x.id !== a.id));
   };
 
+  const onAIFaceScan = async () => {
+    if (!activeAlbum) return;
+    if (assets.length === 0) {
+      alert("Please upload some photos to this album before running AI Face Scan.");
+      return;
+    }
+    setIndexingAI(true);
+    try {
+      const res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id } });
+      alert(`✨ ${res.message}`);
+      await refreshAlbums();
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      if (msg.includes("Growth Plan") || msg.includes("exclusively available")) {
+        alert("✨ AI Face Scan is exclusive to the Growth Plan.\n\nUpgrade your workspace to Growth Plan in Studio -> Settings -> Plan & Billing to enable instant guest facial recognition.");
+      } else {
+        alert(`Face Scan notice: ${msg}`);
+      }
+    } finally {
+      setIndexingAI(false);
+    }
+  };
+
   return (
     <Layout
       activePath="/app/gallery"
@@ -250,6 +283,36 @@ export function GalleryPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {activeAlbum && (
+            <>
+              <button
+                onClick={() => setShareModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white/90 hover:bg-white/10 transition-colors shadow-sm"
+                title="Get shareable link for event guests to scan selfie and find their photos"
+              >
+                <Share2 className="h-3.5 w-3.5 text-white/70" />
+                Share Guest Link
+              </button>
+              <button
+                onClick={onAIFaceScan}
+                disabled={indexingAI || assets.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/20 hover:border-indigo-500/50 disabled:opacity-60 transition-colors shadow-sm"
+                title="Batch index faces on serverless GPU for instant guest selfie matching"
+              >
+                {indexingAI ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                    Scanning Faces…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                    AI Face Scan
+                  </>
+                )}
+              </button>
+            </>
+          )}
           {!activeAlbum && (
             <button
               onClick={() => setModal(true)}
@@ -417,6 +480,83 @@ export function GalleryPage() {
             setModal(false);
           }}
         />
+      )}
+
+      {shareModal && activeAlbum && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d16] p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
+                  <Share2 className="h-4 w-4" />
+                </div>
+                <h3 className="text-base font-semibold text-white">Guest Face Scan Link</h3>
+              </div>
+              <button
+                onClick={() => setShareModal(false)}
+                className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-white/60 mb-4 leading-relaxed">
+              Share this link with event guests. When guests open this link, they will see the event banner and take a quick selfie to unlock <strong className="text-white">only their photos</strong>.
+            </p>
+
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 mb-4 flex items-center gap-3">
+              <div
+                className={`w-12 h-12 rounded-xl bg-gradient-to-br ${activeAlbum.cover_tint || "from-rose-300 via-fuchsia-300 to-violet-400"} flex-shrink-0 flex items-center justify-center text-black/80 font-bold text-sm shadow-sm`}
+              >
+                📸
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-sm text-white truncate">{activeAlbum.name}</div>
+                <div className="text-[11px] text-white/40">{assets.length} photos in this folder</div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] uppercase tracking-wider text-white/40 font-mono">Public Guest URL (No Login Required)</div>
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  value={`${typeof window !== "undefined" ? window.location.origin : ""}/events/gallery/${activeAlbum.id}`}
+                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs text-white/90 font-mono select-all focus:outline-none focus:border-indigo-500"
+                />
+                <button
+                  onClick={() => {
+                    const url = `${window.location.origin}/events/gallery/${activeAlbum.id}`;
+                    navigator.clipboard.writeText(url);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-white/90 transition-all flex-shrink-0 cursor-pointer"
+                >
+                  {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedLink ? "Copied!" : "Copy Link"}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <a
+                href={`/events/gallery/${activeAlbum.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white hover:bg-white/10 cursor-pointer"
+              >
+                Open in New Tab
+              </a>
+              <button
+                onClick={() => setShareModal(false)}
+                className="rounded-xl bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-medium text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </Layout>
   );

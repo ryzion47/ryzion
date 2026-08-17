@@ -8,6 +8,7 @@ describe("Ryzion Centralized Permission System (V3)", () => {
     expect(creator.canUseWebsiteBuilder).toBe(false);
     expect(creator.canUseInvitations).toBe(false);
     expect(creator.canUseGallery).toBe(false);
+    expect(creator.canUseAIFaceScan).toBe(false);
     expect(creator.canUseFinance).toBe(true);
     expect(creator.canUsePayroll).toBe(false);
     expect(creator.canUseAttendance).toBe(false);
@@ -27,6 +28,7 @@ describe("Ryzion Centralized Permission System (V3)", () => {
     expect(studio.canUseWebsiteBuilder).toBe(true);
     expect(studio.canUseInvitations).toBe(true);
     expect(studio.canUseGallery).toBe(true);
+    expect(studio.canUseAIFaceScan).toBe(false);
     expect(studio.canUseFinance).toBe(true);
     expect(studio.canUsePayroll).toBe(false);
     expect(studio.canUseAttendance).toBe(false);
@@ -44,6 +46,7 @@ describe("Ryzion Centralized Permission System (V3)", () => {
     expect(growth.canUseWebsiteBuilder).toBe(true);
     expect(growth.canUseInvitations).toBe(true);
     expect(growth.canUseGallery).toBe(true);
+    expect(growth.canUseAIFaceScan).toBe(true);
     expect(growth.canUseFinance).toBe(true);
     expect(growth.canUsePayroll).toBe(true);
     expect(growth.canUseAttendance).toBe(true);
@@ -56,6 +59,7 @@ describe("Ryzion Centralized Permission System (V3)", () => {
   it("should return correct capabilities for Enterprise plan", () => {
     const enterprise = getPermissionsForPlan("enterprise");
     expect(enterprise.canUseCRM).toBe(true);
+    expect(enterprise.canUseAIFaceScan).toBe(true);
     expect(enterprise.canUsePayroll).toBe(true);
     expect(enterprise.maxTeamMembers).toBe(99999);
     expect(enterprise.maxOrganizations).toBe(99999);

@@ -6,6 +6,7 @@ export interface UserPermissions {
   canUseWebsiteBuilder: boolean;
   canUseInvitations: boolean;
   canUseGallery: boolean;
+  canUseAIFaceScan: boolean;
   canUseClientPortal: boolean;
   canUseStaffPortal: boolean;
   canUseFinance: boolean;
@@ -41,6 +42,7 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
     plan === "GROWTH" ||
     plan === "ENTERPRISE";
   const canUseGallery = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
+  const canUseAIFaceScan = plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseClientPortal = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseStaffPortal = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseFinance =
@@ -78,6 +80,7 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
     canUseWebsiteBuilder,
     canUseInvitations,
     canUseGallery,
+    canUseAIFaceScan,
     canUseClientPortal,
     canUseStaffPortal,
     canUseFinance,
@@ -233,6 +236,9 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
         canUsePayroll: false,
         canUseAttendance: false,
         canUseAutomation: false,
+        // Was omitted when the field was added — undefined read as falsy so the deny still
+        // held at runtime, but it broke the type (the whole file failed tsc). Explicit now.
+        canUseAIFaceScan: false,
         canUseAPI: false,
         canUseStorage: false,
         maxOrganizations: 0,
