@@ -1059,6 +1059,72 @@ export const checkSignupEmailAvailable = createServerFn({ method: "POST" })
     return { allowed: true, available: !isClaimedProfile(profile) };
   });
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * What a typed signup code is worth, decided entirely on the server.
+ *
+ * One code field, THREE resolvers, tried in order: a promotions-table coupon (resolved by
+ * resolvePromotion before this is called, and passed in as `couponApplied`), then a
+ * superadmin-issued influencer coupon, then a user's referral code. Each applies to the PLAN
+ * price only — extra storage is added by the caller AFTER this returns, at full price, and is
+ * never reduced by any of them.
+ *
+ * This is the QUOTE side. It deliberately does not consume one of an influencer coupon's
+ * limited redemptions: an abandoned checkout must not burn a slot out of "first 100
+ * customers". completeStudioSignup redeems for real, after the payment signature verifies.
+ *
+ * Shared by createStudioSignupOrder (what the customer is charged) and previewSignupCode
+ * (what the form shows them beforehand), so a quoted discount and a charged one cannot drift.
+ */
+async function resolveSignupCode(
+  admin: any,
+  args: {
+    code: string | undefined;
+    billing: string;
+    planPayable: number;
+    couponApplied: boolean;
+    userId: string;
+  },
+) {
+  let planPrice = args.planPayable;
+  let referralDiscount = 0;
+  let referralApplied = false;
+
+  const { quoteInfluencerCoupon } = await import("./influencer-coupon.functions");
+  const influencerQuote =
+    args.code && !args.couponApplied
+      ? await quoteInfluencerCoupon(admin, {
+          code: args.code,
+          billing: args.billing,
+          planPayable: args.planPayable,
+        })
+      : null;
+  if (influencerQuote?.applied) {
+    planPrice = influencerQuote.planPrice;
+  }
+
+  // A code that IS an influencer coupon but is exhausted, expired or monthly-only stops
+  // here rather than falling through — it is not somebody's referral code.
+  const isInfluencerCode = !!influencerQuote?.couponId;
+
+  // Referral code — only if the code was neither kind of coupon. A valid one, owned by
+  // someone other than this new user, gives the referee 20% off.
+  if (args.code && !args.couponApplied && !isInfluencerCode) {
+    const { resolveReferralCode } = await import("./referral.functions");
+    const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
+    const ref = await resolveReferralCode(admin, args.code);
+    if (ref && !isSelfReferral(ref.referrerId, args.userId)) {
+      const discounted = applyRefereeDiscount(args.planPayable);
+      referralDiscount = discounted.discount;
+      planPrice = discounted.price;
+      referralApplied = referralDiscount > 0;
+    }
+  }
+
+  return { planPrice, referralDiscount, referralApplied, influencerQuote };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 const CreateStudioOrderInput = z.object({
   plan: z.enum(["CREATOR", "STUDIO"]),
   billing: z.enum(["monthly", "yearly"]),
@@ -1122,24 +1188,19 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     // Whether the typed code actually matched an active coupon — the UI shows "applied" vs
     // "invalid/expired". A non-matching code silently yields no discount.
     const couponApplied = !!data.couponCode && pricing.promotionApplied?.type === "coupon";
-    let amount = pricing.finalPrice;
-    let referralDiscount = 0;
-    let referralApplied = false;
 
-    // One code field, two resolvers. If the code was NOT a coupon, try it as a referral code:
-    // a valid one, owned by someone other than this new user, gives the referee 20% off. The
-    // discount is server-computed; attribution/conversion happen at completeStudioSignup.
-    if (data.couponCode && !couponApplied) {
-      const { resolveReferralCode } = await import("./referral.functions");
-      const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
-      const ref = await resolveReferralCode(supabaseAdmin, data.couponCode);
-      if (ref && !isSelfReferral(ref.referrerId, context.userId)) {
-        const discounted = applyRefereeDiscount(pricing.finalPrice);
-        referralDiscount = discounted.discount;
-        amount = discounted.price;
-        referralApplied = referralDiscount > 0;
-      }
-    }
+    // One helper decides what the typed code is worth, and BOTH the preview the signup form
+    // shows and the order this function charges go through it — so the two can never
+    // disagree about the discount.
+    const codeOutcome = await resolveSignupCode(supabaseAdmin, {
+      code: data.couponCode,
+      billing: billingPeriod,
+      planPayable: pricing.finalPrice,
+      couponApplied,
+      userId: context.userId,
+    });
+    let amount = codeOutcome.planPrice;
+    const { referralDiscount, referralApplied, influencerQuote } = codeOutcome;
 
     // Resolve extra storage price
     if (data.storage) {
@@ -1201,7 +1262,88 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
       couponDiscount: couponApplied ? Math.max(0, pricing.originalPrice - pricing.finalPrice) : 0,
       referralApplied,
       referralDiscount,
-      codeApplied: couponApplied || referralApplied,
+      // Influencer coupon. `influencerMonths` is the free time a months_free code will grant
+      // at completion — it changes nothing about today's total, so the UI shows it as a
+      // benefit rather than a discount. `influencerReason` says why a known code was refused
+      // ("cap_reached", "expired", "yearly_only") so the form can explain itself.
+      influencerApplied: !!influencerQuote?.applied,
+      influencerDiscount: influencerQuote?.discount ?? 0,
+      influencerMonths: influencerQuote?.months ?? 0,
+      influencerLabel: influencerQuote?.label ?? null,
+      influencerReason: influencerQuote?.reason ?? null,
+      codeApplied: couponApplied || referralApplied || !!influencerQuote?.applied,
+    };
+  });
+
+/**
+ * "Is my code any good?" — priced by the server, without creating an order.
+ *
+ * Authenticated on purpose, with the same middleware createStudioSignupOrder uses. By the
+ * time a visitor can apply a code they have already proved control of their email and are
+ * signed in, so gating this keeps it from becoming an anonymous oracle for discovering which
+ * influencer codes exist and what they are worth. It consumes no redemption and creates
+ * nothing; it just runs the same resolveSignupCode the charge runs.
+ */
+export const previewSignupCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuthAllowExpired])
+  .validator((d: unknown) =>
+    z
+      .object({
+        plan: z.enum(["CREATOR", "STUDIO"]),
+        billing: z.enum(["monthly", "yearly"]),
+        code: z.string().trim().min(1).max(64),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const planId = data.plan.toLowerCase();
+
+    const { resolvePromotion } = await import("./promotion");
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(
+      planId,
+      data.billing,
+      { couponCode: data.code },
+      offerActive,
+      promotions,
+    );
+    const couponApplied = pricing.promotionApplied?.type === "coupon";
+
+    const outcome = await resolveSignupCode(supabaseAdmin, {
+      code: data.code,
+      billing: data.billing,
+      planPayable: pricing.finalPrice,
+      couponApplied,
+      userId: context.userId,
+    });
+
+    const couponDiscount = couponApplied
+      ? Math.max(0, pricing.originalPrice - pricing.finalPrice)
+      : 0;
+    const applied = couponApplied || outcome.referralApplied || !!outcome.influencerQuote?.applied;
+
+    return {
+      applied,
+      // The plan price after the code. Storage is quoted separately and never discounted.
+      planPrice: outcome.planPrice,
+      discount:
+        couponDiscount + outcome.referralDiscount + (outcome.influencerQuote?.discount ?? 0),
+      // Free months a months_free influencer coupon will grant at completion. Costs nothing
+      // today, so it is shown as a benefit rather than a discount.
+      months: outcome.influencerQuote?.months ?? 0,
+      kind: couponApplied
+        ? ("coupon" as const)
+        : outcome.influencerQuote?.applied
+          ? ("influencer" as const)
+          : outcome.referralApplied
+            ? ("referral" as const)
+            : null,
+      label: outcome.influencerQuote?.label ?? null,
+      // Why a KNOWN influencer coupon was refused — "cap_reached", "expired", "yearly_only",
+      // "inactive". Null for a code that simply isn't one.
+      reason: outcome.influencerQuote?.reason ?? null,
     };
   });
 
@@ -1405,7 +1547,45 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     // was created with (so the recorded amount matches the charge), attribute the signup, and
     // convert it if this was a qualifying annual purchase. All server-authoritative.
     let planPrice = pricing.finalPrice;
-    if (signupData.couponCode && !couponApplied) {
+
+    // Influencer coupon — the authoritative redemption. `redeem_influencer_coupon()` re-runs
+    // every rule (active, window, yearly-only, cap) and claims a capacity slot in a single
+    // conditional UPDATE, so the discount and the free months come from what the DATABASE
+    // authorised, never from the quote the browser was shown. It is idempotent per buyer, so
+    // a retried completion cannot consume a second slot or grant a second set of months.
+    const {
+      resolveInfluencerCoupon,
+      redeemInfluencerCoupon,
+      extendRenewalByMonths,
+      logCouponMonthsGrant,
+    } = await import("./influencer-coupon.functions");
+    const influencerCoupon =
+      signupData.couponCode && !couponApplied
+        ? await resolveInfluencerCoupon(supabaseAdmin, signupData.couponCode)
+        : null;
+    let couponMonthsGranted = 0;
+    if (influencerCoupon) {
+      const { applyCouponDiscount } = await import("./influencer-coupon");
+      const redemption = await redeemInfluencerCoupon(supabaseAdmin, {
+        code: influencerCoupon.code,
+        userId: context.userId,
+        orgId: org.id,
+        plan: planId,
+        billing: billingPeriod,
+        // Pre-discount plan price: the DB derives both what was saved and what was charged
+        // from this one number. Storage is added after, at full price.
+        planAmount: pricing.finalPrice,
+      });
+      if (redemption.redeemed) {
+        couponMonthsGranted = redemption.months;
+        if (redemption.discountPercent > 0) {
+          planPrice = applyCouponDiscount(pricing.finalPrice, redemption.discountPercent).price;
+        }
+      }
+    }
+
+    // Referral code — only if the code was neither kind of coupon.
+    if (signupData.couponCode && !couponApplied && !influencerCoupon) {
       const { resolveReferralCode, attributeReferral, convertReferral } =
         await import("./referral.functions");
       const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
@@ -1429,14 +1609,22 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     }
     const amount = planPrice + storagePrice;
 
+    // The term the customer paid for, and then the term they actually get. A months_free
+    // influencer coupon is applied HERE, to renews_at, so the free time exists from the
+    // moment the subscription does — no worker, no waiting. It moves the renewal date only:
+    // storage_gb is set from the storage they bought, at full price, and is untouched by any
+    // coupon.
+    const baseRenewsAt = new Date(
+      Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
+    ).toISOString();
+    const renewsAt = extendRenewalByMonths(baseRenewsAt, couponMonthsGranted);
+
     // Create Subscription record (defensive against pre-migration schema)
     const fullSub = {
       studio_id: org.id,
       plan: signupData.plan.toUpperCase(),
       status: "Active",
-      renews_at: new Date(
-        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
-      ).toISOString(),
+      renews_at: renewsAt,
       amount: amount,
       original_price: amount,
       final_price: amount,
@@ -1471,6 +1659,21 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     if (!subInsert.error && pricing.founderStatus && pricing.promotionApplied?.slug) {
       const { bumpFounderClaim } = await import("./promotion.server");
       await bumpFounderClaim(pricing.promotionApplied.slug);
+    }
+
+    // Audit the free months in referral_rewards_log, so every extension of a subscription —
+    // referral reward, clawback, or coupon — lands in one trail. The redemption row is the
+    // coupon's own ledger; this is the subscription-side record. Written only once the
+    // subscription actually exists, and never fatal.
+    if (!subInsert.error && couponMonthsGranted > 0) {
+      await logCouponMonthsGrant(supabaseAdmin, {
+        userId: context.userId,
+        orgId: org.id,
+        plan: signupData.plan.toUpperCase(),
+        months: couponMonthsGranted,
+        oldRenewsAt: baseRenewsAt,
+        newRenewsAt: renewsAt,
+      });
     }
 
     // 10. Log signup audit events

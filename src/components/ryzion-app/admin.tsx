@@ -23,6 +23,11 @@ import {
   adminListInvitationAccounts,
   adminGrantInvitationAccess,
   adminCreateInvitationUser,
+  adminListReferrals,
+  adminListInfluencerCoupons,
+  adminCreateInfluencerCoupon,
+  adminUpdateInfluencerCoupon,
+  adminPreviewInfluencerCoupon,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
@@ -77,6 +82,10 @@ import {
   ChevronRight,
   UserCheck,
   Heart,
+  Gift,
+  Link2,
+  MousePointerClick,
+  Copy,
 } from "lucide-react";
 
 /* ───────────────────────────────────────────────────────────── Types & Constants */
@@ -299,6 +308,12 @@ export function AdminPanel() {
   const updateStoragePackFn = useServerFn(adminUpdateStoragePack);
   const updatePricingCMSFn = useServerFn(adminUpdatePricingCMS);
 
+  const fetchReferralsFn = useServerFn(adminListReferrals);
+  const fetchCouponsFn = useServerFn(adminListInfluencerCoupons);
+  const createCouponFn = useServerFn(adminCreateInfluencerCoupon);
+  const updateCouponFn = useServerFn(adminUpdateInfluencerCoupon);
+  const previewCouponFn = useServerFn(adminPreviewInfluencerCoupon);
+
   const loadInvitationAccounts = async () => {
     setLoadingInvitations(true);
     try {
@@ -420,9 +435,39 @@ export function AdminPanel() {
     cms: {},
   });
   const [commerceSubTab, setCommerceSubTab] = useState<
-    "hero" | "offer" | "couples" | "subscriptions" | "storage" | "addons" | "faqs"
+    | "hero"
+    | "offer"
+    | "couples"
+    | "subscriptions"
+    | "storage"
+    | "addons"
+    | "faqs"
+    | "referrals"
+    | "coupons"
   >("offer");
   const [loadingPricing, setLoadingPricing] = useState(false);
+
+  // Growth: the referral dashboard and the influencer coupons. Loaded separately from the
+  // pricing CMS because both are read-heavy joins that the pricing panels never need.
+  const [referralData, setReferralData] = useState<any>(null);
+  const [coupons, setCoupons] = useState<any[]>([]);
+  const [loadingGrowth, setLoadingGrowth] = useState(false);
+  const [expandedCoupon, setExpandedCoupon] = useState<string | null>(null);
+  // Dry-run state, keyed by coupon id: what a buyer on the chosen plan would get. Writes
+  // nothing — see adminPreviewInfluencerCoupon.
+  const [couponTest, setCouponTest] = useState<
+    Record<string, { plan: "creator" | "studio"; billing: "monthly" | "yearly"; result?: any }>
+  >({});
+  const [newCoupon, setNewCoupon] = useState({
+    code: "",
+    label: "",
+    influencerHandle: "",
+    rewardType: "percent_off_yearly" as "months_free" | "percent_off_yearly",
+    rewardMonths: 2,
+    discountPercent: 20,
+    maxRedemptions: 100,
+    capped: true,
+  });
 
   const loadPricing = async () => {
     setLoadingPricing(true);
@@ -433,6 +478,19 @@ export function AdminPanel() {
       console.error("Failed to load pricing data:", err);
     } finally {
       setLoadingPricing(false);
+    }
+  };
+
+  const loadGrowth = async () => {
+    setLoadingGrowth(true);
+    try {
+      const [refs, cps] = await Promise.all([fetchReferralsFn(), fetchCouponsFn()]);
+      setReferralData(refs);
+      setCoupons(cps);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to load referral data");
+    } finally {
+      setLoadingGrowth(false);
     }
   };
 
@@ -454,6 +512,16 @@ export function AdminPanel() {
   useEffect(() => {
     loadData();
   }, []);
+
+  // The growth panels join across referrals, codes, coupons, redemptions and profiles, so
+  // they load the first time one is actually opened rather than on every admin page load.
+  useEffect(() => {
+    if (tab !== "commerce") return;
+    if (commerceSubTab !== "referrals" && commerceSubTab !== "coupons") return;
+    if (referralData || loadingGrowth) return;
+    loadGrowth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, commerceSubTab]);
 
   const [savingModules, setSavingModules] = useState(false);
 
@@ -1224,6 +1292,16 @@ export function AdminPanel() {
                     desc: "Seats, custom domains & branding",
                   },
                   { id: "faqs", label: "Pricing FAQs", desc: "Friction-busting Q&A items" },
+                  {
+                    id: "referrals",
+                    label: "Referral Program",
+                    desc: "Who earned, who's pending",
+                  },
+                  {
+                    id: "coupons",
+                    label: "Influencer Coupons",
+                    desc: "Shareable codes, caps & clicks",
+                  },
                 ].map((item) => {
                   const active = commerceSubTab === item.id;
                   return (
@@ -2160,6 +2238,690 @@ export function AdminPanel() {
                       );
                     })()}
                   </Card>
+                )}
+
+                {/* 8. Referral Program — read-only dashboard over every referral */}
+                {commerceSubTab === "referrals" && (
+                  <Card className="space-y-6">
+                    <div className="flex items-start justify-between gap-4 flex-wrap">
+                      <div>
+                        <h3 className="text-sm font-bold text-white mb-1 flex items-center gap-2">
+                          <Gift className="h-4 w-4 text-purple-400" /> Referral Program
+                        </h3>
+                        <p className="text-[11px] text-white/50">
+                          Every referral in the system. Rewards are granted by the daily worker
+                          after a 7-day hold, and only to referrers who are active paying customers.
+                        </p>
+                      </div>
+                      <Btn onClick={loadGrowth} variant="ghost" disabled={loadingGrowth}>
+                        <RefreshCw className={`h-3 w-3 ${loadingGrowth ? "animate-spin" : ""}`} />
+                        Refresh
+                      </Btn>
+                    </div>
+
+                    {!referralData ? (
+                      <p className="text-xs text-white/40 py-8 text-center">
+                        {loadingGrowth ? "Loading referrals…" : "No referral data."}
+                      </p>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                          {[
+                            {
+                              label: "Total referrals",
+                              value: referralData.summary.total,
+                              tone: "text-white",
+                            },
+                            {
+                              label: "Rewarded",
+                              value: referralData.summary.rewarded,
+                              tone: "text-emerald-300",
+                            },
+                            {
+                              label: "Pending",
+                              value:
+                                referralData.summary.pendingTrial + referralData.summary.converted,
+                              tone: "text-amber-300",
+                            },
+                            {
+                              label: "Months granted",
+                              value: referralData.summary.monthsGranted,
+                              tone: "text-purple-300",
+                            },
+                            {
+                              label: "Months pending",
+                              value: referralData.summary.monthsPending,
+                              tone: "text-white/70",
+                            },
+                          ].map((s) => (
+                            <div
+                              key={s.label}
+                              className="p-3 rounded-2xl bg-white/5 border border-white/10"
+                            >
+                              <span className="text-[10px] text-white/40 block uppercase tracking-wider">
+                                {s.label}
+                              </span>
+                              <span className={`text-xl font-bold ${s.tone}`}>{s.value}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest block mb-2">
+                            Referrals
+                          </span>
+                          <div className="overflow-x-auto rounded-2xl border border-white/10">
+                            <table className="w-full text-xs text-left">
+                              <thead className="bg-white/5 text-white/40 text-[10px] uppercase tracking-wider">
+                                <tr>
+                                  <th className="p-3 font-semibold">Referrer</th>
+                                  <th className="p-3 font-semibold">Referee</th>
+                                  <th className="p-3 font-semibold">Plan</th>
+                                  <th className="p-3 font-semibold">Paid</th>
+                                  <th className="p-3 font-semibold">Months</th>
+                                  <th className="p-3 font-semibold">Status</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/5">
+                                {referralData.rows.length === 0 && (
+                                  <tr>
+                                    <td colSpan={6} className="p-6 text-center text-white/40">
+                                      No referrals yet.
+                                    </td>
+                                  </tr>
+                                )}
+                                {referralData.rows.map((r: any) => (
+                                  <tr key={r.id} className="hover:bg-white/[0.02]">
+                                    <td className="p-3 text-white/80">
+                                      {r.referrerEmail ?? "—"}
+                                      {r.referrerCode && (
+                                        <span className="block text-[10px] text-white/30 font-mono">
+                                          {r.referrerCode}
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="p-3 text-white/60">{r.refereeEmail ?? "—"}</td>
+                                    <td className="p-3 text-white/60 uppercase">
+                                      {r.refereePlan ?? "—"}
+                                      <span className="text-white/30 lowercase">
+                                        {r.refereeBilling ? ` · ${r.refereeBilling}` : ""}
+                                      </span>
+                                    </td>
+                                    <td className="p-3 text-white/60">
+                                      {r.refereePaidAmount > 0 ? inr(r.refereePaidAmount) : "—"}
+                                    </td>
+                                    <td className="p-3 font-semibold text-white/80">
+                                      {r.months || "—"}
+                                    </td>
+                                    <td className="p-3">
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                          r.status === "rewarded"
+                                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                                            : r.status === "converted"
+                                              ? "bg-sky-500/20 text-sky-300 border-sky-500/30"
+                                              : r.status === "void"
+                                                ? "bg-rose-500/20 text-rose-300 border-rose-500/30"
+                                                : "bg-white/10 text-white/50 border-white/10"
+                                        }`}
+                                      >
+                                        {r.status}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest block mb-2">
+                            Code funnel
+                          </span>
+                          <div className="overflow-x-auto rounded-2xl border border-white/10">
+                            <table className="w-full text-xs text-left">
+                              <thead className="bg-white/5 text-white/40 text-[10px] uppercase tracking-wider">
+                                <tr>
+                                  <th className="p-3 font-semibold">Code</th>
+                                  <th className="p-3 font-semibold">Owner</th>
+                                  <th className="p-3 font-semibold">Clicks</th>
+                                  <th className="p-3 font-semibold">Signups</th>
+                                  <th className="p-3 font-semibold">Conversions</th>
+                                  <th className="p-3 font-semibold">Months earned</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/5">
+                                {referralData.codes.length === 0 && (
+                                  <tr>
+                                    <td colSpan={6} className="p-6 text-center text-white/40">
+                                      No codes issued yet.
+                                    </td>
+                                  </tr>
+                                )}
+                                {referralData.codes.map((c: any) => (
+                                  <tr key={c.code} className="hover:bg-white/[0.02]">
+                                    <td className="p-3 font-mono text-purple-300">{c.code}</td>
+                                    <td className="p-3 text-white/60">{c.ownerEmail ?? "—"}</td>
+                                    <td className="p-3 text-white/60">{c.clicks}</td>
+                                    <td className="p-3 text-white/60">{c.signups}</td>
+                                    <td className="p-3 text-white/80 font-semibold">
+                                      {c.conversions}
+                                    </td>
+                                    <td className="p-3 text-emerald-300 font-semibold">
+                                      {c.monthsEarned}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </Card>
+                )}
+
+                {/* 9. Influencer Coupons — mint, cap, pause, and watch the clicks */}
+                {commerceSubTab === "coupons" && (
+                  <div className="space-y-6">
+                    <Card className="space-y-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-white mb-1 flex items-center gap-2">
+                          <Ticket className="h-4 w-4 text-amber-400" /> Create an influencer coupon
+                        </h3>
+                        <p className="text-[11px] text-white/50">
+                          The code becomes a shareable link. Both rewards apply to the PLAN only —
+                          extra storage is always charged at full price.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div>
+                          <label className="text-[10px] text-white/40 block mb-1">
+                            Campaign label
+                          </label>
+                          <input
+                            value={newCoupon.label}
+                            onChange={(e) => setNewCoupon({ ...newCoupon, label: e.target.value })}
+                            placeholder="Anjali Photography — Jan reel"
+                            className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-white/40 block mb-1">
+                            Instagram handle (optional — brands the code)
+                          </label>
+                          <input
+                            value={newCoupon.influencerHandle}
+                            onChange={(e) =>
+                              setNewCoupon({ ...newCoupon, influencerHandle: e.target.value })
+                            }
+                            placeholder="anjaliphoto"
+                            className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-white/40 block mb-1">
+                            Custom code (optional — generated if blank)
+                          </label>
+                          <input
+                            value={newCoupon.code}
+                            onChange={(e) =>
+                              setNewCoupon({ ...newCoupon, code: e.target.value.toUpperCase() })
+                            }
+                            placeholder="ANJALI-4KQ7M2"
+                            className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-white/40 block mb-1">Reward</label>
+                          <select
+                            value={newCoupon.rewardType}
+                            onChange={(e) =>
+                              setNewCoupon({
+                                ...newCoupon,
+                                rewardType: e.target.value as typeof newCoupon.rewardType,
+                              })
+                            }
+                            className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                          >
+                            <option value="percent_off_yearly">
+                              % off the yearly plan (checkout discount)
+                            </option>
+                            <option value="months_free">
+                              Free months (extends the subscription)
+                            </option>
+                          </select>
+                        </div>
+                        {newCoupon.rewardType === "months_free" ? (
+                          <div>
+                            <label className="text-[10px] text-white/40 block mb-1">
+                              Free months (1–12)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={12}
+                              value={newCoupon.rewardMonths}
+                              onChange={(e) =>
+                                setNewCoupon({
+                                  ...newCoupon,
+                                  rewardMonths: parseInt(e.target.value, 10) || 1,
+                                })
+                              }
+                              className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                            />
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="text-[10px] text-white/40 block mb-1">
+                              Discount % (yearly only)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              value={newCoupon.discountPercent}
+                              onChange={(e) =>
+                                setNewCoupon({
+                                  ...newCoupon,
+                                  discountPercent: parseInt(e.target.value, 10) || 1,
+                                })
+                              }
+                              className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                            />
+                          </div>
+                        )}
+                        <div>
+                          <label className="text-[10px] text-white/40 block mb-1">
+                            Redemption cap
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={1}
+                              disabled={!newCoupon.capped}
+                              value={newCoupon.maxRedemptions}
+                              onChange={(e) =>
+                                setNewCoupon({
+                                  ...newCoupon,
+                                  maxRedemptions: parseInt(e.target.value, 10) || 1,
+                                })
+                              }
+                              className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white disabled:opacity-40"
+                            />
+                            <label className="flex items-center gap-1.5 text-[10px] text-white/50 whitespace-nowrap">
+                              <input
+                                type="checkbox"
+                                checked={!newCoupon.capped}
+                                onChange={(e) =>
+                                  setNewCoupon({ ...newCoupon, capped: !e.target.checked })
+                                }
+                              />
+                              Unlimited
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+
+                      <Btn
+                        variant="primary"
+                        disabled={!newCoupon.label.trim() || loadingGrowth}
+                        onClick={async () => {
+                          try {
+                            const res = await createCouponFn({
+                              data: {
+                                code: newCoupon.code.trim() || undefined,
+                                label: newCoupon.label.trim(),
+                                influencerHandle: newCoupon.influencerHandle.trim() || undefined,
+                                rewardType: newCoupon.rewardType,
+                                rewardMonths:
+                                  newCoupon.rewardType === "months_free"
+                                    ? newCoupon.rewardMonths
+                                    : undefined,
+                                discountPercent:
+                                  newCoupon.rewardType === "percent_off_yearly"
+                                    ? newCoupon.discountPercent
+                                    : undefined,
+                                maxRedemptions: newCoupon.capped ? newCoupon.maxRedemptions : null,
+                              },
+                            });
+                            toast.success(`Coupon ${res.code} created`);
+                            setNewCoupon({
+                              ...newCoupon,
+                              code: "",
+                              label: "",
+                              influencerHandle: "",
+                            });
+                            loadGrowth();
+                          } catch (err: any) {
+                            toast.error(err.message || "Could not create the coupon");
+                          }
+                        }}
+                      >
+                        <Plus className="h-3 w-3" /> Create coupon
+                      </Btn>
+                    </Card>
+
+                    <Card className="space-y-4">
+                      <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                          <Link2 className="h-4 w-4 text-sky-400" /> Live coupons
+                        </h3>
+                        <Btn onClick={loadGrowth} variant="ghost" disabled={loadingGrowth}>
+                          <RefreshCw className={`h-3 w-3 ${loadingGrowth ? "animate-spin" : ""}`} />
+                          Refresh
+                        </Btn>
+                      </div>
+
+                      {coupons.length === 0 ? (
+                        <p className="text-xs text-white/40 py-8 text-center">
+                          {loadingGrowth ? "Loading coupons…" : "No influencer coupons yet."}
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {coupons.map((c: any) => {
+                            const shareUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/r/${c.code}`;
+                            const open = expandedCoupon === c.id;
+                            return (
+                              <div
+                                key={c.id}
+                                className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3"
+                              >
+                                <div className="flex items-start justify-between gap-4 flex-wrap">
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-mono text-sm font-bold text-amber-300">
+                                        {c.code}
+                                      </span>
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                          c.isActive
+                                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                                            : "bg-white/10 text-white/40 border-white/10"
+                                        }`}
+                                      >
+                                        {c.isActive ? "active" : "paused"}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                        {c.rewardSummary}
+                                      </span>
+                                      {c.remaining === 0 && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                          cap reached
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-[11px] text-white/50 block mt-1">
+                                      {c.label}
+                                      {c.influencerHandle ? ` · @${c.influencerHandle}` : ""}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Btn
+                                      variant="ghost"
+                                      title="Copy the shareable link"
+                                      onClick={() => {
+                                        navigator.clipboard?.writeText(shareUrl);
+                                        toast.success("Link copied");
+                                      }}
+                                    >
+                                      <Copy className="h-3 w-3" /> Copy link
+                                    </Btn>
+                                    <Btn
+                                      variant={c.isActive ? "amber" : "primary"}
+                                      onClick={async () => {
+                                        try {
+                                          await updateCouponFn({
+                                            data: { id: c.id, isActive: !c.isActive },
+                                          });
+                                          toast.success(
+                                            c.isActive ? "Coupon paused" : "Coupon resumed",
+                                          );
+                                          loadGrowth();
+                                        } catch (err: any) {
+                                          toast.error(err.message);
+                                        }
+                                      }}
+                                    >
+                                      {c.isActive ? (
+                                        <>
+                                          <Pause className="h-3 w-3" /> Pause
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Play className="h-3 w-3" /> Resume
+                                        </>
+                                      )}
+                                    </Btn>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 text-[10px] text-white/40 font-mono break-all">
+                                  <Link2 className="h-3 w-3 shrink-0" /> {shareUrl}
+                                </div>
+
+                                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                                  {[
+                                    {
+                                      label: "Clicks",
+                                      value: c.clicks,
+                                      icon: <MousePointerClick className="h-3 w-3" />,
+                                    },
+                                    {
+                                      label: "Redeemed",
+                                      value:
+                                        c.maxRedemptions == null
+                                          ? `${c.currentRedemptions}`
+                                          : `${c.currentRedemptions} / ${c.maxRedemptions}`,
+                                      icon: <Ticket className="h-3 w-3" />,
+                                    },
+                                    {
+                                      label: "Remaining",
+                                      value: c.remaining == null ? "∞" : c.remaining,
+                                      icon: null,
+                                    },
+                                    {
+                                      label: "Revenue",
+                                      value: inr(c.revenue),
+                                      icon: <DollarSign className="h-3 w-3" />,
+                                    },
+                                    {
+                                      label:
+                                        c.rewardType === "months_free"
+                                          ? "Months granted"
+                                          : "Conversion",
+                                      value:
+                                        c.rewardType === "months_free"
+                                          ? c.monthsGranted
+                                          : c.conversionRate == null
+                                            ? "—"
+                                            : `${Math.round(c.conversionRate * 100)}%`,
+                                      icon: null,
+                                    },
+                                  ].map((s) => (
+                                    <div
+                                      key={s.label}
+                                      className="p-2 rounded-xl bg-white/5 border border-white/10"
+                                    >
+                                      <span className="text-[10px] text-white/40 flex items-center gap-1">
+                                        {s.icon}
+                                        {s.label}
+                                      </span>
+                                      <span className="font-bold text-white">{s.value}</span>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {/* Dry run. Consumes no slot and writes nothing, so it is
+                                    safe against a live campaign. */}
+                                {(() => {
+                                  const t = couponTest[c.id] ?? {
+                                    plan: "studio" as const,
+                                    billing: "yearly" as const,
+                                  };
+                                  const set = (patch: any) =>
+                                    setCouponTest((s) => ({
+                                      ...s,
+                                      [c.id]: { ...t, ...patch },
+                                    }));
+                                  return (
+                                    <div className="rounded-xl border border-white/10 bg-black/20 p-3 space-y-2">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-[10px] font-bold text-white/40 uppercase tracking-wider">
+                                          Test as a buyer
+                                        </span>
+                                        <select
+                                          value={t.plan}
+                                          onChange={(e) =>
+                                            set({ plan: e.target.value, result: undefined })
+                                          }
+                                          className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-[11px] text-white"
+                                        >
+                                          <option value="creator">Creator</option>
+                                          <option value="studio">Studio</option>
+                                        </select>
+                                        <select
+                                          value={t.billing}
+                                          onChange={(e) =>
+                                            set({ billing: e.target.value, result: undefined })
+                                          }
+                                          className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 text-[11px] text-white"
+                                        >
+                                          <option value="yearly">Yearly</option>
+                                          <option value="monthly">Monthly</option>
+                                        </select>
+                                        <Btn
+                                          variant="ghost"
+                                          onClick={async () => {
+                                            try {
+                                              const res = await previewCouponFn({
+                                                data: {
+                                                  couponId: c.id,
+                                                  plan: t.plan,
+                                                  billing: t.billing,
+                                                },
+                                              });
+                                              set({ result: res });
+                                            } catch (err: any) {
+                                              toast.error(err.message || "Preview failed");
+                                            }
+                                          }}
+                                        >
+                                          Run test
+                                        </Btn>
+                                        <span className="text-[10px] text-white/30">
+                                          consumes no redemption
+                                        </span>
+                                      </div>
+
+                                      {t.result &&
+                                        (t.result.eligible ? (
+                                          <div className="text-[11px] text-white/70 space-y-0.5">
+                                            <div>
+                                              Plan:{" "}
+                                              {t.result.discount > 0 ? (
+                                                <>
+                                                  <span className="line-through text-white/30">
+                                                    {inr(t.result.planPriceBefore)}
+                                                  </span>{" "}
+                                                  <span className="text-emerald-300 font-semibold">
+                                                    {inr(t.result.planPriceAfter)}
+                                                  </span>{" "}
+                                                  <span className="text-white/40">
+                                                    ({inr(t.result.discount)} off)
+                                                  </span>
+                                                </>
+                                              ) : (
+                                                <span className="text-white/70">
+                                                  {inr(t.result.planPriceAfter)}{" "}
+                                                  <span className="text-white/40">
+                                                    (no discount)
+                                                  </span>
+                                                </span>
+                                              )}
+                                            </div>
+                                            {t.result.months > 0 && (
+                                              <div className="text-purple-300">
+                                                +{t.result.months} months free
+                                              </div>
+                                            )}
+                                            <div className="text-white/40">
+                                              Renews{" "}
+                                              {new Date(t.result.renewsAt).toLocaleDateString(
+                                                "en-IN",
+                                                { day: "numeric", month: "short", year: "numeric" },
+                                              )}
+                                              {" · storage always full price"}
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <p className="text-[11px] text-amber-300">
+                                            Would be refused — {t.result.reason.replace(/_/g, " ")}
+                                          </p>
+                                        ))}
+                                    </div>
+                                  );
+                                })()}
+
+                                {c.redemptions.length > 0 && (
+                                  <div>
+                                    <button
+                                      onClick={() => setExpandedCoupon(open ? null : c.id)}
+                                      className="text-[11px] text-sky-300 hover:text-sky-200 flex items-center gap-1"
+                                    >
+                                      <ChevronRight
+                                        className={`h-3 w-3 transition-transform ${open ? "rotate-90" : ""}`}
+                                      />
+                                      {open ? "Hide" : "Show"} {c.redemptions.length} redemption
+                                      {c.redemptions.length === 1 ? "" : "s"}
+                                    </button>
+                                    {open && (
+                                      <div className="mt-2 overflow-x-auto rounded-xl border border-white/10">
+                                        <table className="w-full text-[11px] text-left">
+                                          <thead className="bg-white/5 text-white/40 text-[10px] uppercase tracking-wider">
+                                            <tr>
+                                              <th className="p-2 font-semibold">Customer</th>
+                                              <th className="p-2 font-semibold">Plan</th>
+                                              <th className="p-2 font-semibold">Paid</th>
+                                              <th className="p-2 font-semibold">Saved</th>
+                                              <th className="p-2 font-semibold">Months</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-white/5">
+                                            {c.redemptions.map((r: any) => (
+                                              <tr key={r.id}>
+                                                <td className="p-2 text-white/70">
+                                                  {r.email ?? "—"}
+                                                </td>
+                                                <td className="p-2 text-white/50 uppercase">
+                                                  {r.plan ?? "—"}
+                                                </td>
+                                                <td className="p-2 text-white/70">
+                                                  {inr(r.amount)}
+                                                </td>
+                                                <td className="p-2 text-emerald-300">
+                                                  {r.discount > 0 ? inr(r.discount) : "—"}
+                                                </td>
+                                                <td className="p-2 text-purple-300">
+                                                  {r.months || "—"}
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </Card>
+                  </div>
                 )}
               </div>
             </div>

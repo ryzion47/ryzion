@@ -61,6 +61,7 @@ import { Route as InvitationsProfileRouteImport } from './routes/invitations.pro
 import { Route as InvitationsPublishRouteImport } from './routes/invitations.publish'
 import { Route as InvitationsRsvpRouteImport } from './routes/invitations.rsvp'
 import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.templates'
+import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
@@ -335,6 +336,11 @@ const InvitationsTemplatesRoute = InvitationsTemplatesRouteImport.update({
   path: '/templates',
   getParentRoute: () => InvitationsRoute,
 } as any)
+const RCodeRoute = RCodeRouteImport.update({
+  id: '/r/$code',
+  path: '/r/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const Studio_slugProposalPublic_tokenRoute =
   Studio_slugProposalPublic_tokenRouteImport.update({
     id: '/$studio_slug/proposal/$public_token',
@@ -456,6 +462,7 @@ export interface FileRoutesByFullPath {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/r/$code': typeof RCodeRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
@@ -519,6 +526,7 @@ export interface FileRoutesByTo {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/r/$code': typeof RCodeRoute
   '/app': typeof AppIndexRoute
   '/invitations': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
@@ -587,6 +595,7 @@ export interface FileRoutesById {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/r/$code': typeof RCodeRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
@@ -656,6 +665,7 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/r/$code'
     | '/app/'
     | '/invitations/'
     | '/$studio_slug/proposal/$public_token'
@@ -719,6 +729,7 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/r/$code'
     | '/app'
     | '/invitations'
     | '/$studio_slug/proposal/$public_token'
@@ -786,6 +797,7 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/r/$code'
     | '/app/'
     | '/invitations/'
     | '/$studio_slug/proposal/$public_token'
@@ -825,6 +837,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   ClientProjectIdRoute: typeof ClientProjectIdRoute
   EventsGalleryRoute: typeof EventsGalleryRouteWithChildren
+  RCodeRoute: typeof RCodeRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
@@ -1201,6 +1214,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitationsTemplatesRouteImport
       parentRoute: typeof InvitationsRoute
     }
+    '/r/$code': {
+      id: '/r/$code'
+      path: '/r/$code'
+      fullPath: '/r/$code'
+      preLoaderRoute: typeof RCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$studio_slug/proposal/$public_token': {
       id: '/$studio_slug/proposal/$public_token'
       path: '/$studio_slug/proposal/$public_token'
@@ -1437,6 +1457,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   ClientProjectIdRoute: ClientProjectIdRoute,
   EventsGalleryRoute: EventsGalleryRouteWithChildren,
+  RCodeRoute: RCodeRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,

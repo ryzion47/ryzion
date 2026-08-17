@@ -35,6 +35,11 @@ const ALLOWED = new Set([
   // one action that buys a subscription.
   "createStudioSignupOrder",
   "completeStudioSignup",
+  // Same signup path, one step earlier: "what is my referral/coupon code worth?", asked
+  // before the order exists. It reads pricing and writes nothing — no order, no account
+  // change, and no redemption consumed. Refusing it would let an expired-trial user pay but
+  // not see the discount they were promised, on the very screen that ends the lockout.
+  "previewSignupCode",
 ]);
 
 type Fn = { file: string; name: string; permissive: boolean };

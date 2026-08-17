@@ -24,9 +24,25 @@ import {
   createStudioSignupOrder,
   completeStudioSignup,
   checkSignupEmailAvailable,
+  previewSignupCode,
 } from "@/lib/auth.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
+
+/**
+ * Why a code did not apply, in the customer's words. Keyed by the `reason` the server
+ * returns for a KNOWN influencer coupon; anything else (an unknown code, a self-referral,
+ * a typo) falls through to `default`, which deliberately does not distinguish between them
+ * — telling a stranger which codes exist would turn this into a way to go fishing for them.
+ */
+const CODE_REJECTION_TEXT: Record<string, string> = {
+  cap_reached: "This code has been fully claimed — all the spots are taken.",
+  expired: "This code has expired.",
+  not_started: "This code isn't active yet.",
+  inactive: "This code is no longer active.",
+  yearly_only: "This code only applies to yearly billing. Switch to yearly to use it.",
+  default: "We couldn't apply that code. Check it and try again.",
+};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -99,7 +115,24 @@ export function SignUpPage() {
   const normalizedEmail = email.trim().toLowerCase();
   const emailVerified = otpStage === "verified" && verifiedEmail === normalizedEmail;
 
+  // Referral / influencer-coupon code. Prefilled from ?code=, which is what /r/:code
+  // redirects to after counting the click, so a visitor arriving from an influencer's link
+  // never has to type it. What it is WORTH is decided by the server, every time — this
+  // component only displays the answer.
+  const [couponCode, setCouponCode] = useState(search.code ?? "");
+  const [codeChecking, setCodeChecking] = useState(false);
+  const [codeResult, setCodeResult] = useState<{
+    applied: boolean;
+    planPrice: number;
+    discount: number;
+    months: number;
+    kind: string | null;
+    label: string | null;
+    reason: string | null;
+  } | null>(null);
+
   const createOrder = useServerFn(createStudioSignupOrder);
+  const checkCode = useServerFn(previewSignupCode);
   const completeSignup = useServerFn(completeStudioSignup);
   const checkEmailAvailable = useServerFn(checkSignupEmailAvailable);
   const navigate = useNavigate();
@@ -129,7 +162,10 @@ export function SignUpPage() {
     }
   }
 
-  const amount = pricing.finalPrice + storagePrice;
+  // The plan price the server last quoted for the typed code, else the undiscounted one.
+  // Storage is added on top either way — no code discounts it.
+  const planPayable = codeResult?.applied ? codeResult.planPrice : pricing.finalPrice;
+  const amount = planPayable + storagePrice;
 
   const resolvedPlanName = isFree
     ? "Free Trial"
@@ -228,7 +264,9 @@ export function SignUpPage() {
       // No expiry promised in the copy: how long a code lives is a Supabase
       // project setting, so any number hard-coded here is a lie waiting for
       // someone to change that setting.
-      setOtpNotice(`We sent a verification code to ${normalizedEmail}. Enter it below to continue.`);
+      setOtpNotice(
+        `We sent a verification code to ${normalizedEmail}. Enter it below to continue.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the verification code.");
     } finally {
@@ -435,6 +473,7 @@ export function SignUpPage() {
           studioName: studioName.trim(),
           password,
           storage: storageTierId || undefined,
+          couponCode: couponCode.trim() || undefined,
         },
       });
 
@@ -465,6 +504,9 @@ export function SignUpPage() {
                   studioName: studioName.trim(),
                   password,
                   storage: storageTierId || undefined,
+                  // The SAME code the order was created with, so the recorded subscription
+                  // matches the charge and the coupon is redeemed against the right campaign.
+                  couponCode: couponCode.trim() || undefined,
                 },
               },
             });
@@ -608,6 +650,88 @@ export function SignUpPage() {
                     <span>
                       ₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}
                     </span>
+                  </div>
+                )}
+
+                {/* Referral / influencer code. Paid subscriptions only — a code has nothing
+                    to discount on the free trial, and one-time event plans are not part of
+                    either programme. */}
+                {!isFree && !isOneTime && (
+                  <div className="space-y-2">
+                    <label className="text-[10px] text-white/40 uppercase tracking-wider">
+                      Referral or promo code
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={couponCode}
+                        onChange={(e) => {
+                          setCouponCode(e.target.value.toUpperCase());
+                          setCodeResult(null);
+                        }}
+                        placeholder="RYZ-AK7M2Q"
+                        className="flex-1 min-w-0 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white placeholder:text-white/20 focus:border-purple-500/40 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={!couponCode.trim() || codeChecking || !emailVerified}
+                        title={
+                          emailVerified
+                            ? "Check what this code is worth"
+                            : "Verify your email first — then we can check your code"
+                        }
+                        onClick={async () => {
+                          setCodeChecking(true);
+                          try {
+                            // The server prices it. Whatever comes back is only shown; the
+                            // real discount is applied again when the order is created.
+                            const res = await checkCode({
+                              data: {
+                                plan: plan as "CREATOR" | "STUDIO",
+                                billing,
+                                code: couponCode.trim(),
+                              },
+                            });
+                            setCodeResult(res);
+                          } catch {
+                            setCodeResult({
+                              applied: false,
+                              planPrice: pricing.finalPrice,
+                              discount: 0,
+                              months: 0,
+                              kind: null,
+                              label: null,
+                              reason: null,
+                            });
+                          } finally {
+                            setCodeChecking(false);
+                          }
+                        }}
+                        className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white/70 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {codeChecking ? "Checking…" : "Apply"}
+                      </button>
+                    </div>
+
+                    {codeResult && (
+                      <p
+                        className={`text-[11px] ${codeResult.applied ? "text-emerald-300" : "text-amber-300"}`}
+                      >
+                        {codeResult.applied
+                          ? codeResult.months > 0
+                            ? `Code applied — ${codeResult.months} extra months free on your subscription.`
+                            : `Code applied — ₹${codeResult.discount} off your plan.`
+                          : CODE_REJECTION_TEXT[codeResult.reason ?? "default"] ||
+                            CODE_REJECTION_TEXT.default}
+                      </p>
+                    )}
+
+                    {/* Storage is deliberately excluded from every discount. Saying so here
+                        avoids a customer expecting the total to drop by more than it does. */}
+                    {codeResult?.applied && storageOpt && (
+                      <p className="text-[10px] text-white/30">
+                        Extra storage is charged at full price.
+                      </p>
+                    )}
                   </div>
                 )}
 
