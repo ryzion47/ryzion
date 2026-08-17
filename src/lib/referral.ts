@@ -10,12 +10,12 @@
 /** Referral lifecycle. `pending_trial` is the table default. */
 export type ReferralStatus = "pending_trial" | "converted" | "rewarded" | "void";
 
-/** Free months the REFERRER earns, by the tier the referee buys annually. */
-export const MONTHS_BY_TIER: Record<string, number> = {
-  creator: 2,
-  studio: 4,
-  growth: 6,
-};
+/**
+ * Free months the REFERRER earns per qualifying referral — a flat 2, whatever tier the
+ * referee bought. It was tier-scaled (Creator 2 / Studio 4 / Growth 6), but 4 and 6 gave away
+ * too much, so the reward is a constant now. The referee's benefit stays their 20% discount.
+ */
+export const REFERRER_REWARD_MONTHS = 2;
 
 /** Referee discount on their own purchase (two-sided: one earns time, one saves money). */
 export const REFEREE_DISCOUNT_PCT = 20;
@@ -53,9 +53,9 @@ export function isQualifyingPurchase(billing: string | null | undefined): boolea
   return b === "yearly" || b === "annual" || b === "annually";
 }
 
-/** Months owed to the referrer for a referee who bought `plan` annually. Unknown tier → 0. */
-export function monthsForTier(plan: string | null | undefined): number {
-  return MONTHS_BY_TIER[String(plan ?? "").toLowerCase()] ?? 0;
+/** Months owed to the referrer for a qualifying (annual) referral — a flat REFERRER_REWARD_MONTHS. */
+export function referrerMonths(): number {
+  return REFERRER_REWARD_MONTHS;
 }
 
 /** The referee's discounted price and the ₹ saved, off the price they'd otherwise pay. */
