@@ -1,16 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { NOTICE_VERSION } from "@/lib/consent";
 
-const UPDATED = "2026-08-11";
+const UPDATED = NOTICE_VERSION;
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy Policy · Ryzion OS" },
+      { title: "Privacy Notice · Ryzion OS" },
       {
         name: "description",
         content:
-          "How Ryzion OS collects, uses, stores and protects personal data for event businesses and their clients.",
+          "How Ryzion OS collects, uses, stores and protects personal data for event businesses and their clients, and how to exercise your rights under India's DPDP Act.",
       },
     ],
   }),
@@ -20,49 +21,59 @@ export const Route = createFileRoute("/privacy")({
 function PrivacyPolicy() {
   return (
     <LegalPage
-      title="Privacy Policy"
+      title="Privacy Notice"
       updated={UPDATED}
-      summary="This policy explains what personal data Ryzion OS collects, why we collect it, who we share it with, and the choices and rights you have over it."
+      underReview
+      summary="This notice explains what personal data Ryzion OS collects, why we collect it, who we share it with, how long we keep it, and the rights you have over it under India's Digital Personal Data Protection Act, 2023."
     >
       <Section id="who-we-are" heading="1. Who we are">
         <p>
           Ryzion OS ("Ryzion OS", "we", "us") provides a business operating system for the event
           industry — photography studios, planners, venues, decorators, caterers and the clients
-          they serve. This policy covers the Ryzion OS website, the workspace application, client
+          they serve. This notice covers the Ryzion OS website, the workspace application, client
           and guest portals, and published event sites.
         </p>
         <p>
           Ryzion OS is a service operated by Riyazat Jaffar Kazarani, a sole proprietor trading as
-          Ryzion OS, based in Hyderabad, Telangana, India. That individual is the data controller
-          for the purposes described below.
+          Ryzion OS, based in Hyderabad, Telangana, India.
         </p>
         <p>
-          For privacy questions or to exercise any right described below, contact <ContactEmail />.
+          For privacy questions or to exercise any right described below, use our{" "}
+          <a href="/data-request">data rights form</a> or write to <ContactEmail />.
+        </p>
+        <p className="text-[13.5px] text-black/45">
+          Notice version <code>{NOTICE_VERSION}</code>. When you tick a consent box anywhere in the
+          product we record which version of this notice was on screen at the time, so it is always
+          possible to reconstruct what you were told.
         </p>
       </Section>
 
-      <Section
-        id="controller-processor"
-        heading="2. When we are a controller, and when we are a processor"
-      >
+      <Section id="roles" heading="2. Our role: Data Fiduciary, and Data Processor">
         <p>
-          This distinction determines who you should approach about a given record, so it is worth
-          being precise:
+          The DPDP Act calls the party that decides why and how personal data is processed the{" "}
+          <strong>Data Fiduciary</strong>, the party that processes on its behalf the{" "}
+          <strong>Data Processor</strong>, and the individual the data is about the{" "}
+          <strong>Data Principal</strong>. Which one we are changes who you should approach, so it
+          is worth being precise:
         </p>
         <ul>
           <li>
-            <strong>We are the controller</strong> for data about our own customers — the studios,
-            planners and businesses who hold a Ryzion OS account — including account, billing and
-            usage data.
+            <strong>We are the Data Fiduciary</strong> for data about our own customers — the
+            studios, planners and businesses who hold a Ryzion OS account — including account,
+            billing and usage data.
           </li>
           <li>
-            <strong>We are a processor</strong> for the data our customers put into their workspace
-            about <em>their</em> clients and guests: contact details, event particulars, guest
-            lists, RSVPs, photographs and documents. That content belongs to the customer. We
-            process it only on their instructions, and requests about it should go to the business
-            you engaged.
+            <strong>We are a Data Processor</strong> for the data our customers put into their
+            workspace about <em>their</em> clients and guests: contact details, event particulars,
+            guest lists, RSVPs, photographs and documents. That content belongs to the customer, who
+            is the Data Fiduciary for it. We process it only on their documented instructions.
           </li>
         </ul>
+        <p>
+          If you are a guest or client of a business that uses Ryzion OS, that business decides what
+          happens to your data. You may still use our <a href="/data-request">data rights form</a> —
+          we will route your request to them and support them in answering it.
+        </p>
       </Section>
 
       <Section id="what-we-collect" heading="3. What we collect">
@@ -77,45 +88,78 @@ function PrivacyPolicy() {
           responses, and uploaded media such as photographs and documents.
         </p>
         <p>
+          <strong>Event guest data.</strong> On published event sites we collect the name and
+          attendance response of anyone who RSVPs, and — only where the guest separately agrees —
+          their meal preference. We ask for meal preference as its own question because a choice
+          such as Jain or vegan can disclose religious belief, and we would rather not collect that
+          by default.
+        </p>
+        <p>
+          <strong>Facial data, where the photo finder is used.</strong> Studios on our Growth plan
+          can enable an AI photo finder on an event gallery. If you use it, we compute a
+          mathematical representation (an "embedding") of the face in the selfie you provide and
+          compare it against embeddings computed from the photographs in that album, so we can show
+          you only the pictures you appear in. This happens only after you tick the consent box on
+          that page. See section 6.
+        </p>
+        <p>
           <strong>Information collected automatically.</strong> IP address, browser and device type,
-          pages viewed, and timestamps, together with the cookies and similar technologies described
-          below. We use this to keep the service secure, diagnose faults and understand which
-          features get used.
+          pages viewed, and timestamps, together with the cookies described in section 11. We use
+          this to keep the service secure, diagnose faults and understand which features get used.
         </p>
         <p>
           <strong>Information from third parties.</strong> If you sign in with Google, we receive
           your name, email address and profile picture from that provider. We request only the
-          minimum scopes needed to sign you in and to operate the features you have enabled, and we
-          do not use Google user data for advertising or sell it to anyone.
+          minimum scopes needed to sign you in and operate the features you have enabled, and we do
+          not use Google user data for advertising or sell it to anyone.
         </p>
       </Section>
 
-      <Section id="why" heading="4. Why we use it, and on what legal basis">
+      <Section id="why" heading="4. Why we use it, and on what basis">
+        <p>
+          Under the DPDP Act personal data may be processed on the basis of your{" "}
+          <strong>consent</strong>, or for one of the <strong>certain legitimate uses</strong> the
+          Act lists in s.7 — a narrower and more specific set than the "legitimate interests" of
+          European law. We rely on:
+        </p>
         <ul>
           <li>
-            <strong>To provide the service</strong> — creating and running your workspace, storing
-            your content, sending transactional email and messages. Basis: performance of a
-            contract.
+            <strong>To provide the service you asked for</strong> — creating and running your
+            workspace, storing your content, sending transactional messages. Basis: consent given
+            when you create an account, and the voluntary-provision limb of s.7.
           </li>
           <li>
             <strong>To take payment</strong> — processing subscriptions and one-off charges, issuing
-            invoices, handling refunds. Basis: performance of a contract, and legal obligation for
-            tax and accounting records.
+            invoices, handling refunds. Basis: consent, and compliance with Indian tax and
+            accounting law.
           </li>
           <li>
             <strong>To keep the service secure</strong> — authentication, rate limiting, fraud and
-            abuse prevention, audit logging. Basis: legitimate interests in protecting the service
-            and its users.
+            abuse prevention, audit logging. Basis: s.7 legitimate uses, including compliance with
+            law.
           </li>
           <li>
             <strong>To support and improve the product</strong> — responding to enquiries,
-            diagnosing faults, analysing aggregate usage. Basis: legitimate interests.
+            diagnosing faults, analysing aggregate usage. Basis: consent for optional analytics
+            (section 11); the rest is necessary to deliver the service.
           </li>
           <li>
-            <strong>To send product and marketing email</strong> — only where you have opted in, and
-            every message carries an unsubscribe link. Basis: consent.
+            <strong>To send product and marketing email</strong> — only where you have ticked the
+            separate, optional box for it. Basis: consent. Every message carries an unsubscribe
+            link, and refusing costs you nothing.
+          </li>
+          <li>
+            <strong>To find your photos in an event gallery</strong> — facial matching, described in
+            section 6. Basis: your consent, given per scan.
           </li>
         </ul>
+        <p>
+          <Fill>
+            confirm with counsel which s.7 legitimate-use limbs are actually available to a sole
+            proprietorship offering a paid SaaS, and whether contract performance needs to be
+            reframed as consent throughout
+          </Fill>
+        </p>
       </Section>
 
       <Section id="ai" heading="5. AI features">
@@ -131,15 +175,58 @@ function PrivacyPolicy() {
         </p>
       </Section>
 
-      <Section id="sharing" heading="6. Who we share it with">
+      <Section id="face-matching" heading="6. The photo finder, and your face">
+        <p>
+          This is the most sensitive processing we do, so it gets its own section rather than a line
+          in a list.
+        </p>
+        <ul>
+          <li>
+            <strong>It never runs without a tick.</strong> The consent box on the photo-finder page
+            starts empty, the camera and upload buttons stay disabled until you tick it, and we
+            record your decision — including a refusal — before the image leaves your browser.
+          </li>
+          <li>
+            <strong>What is computed.</strong> A 512-number vector describing facial geometry. It is
+            not a photograph and cannot be turned back into one, but it identifies you, so we treat
+            it as personal data throughout.
+          </li>
+          <li>
+            <strong>What we do with your selfie.</strong> It is sent to our GPU processing service
+            to compute the comparison vector, used for the match, and not added to the album.{" "}
+            <Fill>
+              confirm and then state the exact retention of the uploaded selfie and of the query
+              vector at the GPU worker — the runbook cannot promise "not stored" until that is
+              verified end to end
+            </Fill>
+          </li>
+          <li>
+            <strong>Embeddings of album photographs</strong> are stored for as long as the studio
+            keeps the album, so that repeat guests can find their photos without re-indexing. They
+            are deleted when the album is deleted.
+          </li>
+          <li>
+            <strong>Withdrawing.</strong> Ask us — or the studio — to remove your embeddings and we
+            will. Use the <a href="/data-request">data rights form</a>.
+          </li>
+        </ul>
+      </Section>
+
+      <Section id="sharing" heading="7. Who we share it with">
         <p>We do not sell personal data. We share it only in these circumstances:</p>
         <ul>
           <li>
-            <strong>Service providers.</strong> We rely on third-party cloud infrastructure,
-            storage, content delivery, database, email, SMS, payment and analytics providers to run
-            the service. They act on our instructions under written contracts, may process data only
-            for the purposes we specify, and may not use it for their own ends. A current list of
-            our sub-processors is available on request at <ContactEmail />.
+            <strong>Service providers (our Data Processors).</strong> We rely on third-party cloud
+            infrastructure, storage, content delivery, database, email, payment, AI inference,
+            error-tracking and analytics providers to run the service. They act on our instructions
+            under written contracts, may process data only for the purposes we specify, and may not
+            use it for their own ends. A current list of our sub-processors is available on request
+            at <ContactEmail />.{" "}
+            <Fill>
+              publish the sub-processor list as a page rather than on request — currently Supabase,
+              Backblaze B2, Cloudflare, Razorpay, OpenRouter, Modal, PostHog, Sentry and Better
+              Stack; confirm and keep it current
+            </Fill>
           </li>
           <li>
             <strong>Within your workspace.</strong> Content is visible to the team members, clients
@@ -152,26 +239,50 @@ function PrivacyPolicy() {
           <li>
             <strong>Business transfers.</strong> If we are involved in a merger, acquisition or sale
             of assets, data may transfer with the business. We will give notice before your data
-            becomes subject to a different privacy policy.
+            becomes subject to a different privacy notice.
           </li>
         </ul>
       </Section>
 
-      <Section id="transfers" heading="7. International transfers">
+      <Section id="transfers" heading="8. Where data is processed">
         <p>
-          Our providers may process data in countries other than your own. Where personal data
-          protected by UK or EU law is transferred outside those jurisdictions, we rely on Standard
-          Contractual Clauses or another approved safeguard. Our primary hosting region is Asia
-          South (Mumbai), ap-south-1.
+          Our primary hosting region is Asia South (Mumbai), ap-south-1. Some of our providers
+          process data outside India — error tracking, product analytics and AI inference in
+          particular.
+        </p>
+        <p>
+          The DPDP Act permits transfer outside India except to territories the Central Government
+          restricts by notification.{" "}
+          <Fill>
+            check the current restricted-territory notification, if any, against the actual
+            processing locations of every provider listed above, and state them here by name and
+            country
+          </Fill>
         </p>
       </Section>
 
-      <Section id="retention" heading="8. How long we keep it">
+      <Section id="retention" heading="9. How long we keep it">
+        <p>
+          The Act requires us to erase personal data once the purpose is served and retention is no
+          longer needed for a legal purpose — so these are ceilings, not targets.
+        </p>
         <ul>
           <li>
             <strong>Account and workspace data</strong> — for as long as your account is open. After
             closure we delete or irreversibly anonymise it within 90 days, except where we must keep
             records longer by law.
+          </li>
+          <li>
+            <strong>Guest and RSVP data</strong> — kept by the studio that collected it, for as long
+            as they keep the event. We delete it when they do, or when they close their account.
+          </li>
+          <li>
+            <strong>Face embeddings</strong> — for the life of the album they belong to.
+          </li>
+          <li>
+            <strong>Consent records</strong> — kept for the life of the account and{" "}
+            <Fill>confirm the retention period for consent evidence after account closure</Fill>,
+            because we must be able to demonstrate what was agreed.
           </li>
           <li>
             <strong>Billing and tax records</strong> — retained for the period required by
@@ -187,61 +298,126 @@ function PrivacyPolicy() {
         </ul>
       </Section>
 
-      <Section id="rights" heading="9. Your rights">
+      <Section id="rights" heading="10. Your rights under the DPDP Act">
+        <p>As a Data Principal you have the right to:</p>
+        <ul>
+          <li>
+            <strong>Access</strong> a summary of the personal data we process about you, and the
+            identities of those we have shared it with (s.11).
+          </li>
+          <li>
+            <strong>Correction, completion, updating and erasure</strong> of your personal data
+            (s.12). We will erase unless retention is required by law.
+          </li>
+          <li>
+            <strong>Withdraw consent</strong> at any time, as easily as you gave it (s.6(4)).
+            Withdrawal does not undo processing already carried out lawfully, and we will stop the
+            relevant processing on receipt.
+          </li>
+          <li>
+            <strong>Nominate</strong> another individual to exercise these rights on your behalf in
+            the event of your death or incapacity (s.14).
+          </li>
+          <li>
+            <strong>Grievance redressal</strong> — a readily available means of raising a complaint
+            with us, which you must use before approaching the Board (s.13).
+          </li>
+        </ul>
         <p>
-          Subject to your jurisdiction, you may have the right to access a copy of your personal
-          data; to correct it; to erase it; to restrict or object to processing; to portability; and
-          to withdraw consent at any time. Much of this you can do yourself from within your
-          workspace settings.
+          Much of this you can do yourself from your workspace settings. For anything else, use the{" "}
+          <a href="/data-request">data rights form</a>. Requests are free, and we will not ask you
+          to justify one.
         </p>
         <p>
-          To make a request, contact <ContactEmail />. We respond within 30 days. If you are unhappy
-          with our response, you may complain to your local data protection authority.
-        </p>
-        <p>
-          Where the data concerns you as a client or guest of a business using Ryzion OS, that
-          business is the controller — approach them first, and we will support them in responding.
+          The Act also places duties on you as a Data Principal: not to impersonate anyone else when
+          making a request, not to suppress material information, and not to file false or frivolous
+          complaints.
         </p>
       </Section>
 
-      <Section id="cookies" heading="10. Cookies">
+      <Section id="grievance" heading="11. Grievance Officer, and the Data Protection Board">
         <p>
-          We use strictly necessary cookies to keep you signed in and to protect the service, and
-          analytics cookies to understand aggregate usage. Strictly necessary cookies cannot be
-          turned off without breaking sign-in. You can block or delete the rest through your browser
-          settings.
+          <strong>Grievance Officer:</strong> <Fill>name of the individual appointed</Fill>
+          <br />
+          <strong>Email:</strong> <ContactEmail />
+          <br />
+          <strong>Postal address:</strong> <Fill>full registered postal address</Fill>
+          <br />
+          <strong>Acknowledgement:</strong> within 72 hours. <strong>Resolution:</strong>{" "}
+          <Fill>confirm against the period set by the notified DPDP Rules</Fill>
+        </p>
+        <p>
+          If we do not resolve your grievance to your satisfaction, you may complain to the{" "}
+          <strong>Data Protection Board of India</strong>. Raising it with us first is a
+          precondition under the Act.
         </p>
       </Section>
 
-      <Section id="security" heading="11. Security">
+      <Section id="cookies" heading="12. Cookies and analytics">
+        <p>
+          We use strictly necessary cookies to keep you signed in and to protect the service. These
+          cannot be turned off without breaking sign-in, and we do not ask for consent to them
+          because the service cannot be delivered without them.
+        </p>
+        <p>
+          Separately, we would like to measure how the product is used and collect error
+          diagnostics. That is optional, we ask before doing it, and the banner's reject button
+          carries the same weight as its accept button. Refusing changes nothing about how the
+          service works for you. You can change your answer at any time from this page or by
+          clearing the <code>ryzion_consent</code> cookie.
+        </p>
+      </Section>
+
+      <Section id="security" heading="13. Security">
         <p>
           We encrypt data in transit and at rest, scope access by role, and keep private media
           behind short-lived signed URLs rather than public links. Our{" "}
           <a href="/security">security overview</a> describes our controls in more detail. No system
           is perfectly secure, and we cannot guarantee absolute security.
         </p>
-      </Section>
-
-      <Section id="children" heading="12. Children">
         <p>
-          Ryzion OS is a business tool and is not directed at children. We do not knowingly collect
-          personal data from anyone under 18. If you believe a child has provided us data, contact
-          us and we will delete it.
+          If a personal data breach occurs we will notify the Data Protection Board of India and
+          each affected Data Principal in the form and within the time the Act and its Rules
+          require.
         </p>
       </Section>
 
-      <Section id="changes" heading="13. Changes to this policy">
+      <Section id="children" heading="14. Children">
         <p>
-          We may update this policy as the service changes. We will revise the date above and, where
-          changes are material, notify you by email or in the application before they take effect.
+          Under the DPDP Act a child is anyone under 18. Ryzion OS is a business tool and is not
+          directed at children, and we do not knowingly process a child's personal data without
+          verifiable consent from a parent or lawful guardian. We do not undertake tracking,
+          behavioural monitoring or targeted advertising directed at children.
+        </p>
+        <p>
+          Event galleries and guest lists uploaded by our customers may contain images of children.
+          The customer is the Data Fiduciary for that content and is responsible for obtaining the
+          consent the Act requires before uploading it.{" "}
+          <Fill>
+            decide and state whether the photo finder is blocked for under-18 guests, and how that
+            would be determined — this is an unresolved product question, not settled copy
+          </Fill>
+        </p>
+        <p>
+          If you believe a child's data has been provided to us without that consent, contact us and
+          we will remove it.
         </p>
       </Section>
 
-      <Section id="contact" heading="14. Contact">
+      <Section id="changes" heading="15. Changes to this notice">
+        <p>
+          We may update this notice as the service changes. We will revise the version and date
+          above and, where changes are material, notify you by email or in the application before
+          they take effect. A change of version also means we will ask again for any consent that
+          depended on the old wording.
+        </p>
+      </Section>
+
+      <Section id="contact" heading="16. Contact">
         <p>
           Riyazat Jaffar Kazarani, trading as Ryzion OS
           <br />
-          Hyderabad, Telangana, India
+          <Fill>full registered postal address, Hyderabad, Telangana, India</Fill>
           <br />
           <ContactEmail />
         </p>
