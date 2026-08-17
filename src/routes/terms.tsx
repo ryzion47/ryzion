@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
-const UPDATED = "2026-08-11";
+const UPDATED = "2026-08-17";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
@@ -22,6 +22,7 @@ function TermsOfService() {
     <LegalPage
       title="Terms of Service"
       updated={UPDATED}
+      underReview
       summary="These terms form the agreement between you and Ryzion OS when you use our website, workspace application and related services."
     >
       <Section id="agreement" heading="1. The agreement">
@@ -33,7 +34,7 @@ function TermsOfService() {
         </p>
         <p>
           If you do not accept these terms, do not use the service. Our{" "}
-          <a href="/privacy">Privacy Policy</a> is incorporated into this agreement by reference.
+          <a href="/privacy">Privacy Notice</a> is incorporated into this agreement by reference.
         </p>
       </Section>
 
@@ -80,7 +81,7 @@ function TermsOfService() {
           <li>
             <strong>Non-payment.</strong> If payment fails we may suspend the workspace after
             reasonable notice, and may delete data in line with the retention periods in our{" "}
-            <a href="/privacy">Privacy Policy</a>.
+            <a href="/privacy">Privacy Notice</a>.
           </li>
         </ul>
       </Section>
@@ -103,7 +104,62 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="acceptable-use" heading="5. Acceptable use">
+      <Section id="data-protection" heading="5. Data protection">
+        <p>
+          This clause governs personal data processed through the service. Where it conflicts with
+          anything else in these terms, this clause wins.
+        </p>
+        <p>
+          <strong>Our respective roles.</strong> For your account, billing and usage data we are the
+          Data Fiduciary under the Digital Personal Data Protection Act, 2023 ("DPDP Act"). For the
+          personal data you put into your workspace about your own clients, guests and staff,{" "}
+          <strong>you are the Data Fiduciary and we are your Data Processor</strong>. We process
+          that data only on your documented instructions, which these terms and your use of the
+          product's features constitute.
+        </p>
+        <p>
+          <strong>Your obligations as a Data Fiduciary.</strong> You are responsible for giving your
+          own Data Principals the notice the DPDP Act requires, for obtaining and maintaining a
+          valid consent or other lawful basis before you upload their data, and for the accuracy of
+          what you upload. This applies with particular force to guest lists, RSVP data, meal
+          preferences, and photographs — including any photograph of a child, for which you must
+          hold verifiable parental or guardian consent — and to enabling the AI photo finder on an
+          album.
+        </p>
+        <p>
+          <strong>Our obligations as your Data Processor.</strong> We will: process personal data
+          only on your instructions and for the purposes of providing the service; apply reasonable
+          security safeguards; restrict access to personnel who need it; engage sub-processors only
+          under written terms no less protective than these; assist you in responding to Data
+          Principal requests and to any communication from the Data Protection Board of India; and
+          notify you without undue delay after becoming aware of a personal data breach affecting
+          your data, with the information you need to make your own notifications.
+        </p>
+        <p>
+          <strong>Deletion and return.</strong> On termination, and on your written request, we will
+          delete or return the personal data we hold as your Data Processor, subject to the
+          retention periods in our <a href="/privacy">Privacy Notice</a> and to any retention the
+          law requires of us.
+        </p>
+        <p>
+          <strong>Rights requests reaching us directly.</strong> Where a Data Principal approaches
+          us about data for which you are the Data Fiduciary, we will not decide the request. We
+          will forward it to you, tell the individual we have done so, and support you in
+          responding.
+        </p>
+        <p>
+          <strong>Grievances.</strong> Our Grievance Officer's contact details are published in our{" "}
+          <a href="/privacy">Privacy Notice</a>, and requests may be filed through our{" "}
+          <a href="/data-request">data rights form</a>.
+        </p>
+        <p>
+          Customers subject to the GDPR or a comparable regime should also read our{" "}
+          <a href="/dpa">Data Processing Addendum</a>, which governs in addition to this clause for
+          data within its scope.
+        </p>
+      </Section>
+
+      <Section id="acceptable-use" heading="6. Acceptable use">
         <p>You must not:</p>
         <ul>
           <li>break the law, or infringe anyone's intellectual property or privacy rights;</li>
@@ -128,7 +184,7 @@ function TermsOfService() {
         <p>We may suspend accounts that breach this section, with notice where practicable.</p>
       </Section>
 
-      <Section id="our-ip" heading="6. Our intellectual property">
+      <Section id="our-ip" heading="7. Our intellectual property">
         <p>
           The service, its software, design, and the Ryzion OS name and marks are ours or our
           licensors'. These terms grant you a limited, non-exclusive, non-transferable right to use
@@ -142,7 +198,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="third-party" heading="7. Third-party services">
+      <Section id="third-party" heading="8. Third-party services">
         <p>
           The service integrates with third parties — payment processing, email and SMS delivery,
           calendar providers and sign-in providers among them. Your use of those is governed by
@@ -150,7 +206,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="availability" heading="8. Availability and support">
+      <Section id="availability" heading="9. Availability and support">
         <p>
           We work to keep the service available and publish live component status on our{" "}
           <a href="/status">status page</a>. We may carry out maintenance, and will give advance
@@ -164,7 +220,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="termination" heading="9. Suspension and termination">
+      <Section id="termination" heading="10. Suspension and termination">
         <p>
           You may stop using the service and close your account at any time. We may suspend or
           terminate your access if you materially breach these terms, if required by law, or if your
@@ -173,11 +229,11 @@ function TermsOfService() {
         </p>
         <p>
           You can export your data before closing your account. After termination we handle
-          remaining data as described in our <a href="/privacy">Privacy Policy</a>.
+          remaining data as described in our <a href="/privacy">Privacy Notice</a>.
         </p>
       </Section>
 
-      <Section id="warranties" heading="10. Disclaimers">
+      <Section id="warranties" heading="11. Disclaimers">
         <p>
           Except as expressly stated in these terms, the service is provided "as is" and "as
           available". To the fullest extent the law allows, we disclaim all implied warranties,
@@ -190,7 +246,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="liability" heading="11. Limitation of liability">
+      <Section id="liability" heading="12. Limitation of liability">
         <p>
           To the fullest extent permitted by law, neither party is liable for indirect, incidental,
           special or consequential damages, or for lost profits, revenue, goodwill or data, however
@@ -207,14 +263,14 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="indemnity" heading="12. Indemnity">
+      <Section id="indemnity" heading="13. Indemnity">
         <p>
           You will indemnify us against third-party claims arising from your content, your use of
           the service in breach of these terms, or your violation of law or of another's rights.
         </p>
       </Section>
 
-      <Section id="changes" heading="13. Changes to these terms">
+      <Section id="changes" heading="14. Changes to these terms">
         <p>
           We may amend these terms. For material changes we will give at least 30 days notice by
           email or in the application. Continuing to use the service after changes take effect means
@@ -222,7 +278,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="law" heading="14. Governing law and disputes">
+      <Section id="law" heading="15. Governing law and disputes">
         <p>
           These terms are governed by the laws of India, without regard to conflict-of-laws rules.
           The courts of Hyderabad, Telangana have exclusive jurisdiction, except that either party
@@ -231,7 +287,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="general" heading="15. General">
+      <Section id="general" heading="16. General">
         <p>
           These terms, with the documents they reference, are the entire agreement between us on
           this subject. If any provision is held unenforceable, the rest stands. Our not enforcing a
