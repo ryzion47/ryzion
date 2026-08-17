@@ -236,6 +236,9 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
         canUsePayroll: false,
         canUseAttendance: false,
         canUseAutomation: false,
+        // Was omitted when the field was added — undefined read as falsy so the deny still
+        // held at runtime, but it broke the type (the whole file failed tsc). Explicit now.
+        canUseAIFaceScan: false,
         canUseAPI: false,
         canUseStorage: false,
         maxOrganizations: 0,
