@@ -5,7 +5,7 @@ import {
   isValidReferralCodeFormat,
   isSelfReferral,
   isQualifyingPurchase,
-  monthsForTier,
+  referrerMonths,
 } from "@/lib/referral";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -134,7 +134,7 @@ export async function convertReferral(
   },
 ): Promise<void> {
   if (!isQualifyingPurchase(args.refereeBilling)) return; // monthly/free never converts
-  const months = monthsForTier(args.refereePlan);
+  const months = referrerMonths();
 
   const { data: updated } = await admin
     .from("referrals")

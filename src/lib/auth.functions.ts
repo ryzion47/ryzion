@@ -1068,6 +1068,10 @@ const CreateStudioOrderInput = z.object({
   studioName: z.string().min(1),
   password: z.string().min(8),
   storage: z.string().optional(),
+  // Business type, collected in the signup form now that onboarding is folded in. Optional
+  // for backward compatibility — an older client that doesn't send it defaults to photography
+  // at completion. Constrained to the verticals that actually have a working workspace.
+  businessType: z.enum(SELECTABLE_BUSINESS_TYPES).optional(),
   // Optional referral / promo code. The discount it grants is decided by the server
   // (resolvePromotion against the promotions table), never by the client — the code is
   // just a lookup key. Shared by createStudioSignupOrder and completeStudioSignup via
@@ -1283,7 +1287,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       full_name: `${signupData.firstName} ${signupData.lastName}`,
       user_type: "STUDIO",
       studio: signupData.studioName.trim(),
-      company_type: "photography",
+      company_type: signupData.businessType ?? "photography",
     });
 
     // No longer deletes the user on failure. This code used to own the account
@@ -1305,7 +1309,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       .insert({
         name: signupData.studioName.trim(),
         slug,
-        company_type: "photography",
+        company_type: signupData.businessType ?? "photography",
         created_by: userId,
         plan: signupData.plan.toUpperCase(),
         settings: {

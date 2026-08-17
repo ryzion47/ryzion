@@ -3,7 +3,8 @@ import {
   generateReferralCode,
   isValidReferralCodeFormat,
   isQualifyingPurchase,
-  monthsForTier,
+  referrerMonths,
+  REFERRER_REWARD_MONTHS,
   applyRefereeDiscount,
   isSelfReferral,
   isRewardDue,
@@ -13,7 +14,6 @@ import {
   REFEREE_DISCOUNT_PCT,
   REWARD_HOLD_DAYS,
   REWARD_CAP,
-  MONTHS_BY_TIER,
 } from "@/lib/referral";
 
 /**
@@ -48,13 +48,9 @@ describe("qualification & months", () => {
     for (const b of ["monthly", "", null, undefined, "one-time"])
       expect(isQualifyingPurchase(b as any)).toBe(false);
   });
-  it("months scale by the referee's tier", () => {
-    expect(MONTHS_BY_TIER).toEqual({ creator: 2, studio: 4, growth: 6 });
-    expect(monthsForTier("creator")).toBe(2);
-    expect(monthsForTier("STUDIO")).toBe(4);
-    expect(monthsForTier("growth")).toBe(6);
-    expect(monthsForTier("enterprise")).toBe(0);
-    expect(monthsForTier(null)).toBe(0);
+  it("gives the referrer a flat 2 months for any qualifying referral", () => {
+    expect(REFERRER_REWARD_MONTHS).toBe(2);
+    expect(referrerMonths()).toBe(2); // same regardless of the referee's tier
   });
 });
 
