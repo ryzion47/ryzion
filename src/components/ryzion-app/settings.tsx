@@ -30,6 +30,13 @@ import {
 } from "@/lib/settings.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
+import { getOrCreateReferralCode } from "@/lib/referral.functions";
+import {
+  REFERRER_REWARD_MONTHS,
+  REFEREE_DISCOUNT_PCT,
+  REWARD_CAP,
+  REWARD_HOLD_DAYS,
+} from "@/lib/referral";
 
 import {
   User,
@@ -45,6 +52,9 @@ import {
   Loader2,
   LogOut,
   Image as ImageIcon,
+  Gift,
+  Copy,
+  Check,
 } from "lucide-react";
 
 type Preferences = {
@@ -114,6 +124,10 @@ const groups: {
   { icon: Users2, label: "Team & roles", desc: "Members, roles, permissions", minPlan: "STUDIO" },
   // The section body has said "available on the Growth plan" all along; this makes the nav agree.
   { icon: Key, label: "API & webhooks", desc: "Programmatic access", minPlan: "GROWTH" },
+  // Referrals is appended last on purpose: the section bodies switch on the array INDEX
+  // (active === N), so inserting mid-list would silently shift every section after it by one.
+  // Available on every plan — anyone can share a code; the reward rules decide who earns.
+  { icon: Gift, label: "Refer & earn", desc: "Your code, link and rewards" },
 ];
 
 // Preferences mixes plans inside one section, so the rows carry their own marks rather than
@@ -175,7 +189,9 @@ export function SettingsPage() {
   const confirmStorage = useServerFn(confirmStorageAddonPurchase);
 
   const search = useSearch({ strict: false }) as any;
-  const initialTab = search?.tab === "billing" ? 3 : 0;
+  // Deep-link targets, so a button elsewhere can jump straight to a tab. Indices track the
+  // `groups` order above — Refer & earn is the last entry.
+  const initialTab = search?.tab === "billing" ? 3 : search?.tab === "refer" ? 10 : 0;
   const [active, setActive] = useState(initialTab);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
@@ -929,6 +945,7 @@ export function SettingsPage() {
                   body="Programmatic API access is available on the Growth plan. Contact support to enable."
                 />
               )}
+              {active === 10 && <ReferralCard />}
 
               {active === 0 && (
                 <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
@@ -1101,6 +1118,170 @@ function SectionCard({ title, body }: { title: string; body: string }) {
     <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
       <h2 className="mb-2 text-sm font-medium">{title}</h2>
       <p className="text-xs text-white/60">{body}</p>
+    </div>
+  );
+}
+
+/**
+ * Refer & earn — the studio owner's own referral surface.
+ *
+ * Everything a user needs to actually refer: their code, the shareable /r/ link, the funnel
+ * counters, and a plain statement of the deal — all read from the server, none of it
+ * hardcoded. The code is minted on first open by getOrCreateReferralCode, which needs a
+ * workspace; a user who has not finished studio setup gets the server's own message instead
+ * of a broken card. The reward numbers come from the same constants the payout worker uses,
+ * so this can never quote a deal the backend won't honour.
+ */
+function ReferralCard() {
+  const getCode = useServerFn(getOrCreateReferralCode);
+  const [data, setData] = useState<{
+    code: string;
+    clicks_count: number;
+    signups_count: number;
+    conversions_count: number;
+    total_months_earned: number;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await getCode();
+        if (alive) setData(res as typeof data);
+      } catch (err) {
+        if (alive)
+          setError(err instanceof Error ? err.message : "Could not load your referral code.");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const shareLink = data ? `${origin}/r/${data.code}` : "";
+
+  const copy = async (text: string, which: "code" | "link") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(which);
+      setTimeout(() => setCopied((c) => (c === which ? null : c)), 1500);
+      toast.success(which === "link" ? "Referral link copied" : "Code copied");
+    } catch {
+      toast.error("Could not copy — select and copy manually.");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 text-xs text-white/50 backdrop-blur-xl">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading your referral code…
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <SectionCard
+        title="Refer & earn"
+        body={
+          error || "Your referral code isn't available yet. Finish setting up your studio first."
+        }
+      />
+    );
+  }
+
+  const stats = [
+    { label: "Link clicks", value: data.clicks_count },
+    { label: "Sign-ups", value: data.signups_count },
+    { label: "Paid conversions", value: data.conversions_count },
+    { label: "Months earned", value: data.total_months_earned, accent: true },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* The deal, in the customer's words. Every number is a constant from referral.ts. */}
+      <div className="rounded-3xl border border-[var(--op-brand)]/25 bg-[var(--op-brand)]/[0.06] p-6 backdrop-blur-xl">
+        <div className="mb-2 flex items-center gap-2">
+          <Gift className="h-4 w-4 text-[#a8bcff]" />
+          <h2 className="text-sm font-medium">Refer a studio, both of you win</h2>
+        </div>
+        <p className="text-xs leading-relaxed text-white/70">
+          Share your link. Anyone who signs up through it gets{" "}
+          <span className="font-semibold text-white">{REFEREE_DISCOUNT_PCT}% off their plan</span>.
+          When they buy an <span className="text-white">annual plan</span>, you earn{" "}
+          <span className="font-semibold text-white">{REFERRER_REWARD_MONTHS} free months</span> on
+          your subscription — up to {REWARD_CAP} referrals, credited {REWARD_HOLD_DAYS} days after
+          their payment clears. Extra storage is always full price.
+        </p>
+      </div>
+
+      {/* Code + shareable link. */}
+      <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
+        <div className="space-y-4">
+          <div>
+            <label className="mb-1 block text-[11px] text-white/40">Your referral code</label>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 rounded-2xl border border-white/10 bg-black/40 px-4 py-3 font-mono text-sm tracking-wide text-white">
+                {data.code}
+              </code>
+              <button
+                type="button"
+                onClick={() => copy(data.code, "code")}
+                className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white"
+              >
+                {copied === "code" ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] text-white/40">Shareable link</label>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 truncate rounded-2xl border border-white/10 bg-black/40 px-4 py-3 font-mono text-xs text-white/80">
+                {shareLink}
+              </code>
+              <button
+                type="button"
+                onClick={() => copy(shareLink, "link")}
+                className="flex shrink-0 items-center gap-1.5 rounded-2xl border border-[var(--op-brand)]/30 bg-[var(--op-brand)]/10 px-3 py-3 text-xs font-medium text-[#a8bcff] transition hover:bg-[var(--op-brand)]/20"
+              >
+                {copied === "link" ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copied === "link" ? "Copied" : "Copy link"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Funnel. Clicks only move for links opened through /r/:code. */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            className="rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-4 backdrop-blur-xl"
+          >
+            <div className={`text-2xl font-semibold ${s.accent ? "text-[#a8bcff]" : "text-white"}`}>
+              {s.value}
+            </div>
+            <div className="mt-0.5 text-[11px] text-white/40">{s.label}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
