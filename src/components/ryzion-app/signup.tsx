@@ -69,24 +69,26 @@ export function SignUpPage() {
   // FREE is the default. It used to be STUDIO, so a bare /signup — and every
   // "Start Free" button on the site — dropped the visitor onto a ₹13,482
   // checkout instead of the free trial they were promised.
-  const selectedPlan = search.plan || "FREE";
-  const billingCycle = search.billing || "yearly";
-  const storageTierId = search.storage || "";
-
-  const selectedPlanUpper = selectedPlan.toUpperCase();
-  const plan = (
-    selectedPlanUpper === "CREATOR"
-      ? "CREATOR"
-      : selectedPlanUpper === "STARTER" || selectedPlanUpper === "STANDARD"
-        ? "STARTER"
-        : selectedPlanUpper === "PREMIUM"
-          ? "PREMIUM"
-          : selectedPlanUpper === "STUDIO"
-            ? "STUDIO"
-            : "FREE"
-  ) as "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
-  const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as
-    "monthly" | "yearly";
+  // The link (?plan=&billing=&storage=) seeds the initial choice, but /signup is
+  // self-contained now: the visitor can change plan, billing, storage and business type and
+  // enter a referral/promo code right here. So these are state, seeded once from the URL.
+  const initialPlan = ((): "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM" => {
+    const u = (search.plan || "FREE").toUpperCase();
+    if (u === "CREATOR") return "CREATOR";
+    if (u === "STARTER" || u === "STANDARD") return "STARTER";
+    if (u === "PREMIUM") return "PREMIUM";
+    if (u === "STUDIO") return "STUDIO";
+    return "FREE";
+  })();
+  const [plan, setPlan] = useState(initialPlan);
+  const [billing, setBilling] = useState<"monthly" | "yearly">(
+    (search.billing || "yearly").toLowerCase() === "monthly" ? "monthly" : "yearly",
+  );
+  const [storageTierId, setStorageTierId] = useState(search.storage || "");
+  const [businessType, setBusinessType] = useState<"photography" | "planner" | "videography">(
+    "photography",
+  );
+  const [couponCode, setCouponCode] = useState("");
 
   const isFree = plan === "FREE";
   const isOneTime = plan === "STARTER" || plan === "PREMIUM";
@@ -102,9 +104,7 @@ export function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
 
   const _recordConsent = useServerFn(recordConsent);
-  const [consent, setConsent] = useState<ConsentState>(() =>
-    initialConsentState(SIGNUP_PURPOSES),
-  );
+  const [consent, setConsent] = useState<ConsentState>(() => initialConsentState(SIGNUP_PURPOSES));
   const consentGiven = requiredConsentsGiven(SIGNUP_PURPOSES, consent);
 
   // Email verification gate. Nothing below the email field can be submitted —
@@ -251,7 +251,9 @@ export function SignUpPage() {
       // No expiry promised in the copy: how long a code lives is a Supabase
       // project setting, so any number hard-coded here is a lie waiting for
       // someone to change that setting.
-      setOtpNotice(`We sent a verification code to ${normalizedEmail}. Enter it below to continue.`);
+      setOtpNotice(
+        `We sent a verification code to ${normalizedEmail}. Enter it below to continue.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the verification code.");
     } finally {
@@ -372,6 +374,8 @@ export function SignUpPage() {
             last_name: lastName.trim(),
             full_name: `${firstName} ${lastName}`,
             studio_name: studioName.trim(),
+            // Business type collected here so onboarding at /app/welcome is pre-filled.
+            company_type: businessType,
             country: "India",
           },
         });
@@ -476,6 +480,8 @@ export function SignUpPage() {
           studioName: studioName.trim(),
           password,
           storage: storageTierId || undefined,
+          businessType,
+          couponCode: couponCode.trim() || undefined,
         },
       });
 
@@ -506,6 +512,8 @@ export function SignUpPage() {
                   studioName: studioName.trim(),
                   password,
                   storage: storageTierId || undefined,
+                  businessType,
+                  couponCode: couponCode.trim() || undefined,
                 },
               },
             });
@@ -629,6 +637,46 @@ export function SignUpPage() {
                     : "Complete checkout to instant-onboard and unlock your studio workspace dashboard."}
                 </p>
               </div>
+
+              {/* Plan + billing chooser — /signup is self-contained, so pick it here. */}
+              {!isOneTime && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["FREE", "CREATOR", "STUDIO"] as const).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPlan(p)}
+                        className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                          plan === p
+                            ? "border-[#4A5BE0] bg-[#4A5BE0]/15 text-white"
+                            : "border-white/10 bg-white/[0.02] text-white/50 hover:border-white/20"
+                        }`}
+                      >
+                        {p === "FREE" ? "Free" : p === "CREATOR" ? "Creator" : "Studio"}
+                      </button>
+                    ))}
+                  </div>
+                  {!isFree && (
+                    <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.02] p-1">
+                      {(["monthly", "yearly"] as const).map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => setBilling(b)}
+                          className={`rounded-lg px-3 py-1 text-[11px] font-semibold capitalize transition ${
+                            billing === b
+                              ? "bg-white/[0.12] text-white"
+                              : "text-white/45 hover:text-white/70"
+                          }`}
+                        >
+                          {b === "yearly" ? "Yearly · save 25%" : "Monthly"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="border-t border-white/5 pt-6 space-y-4">
                 <div className="flex justify-between items-baseline text-xs text-white/60">
@@ -819,6 +867,47 @@ export function SignUpPage() {
                       className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                     />
                   </div>
+                </div>
+              )}
+
+              {/* Onboarding, folded in: business type at signup, so there is no separate
+                  onboarding step after. Only the verticals with a working workspace. */}
+              {!isOneTime && (
+                <div className={`grid gap-3 ${isFree ? "grid-cols-1" : "grid-cols-2"}`}>
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-white/40">
+                      Business Type
+                    </label>
+                    <select
+                      value={businessType}
+                      onChange={(e) =>
+                        setBusinessType(e.target.value as "photography" | "planner" | "videography")
+                      }
+                      disabled={loading}
+                      className="w-full rounded-xl border border-white/10 bg-[#141416] py-2.5 px-3 text-sm text-white focus:border-[#4A5BE0] focus:outline-none transition"
+                    >
+                      <option value="photography">Photography Studio</option>
+                      <option value="planner">Wedding Planner</option>
+                      <option value="videography">Videography Studio</option>
+                    </select>
+                  </div>
+                  {/* A referral / promo code only bites on a paid annual purchase, so it is
+                      only offered on the paid path. The server decides the discount. */}
+                  {!isFree && (
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold uppercase text-white/40">
+                        Referral / Promo Code
+                      </label>
+                      <input
+                        type="text"
+                        value={couponCode}
+                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                        placeholder="Optional"
+                        disabled={loading}
+                        className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 px-3 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
