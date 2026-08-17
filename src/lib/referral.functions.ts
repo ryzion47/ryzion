@@ -83,16 +83,9 @@ export function isSelfReferral(referrerId: string, refereeId: string): boolean {
 }
 
 /**
- * Stage the attribution row at signup completion.
- *
- * `qualified`, not `pending`: this runs INSIDE completeStudioSignup, which only reaches here
- * after the referee's payment is signature-verified — so the paid conversion has already
- * happened and the 7-day reward hold starts now (qualified_at). The reward worker (2b) moves
- * qualified → rewarded once the hold elapses. `pending` stays in the enum for a future flow
- * that attributes before payment (e.g. a free referee who upgrades later).
- *
- * Idempotent by UNIQUE(referee_id): a duplicate insert (a retried signup) collapses instead
- * of creating a second attribution, so 23505 is swallowed.
+ * Stage the attribution row at signup completion. `pending` now; the reward worker (2b)
+ * moves it to `qualified`/`rewarded`. Idempotent by UNIQUE(referee_id): a duplicate insert
+ * (a retried signup) collapses instead of creating a second attribution, so it is swallowed.
  */
 export async function stageReferral(
   admin: any,
@@ -109,8 +102,7 @@ export async function stageReferral(
     code: args.code,
     referrer_id: args.referrerId,
     referee_id: args.refereeId,
-    status: "qualified",
-    qualified_at: new Date().toISOString(),
+    status: "pending",
     referee_discount: args.refereeDiscount,
     referee_order_id: args.refereeOrderId ?? null,
   });
