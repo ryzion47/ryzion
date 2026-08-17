@@ -30,6 +30,8 @@ import {
   Check,
   Star,
   Plus,
+  Mail,
+  Heart,
 } from "lucide-react";
 
 /* ---------- Trusted ---------- */
@@ -363,6 +365,22 @@ const featureSections = [
     Icon: BarChart3,
   },
   {
+    id: "invitation",
+    tag: "Digital Invitations",
+    title: "A wedding website the whole family will share.",
+    desc: "Launch a stunning digital invitation in minutes — separate bride & groom sites, premium themes, live RSVP, guest lists and your own custom link. No designer, no printing, no wait.",
+    bullets: [
+      "Bride & Groom Sites",
+      "Premium Themes",
+      "Live RSVP",
+      "Guest Management",
+      "Custom URL",
+      "Template Marketplace",
+    ],
+    tint: "from-[#E68A9E]/12 to-transparent",
+    Icon: Mail,
+  },
+  {
     id: "ai",
     tag: "AI",
     title: "An AI teammate for every wedding.",
@@ -536,6 +554,46 @@ function FeatureStack({
 }
 
 function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
+  if (id === "invitation") {
+    return (
+      <div className="absolute inset-0 grid place-items-center p-4">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="w-full max-w-[300px] rounded-[24px] border border-[#E68A9E]/30 bg-gradient-to-b from-white to-[#FFF5F6] p-6 text-center shadow-[0_30px_60px_-25px_rgba(230,138,158,0.5)]"
+        >
+          <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-[#E68A9E] to-[#D4AF37] text-white">
+            <Heart className="h-5 w-5 fill-white/30" />
+          </div>
+          <div className="text-[10px] uppercase tracking-[0.3em] text-black/40">
+            Together with their families
+          </div>
+          <div className="mt-2 font-serif text-3xl tracking-tight text-black/80">
+            Aarav &amp; Sneha
+          </div>
+          <div className="mt-1 text-[12px] text-black/50">December 12, 2026 · Udaipur</div>
+          <div className="my-4 flex items-center justify-center gap-2 text-[#D4AF37]">
+            <span className="h-px w-8 bg-current/40" />
+            <Sparkle className="h-3 w-3 fill-current" />
+            <span className="h-px w-8 bg-current/40" />
+          </div>
+          <div className="flex items-center justify-center gap-2">
+            <span className="rounded-full bg-[#E68A9E] px-4 py-1.5 text-[11px] font-semibold text-white shadow">
+              RSVP
+            </span>
+            <span className="rounded-full border border-black/10 bg-white px-4 py-1.5 text-[11px] font-medium text-black/60">
+              View Details
+            </span>
+          </div>
+          <div className="mt-4 flex items-center justify-center gap-1.5 text-[10px] text-black/40">
+            <Users2 className="h-3 w-3" /> 214 guests · 168 confirmed
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
   if (id === "crm") {
     return (
       <div className="absolute inset-0 grid grid-cols-6 grid-rows-6 gap-2">
