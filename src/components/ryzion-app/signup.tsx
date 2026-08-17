@@ -750,12 +750,8 @@ export function SignUpPage() {
                       />
                       <button
                         type="button"
-                        disabled={!couponCode.trim() || codeChecking || !emailVerified}
-                        title={
-                          emailVerified
-                            ? "Check what this code is worth"
-                            : "Verify your email first — then we can check your code"
-                        }
+                        disabled={!couponCode.trim() || codeChecking}
+                        title="Check what this code is worth"
                         onClick={async () => {
                           setCodeChecking(true);
                           try {

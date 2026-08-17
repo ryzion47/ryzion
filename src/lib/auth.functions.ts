@@ -1278,14 +1278,19 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
 /**
  * "Is my code any good?" — priced by the server, without creating an order.
  *
- * Authenticated on purpose, with the same middleware createStudioSignupOrder uses. By the
- * time a visitor can apply a code they have already proved control of their email and are
- * signed in, so gating this keeps it from becoming an anonymous oracle for discovering which
- * influencer codes exist and what they are worth. It consumes no redemption and creates
- * nothing; it just runs the same resolveSignupCode the charge runs.
+ * PUBLIC on purpose: an influencer's code is a public marketing asset (posted on Instagram,
+ * shared via /r/:code), and a visitor must be able to see its value the moment they type it —
+ * before verifying email, before signing in — or the incentive to continue is gone. It
+ * consumes no redemption and creates nothing; it just runs the same resolveSignupCode the
+ * charge runs, so the previewed number matches what will be charged. The rejection text never
+ * distinguishes an unknown code from a typo, so this is not a useful oracle for enumerating
+ * codes, and the authoritative eligibility/cap check still happens at redemption.
+ *
+ * No session means no user id, so the self-referral guard can't fire here — which is correct:
+ * the visitor has no account yet, so they cannot be referring themselves. completeStudioSignup
+ * re-runs the guard with the real user id before anyone is credited.
  */
 export const previewSignupCode = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuthAllowExpired])
   .validator((d: unknown) =>
     z
       .object({
@@ -1295,7 +1300,7 @@ export const previewSignupCode = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const planId = data.plan.toLowerCase();
 
@@ -1316,7 +1321,9 @@ export const previewSignupCode = createServerFn({ method: "POST" })
       billing: data.billing,
       planPayable: pricing.finalPrice,
       couponApplied,
-      userId: context.userId,
+      // No authenticated user at preview time; "" never matches a referrer, so the
+      // self-referral guard is a no-op here and fires for real at completion.
+      userId: "",
     });
 
     const couponDiscount = couponApplied
