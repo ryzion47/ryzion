@@ -678,6 +678,28 @@ export function SignUpPage() {
                 </div>
               )}
 
+              {/* Extra storage add-on — a separate purchase, charged in full. Referral
+                  rewards extend the plan term only and never touch storage. */}
+              {!isFree && !isOneTime && (
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-white/40">
+                    Extra Storage
+                  </label>
+                  <select
+                    value={storageTierId}
+                    onChange={(e) => setStorageTierId(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#141416] px-3 py-2.5 text-sm text-white focus:border-[#4A5BE0] focus:outline-none transition"
+                  >
+                    <option value="">Plan default (no add-on)</option>
+                    {STORAGE_TIERS.filter((t) => t.priceMonthly > 0).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.size} — ₹{t.priceMonthly}/mo
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="border-t border-white/5 pt-6 space-y-4">
                 <div className="flex justify-between items-baseline text-xs text-white/60">
                   <span>Base Plan ({resolvedPlanName}):</span>
