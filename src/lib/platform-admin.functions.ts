@@ -1659,3 +1659,279 @@ export const adminCreateInvitationUser = createServerFn({ method: "POST" })
 
     return { ok: true, userId, invitationAccountId: acc.id };
   });
+
+/* ─────────────────────────────────────────── 15. Growth: referrals & influencer coupons */
+
+/**
+ * Every referral in the system, for the superadmin dashboard.
+ *
+ * Read-only. Who EARNED (status `rewarded`, with the months granted) and who is still
+ * PENDING (`pending_trial` / `converted`), plus the per-code funnel counters. The tables are
+ * already superadmin-readable under RLS, but this goes through supabaseAdmin like every other
+ * console query so one impersonation-safe identity check (assertSuperAdmin, which reads
+ * realUserId) governs the whole console.
+ */
+export const adminListReferrals = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const [{ data: referrals }, { data: codes }, { data: profiles }] = await Promise.all([
+      admin
+        .from("referrals")
+        .select(
+          "id, status, referrer_user_id, referee_user_id, referee_plan, referee_billing, referee_paid_amount, reward_months_referrer, converted_at, created_at",
+        )
+        .order("created_at", { ascending: false }),
+      admin
+        .from("referral_codes")
+        .select(
+          "id, code, user_id, is_active, clicks_count, signups_count, conversions_count, total_months_earned",
+        ),
+      admin.from("profiles").select("id, email, full_name"),
+    ]);
+
+    const who = new Map<string, { email: string | null; name: string | null }>();
+    (profiles || []).forEach((p: any) =>
+      who.set(p.id, { email: p.email ?? null, name: p.full_name ?? null }),
+    );
+    const codeByUser = new Map<string, any>();
+    (codes || []).forEach((c: any) => codeByUser.set(c.user_id, c));
+
+    const rows = (referrals || []).map((r: any) => ({
+      id: r.id,
+      status: r.status,
+      referrerEmail: who.get(r.referrer_user_id)?.email ?? null,
+      referrerName: who.get(r.referrer_user_id)?.name ?? null,
+      referrerCode: codeByUser.get(r.referrer_user_id)?.code ?? null,
+      refereeEmail: who.get(r.referee_user_id)?.email ?? null,
+      refereeName: who.get(r.referee_user_id)?.name ?? null,
+      refereePlan: r.referee_plan,
+      refereeBilling: r.referee_billing,
+      refereePaidAmount: Number(r.referee_paid_amount ?? 0),
+      // Months OWED while pending, months GRANTED once rewarded — the status says which.
+      months: Number(r.reward_months_referrer ?? 0),
+      convertedAt: r.converted_at,
+      createdAt: r.created_at,
+    }));
+
+    const byStatus = (s: string) => rows.filter((r: any) => r.status === s);
+    const rewarded = byStatus("rewarded");
+
+    return {
+      rows,
+      summary: {
+        total: rows.length,
+        pendingTrial: byStatus("pending_trial").length,
+        converted: byStatus("converted").length,
+        rewarded: rewarded.length,
+        void: byStatus("void").length,
+        // Months actually granted. Pending referrals are excluded on purpose: nothing has
+        // been given away until the worker rewards them.
+        monthsGranted: rewarded.reduce((n: number, r: any) => n + r.months, 0),
+        monthsPending: [...byStatus("pending_trial"), ...byStatus("converted")].reduce(
+          (n: number, r: any) => n + r.months,
+          0,
+        ),
+      },
+      // The funnel, per code. clicks_count moves only for links opened through /r/:code.
+      codes: (codes || [])
+        .map((c: any) => ({
+          code: c.code,
+          isActive: c.is_active,
+          ownerEmail: who.get(c.user_id)?.email ?? null,
+          ownerName: who.get(c.user_id)?.name ?? null,
+          clicks: c.clicks_count ?? 0,
+          signups: c.signups_count ?? 0,
+          conversions: c.conversions_count ?? 0,
+          monthsEarned: c.total_months_earned ?? 0,
+        }))
+        .sort((a: any, b: any) => b.conversions - a.conversions || b.clicks - a.clicks),
+    };
+  });
+
+/** Every influencer coupon with its funnel, cap and redemption list. */
+export const adminListInfluencerCoupons = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { describeCouponReward, redemptionsRemaining } = await import("./influencer-coupon");
+
+    const [{ data: coupons }, { data: redemptions }, { data: profiles }] = await Promise.all([
+      admin.from("influencer_coupons").select("*").order("created_at", { ascending: false }),
+      admin
+        .from("influencer_coupon_redemptions")
+        .select(
+          "id, coupon_id, redeemer_user_id, plan, billing, plan_amount_charged, discount_amount, months_granted, created_at",
+        )
+        .order("created_at", { ascending: false }),
+      admin.from("profiles").select("id, email"),
+    ]);
+
+    const emailById = new Map<string, string | null>();
+    (profiles || []).forEach((p: any) => emailById.set(p.id, p.email ?? null));
+
+    const redeemedBy = new Map<string, any[]>();
+    (redemptions || []).forEach((r: any) => {
+      const list = redeemedBy.get(r.coupon_id) ?? [];
+      list.push({
+        id: r.id,
+        email: emailById.get(r.redeemer_user_id) ?? null,
+        plan: r.plan,
+        billing: r.billing,
+        amount: Number(r.plan_amount_charged ?? 0),
+        discount: Number(r.discount_amount ?? 0),
+        months: Number(r.months_granted ?? 0),
+        createdAt: r.created_at,
+      });
+      redeemedBy.set(r.coupon_id, list);
+    });
+
+    return (coupons || []).map((c: any) => {
+      const list = redeemedBy.get(c.id) ?? [];
+      return {
+        id: c.id,
+        code: c.code,
+        label: c.label,
+        influencerHandle: c.influencer_handle,
+        notes: c.notes,
+        rewardType: c.reward_type,
+        rewardMonths: c.reward_months,
+        discountPercent: c.discount_percent,
+        rewardSummary: describeCouponReward(c),
+        isActive: c.is_active,
+        startsAt: c.starts_at,
+        endsAt: c.ends_at,
+        maxRedemptions: c.max_redemptions,
+        currentRedemptions: c.current_redemptions,
+        remaining: redemptionsRemaining(c.max_redemptions, c.current_redemptions),
+        clicks: c.clicks_count ?? 0,
+        // Conversion off the shared link. Reads null until the link has been clicked at least
+        // once through /r/:code — a code typed straight into the signup form has no click.
+        conversionRate: c.clicks_count > 0 ? c.current_redemptions / c.clicks_count : null,
+        revenue: list.reduce((n: number, r: any) => n + r.amount, 0),
+        monthsGranted: list.reduce((n: number, r: any) => n + r.months, 0),
+        createdAt: c.created_at,
+        redemptions: list,
+      };
+    });
+  });
+
+/**
+ * Mint an influencer coupon.
+ *
+ * The reward is normalised to exactly one kind here (a months coupon carries no percentage
+ * and vice versa) to match the CHECK constraint the table enforces, so a malformed admin
+ * form fails in this function rather than as a database error. `code` is optional — leaving
+ * it blank generates a branded one from the handle.
+ */
+export const adminCreateInfluencerCoupon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        code: z.string().trim().max(32).optional(),
+        label: z.string().trim().min(1).max(120),
+        influencerHandle: z.string().trim().max(120).optional(),
+        notes: z.string().trim().max(500).optional(),
+        rewardType: z.enum(["months_free", "percent_off_yearly"]),
+        rewardMonths: z.number().int().min(1).max(12).optional(),
+        discountPercent: z.number().int().min(1).max(100).optional(),
+        maxRedemptions: z.number().int().min(1).max(1_000_000).nullable().optional(),
+        startsAt: z.string().optional(),
+        endsAt: z.string().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const {
+      generateCouponCode,
+      isValidCouponCodeFormat,
+      normalizeCode,
+      DEFAULT_COUPON_MONTHS,
+      DEFAULT_COUPON_DISCOUNT_PCT,
+    } = await import("./influencer-coupon");
+
+    const isMonths = data.rewardType === "months_free";
+    const row = {
+      label: data.label,
+      influencer_handle: data.influencerHandle || null,
+      notes: data.notes || null,
+      reward_type: data.rewardType,
+      reward_months: isMonths ? (data.rewardMonths ?? DEFAULT_COUPON_MONTHS) : 0,
+      discount_percent: isMonths ? 0 : (data.discountPercent ?? DEFAULT_COUPON_DISCOUNT_PCT),
+      max_redemptions: data.maxRedemptions ?? null,
+      starts_at: data.startsAt || null,
+      ends_at: data.endsAt || null,
+      created_by: context.realUserId || context.userId,
+    };
+
+    // An explicit code is used as typed; otherwise generate, branded with the handle, and
+    // retry the rare collision on the UNIQUE constraint exactly as referral issuance does.
+    const explicit = normalizeCode(data.code);
+    if (explicit && !isValidCouponCodeFormat(explicit)) {
+      throw new Error("Code must be 4–31 characters, letters/digits/hyphens only.");
+    }
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = explicit || generateCouponCode(data.influencerHandle || "RYZ");
+      const { data: created, error } = await admin
+        .from("influencer_coupons")
+        .insert({ ...row, code })
+        .select("id, code")
+        .maybeSingle();
+      if (!error && created) return { ok: true, id: created.id, code: created.code };
+      if (error && (error as any).code === "23505") {
+        if (explicit) throw new Error(`Code ${explicit} is already in use.`);
+        continue;
+      }
+      if (error) throw new Error(error.message);
+    }
+    throw new Error("Could not allocate a coupon code, please retry.");
+  });
+
+/**
+ * Edit a coupon: pause/resume it, retitle it, or move the cap.
+ *
+ * The reward itself is deliberately NOT editable. Changing "2 months free" to "20% off"
+ * under a code influencers have already posted would silently change the deal for buyers
+ * who saw the old terms; issue a new code instead. The cap can move, since raising or
+ * lowering how many people get the SAME advertised offer is a normal campaign decision.
+ */
+export const adminUpdateInfluencerCoupon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        isActive: z.boolean().optional(),
+        label: z.string().trim().min(1).max(120).optional(),
+        notes: z.string().trim().max(500).nullable().optional(),
+        maxRedemptions: z.number().int().min(1).max(1_000_000).nullable().optional(),
+        endsAt: z.string().nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const patch: Record<string, any> = { updated_at: new Date().toISOString() };
+    if (data.isActive !== undefined) patch.is_active = data.isActive;
+    if (data.label !== undefined) patch.label = data.label;
+    if (data.notes !== undefined) patch.notes = data.notes;
+    if (data.maxRedemptions !== undefined) patch.max_redemptions = data.maxRedemptions;
+    if (data.endsAt !== undefined) patch.ends_at = data.endsAt;
+
+    const { error } = await admin.from("influencer_coupons").update(patch).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
