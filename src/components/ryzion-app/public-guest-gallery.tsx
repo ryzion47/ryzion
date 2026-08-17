@@ -17,10 +17,22 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { unlockGuestPhotosBySelfie, getPublicAlbumFaceScanInfo } from "@/lib/face-search.functions";
+import { recordConsent } from "@/lib/consent.functions";
+import {
+  ConsentCheckboxes,
+  ConsentFootnote,
+  initialConsentState,
+  requiredConsentsGiven,
+  toDecisions,
+  type ConsentState,
+} from "@/components/ryzion/consent-checkboxes";
+import type { ConsentPurpose } from "@/lib/consent";
 
 interface PublicGuestGalleryProps {
   albumId?: string;
 }
+
+const FACE_SCAN_PURPOSES: ConsentPurpose[] = ["face_recognition"];
 
 function resolveAlbumId(propsId?: string): string {
   if (propsId && propsId.trim()) return propsId.trim();
@@ -37,6 +49,7 @@ function resolveAlbumId(propsId?: string): string {
 export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalleryProps) {
   const _unlockPhotos = useServerFn(unlockGuestPhotosBySelfie);
   const _getAlbumInfo = useServerFn(getPublicAlbumFaceScanInfo);
+  const _recordConsent = useServerFn(recordConsent);
 
   const [albumId, setAlbumId] = useState<string>(() => resolveAlbumId(initialAlbumId));
   const [albumInfo, setAlbumInfo] = useState<{
@@ -51,7 +64,17 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
 
   const [loadingInfo, setLoadingInfo] = useState(true);
   const [step, setStep] = useState<"locked" | "camera" | "scanning" | "unlocked">("locked");
-  const [consent, setConsent] = useState(true);
+
+  // Facial analysis is the single most sensitive thing this product does to someone
+  // who never signed up for it. The box used to start ticked — meaning the very first
+  // interaction a guest had with the feature was a consent they had not given. It now
+  // starts false, and the capture buttons stay disabled until it is ticked, so the
+  // affirmative action DPDP s.6(1) requires happens before the camera opens rather
+  // than being checked after the image is already in hand.
+  const [consent, setConsent] = useState<ConsentState>(() =>
+    initialConsentState(FACE_SCAN_PURPOSES),
+  );
+  const consentGiven = requiredConsentsGiven(FACE_SCAN_PURPOSES, consent);
   const [matchedPhotos, setMatchedPhotos] = useState<
     { assetId: string; similarity: number; viewUrl: string }[]
   >([]);
@@ -143,10 +166,25 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
   };
 
   const performFaceSearch = async (base64Data: string) => {
-    if (!consent) {
-      toast.error("Please accept the privacy consent to search for your photos.");
+    // Belt and braces: the buttons are already disabled without consent, but this is
+    // the only place the selfie leaves the browser, so the check lives here too.
+    if (!consentGiven) {
+      toast.error("Please tick the consent box before we analyse your selfie.");
       return;
     }
+
+    // Written before the image is sent, not after a match comes back — a receipt that
+    // only exists for successful scans is not a record of what we processed.
+    void _recordConsent({
+      data: {
+        collectionPoint: "guest_face_scan",
+        subjectKind: "guest",
+        subjectRef: albumId || resolveAlbumId(initialAlbumId) || undefined,
+        decisions: toDecisions(FACE_SCAN_PURPOSES, consent),
+      },
+    }).catch(() => {
+      /* the guest's search must not fail because the ledger did */
+    });
 
     const targetId = albumId || resolveAlbumId(initialAlbumId);
     if (!targetId) {
@@ -265,11 +303,27 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
               To protect everyone's privacy, full event photos are private. Take or upload a quick selfie to immediately unlock <span className="text-white font-semibold">only your photos</span>.
             </p>
 
+            {/* Consent comes before the capture controls, and gates them. Asking
+                afterwards would mean the camera had already opened — the affirmative
+                action has to precede the processing, not validate it. */}
+            <div className="mt-8 pt-6 border-t border-white/10 space-y-3 text-left max-w-md mx-auto">
+              <ConsentCheckboxes
+                purposes={FACE_SCAN_PURPOSES}
+                value={consent}
+                onChange={setConsent}
+                tone="dark"
+                idPrefix="face-scan"
+              />
+              <ConsentFootnote tone="dark" />
+            </div>
+
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               {/* Desktop / WebRTC Camera Button */}
               <button
                 onClick={startCamera}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-black hover:bg-white/90 transition-all shadow-lg active:scale-95 cursor-pointer"
+                disabled={!consentGiven}
+                title={consentGiven ? undefined : "Tick the consent box to continue"}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-black hover:bg-white/90 transition-all shadow-lg active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
               >
                 <Camera className="h-4 w-4" />
                 Take a Selfie
@@ -295,28 +349,13 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-medium text-white hover:bg-white/10 transition-all active:scale-95 cursor-pointer"
+                disabled={!consentGiven}
+                title={consentGiven ? undefined : "Tick the consent box to continue"}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-medium text-white hover:bg-white/10 transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/5"
               >
                 <Scan className="h-4 w-4 text-white/70" />
                 Upload from Gallery
               </button>
-            </div>
-
-            {/* Privacy & Legal Consent */}
-            <div className="mt-8 pt-6 border-t border-white/10 flex items-start gap-2.5 text-left max-w-md mx-auto">
-              <input
-                type="checkbox"
-                id="consentCheck"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                className="mt-0.5 rounded border-white/20 bg-white/5 text-indigo-500 focus:ring-0 cursor-pointer"
-              />
-              <label
-                htmlFor="consentCheck"
-                className="text-xs text-white/40 leading-snug cursor-pointer select-none"
-              >
-                I consent to temporary in-memory facial analysis solely to locate and deliver my event photos. My selfie is not permanently stored or shared.
-              </label>
             </div>
           </div>
         )}

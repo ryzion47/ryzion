@@ -28,6 +28,16 @@ import {
 } from "@/lib/auth.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
+import { recordConsent } from "@/lib/consent.functions";
+import {
+  ConsentCheckboxes,
+  ConsentFootnote,
+  initialConsentState,
+  requiredConsentsGiven,
+  toDecisions,
+  type ConsentState,
+} from "@/components/ryzion/consent-checkboxes";
+import type { ConsentPurpose } from "@/lib/consent";
 
 /**
  * Why a code did not apply, in the customer's words. Keyed by the `reason` the server
@@ -45,6 +55,13 @@ const CODE_REJECTION_TEXT: Record<string, string> = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Marketing is a separate, optional tick — never bundled into the account one.
+ * s.6(1) requires consent to be unconditional, and making a trial contingent on
+ * accepting marketing is the textbook example of what that forbids.
+ */
+const SIGNUP_PURPOSES: ConsentPurpose[] = ["account_service", "marketing_email"];
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -102,6 +119,10 @@ export function SignUpPage() {
   const [studioName, setStudioName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const _recordConsent = useServerFn(recordConsent);
+  const [consent, setConsent] = useState<ConsentState>(() => initialConsentState(SIGNUP_PURPOSES));
+  const consentGiven = requiredConsentsGiven(SIGNUP_PURPOSES, consent);
 
   // Email verification gate. Nothing below the email field can be submitted —
   // no account finished, no rupee charged — until the visitor types back a code
@@ -343,6 +364,24 @@ export function SignUpPage() {
     if (!emailVerified) {
       return setError("Verify your email address before continuing.");
     }
+
+    if (!requiredConsentsGiven(SIGNUP_PURPOSES, consent)) {
+      return setError("Please agree to the processing needed to create your account.");
+    }
+
+    // Fire before the account work starts. If signup then fails the receipt records
+    // a consent for an account that never existed, which is harmless; the reverse —
+    // an account created with no record of what was agreed — is not.
+    void _recordConsent({
+      data: {
+        collectionPoint: "signup",
+        subjectKind: "user",
+        subjectEmail: email.trim().toLowerCase() || undefined,
+        decisions: toDecisions(SIGNUP_PURPOSES, consent),
+      },
+    }).catch(() => {
+      /* never block a signup on the ledger */
+    });
 
     setLoading(true);
 
@@ -1138,10 +1177,26 @@ export function SignUpPage() {
                   verification block above is the primary action, so there is
                   never a moment with nothing to click — and never a moment
                   where an unverified address can start a payment. */}
+              {/* Sits directly above the submit button: the last thing read before
+                  the account is created, and the thing that unlocks it. */}
+              {emailVerified && (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <ConsentCheckboxes
+                    purposes={SIGNUP_PURPOSES}
+                    value={consent}
+                    onChange={setConsent}
+                    tone="dark"
+                    idPrefix="signup"
+                    disabled={loading}
+                  />
+                  <ConsentFootnote tone="dark" />
+                </div>
+              )}
+
               {emailVerified ? (
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !consentGiven}
                   className="w-full rounded-xl bg-[#4A5BE0] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {loading ? (

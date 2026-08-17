@@ -25,6 +25,27 @@ export function Fill({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Banner marking a document whose wording has been drafted but not yet cleared by a
+ * qualified Indian data-protection lawyer.
+ *
+ * Rendered visibly, for the same reason `Fill` is: a compliance document that *looks*
+ * finished is more dangerous than one that admits it is not, because nobody chases
+ * the review. Delete the prop from the page once counsel has signed the text off —
+ * that deletion is the record that it happened.
+ */
+export function UnderLegalReview({ children }: { children?: ReactNode }) {
+  return (
+    <div className="mt-8 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[13.5px] leading-relaxed text-amber-950">
+      <p className="font-semibold">Draft — pending legal review</p>
+      <p className="mt-1.5">
+        {children ??
+          "This document has been drafted against the Digital Personal Data Protection Act, 2023 but has not been reviewed by a qualified Indian data-protection practitioner. Do not treat it as legal advice, and do not rely on it in a customer contract or a regulatory filing until that review is complete."}
+      </p>
+    </div>
+  );
+}
+
+/**
  * The company mailbox, as a live link. Policies name a real, monitored inbox
  * rather than role addresses like privacy@ or security@ that would bounce.
  */
@@ -37,6 +58,7 @@ export function LegalPage({
   title,
   updated,
   summary,
+  underReview,
   children,
 }: {
   title: string;
@@ -44,6 +66,8 @@ export function LegalPage({
   updated: string;
   /** One plain-language sentence on what this document covers. */
   summary: string;
+  /** Renders the pending-legal-review banner above the body. Remove once signed off. */
+  underReview?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -61,6 +85,8 @@ export function LegalPage({
             year: "numeric",
           })}
         </p>
+
+        {underReview && <UnderLegalReview />}
 
         <div className="legal-prose mt-12 space-y-10">{children}</div>
       </main>
