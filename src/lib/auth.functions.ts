@@ -1028,7 +1028,8 @@ export const checkSignupEmailAvailable = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
-    const { enforce, clientIpFromRequest, normalizeEmail } = await import("@/lib/rate-limit.server");
+    const { enforce, clientIpFromRequest, normalizeEmail } =
+      await import("@/lib/rate-limit.server");
 
     const ip = clientIpFromRequest(getRequest());
     const email = normalizeEmail(data.email);
@@ -1067,6 +1068,15 @@ const CreateStudioOrderInput = z.object({
   studioName: z.string().min(1),
   password: z.string().min(8),
   storage: z.string().optional(),
+  // Business type, collected in the signup form now that onboarding is folded in. Optional
+  // for backward compatibility — an older client that doesn't send it defaults to photography
+  // at completion. Constrained to the verticals that actually have a working workspace.
+  businessType: z.enum(SELECTABLE_BUSINESS_TYPES).optional(),
+  // Optional referral / promo code. The discount it grants is decided by the server
+  // (resolvePromotion against the promotions table), never by the client — the code is
+  // just a lookup key. Shared by createStudioSignupOrder and completeStudioSignup via
+  // `signupData`, so both the charged amount and the recorded amount use the same code.
+  couponCode: z.string().trim().max(64).optional(),
 });
 
 export const createStudioSignupOrder = createServerFn({ method: "POST" })
@@ -1104,8 +1114,32 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     // Get Founding Member price if active. offerActive and promotions come from the
     // DB so this charges exactly what the pricing page quoted.
     const { promotions, offerActive } = await fetchPricingContext();
-    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
+    // Thread the referral/promo code so a coupon-type promotion (matched by code in
+    // resolvePromotion) can discount the charge. Empty context still applies the founder
+    // offer, which needs no code. The discount is the server's decision, not the client's.
+    const couponCtx = data.couponCode ? { couponCode: data.couponCode } : {};
+    const pricing = resolvePromotion(planId, billingPeriod, couponCtx, offerActive, promotions);
+    // Whether the typed code actually matched an active coupon — the UI shows "applied" vs
+    // "invalid/expired". A non-matching code silently yields no discount.
+    const couponApplied = !!data.couponCode && pricing.promotionApplied?.type === "coupon";
     let amount = pricing.finalPrice;
+    let referralDiscount = 0;
+    let referralApplied = false;
+
+    // One code field, two resolvers. If the code was NOT a coupon, try it as a referral code:
+    // a valid one, owned by someone other than this new user, gives the referee 20% off. The
+    // discount is server-computed; attribution/conversion happen at completeStudioSignup.
+    if (data.couponCode && !couponApplied) {
+      const { resolveReferralCode } = await import("./referral.functions");
+      const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
+      const ref = await resolveReferralCode(supabaseAdmin, data.couponCode);
+      if (ref && !isSelfReferral(ref.referrerId, context.userId)) {
+        const discounted = applyRefereeDiscount(pricing.finalPrice);
+        referralDiscount = discounted.discount;
+        amount = discounted.price;
+        referralApplied = referralDiscount > 0;
+      }
+    }
 
     // Resolve extra storage price
     if (data.storage) {
@@ -1162,6 +1196,12 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
       razorpayOrderId,
       amount,
       razorpayKeyId: keyId,
+      // For the signup UI: whether the code was accepted (either kind) and the ₹ off.
+      couponApplied,
+      couponDiscount: couponApplied ? Math.max(0, pricing.originalPrice - pricing.finalPrice) : 0,
+      referralApplied,
+      referralDiscount,
+      codeApplied: couponApplied || referralApplied,
     };
   });
 
@@ -1247,7 +1287,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       full_name: `${signupData.firstName} ${signupData.lastName}`,
       user_type: "STUDIO",
       studio: signupData.studioName.trim(),
-      company_type: "photography",
+      company_type: signupData.businessType ?? "photography",
     });
 
     // No longer deletes the user on failure. This code used to own the account
@@ -1269,7 +1309,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       .insert({
         name: signupData.studioName.trim(),
         slug,
-        company_type: "photography",
+        company_type: signupData.businessType ?? "photography",
         created_by: userId,
         plan: signupData.plan.toUpperCase(),
         settings: {
@@ -1348,13 +1388,46 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       storage_gb: totalStorageGb,
     });
 
-    // 9. Resolve pricing to create subscriptions entry
+    // 9. Resolve pricing to create subscriptions entry.
+    // Re-price with the SAME coupon the order was created with, so the recorded subscription
+    // amount matches what the customer was actually charged. resolvePromotion re-checks the
+    // coupon's window/eligibility server-side, so a code that expired between order and
+    // completion simply stops discounting — the client cannot conjure a discount here.
     const planId = signupData.plan.toLowerCase();
     const { resolvePromotion } = await import("./promotion");
     const { fetchPricingContext } = await import("./promotion.server");
     const { promotions, offerActive } = await fetchPricingContext();
-    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
-    const amount = pricing.finalPrice + storagePrice;
+    const couponCtx = signupData.couponCode ? { couponCode: signupData.couponCode } : {};
+    const pricing = resolvePromotion(planId, billingPeriod, couponCtx, offerActive, promotions);
+    const couponApplied = !!signupData.couponCode && pricing.promotionApplied?.type === "coupon";
+
+    // Referral: if the code was NOT a coupon, re-derive the same referee discount the order
+    // was created with (so the recorded amount matches the charge), attribute the signup, and
+    // convert it if this was a qualifying annual purchase. All server-authoritative.
+    let planPrice = pricing.finalPrice;
+    if (signupData.couponCode && !couponApplied) {
+      const { resolveReferralCode, attributeReferral, convertReferral } =
+        await import("./referral.functions");
+      const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
+      const ref = await resolveReferralCode(supabaseAdmin, signupData.couponCode);
+      if (ref && !isSelfReferral(ref.referrerId, context.userId)) {
+        planPrice = applyRefereeDiscount(pricing.finalPrice).price;
+        await attributeReferral(supabaseAdmin, {
+          codeId: ref.codeId,
+          referrerId: ref.referrerId,
+          referrerOrgId: ref.referrerOrgId,
+          refereeId: context.userId,
+          refereeOrgId: org.id,
+        });
+        await convertReferral(supabaseAdmin, {
+          refereeId: context.userId,
+          refereePlan: planId,
+          refereeBilling: billingPeriod,
+          refereePaidAmount: planPrice,
+        });
+      }
+    }
+    const amount = planPrice + storagePrice;
 
     // Create Subscription record (defensive against pre-migration schema)
     const fullSub = {
