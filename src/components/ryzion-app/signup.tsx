@@ -19,7 +19,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
-import { STORAGE_TIERS } from "@/lib/pricing.config";
+import { STORAGE_TIERS, BUSINESS_PLANS } from "@/lib/pricing.config";
 import {
   createStudioSignupOrder,
   completeStudioSignup,
@@ -555,6 +555,16 @@ export function SignUpPage() {
     }
   }
 
+  // For the paid subscription plans (Creator/Studio), the feature list is sourced from
+  // BUSINESS_PLANS — the same config the public pricing page uses — so signup can never drift
+  // from it or miss a feature. The included storage is prepended (the config keeps it in a
+  // separate storageDesc field, so it was absent from the feature list before), and any extra
+  // storage the visitor picked is shown as its own line.
+  const subPlan =
+    plan === "CREATOR" || plan === "STUDIO"
+      ? BUSINESS_PLANS.find((p) => p.dbKey === plan)
+      : undefined;
+
   // Mirrors the FREE row seeded into subscription_limits by
   // 20260807010000_free_trial_plan.sql. Change both together.
   const features = isFree
@@ -564,44 +574,30 @@ export function SignUpPage() {
         "1 team member",
         "1 client",
         "1 event",
-        "5 GB storage",
+        "5 GB storage included",
         "Upgrade any time to unlock more",
       ]
-    : plan === "STUDIO"
+    : subPlan
       ? [
-          "Up to 10 team seats",
-          "Unlimited clients & events",
-          "Client CRM & Portals",
-          "Wedding Website Builder & RSVPs",
-          "Client Gallery Delivery system",
-          "Universal Planning Calendar",
-          "Staff Roles & Permissions",
-          "Dedicated AI Assistant",
+          `${subPlan.storageDesc.replace(/ Included$/i, "")} storage included`,
+          ...subPlan.features,
+          ...(storageOpt && storagePrice > 0 ? [`+ ${storageOpt.size} extra storage add-on`] : []),
         ]
-      : plan === "CREATOR"
+      : plan === "PREMIUM"
         ? [
-            "Up to 3 team seats",
-            "Up to 100 clients & 25 events",
-            "Standard Client Portals",
-            "Basic Wedding Website templates",
-            "Universal Planning Calendar",
-            "Standard invoicing",
+            "Everything in Starter",
+            "Access to Premium Themes",
+            "Separate Bride & Groom Websites",
+            "Separate Subdomains (bride.ryzion, groom.ryzion)",
+            "Unlimited Website Editing",
+            "Priority Support",
           ]
-        : plan === "PREMIUM"
-          ? [
-              "Everything in Starter",
-              "Access to Premium Themes",
-              "Separate Bride & Groom Websites",
-              "Separate Subdomains (bride.ryzion, groom.ryzion)",
-              "Unlimited Website Editing",
-              "Priority Support",
-            ]
-          : [
-              "1 Event Invitation Website",
-              "Single Invitation Website (Bride OR Groom)",
-              "Basic Theme Preset",
-              "Digital RSVP Collection",
-            ];
+        : [
+            "1 Event Invitation Website",
+            "Single Invitation Website (Bride OR Groom)",
+            "Basic Theme Preset",
+            "Digital RSVP Collection",
+          ];
 
   return (
     <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 relative overflow-hidden flex items-center justify-center">
