@@ -213,6 +213,8 @@ export async function logCouponMonthsGrant(
     months: number;
     oldRenewsAt: string;
     newRenewsAt: string;
+    /** Who/what earned the months. Defaults to a coupon; the referral path passes "referee". */
+    recipientRole?: string;
   },
 ): Promise<void> {
   if (!(args.months > 0)) return;
@@ -220,7 +222,7 @@ export async function logCouponMonthsGrant(
     referral_id: null,
     recipient_user_id: args.userId,
     recipient_org_id: args.orgId,
-    recipient_role: "influencer_coupon",
+    recipient_role: args.recipientRole ?? "influencer_coupon",
     plan_at_reward: args.plan,
     months_added: args.months,
     old_renews_at: args.oldRenewsAt,

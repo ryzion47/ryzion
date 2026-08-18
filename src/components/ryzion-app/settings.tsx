@@ -33,7 +33,7 @@ import { authErrorMessage } from "@/lib/auth-error";
 import { getOrCreateReferralCode } from "@/lib/referral.functions";
 import {
   REFERRER_REWARD_MONTHS,
-  REFEREE_DISCOUNT_PCT,
+  REFEREE_REWARD_MONTHS,
   REWARD_CAP,
   REWARD_HOLD_DAYS,
 } from "@/lib/referral";
@@ -1213,12 +1213,14 @@ function ReferralCard() {
           <h2 className="text-sm font-medium">Refer a studio, both of you win</h2>
         </div>
         <p className="text-xs leading-relaxed text-white/70">
-          Share your link. Anyone who signs up through it gets{" "}
-          <span className="font-semibold text-white">{REFEREE_DISCOUNT_PCT}% off their plan</span>.
-          When they buy an <span className="text-white">annual plan</span>, you earn{" "}
-          <span className="font-semibold text-white">{REFERRER_REWARD_MONTHS} free months</span> on
-          your subscription — up to {REWARD_CAP} referrals, credited {REWARD_HOLD_DAYS} days after
-          their payment clears. Extra storage is always full price.
+          Share your link. When someone signs up through it and buys an{" "}
+          <span className="text-white">annual plan</span>, you{" "}
+          <span className="font-semibold text-white">both get free months</span>: they get{" "}
+          <span className="font-semibold text-white">{REFEREE_REWARD_MONTHS} months</span> added to
+          their new subscription, and you earn{" "}
+          <span className="font-semibold text-white">{REFERRER_REWARD_MONTHS} months</span> on yours
+          — up to {REWARD_CAP} referrals, credited {REWARD_HOLD_DAYS} days after their payment
+          clears. No discount, and extra storage is always full price.
         </p>
       </div>
 

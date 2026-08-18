@@ -11,14 +11,14 @@
 export type ReferralStatus = "pending_trial" | "converted" | "rewarded" | "void";
 
 /**
- * Free months the REFERRER earns per qualifying referral — a flat 2, whatever tier the
- * referee bought. It was tier-scaled (Creator 2 / Studio 4 / Growth 6), but 4 and 6 gave away
- * too much, so the reward is a constant now. The referee's benefit stays their 20% discount.
+ * Free months each side earns on a qualifying (annual) referral. Two-sided and symmetric now:
+ * the REFERRER earns 2 months (paid by the worker after the hold) and the REFEREE earns 2
+ * months added to their own new subscription at signup. There is NO referee discount — the
+ * referee pays full price and gets extra time instead (14 months for the price of 12).
+ * Both only apply when the referee buys an ANNUAL plan.
  */
 export const REFERRER_REWARD_MONTHS = 2;
-
-/** Referee discount on their own purchase (two-sided: one earns time, one saves money). */
-export const REFEREE_DISCOUNT_PCT = 20;
+export const REFEREE_REWARD_MONTHS = 2;
 
 /** Clawback hold before a converted referral pays out, and the per-referrer reward cap. */
 export const REWARD_HOLD_DAYS = 7;
@@ -58,11 +58,12 @@ export function referrerMonths(): number {
   return REFERRER_REWARD_MONTHS;
 }
 
-/** The referee's discounted price and the ₹ saved, off the price they'd otherwise pay. */
-export function applyRefereeDiscount(payable: number): { price: number; discount: number } {
-  if (!(payable > 0)) return { price: payable, discount: 0 };
-  const price = Math.max(0, Math.round(payable * (1 - REFEREE_DISCOUNT_PCT / 100)));
-  return { price, discount: Math.max(0, payable - price) };
+/**
+ * Free months the REFEREE gets on their own signup — REFEREE_REWARD_MONTHS on an annual plan,
+ * nothing otherwise. Applied at signup by extending renews_at; the referee pays full price.
+ */
+export function refereeMonths(billing: string | null | undefined): number {
+  return isQualifyingPurchase(billing) ? REFEREE_REWARD_MONTHS : 0;
 }
 
 /** A user cannot refer themselves. */

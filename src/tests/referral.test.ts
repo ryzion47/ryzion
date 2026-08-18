@@ -5,13 +5,13 @@ import {
   isQualifyingPurchase,
   referrerMonths,
   REFERRER_REWARD_MONTHS,
-  applyRefereeDiscount,
+  refereeMonths,
+  REFEREE_REWARD_MONTHS,
   isSelfReferral,
   isRewardDue,
   rewardsRemaining,
   addMonths,
   computeExtension,
-  REFEREE_DISCOUNT_PCT,
   REWARD_HOLD_DAYS,
   REWARD_CAP,
 } from "@/lib/referral";
@@ -54,12 +54,12 @@ describe("qualification & months", () => {
   });
 });
 
-describe("referee discount", () => {
-  it("takes 20% off the payable price", () => {
-    expect(REFEREE_DISCOUNT_PCT).toBe(20);
-    expect(applyRefereeDiscount(998)).toEqual({ price: 798, discount: 200 }); // Creator founder
-    expect(applyRefereeDiscount(1498)).toEqual({ price: 1198, discount: 300 }); // Studio founder
-    expect(applyRefereeDiscount(0)).toEqual({ price: 0, discount: 0 });
+describe("referee reward — free months, not a discount", () => {
+  it("gives the referee 2 free months on an annual plan, nothing on monthly", () => {
+    expect(REFEREE_REWARD_MONTHS).toBe(2);
+    for (const b of ["yearly", "annual", "annually", "YEARLY"]) expect(refereeMonths(b)).toBe(2);
+    for (const b of ["monthly", "", null, undefined, "one-time"])
+      expect(refereeMonths(b as any)).toBe(0);
   });
 });
 
