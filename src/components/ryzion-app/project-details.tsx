@@ -45,7 +45,10 @@ import {
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
-import JSZip from "jszip";
+// fflate instead of jszip: jszip pulls in the setimmediate polyfill, whose
+// `new Function("" + cb)` forced 'unsafe-eval' into the site CSP. fflate is eval-free
+// (and smaller/faster), so the zip download no longer depends on that CSP relaxation.
+import { zip as zipAsync } from "fflate";
 import { toast } from "sonner";
 
 const TINTS = [
@@ -419,7 +422,8 @@ export function ProjectDetailsPage() {
     setZipping(true);
     toast.info("Preparing ZIP file...");
     try {
-      const zip = new JSZip();
+      const files: Record<string, Uint8Array> = {};
+      const usedNames = new Set<string>();
       for (const a of starred) {
         // Sign the ORIGINAL for every file rather than reusing `urls`, which holds the grid's
         // thumbnails. Reusing it would put 480px WebPs into the ZIP under their original .jpg
@@ -428,10 +432,30 @@ export function ProjectDetailsPage() {
         const signed = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "original" } });
         if (!signed?.url) continue;
         const res = await fetch(signed.url);
-        const blob = await res.blob();
-        zip.file(a.original_name || `${a.id}.jpg`, blob);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        // Keep every selection even when two originals share a filename — an object map would
+        // otherwise silently drop the earlier one. Suffix collisions as "name (2).jpg".
+        let name = a.original_name || `${a.id}.jpg`;
+        if (usedNames.has(name)) {
+          const dot = name.lastIndexOf(".");
+          const base = dot > 0 ? name.slice(0, dot) : name;
+          const ext = dot > 0 ? name.slice(dot) : "";
+          let n = 2;
+          while (usedNames.has(`${base} (${n})${ext}`)) n++;
+          name = `${base} (${n})${ext}`;
+        }
+        usedNames.add(name);
+        files[name] = buf;
       }
-      const content = await zip.generateAsync({ type: "blob" });
+      // Store, don't re-compress: these are already-compressed JPEG/WebP originals, so level 0
+      // saves CPU and time at no size cost. Async callback keeps a large selection off the UI
+      // thread.
+      const zipped = await new Promise<Uint8Array>((resolve, reject) => {
+        zipAsync(files, { level: 0 }, (err, data) => (err ? reject(err) : resolve(data)));
+      });
+      // fflate returns a normal (non-shared) Uint8Array; the cast narrows the backing buffer
+      // to ArrayBuffer so it satisfies BlobPart under the generic-typed-array lib.
+      const content = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(content);
       link.download = `${project.name}-${activeAlbum.name}-selected-photos.zip`;
