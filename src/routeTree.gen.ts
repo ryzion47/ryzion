@@ -62,6 +62,7 @@ import { Route as InvitationsProfileRouteImport } from './routes/invitations.pro
 import { Route as InvitationsPublishRouteImport } from './routes/invitations.publish'
 import { Route as InvitationsRsvpRouteImport } from './routes/invitations.rsvp'
 import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.templates'
+import { Route as PSlugRouteImport } from './routes/p.$slug'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
@@ -342,6 +343,11 @@ const InvitationsTemplatesRoute = InvitationsTemplatesRouteImport.update({
   path: '/templates',
   getParentRoute: () => InvitationsRoute,
 } as any)
+const PSlugRoute = PSlugRouteImport.update({
+  id: '/p/$slug',
+  path: '/p/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RCodeRoute = RCodeRouteImport.update({
   id: '/r/$code',
   path: '/r/$code',
@@ -469,6 +475,7 @@ export interface FileRoutesByFullPath {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/p/$slug': typeof PSlugRoute
   '/r/$code': typeof RCodeRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
@@ -534,6 +541,7 @@ export interface FileRoutesByTo {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/p/$slug': typeof PSlugRoute
   '/r/$code': typeof RCodeRoute
   '/app': typeof AppIndexRoute
   '/invitations': typeof InvitationsIndexRoute
@@ -604,6 +612,7 @@ export interface FileRoutesById {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/p/$slug': typeof PSlugRoute
   '/r/$code': typeof RCodeRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
@@ -675,6 +684,7 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/p/$slug'
     | '/r/$code'
     | '/app/'
     | '/invitations/'
@@ -740,6 +750,7 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/p/$slug'
     | '/r/$code'
     | '/app'
     | '/invitations'
@@ -809,6 +820,7 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/p/$slug'
     | '/r/$code'
     | '/app/'
     | '/invitations/'
@@ -850,6 +862,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   ClientProjectIdRoute: typeof ClientProjectIdRoute
   EventsGalleryRoute: typeof EventsGalleryRouteWithChildren
+  PSlugRoute: typeof PSlugRoute
   RCodeRoute: typeof RCodeRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
@@ -1234,6 +1247,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitationsTemplatesRouteImport
       parentRoute: typeof InvitationsRoute
     }
+    '/p/$slug': {
+      id: '/p/$slug'
+      path: '/p/$slug'
+      fullPath: '/p/$slug'
+      preLoaderRoute: typeof PSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/r/$code': {
       id: '/r/$code'
       path: '/r/$code'
@@ -1478,6 +1498,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   ClientProjectIdRoute: ClientProjectIdRoute,
   EventsGalleryRoute: EventsGalleryRouteWithChildren,
+  PSlugRoute: PSlugRoute,
   RCodeRoute: RCodeRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
