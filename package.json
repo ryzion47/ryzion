@@ -59,8 +59,8 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
+    "fflate": "^0.8.3",
     "input-otp": "^1.4.2",
-    "jszip": "^3.10.1",
     "lucide-react": "^0.575.0",
     "motion": "^12.42.2",
     "react": "^19.2.0",
@@ -81,7 +81,6 @@
   "devDependencies": {
     "@eslint/js": "^9.32.0",
     "@playwright/test": "^1.40.0",
-    "@types/jszip": "^3.4.0",
     "@types/node": "^22.16.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
