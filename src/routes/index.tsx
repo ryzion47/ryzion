@@ -19,28 +19,54 @@ import {
   AboutAndDataUse,
   Footer,
 } from "@/components/ryzion/rest";
-import { getHostname, detectDomainContext } from "../lib/domain";
+import { getHostname, detectDomainContext, portfolioTargetFromHost } from "../lib/domain";
+import { getPublicPortfolio } from "@/lib/portfolio.functions";
+import { PortfolioSite, type PortfolioData } from "@/components/ryzion-app/portfolio-site";
 
 export const Route = createFileRoute("/")({
-  beforeLoad: () => {
-    const host = getHostname();
-    const context = detectDomainContext(host);
+  beforeLoad: ({ context }) => {
+    const host = (context as { host?: string })?.host || getHostname();
+    const domainContext = detectDomainContext(host);
 
-    if (context === "app") {
+    if (domainContext === "app" || domainContext === "studio") {
       throw redirect({ to: "/app" });
     }
-    if (context === "studio") {
-      throw redirect({ to: "/app" });
-    }
-    if (context === "client") {
-      throw redirect({ to: "/invitations" });
-    }
-    if (context === "invitation") {
+    if (domainContext === "client" || domainContext === "invitation") {
       throw redirect({ to: "/invitations" });
     }
   },
-  component: RyzionLanding,
+  // A studio subdomain (`<slug>.ryzionos.com`) or a verified custom domain renders that
+  // studio's portfolio AT this URL — no redirect, so the branded address stays. The bare
+  // marketing/app domains resolve to null here and fall through to the landing page, so the
+  // portfolio lookup only runs for actual portfolio hosts.
+  loader: async ({ context }): Promise<{ portfolio: PortfolioData }> => {
+    const host = (context as { host?: string })?.host || getHostname();
+    const target = portfolioTargetFromHost(host);
+    if (!target) return { portfolio: null };
+    const res = await getPublicPortfolio({
+      data: target.kind === "subdomain" ? { slug: target.slug } : { domain: target.domain },
+    });
+    return { portfolio: (res as any)?.site ? (res as PortfolioData) : null };
+  },
+  head: ({ loaderData }) =>
+    loaderData?.portfolio
+      ? {
+          meta: [
+            { title: `${loaderData.portfolio.site.displayName} · Portfolio` },
+            ...(loaderData.portfolio.site.tagline
+              ? [{ name: "description", content: loaderData.portfolio.site.tagline }]
+              : []),
+          ],
+        }
+      : {},
+  component: RootPage,
 });
+
+function RootPage() {
+  const { portfolio } = Route.useLoaderData();
+  if (portfolio) return <PortfolioSite data={portfolio} />;
+  return <RyzionLanding />;
+}
 
 function ScrollProgress() {
   const { scrollYProgress } = useScroll();

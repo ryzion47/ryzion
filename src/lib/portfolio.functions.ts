@@ -315,3 +315,124 @@ export const getPublicPortfolio = createServerFn({ method: "POST" })
       sections: resolvedSections,
     };
   });
+
+/** Normalize a custom domain: strip protocol/path/port, lowercase, trim a trailing dot. */
+function normalizeDomain(input: string): string {
+  return String(input ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/:.*$/, "")
+    .replace(/\.$/, "");
+}
+
+const DOMAIN_RE = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+
+/**
+ * Point a studio's own domain (e.g. `studio.com`) at their portfolio. Stores the domain
+ * unverified with a fresh verification token, and returns the DNS TXT record the studio must
+ * add. The domain does not resolve to the portfolio until verifyCustomDomain confirms the TXT
+ * record — so nobody can hijack a domain they don't control.
+ */
+export const setCustomDomain = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({ domain: z.string().trim().max(253) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const orgId = await callerOrgId(admin, context.userId);
+    if (!orgId) throw new Error("No active studio.");
+
+    const domain = normalizeDomain(data.domain);
+    if (!domain) {
+      // Clearing the custom domain.
+      const { error } = await admin
+        .from("portfolio_sites")
+        .update({
+          custom_domain: null,
+          custom_domain_verified: false,
+          custom_domain_verify_token: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("organization_id", orgId);
+      if (error) throw new Error(error.message);
+      return { ok: true, cleared: true };
+    }
+    if (!DOMAIN_RE.test(domain)) throw new Error("That doesn't look like a valid domain.");
+    // A ryzionos.com host is never a "custom" domain.
+    if (domain.endsWith("ryzionos.com")) throw new Error("Use a domain you own, not ryzionos.com.");
+
+    const token = "ryzion-verify=" + crypto.randomUUID().replace(/-/g, "");
+
+    const { error } = await admin
+      .from("portfolio_sites")
+      .update({
+        custom_domain: domain,
+        custom_domain_verified: false,
+        custom_domain_verify_token: token,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("organization_id", orgId);
+    if (error) {
+      if ((error as any).code === "23505") throw new Error("That domain is already in use.");
+      throw new Error(error.message);
+    }
+
+    return {
+      ok: true,
+      domain,
+      verified: false,
+      // What the studio adds at their DNS provider to prove ownership, then a CNAME to point
+      // the domain at the app (the exact CNAME target is environment infra — see the report).
+      dns: {
+        txtName: `_ryzion-verify.${domain}`,
+        txtValue: token,
+        cnameName: domain,
+        cnameTarget: "cname.ryzionos.com",
+      },
+    };
+  });
+
+/**
+ * Check the studio's domain actually carries our verification TXT record, and mark it verified
+ * if so. Only a verified domain resolves to the portfolio (getPublicPortfolio requires it).
+ */
+export const verifyCustomDomain = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const orgId = await callerOrgId(admin, context.userId);
+    if (!orgId) throw new Error("No active studio.");
+
+    const { data: site } = await admin
+      .from("portfolio_sites")
+      .select("custom_domain, custom_domain_verify_token")
+      .eq("organization_id", orgId)
+      .maybeSingle();
+    if (!site?.custom_domain || !site.custom_domain_verify_token) {
+      throw new Error("Add a custom domain first.");
+    }
+
+    let found = false;
+    try {
+      const dns = await import("node:dns");
+      const records = await dns.promises.resolveTxt(`_ryzion-verify.${site.custom_domain}`);
+      const flat = records.map((chunks) => chunks.join(""));
+      found = flat.some((r) => r.trim() === site.custom_domain_verify_token);
+    } catch (err) {
+      // NXDOMAIN / no record yet — not verified, but not a hard error the UI should crash on.
+      console.warn("[portfolio] TXT lookup failed:", (err as Error).message);
+      return { verified: false, reason: "no_record" as const };
+    }
+
+    if (!found) return { verified: false, reason: "mismatch" as const };
+
+    const { error } = await admin
+      .from("portfolio_sites")
+      .update({ custom_domain_verified: true, updated_at: new Date().toISOString() })
+      .eq("organization_id", orgId);
+    if (error) throw new Error(error.message);
+    return { verified: true, reason: null };
+  });

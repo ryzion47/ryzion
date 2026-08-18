@@ -4,6 +4,7 @@ import {
   getSubdomainsEnabled,
   LEGACY_BASE_DOMAINS,
 } from "./env";
+import { RESERVED_PORTFOLIO_SLUGS } from "./portfolio-slug";
 
 /**
  * The domain the app falls back to when nothing is configured.
@@ -310,4 +311,50 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
       navigate({ to: "/app" });
     }
   }
+}
+
+/**
+ * Resolve a request host to a portfolio target, or null when it is a normal app/marketing host.
+ *
+ * `<slug>.ryzionos.com` (and the per-env `<slug>.dev.ryzionos.com` etc, plus `<slug>.localhost`
+ * for local testing) → a subdomain slug, unless the label is a reserved/system subdomain (app,
+ * api, dev, www, …). Any other real domain (a studio's own, e.g. `studio.com`) → a custom
+ * domain. The bare env domains and Vercel preview hosts are never portfolios.
+ *
+ * Pure and host-only so it is unit-tested and safe to call in a route loader on both sides.
+ */
+export function portfolioTargetFromHost(
+  host: string | null | undefined,
+): { kind: "subdomain"; slug: string } | { kind: "custom"; domain: string } | null {
+  const h = String(host ?? "")
+    .toLowerCase()
+    .split(":")[0]
+    .trim();
+  if (!h) return null;
+
+  // Local dev: <slug>.localhost
+  if (h === "localhost") return null;
+  if (h.endsWith(".localhost")) {
+    const label = h.slice(0, h.length - ".localhost".length);
+    if (!label || label.includes(".") || RESERVED_PORTFOLIO_SLUGS.has(label)) return null;
+    return { kind: "subdomain", slug: label };
+  }
+
+  // ryzionos.com family — most specific env bases first so `x.dev.ryzionos.com` → `x`, not `x.dev`.
+  const bases = ["dev.ryzionos.com", "test.ryzionos.com", "testing.ryzionos.com", "ryzionos.com"];
+  for (const base of bases) {
+    if (h === base) return null; // bare env domain = marketing/app root, not a portfolio
+    if (h.endsWith("." + base)) {
+      const label = h.slice(0, h.length - ("." + base).length);
+      if (!label || label.includes(".") || RESERVED_PORTFOLIO_SLUGS.has(label)) return null;
+      return { kind: "subdomain", slug: label };
+    }
+  }
+
+  // Vercel preview branches are never portfolios.
+  if (h.endsWith(".vercel.app")) return null;
+
+  // Anything else that looks like a real domain is a candidate custom domain.
+  if (h.includes(".")) return { kind: "custom", domain: h };
+  return null;
 }

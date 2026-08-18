@@ -16,8 +16,15 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import { Globe } from "lucide-react";
 import { Layout } from "./shell";
-import { getMyPortfolio, checkPortfolioSlug, savePortfolio } from "@/lib/portfolio.functions";
+import {
+  getMyPortfolio,
+  checkPortfolioSlug,
+  savePortfolio,
+  setCustomDomain,
+  verifyCustomDomain,
+} from "@/lib/portfolio.functions";
 import { listAlbums } from "@/lib/gallery.functions";
 import { slugRejectionText, type SlugRejection } from "@/lib/portfolio-slug";
 
@@ -43,6 +50,8 @@ export function PortfolioEditor() {
   const checkSlugFn = useServerFn(checkPortfolioSlug);
   const saveFn = useServerFn(savePortfolio);
   const albumsFn = useServerFn(listAlbums);
+  const setDomainFn = useServerFn(setCustomDomain);
+  const verifyDomainFn = useServerFn(verifyCustomDomain);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -64,6 +73,17 @@ export function PortfolioEditor() {
     reason: SlugRejection | "taken" | null;
   }>({ checking: false, available: null, reason: null });
 
+  // Custom domain (a studio's own domain, e.g. studio.com).
+  const [customDomain, setCustomDomainInput] = useState("");
+  const [domainVerified, setDomainVerified] = useState(false);
+  const [domainDns, setDomainDns] = useState<{
+    txtName: string;
+    txtValue: string;
+    cnameName: string;
+    cnameTarget: string;
+  } | null>(null);
+  const [domainBusy, setDomainBusy] = useState(false);
+
   useEffect(() => {
     (async () => {
       try {
@@ -78,6 +98,8 @@ export function PortfolioEditor() {
         setSocials(site.socials ?? {});
         setSections(Array.isArray(site.sections) ? site.sections : []);
         setIsPublished(!!site.is_published);
+        setCustomDomainInput(site.custom_domain ?? "");
+        setDomainVerified(!!site.custom_domain_verified);
         setAlbums(Array.isArray(albs) ? albs : []);
       } catch (err: any) {
         toast.error(err.message || "Could not load your portfolio.");
@@ -168,6 +190,47 @@ export function PortfolioEditor() {
       toast.error(err.message || "Could not save.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveDomain = async () => {
+    setDomainBusy(true);
+    try {
+      const res: any = await setDomainFn({ data: { domain: customDomain } });
+      if (res.cleared) {
+        setDomainDns(null);
+        setDomainVerified(false);
+        toast.success("Custom domain removed.");
+      } else {
+        setDomainDns(res.dns);
+        setDomainVerified(false);
+        toast.success("Domain saved — add the DNS records, then Verify.");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Could not save the domain.");
+    } finally {
+      setDomainBusy(false);
+    }
+  };
+
+  const verifyDomain = async () => {
+    setDomainBusy(true);
+    try {
+      const res: any = await verifyDomainFn();
+      if (res.verified) {
+        setDomainVerified(true);
+        toast.success("Domain verified! Your portfolio now serves on it.");
+      } else {
+        toast.error(
+          res.reason === "no_record"
+            ? "No TXT record found yet — DNS can take a few minutes to propagate."
+            : "The TXT record doesn't match. Check the value and try again.",
+        );
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Verification failed.");
+    } finally {
+      setDomainBusy(false);
     }
   };
 
@@ -290,6 +353,71 @@ export function PortfolioEditor() {
           <p className="mt-1 text-[10px] text-white/30">
             Lowercase letters, numbers and hyphens. This becomes your public web address.
           </p>
+        </div>
+
+        {/* Custom domain */}
+        <div className={cardCls}>
+          <div className="mb-1.5 flex items-center gap-2">
+            <Globe className="h-4 w-4 text-white/50" />
+            <label className="text-xs font-semibold text-white/70">Custom domain</label>
+            {domainVerified && (
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                Verified
+              </span>
+            )}
+          </div>
+          <p className="mb-3 text-[10px] text-white/30">
+            Use your own domain (e.g. yourstudio.com) instead of a ryzionos.com address. Optional.
+          </p>
+          <div className="flex gap-2">
+            <input
+              value={customDomain}
+              onChange={(e) => setCustomDomainInput(e.target.value)}
+              placeholder="yourstudio.com"
+              className={`${inputCls} font-mono`}
+            />
+            <button
+              onClick={saveDomain}
+              disabled={domainBusy}
+              className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white/70 hover:text-white disabled:opacity-50"
+            >
+              Save domain
+            </button>
+          </div>
+
+          {domainDns && !domainVerified && (
+            <div className="mt-3 space-y-2 rounded-2xl border border-white/10 bg-black/30 p-4 text-[11px]">
+              <p className="text-white/60">
+                Add these two records at your DNS provider, then click Verify:
+              </p>
+              <div className="space-y-2 font-mono text-[10px] text-white/70">
+                <div className="rounded-lg bg-white/5 p-2">
+                  <span className="text-white/40">TXT</span> {domainDns.txtName} ={" "}
+                  <span className="text-emerald-300">{domainDns.txtValue}</span>
+                </div>
+                <div className="rounded-lg bg-white/5 p-2">
+                  <span className="text-white/40">CNAME</span> {domainDns.cnameName} →{" "}
+                  <span className="text-emerald-300">{domainDns.cnameTarget}</span>
+                </div>
+              </div>
+              <button
+                onClick={verifyDomain}
+                disabled={domainBusy}
+                className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[var(--op-brand)] px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {domainBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : null} Verify domain
+              </button>
+            </div>
+          )}
+          {customDomain && !domainDns && !domainVerified && (
+            <button
+              onClick={verifyDomain}
+              disabled={domainBusy}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-white/70 hover:text-white disabled:opacity-50"
+            >
+              {domainBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : null} Verify domain
+            </button>
+          )}
         </div>
 
         {/* Basics */}

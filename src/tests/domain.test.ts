@@ -163,3 +163,49 @@ describe("getRootDomain", () => {
     expect(getRootDomain()).toBe("ryzionos.com");
   });
 });
+
+import { portfolioTargetFromHost } from "@/lib/domain";
+
+describe("portfolioTargetFromHost", () => {
+  it("maps a studio subdomain to a slug on every env base", () => {
+    expect(portfolioTargetFromHost("anjali.ryzionos.com")).toEqual({
+      kind: "subdomain",
+      slug: "anjali",
+    });
+    expect(portfolioTargetFromHost("anjali.dev.ryzionos.com")).toEqual({
+      kind: "subdomain",
+      slug: "anjali",
+    });
+    expect(portfolioTargetFromHost("Anjali.ryzionos.com:443")).toEqual({
+      kind: "subdomain",
+      slug: "anjali",
+    });
+    expect(portfolioTargetFromHost("anjali-photo.localhost")).toEqual({
+      kind: "subdomain",
+      slug: "anjali-photo",
+    });
+  });
+
+  it("never treats a system subdomain or bare env host as a portfolio", () => {
+    for (const h of [
+      "ryzionos.com",
+      "dev.ryzionos.com",
+      "app.ryzionos.com",
+      "api.ryzionos.com",
+      "www.ryzionos.com",
+      "cdn-dev.ryzionos.com",
+      "localhost",
+      "branch-x.vercel.app",
+    ]) {
+      expect(portfolioTargetFromHost(h)).toBeNull();
+    }
+  });
+
+  it("treats any other real domain as a custom domain", () => {
+    expect(portfolioTargetFromHost("studio.com")).toEqual({ kind: "custom", domain: "studio.com" });
+    expect(portfolioTargetFromHost("www.myphotos.co.uk")).toEqual({
+      kind: "custom",
+      domain: "www.myphotos.co.uk",
+    });
+  });
+});
