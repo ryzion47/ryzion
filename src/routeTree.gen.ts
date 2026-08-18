@@ -42,6 +42,7 @@ import { Route as AppGuestRouteImport } from './routes/app.guest'
 import { Route as AppInvitesRouteImport } from './routes/app.invites'
 import { Route as AppMarketplaceRouteImport } from './routes/app.marketplace'
 import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
+import { Route as AppPortfolioRouteImport } from './routes/app.portfolio'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
 import { Route as AppProposalsRouteImport } from './routes/app.proposals'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
@@ -241,6 +242,11 @@ const AppMarketplaceRoute = AppMarketplaceRouteImport.update({
 const AppOnboardingRoute = AppOnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPortfolioRoute = AppPortfolioRouteImport.update({
+  id: '/portfolio',
+  path: '/portfolio',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsRoute = AppProjectsRouteImport.update({
@@ -456,6 +462,7 @@ export interface FileRoutesByFullPath {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/portfolio': typeof AppPortfolioRoute
   '/app/projects': typeof AppProjectsRouteWithChildren
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
@@ -523,6 +530,7 @@ export interface FileRoutesByTo {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/portfolio': typeof AppPortfolioRoute
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
@@ -593,6 +601,7 @@ export interface FileRoutesById {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/portfolio': typeof AppPortfolioRoute
   '/app/projects': typeof AppProjectsRouteWithChildren
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
@@ -665,6 +674,7 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
+    | '/app/portfolio'
     | '/app/projects'
     | '/app/proposals'
     | '/app/settings'
@@ -732,6 +742,7 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
+    | '/app/portfolio'
     | '/app/proposals'
     | '/app/settings'
     | '/app/storage'
@@ -801,6 +812,7 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
+    | '/app/portfolio'
     | '/app/projects'
     | '/app/proposals'
     | '/app/settings'
@@ -1107,6 +1119,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOnboardingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/portfolio': {
+      id: '/app/portfolio'
+      path: '/portfolio'
+      fullPath: '/app/portfolio'
+      preLoaderRoute: typeof AppPortfolioRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/projects': {
       id: '/app/projects'
       path: '/projects'
@@ -1397,6 +1416,7 @@ interface AppRouteChildren {
   AppInvitesRoute: typeof AppInvitesRoute
   AppMarketplaceRoute: typeof AppMarketplaceRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
+  AppPortfolioRoute: typeof AppPortfolioRoute
   AppProjectsRoute: typeof AppProjectsRouteWithChildren
   AppProposalsRoute: typeof AppProposalsRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -1422,6 +1442,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInvitesRoute: AppInvitesRoute,
   AppMarketplaceRoute: AppMarketplaceRoute,
   AppOnboardingRoute: AppOnboardingRoute,
+  AppPortfolioRoute: AppPortfolioRoute,
   AppProjectsRoute: AppProjectsRouteWithChildren,
   AppProposalsRoute: AppProposalsRoute,
   AppSettingsRoute: AppSettingsRoute,
