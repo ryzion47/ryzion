@@ -77,11 +77,18 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
+    // storage_assets is owner-scoped by RLS (owner_id = auth.uid()). Under superadmin
+    // impersonation `context.supabase` is authed as the superadmin, not the impersonated user,
+    // so the owner-scoped read returns nothing and the client's photos appear empty. Read via
+    // service role scoped explicitly to `context.userId` (the active identity) — same owner-only
+    // visibility, correct identity. A caller still only ever sees assets their identity owns.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let q = supabaseAdmin
       .from("storage_assets")
       .select(
         "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at",
       )
+      .eq("owner_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(data.limit);
     if (data.albumId) {
