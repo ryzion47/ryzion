@@ -36,7 +36,15 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
             .update(rawBody)
             .digest("hex");
 
-          if (expectedSignature !== signature) {
+          // Constant-time comparison. A plain `!==` leaks, through timing, how many leading
+          // bytes matched; timingSafeEqual does not. Guard the length first, since
+          // timingSafeEqual throws on unequal-length buffers.
+          const expectedBuf = Buffer.from(expectedSignature, "utf8");
+          const providedBuf = Buffer.from(signature, "utf8");
+          if (
+            expectedBuf.length !== providedBuf.length ||
+            !crypto.timingSafeEqual(expectedBuf, providedBuf)
+          ) {
             return new Response(JSON.stringify({ error: "Invalid webhook signature" }), {
               status: 400,
               headers: { "Content-Type": "application/json" },

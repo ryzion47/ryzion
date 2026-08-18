@@ -225,8 +225,13 @@ export const onboardInvitation = createServerFn({ method: "POST" })
         .createHmac("sha256", keySecret)
         .update(data.razorpayOrderId + "|" + data.razorpayPaymentId)
         .digest("hex");
-      if (expectedSignature !== data.razorpaySignature) {
-        throw new Error("Payment signature verification failed");
+      // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
+      {
+        const _exp = Buffer.from(expectedSignature, "utf8");
+        const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
+        if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
+          throw new Error("Payment signature verification failed");
+        }
       }
     }
 
@@ -1301,6 +1306,24 @@ export const previewSignupCode = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
+    // Public, unauthenticated endpoint — light IP rate limit so a shared code cannot be
+    // brute-forced and the pricing path cannot be hammered. Checked before any DB work; a
+    // block returns a non-applied result and consumes nothing.
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { enforce, clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const gate = await enforce("signup", `preview:${clientIpFromRequest(getRequest())}`);
+    if (!gate.allowed) {
+      return {
+        applied: false,
+        planPrice: 0,
+        discount: 0,
+        months: 0,
+        kind: null,
+        label: null,
+        reason: "rate_limited",
+      };
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const planId = data.plan.toLowerCase();
 
@@ -1386,8 +1409,13 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       .createHmac("sha256", keySecret)
       .update(data.orderId + "|" + data.razorpayPaymentId)
       .digest("hex");
-    if (expectedSignature !== data.razorpaySignature) {
-      throw new Error("Payment signature verification failed");
+    // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
+    {
+      const _exp = Buffer.from(expectedSignature, "utf8");
+      const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
+      if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
+        throw new Error("Payment signature verification failed");
+      }
     }
 
     // 2. The account already exists: /signup created it when the visitor proved
@@ -1876,8 +1904,13 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       .createHmac("sha256", keySecret)
       .update(data.orderId + "|" + data.razorpayPaymentId)
       .digest("hex");
-    if (expectedSignature !== data.razorpaySignature) {
-      throw new Error("Payment signature verification failed");
+    // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
+    {
+      const _exp = Buffer.from(expectedSignature, "utf8");
+      const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
+      if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
+        throw new Error("Payment signature verification failed");
+      }
     }
 
     // 2. Fetch User Profile
