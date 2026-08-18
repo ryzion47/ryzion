@@ -39,7 +39,6 @@ import {
   createAlbum,
   deleteAlbum,
   listGalleryAssets,
-  toggleStar,
   signAssetUrl,
   deleteAsset,
 } from "@/lib/gallery.functions";
@@ -103,7 +102,6 @@ export function ProjectDetailsPage() {
   const createAlbumFn = useServerFn(createAlbum);
   const deleteAlbumFn = useServerFn(deleteAlbum);
   const listAssetsFn = useServerFn(listGalleryAssets);
-  const toggleStarFn = useServerFn(toggleStar);
   const signUrlFn = useServerFn(signAssetUrl);
   const deleteAssetFn = useServerFn(deleteAsset);
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
@@ -386,18 +384,6 @@ export function ProjectDetailsPage() {
     } finally {
       setUploading(0);
       if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
-  const toggleStarred = async (asset: any) => {
-    const updatedStarred = !asset.starred;
-    setAssets((prev) =>
-      prev.map((a) => (a.id === asset.id ? { ...a, starred: updatedStarred } : a)),
-    );
-    try {
-      await toggleStarFn({ data: { id: asset.id, starred: updatedStarred } });
-    } catch (err: any) {
-      toast.error("Failed to update status: " + err.message);
     }
   };
 
@@ -1204,18 +1190,20 @@ export function ProjectDetailsPage() {
                           </div>
                         )}
 
-                        {/* Hover Overlay */}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-between p-3">
-                          <button
-                            onClick={() => toggleStarred(asset)}
-                            className="rounded-lg bg-neutral-900/80 p-2 text-white hover:bg-neutral-800"
+                        {/* The selection (star) belongs to the CLIENT — it is how they pick
+                            their photos in the client portal. The studio VIEWS it to know what
+                            to deliver, but cannot change it: deselecting a client's chosen
+                            photo is not the studio's call. So the star here is a read-only
+                            indicator; only delete remains an action. */}
+                        {asset.starred && (
+                          <div
+                            title="Selected by the client"
+                            className="absolute top-3 left-3 rounded-lg bg-amber-400/20 p-1.5 text-amber-400 shadow-md"
                           >
-                            <Star
-                              className={`h-4 w-4 ${
-                                asset.starred ? "fill-amber-400 text-amber-400" : "text-white"
-                              }`}
-                            />
-                          </button>
+                            <Star className="h-3.5 w-3.5 fill-amber-400" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end p-3">
                           <button
                             onClick={() => handleDeleteAsset(asset.id)}
                             className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
