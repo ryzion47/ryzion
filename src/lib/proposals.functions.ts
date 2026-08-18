@@ -165,6 +165,85 @@ export const getProposals = createServerFn({ method: "GET" })
     };
   });
 
+const packageInput = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().min(1).max(120),
+  description: z.string().max(500).optional().nullable(),
+  price: z.number().min(0),
+  items: z.array(z.any()),
+});
+
+/**
+ * Create or update a reusable package for the caller's studio. Packages are per-organization
+ * templates a studio builds from its own line items — the seeded DEFAULT_PACKAGES are only a
+ * starting point, not a fixed catalogue, so owners save their own and reuse them across proposals.
+ */
+export const savePackage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => packageInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("User has no active organization link.");
+
+    const row = {
+      name: data.name.trim(),
+      description: data.description?.trim() || null,
+      price: data.price,
+      items: data.items,
+    };
+
+    if (data.id) {
+      const { data: updated, error } = await (supabase as any)
+        .from("crm_packages")
+        .update(row)
+        .eq("id", data.id)
+        .eq("organization_id", orgId)
+        .select()
+        .single();
+      if (error) throw error;
+      return updated;
+    }
+
+    const { data: inserted, error } = await (supabase as any)
+      .from("crm_packages")
+      .insert({ ...row, organization_id: orgId })
+      .select()
+      .single();
+    if (error) throw error;
+    return inserted;
+  });
+
+/** Remove a reusable package. Scoped to the caller's organization. */
+export const deletePackage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .single();
+    const orgId = profile?.current_organization_id;
+    if (!orgId) throw new Error("User has no active organization link.");
+
+    const { error } = await (supabase as any)
+      .from("crm_packages")
+      .delete()
+      .eq("id", data.id)
+      .eq("organization_id", orgId);
+    if (error) throw error;
+    return { ok: true };
+  });
+
 export const saveProposal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => proposalInput.parse(d))
@@ -666,6 +745,15 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
         .update({ stage_id: quoteSentStage.id })
         .eq("id", (lead as any).id);
     }
+
+    // Growth-plan automation: store the final signed quotation and the booking invoice as PDFs
+    // in Backblaze. Internally gated on plan + the owner's auto_invoicing toggle, and it never
+    // throws — an accepted booking must not fail because storage hiccupped.
+    const { autoGenerateBookingDocuments } = await import("./documents.functions");
+    await autoGenerateBookingDocuments(supabaseAdmin, {
+      proposalId: (proposal as any).id,
+      projectId: newProject?.id ?? null,
+    });
 
     return { email: emailLower, tempPassword };
   });

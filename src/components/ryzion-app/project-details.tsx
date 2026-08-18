@@ -49,6 +49,7 @@ import { getSubscriptionDetails } from "@/lib/settings.functions";
 // (and smaller/faster), so the zip download no longer depends on that CSP relaxation.
 import { zip as zipAsync } from "fflate";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -78,6 +79,7 @@ function parseProjectNotes(notesStr: string | null) {
 export function ProjectDetailsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId" });
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<
     "overview" | "schedule" | "quote" | "deliverables" | "payments" | "photos" | "team" | "calendar"
   >("overview");
@@ -302,7 +304,15 @@ export function ProjectDetailsPage() {
   };
 
   const handleDeleteAlbum = async (album: any) => {
-    if (!confirm(`Delete folder "${album.name}"? Photos inside will remain unfiled.`)) return;
+    if (
+      !(await confirm({
+        title: `Delete folder "${album.name}"?`,
+        description: "Photos inside will remain unfiled.",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     try {
       await deleteAlbumFn({ data: { id: album.id } });
       toast.success("Folder deleted!");
@@ -388,7 +398,14 @@ export function ProjectDetailsPage() {
   };
 
   const handleDeleteAsset = async (assetId: string) => {
-    if (!confirm("Are you sure you want to delete this photo?")) return;
+    if (
+      !(await confirm({
+        title: "Delete this photo?",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     try {
       await deleteAssetFn({ data: { id: assetId } });
       setAssets((prev) => prev.filter((a) => a.id !== assetId));

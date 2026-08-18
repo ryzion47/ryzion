@@ -54,6 +54,13 @@ export interface StorageProvider {
   /** Signed URL for the client to upload an object directly. */
   signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl>;
 
+  /**
+   * Server-side upload of bytes we already hold in memory — used for artifacts the server
+   * generates itself (PDFs, exports), where there is no browser to hand a signed URL to.
+   * Returns the stored byte length.
+   */
+  putObject(objectKey: string, body: Uint8Array, contentType: string): Promise<number>;
+
   /** Delete an object. 404s are treated as success (idempotent). */
   delete(objectKey: string): Promise<void>;
 

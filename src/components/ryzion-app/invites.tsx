@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { getClientLead } from "@/lib/crm.functions";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Invite = {
   id: string;
@@ -75,6 +76,7 @@ function fmtDMY(d: string | null) {
 }
 
 export function InvitesPage() {
+  const confirm = useConfirm();
   const list = useServerFn(listInvites);
   const create = useServerFn(createInvite);
   const update = useServerFn(updateInvite);
@@ -164,7 +166,14 @@ export function InvitesPage() {
       return;
     }
     if (!active) return;
-    if (!confirm(`Delete invitation for ${active.couple_a} × ${active.couple_b}?`)) return;
+    if (
+      !(await confirm({
+        title: `Delete invitation for ${active.couple_a} × ${active.couple_b}?`,
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     await del({ data: { id: active.id } });
     setActiveId(null);
     await refresh();

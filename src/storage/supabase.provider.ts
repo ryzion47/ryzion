@@ -107,6 +107,15 @@ export class SupabaseStorageProvider implements StorageProvider {
     };
   }
 
+  async putObject(objectKey: string, body: Uint8Array, contentType: string): Promise<number> {
+    await this.ensureBucket();
+    const { error } = await supabaseAdmin.storage
+      .from(this.bucket)
+      .upload(objectKey, body, { contentType, upsert: true });
+    if (error) throw new Error(`Supabase storage put failed: ${error.message}`);
+    return body.byteLength;
+  }
+
   async delete(objectKey: string): Promise<void> {
     await this.ensureBucket();
     const { error } = await supabaseAdmin.storage.from(this.bucket).remove([objectKey]);

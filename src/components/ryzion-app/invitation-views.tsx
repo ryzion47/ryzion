@@ -41,6 +41,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 import { unlockGuestPhotosBySelfie, getPublicAlbumFaceScanInfo } from "@/lib/face-search.functions";
 import {
   getInvitationAccount,
@@ -471,7 +472,7 @@ export function InvitationTemplates() {
       await refetch();
       navigate({ to: "/invitations/builder" });
     } catch (e: any) {
-      alert(e.message || "Failed to apply template");
+      toast.error(e.message || "Failed to apply template");
     } finally {
       setSavingId(null);
     }
@@ -900,7 +901,9 @@ export function InvitationGallery() {
       });
 
       if (!res.ok) {
-        toast.error(res.message || "No face was detected. Please try another selfie with better lighting.");
+        toast.error(
+          res.message || "No face was detected. Please try another selfie with better lighting.",
+        );
         setStep("locked");
         return;
       }
@@ -962,7 +965,11 @@ export function InvitationGallery() {
                 {albumInfo?.name || "Event Photo Gallery"}
               </h1>
               <p className="text-xs text-white/50 mt-1">
-                Hosted by <span className="text-white/80 font-medium">{albumInfo?.organizationName || "Event Studio"}</span> · Take a selfie to instantly find and unlock all your photos.
+                Hosted by{" "}
+                <span className="text-white/80 font-medium">
+                  {albumInfo?.organizationName || "Event Studio"}
+                </span>{" "}
+                · Take a selfie to instantly find and unlock all your photos.
               </p>
             </div>
           </div>
@@ -975,9 +982,12 @@ export function InvitationGallery() {
               <Camera className="h-7 w-7" />
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Scan Face to Unlock Photos</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Scan Face to Unlock Photos
+            </h2>
             <p className="text-xs sm:text-sm text-white/60 mt-2 leading-relaxed max-w-md mx-auto">
-              To protect guest privacy, full event photos are locked. Take or upload a quick selfie to view <span className="text-white font-medium">your photos only</span>.
+              To protect guest privacy, full event photos are locked. Take or upload a quick selfie
+              to view <span className="text-white font-medium">your photos only</span>.
             </p>
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -1026,8 +1036,12 @@ export function InvitationGallery() {
                 onChange={(e) => setConsent(e.target.checked)}
                 className="mt-0.5 rounded border-white/20 bg-white/5 text-indigo-500 focus:ring-0"
               />
-              <label htmlFor="consentCheck" className="text-xs text-white/40 leading-snug cursor-pointer select-none">
-                I consent to temporary in-memory facial analysis solely to locate and deliver my event photos. My selfie is not permanently stored.
+              <label
+                htmlFor="consentCheck"
+                className="text-xs text-white/40 leading-snug cursor-pointer select-none"
+              >
+                I consent to temporary in-memory facial analysis solely to locate and deliver my
+                event photos. My selfie is not permanently stored.
               </label>
             </div>
           </div>
@@ -1046,7 +1060,9 @@ export function InvitationGallery() {
               />
               <div className="absolute inset-0 border border-dashed border-white/30 rounded-full pointer-events-none" />
             </div>
-            <p className="text-xs text-white/60 mb-6">Align your face inside the circle and click capture</p>
+            <p className="text-xs text-white/60 mb-6">
+              Align your face inside the circle and click capture
+            </p>
 
             <div className="flex items-center justify-center gap-3">
               <button
@@ -1088,7 +1104,8 @@ export function InvitationGallery() {
               Scanning event gallery...
             </div>
             <p className="text-xs text-white/40 mt-2">
-              Extracting 512 facial landmarks and searching across {albumInfo?.name || "event"} photos on serverless GPU
+              Extracting 512 facial landmarks and searching across {albumInfo?.name || "event"}{" "}
+              photos on serverless GPU
             </p>
           </div>
         )}
@@ -1100,13 +1117,16 @@ export function InvitationGallery() {
               <div>
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                  <h3 className="text-base font-semibold text-white">Your Photos in {albumInfo?.name || "This Event"}</h3>
+                  <h3 className="text-base font-semibold text-white">
+                    Your Photos in {albumInfo?.name || "This Event"}
+                  </h3>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
                     {matchedPhotos.length} Photos Found
                   </span>
                 </div>
                 <p className="text-xs text-white/40 mt-1">
-                  🔒 Private stream: Showing photos matching your face only. Full event browsing is blocked for guest privacy.
+                  🔒 Private stream: Showing photos matching your face only. Full event browsing is
+                  blocked for guest privacy.
                 </p>
               </div>
 
@@ -1140,7 +1160,8 @@ export function InvitationGallery() {
                 <ImageIcon className="h-10 w-10 text-white/20 mx-auto mb-3" />
                 <h4 className="text-sm font-semibold text-white/70">No matching photos found</h4>
                 <p className="text-xs text-white/40 mt-1 max-w-sm mx-auto">
-                  We could not find your face in the photos for {albumInfo?.name || "this event"}. The photographer may still be uploading photos.
+                  We could not find your face in the photos for {albumInfo?.name || "this event"}.
+                  The photographer may still be uploading photos.
                 </p>
                 <button
                   onClick={() => setStep("locked")}
@@ -1227,6 +1248,7 @@ export function InvitationGallery() {
    ============================================================ */
 export function InvitationGuests() {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const getGuests = useServerFn(getInvitationGuests);
   const addGuest = useServerFn(addInvitationGuest);
   const deleteGuest = useServerFn(deleteInvitationGuest);
@@ -1279,7 +1301,14 @@ export function InvitationGuests() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to remove this guest?")) return;
+    if (
+      !(await confirm({
+        title: "Remove this guest?",
+        confirmLabel: "Remove",
+        destructive: true,
+      }))
+    )
+      return;
     try {
       await deleteGuest({ data: { id } });
       toast.success("Guest removed.");
@@ -1703,7 +1732,10 @@ export function InvitationPublish() {
   const premiumPricing = resolvePromotion("premium", "one-time");
 
   async function handleCheckSlug(targetSlug?: string) {
-    const slugToCheck = (targetSlug || slugInput).trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+    const slugToCheck = (targetSlug || slugInput)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "-");
     if (!slugToCheck) return;
     setSlugInput(slugToCheck);
     setCheckingSlug(true);
@@ -1727,7 +1759,10 @@ export function InvitationPublish() {
   }
 
   async function handleSaveSlug() {
-    const clean = slugInput.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+    const clean = slugInput
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "-");
     if (!clean) return;
     setSavingSlug(true);
     setError(null);
@@ -1904,7 +1939,9 @@ export function InvitationPublish() {
                 <input
                   type="text"
                   value={slugInput}
-                  onChange={(e) => setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
+                  onChange={(e) =>
+                    setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))
+                  }
                   placeholder="your-wedding-name"
                   className="w-full rounded-xl border border-white/10 bg-black/40 pl-28 pr-3 py-2.5 text-xs text-white placeholder:text-white/30 focus:border-indigo-500 focus:outline-none font-mono"
                 />
@@ -1926,7 +1963,8 @@ export function InvitationPublish() {
                   <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs text-emerald-300">
                     <span className="flex items-center gap-1.5 font-medium">
                       <CheckCircle className="h-4 w-4 text-emerald-400" />
-                      URL is available: <strong className="font-mono text-white">ryzionos.com/{slugInput}</strong>
+                      URL is available:{" "}
+                      <strong className="font-mono text-white">ryzionos.com/{slugInput}</strong>
                     </span>
                     <button
                       type="button"
@@ -1934,7 +1972,11 @@ export function InvitationPublish() {
                       disabled={savingSlug}
                       className="rounded-lg bg-emerald-500 text-black font-bold px-3 py-1 text-[11px] hover:bg-emerald-400 transition"
                     >
-                      {savingSlug ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save & Lock URL"}
+                      {savingSlug ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        "Save & Lock URL"
+                      )}
                     </button>
                   </div>
                 ) : (
@@ -1945,7 +1987,9 @@ export function InvitationPublish() {
                     </div>
                     {slugResult.suggestions && slugResult.suggestions.length > 0 && (
                       <div className="pt-1">
-                        <span className="text-[11px] text-white/50 block mb-1">Available Suggestions:</span>
+                        <span className="text-[11px] text-white/50 block mb-1">
+                          Available Suggestions:
+                        </span>
                         <div className="flex flex-wrap gap-1.5">
                           {slugResult.suggestions.map((sug) => (
                             <button
@@ -1968,7 +2012,9 @@ export function InvitationPublish() {
             {/* Dual URL Preview for Invitation Pro */}
             <div className="pt-2 border-t border-white/5 text-[11px] text-white/50 flex flex-wrap gap-x-4 gap-y-1">
               <span>
-                <strong className="text-white/70 font-semibold">Invitation Pro Dual Sites Preview:</strong>
+                <strong className="text-white/70 font-semibold">
+                  Invitation Pro Dual Sites Preview:
+                </strong>
               </span>
               <span className="font-mono text-indigo-300">bride-{slugInput || "wedding"}</span>
               <span className="font-mono text-indigo-300">groom-{slugInput || "wedding"}</span>
@@ -2001,16 +2047,19 @@ export function InvitationPublish() {
                     </span>
                     <ul className="text-xs text-white/60 mt-3 space-y-1.5 leading-relaxed">
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> 1 Event Invitation Website
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> 1 Event Invitation
+                        Website
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Single Site (Bride OR Groom)
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Single Site (Bride
+                        OR Groom)
                       </li>
                       <li className="flex items-center gap-1.5">
                         <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Basic Theme Preset
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Digital RSVP Collection
+                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Digital RSVP
+                        Collection
                       </li>
                     </ul>
                   </div>
@@ -2047,19 +2096,24 @@ export function InvitationPublish() {
                     </span>
                     <ul className="text-xs text-white/70 mt-3 space-y-1.5 leading-relaxed">
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Everything in Invitation
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Everything in
+                        Invitation
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Access to Premium Themes
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Access to Premium
+                        Themes
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate Bride & Groom Sites
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate Bride &
+                        Groom Sites
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate URLs (bride & groom)
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate URLs
+                        (bride & groom)
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Unlimited Website Editing
+                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Unlimited Website
+                        Editing
                       </li>
                     </ul>
                   </div>

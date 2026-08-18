@@ -1,5 +1,7 @@
 import { motion } from "motion/react";
-import { Layout } from "./shell";
+import { toast } from "sonner";
+import { Layout, useSessionUser } from "./shell";
+import { planMeetsMinimum } from "@/lib/pricing.config";
 import {
   Plus,
   Search,
@@ -25,6 +27,7 @@ import {
   listAttendance,
   markAttendance,
 } from "@/lib/team.functions";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Member = Awaited<ReturnType<typeof listTeamMembers>>[number];
 type Attn = Awaited<ReturnType<typeof listAttendance>>[number];
@@ -41,6 +44,12 @@ const TINTS = [
 const rupee = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 export function TeamPage() {
+  const confirm = useConfirm();
+  const { user } = useSessionUser();
+  // Payroll & compensation is a Growth-plan feature (see BUSINESS_PLANS). Below Growth the tab,
+  // the monthly-payroll figure and the salary field are hidden. This is UI gating; the numbers
+  // still live on team_members, so it's a feature toggle, not a security boundary.
+  const isGrowth = planMeetsMinimum(user?.plan, "GROWTH");
   const _list = useServerFn(listTeamMembers);
   const _create = useServerFn(createTeamMember);
   const _update = useServerFn(updateTeamMember);
@@ -54,6 +63,7 @@ export function TeamPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState(false);
+  const [staffCreds, setStaffCreds] = useState<{ email: string; password: string } | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -97,7 +107,14 @@ export function TeamPage() {
   };
 
   const removeMember = async (id: string) => {
-    if (!confirm("Remove this team member?")) return;
+    if (
+      !(await confirm({
+        title: "Remove this team member?",
+        confirmLabel: "Remove",
+        destructive: true,
+      }))
+    )
+      return;
     await _delete({ data: { id } });
     setMembers((prev) => prev.filter((m) => m.id !== id));
   };
@@ -114,7 +131,7 @@ export function TeamPage() {
           <h1 className="text-4xl font-semibold tracking-tight">Team</h1>
           <p className="mt-2 text-sm text-white/50">
             {members.length} {members.length === 1 ? "member" : "members"} · {presentCount} present
-            today · {rupee(monthlyPayroll)} monthly payroll
+            today{isGrowth ? ` · ${rupee(monthlyPayroll)} monthly payroll` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -138,7 +155,10 @@ export function TeamPage() {
       </div>
 
       <div className="mb-6 flex gap-1 rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-1 text-xs">
-        {(["staff", "attendance", "payroll"] as const).map((t) => (
+        {(isGrowth
+          ? (["staff", "attendance", "payroll"] as const)
+          : (["staff", "attendance"] as const)
+        ).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -334,7 +354,7 @@ export function TeamPage() {
         </div>
       )}
 
-      {!loading && members.length > 0 && tab === "payroll" && (
+      {!loading && members.length > 0 && tab === "payroll" && isGrowth && (
         <div className="overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
             <div>
@@ -387,13 +407,70 @@ export function TeamPage() {
 
       {modal && (
         <InviteModal
+          showSalary={isGrowth}
           onClose={() => setModal(false)}
           onCreate={async (payload) => {
-            const row = await _create({ data: payload });
-            setMembers((prev) => [row, ...prev]);
-            setModal(false);
+            try {
+              const res = await _create({ data: payload });
+              setMembers((prev) => [res.member as Member, ...prev]);
+              setModal(false);
+              if (res.login?.tempPassword) {
+                setStaffCreds({ email: res.login.email, password: res.login.tempPassword });
+              } else if (res.login?.existing) {
+                toast.success(
+                  `${payload.full_name} was linked to their existing account — they can sign in with their current password.`,
+                );
+              } else {
+                toast.success("Team member added");
+              }
+            } catch (err: any) {
+              toast.error(err?.message || "Could not add team member");
+            }
           }}
         />
+      )}
+
+      {staffCreds && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+            <h3 className="text-lg font-semibold">Staff login created</h3>
+            <p className="mt-1 text-xs text-white/50">
+              Share these credentials with your team member. This password is shown only once — copy
+              it now. They can change it after signing in.
+            </p>
+            <div className="mt-4 space-y-2">
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                <div className="text-[10px] uppercase tracking-widest text-white/40">Email</div>
+                <div className="font-mono text-sm text-white/90">{staffCreds.email}</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                <div className="text-[10px] uppercase tracking-widest text-white/40">
+                  Temporary password
+                </div>
+                <div className="font-mono text-sm text-white/90">{staffCreds.password}</div>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `Email: ${staffCreds.email}\nPassword: ${staffCreds.password}`,
+                  );
+                  toast.success("Credentials copied");
+                }}
+                className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
+              >
+                Copy
+              </button>
+              <button
+                onClick={() => setStaffCreds(null)}
+                className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </Layout>
   );
@@ -402,6 +479,7 @@ export function TeamPage() {
 function InviteModal({
   onClose,
   onCreate,
+  showSalary,
 }: {
   onClose: () => void;
   onCreate: (p: {
@@ -413,6 +491,7 @@ function InviteModal({
     base_salary?: number;
     tint: string;
   }) => Promise<void>;
+  showSalary: boolean;
 }) {
   const [full_name, setName] = useState("");
   const [role, setRole] = useState("Lead Photographer");
@@ -496,14 +575,16 @@ function InviteModal({
               />
             </Field>
           </div>
-          <Field label="Base salary (₹ / month)">
-            <input
-              value={base}
-              onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ""))}
-              className={inputCls}
-              placeholder="0"
-            />
-          </Field>
+          {showSalary && (
+            <Field label="Base salary (₹ / month)">
+              <input
+                value={base}
+                onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ""))}
+                className={inputCls}
+                placeholder="0"
+              />
+            </Field>
+          )}
           <Field label="Accent">
             <div className="flex flex-wrap gap-2">
               {TINTS.map((t) => (

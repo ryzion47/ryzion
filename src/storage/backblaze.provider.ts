@@ -147,6 +147,22 @@ export class BackblazeStorageProvider implements StorageProvider {
     };
   }
 
+  async putObject(objectKey: string, body: Uint8Array, contentType: string): Promise<number> {
+    // Server-to-B2 PUT, straight to the bucket endpoint — same reasoning as signPut: uploads
+    // have nothing to cache and the CDN caps body size. aws4fetch signs the body via SigV4.
+    const res = await this.client.fetch(this.objectUrl(objectKey), {
+      method: "PUT",
+      headers: { "content-type": contentType },
+      // Uint8Array is a valid fetch body at runtime; the DOM lib's BodyInit type is narrower.
+      body: body as unknown as BodyInit,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`B2 put failed [${res.status}]: ${detail.slice(0, 200)}`);
+    }
+    return body.byteLength;
+  }
+
   async delete(objectKey: string): Promise<void> {
     // Server-to-B2, never through the CDN: no caching value, and a proxy in the path would
     // only be another thing that can fail or serve a stale 200.

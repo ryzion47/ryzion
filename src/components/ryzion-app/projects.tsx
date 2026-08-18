@@ -26,6 +26,7 @@ import {
   deleteProject,
   type ProjectRow,
 } from "@/lib/projects.functions";
+import { useConfirm } from "@/components/ui/confirm";
 
 const ACCENTS = [
   "from-rose-400 to-orange-300",
@@ -82,6 +83,7 @@ export function ProjectsPage() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [showNew, setShowNew] = useState(false);
   const qc = useQueryClient();
+  const confirm = useConfirm();
 
   const listFn = useServerFn(listProjects);
   const createFn = useServerFn(createProject);
@@ -191,8 +193,15 @@ export function ProjectsPage() {
               i={i}
               onProgress={(progress) => updateMut.mutate({ id: p.id, progress })}
               onStatus={(status) => updateMut.mutate({ id: p.id, status })}
-              onDelete={() => {
-                if (confirm(`Delete "${p.name}"?`)) deleteMut.mutate(p.id);
+              onDelete={async () => {
+                if (
+                  await confirm({
+                    title: `Delete "${p.name}"?`,
+                    confirmLabel: "Delete",
+                    destructive: true,
+                  })
+                )
+                  deleteMut.mutate(p.id);
               }}
             />
           ))}
@@ -245,8 +254,15 @@ export function ProjectsPage() {
                   </td>
                   <td className="py-4 pr-6 text-right">
                     <button
-                      onClick={() => {
-                        if (confirm(`Delete "${p.name}"?`)) deleteMut.mutate(p.id);
+                      onClick={async () => {
+                        if (
+                          await confirm({
+                            title: `Delete "${p.name}"?`,
+                            confirmLabel: "Delete",
+                            destructive: true,
+                          })
+                        )
+                          deleteMut.mutate(p.id);
                       }}
                       className="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
                     >

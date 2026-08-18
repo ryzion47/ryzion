@@ -14,6 +14,7 @@ import { reportError } from "../lib/error-reporting";
 import { EnvBanner } from "../components/env-banner";
 import { CookieConsentBanner } from "../components/ryzion/cookie-consent-banner";
 import { Toaster } from "../components/ui/sonner";
+import { ConfirmProvider } from "../components/ui/confirm";
 import { getHostname, detectDomainContext } from "../lib/domain";
 import { getRootDomain } from "../lib/env";
 import { getRequestHost } from "../lib/auth.functions";
@@ -210,15 +211,17 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <EnvBanner />
-      <Toaster position="bottom-right" theme="dark" />
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
-      {/* Root-level so the consent gate covers the marketing site, the workspace and
-          every published event site alike — a banner mounted per-layout would miss
-          exactly the public pages that strangers land on. Renders nothing until the
-          client confirms no decision is on file. */}
-      <CookieConsentBanner />
+      <ConfirmProvider>
+        <EnvBanner />
+        <Toaster position="bottom-right" theme="dark" />
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+        {/* Root-level so the consent gate covers the marketing site, the workspace and
+            every published event site alike — a banner mounted per-layout would miss
+            exactly the public pages that strangers land on. Renders nothing until the
+            client confirms no decision is on file. */}
+        <CookieConsentBanner />
+      </ConfirmProvider>
     </QueryClientProvider>
   );
 }
