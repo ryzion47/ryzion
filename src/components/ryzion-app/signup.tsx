@@ -20,12 +20,14 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
 import { STORAGE_TIERS, BUSINESS_PLANS } from "@/lib/pricing.config";
+import type { Promotion } from "@/lib/promotion";
 import {
   createStudioSignupOrder,
   completeStudioSignup,
   checkSignupEmailAvailable,
   previewSignupCode,
 } from "@/lib/auth.functions";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
 import { recordConsent } from "@/lib/consent.functions";
@@ -160,6 +162,33 @@ export function SignUpPage() {
   const checkCode = useServerFn(previewSignupCode);
   const completeSignup = useServerFn(completeStudioSignup);
   const checkEmailAvailable = useServerFn(checkSignupEmailAvailable);
+  const fetchPricing = useServerFn(getPublicPricingData);
+
+  // The founder offer's live state is the SERVER's call — a countdown that has run out, or an
+  // offer switched off, means standard pricing. The page used to assume the offer was always
+  // live (resolvePromotion defaults offerActive=true), so it quoted the founder price while the
+  // server charged standard — a visitor saw ₹8,982 and was billed ₹10,541. Fetch the real
+  // state (and the DB promotions the server prices from) and compute with THEM, so the quote
+  // always matches the charge. Defaults to "live" before the fetch, matching the server's own
+  // fail-open fallback, so the common (offer-live) case never flickers.
+  const [offerState, setOfferState] = useState<{ live: boolean; promotions: Promotion[] } | null>(
+    null,
+  );
+  useEffect(() => {
+    let alive = true;
+    fetchPricing()
+      .then((res: any) => {
+        if (alive)
+          setOfferState({ live: res?.offerLive !== false, promotions: res?.promotions ?? [] });
+      })
+      .catch(() => {
+        /* keep the fail-open default */
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const navigate = useNavigate();
 
   // Resend cooldown countdown, same 60s budget the phone OTP on /login uses.
@@ -174,7 +203,16 @@ export function SignUpPage() {
   // plan id, so it must not be called on the free path.
   const pricing = isFree
     ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
-    : resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
+    : resolvePromotion(
+        planIdForPromo,
+        isOneTime ? "one-time" : billing,
+        {},
+        // The server's live state and promotions, so the client price == the charged price.
+        offerState?.live ?? true,
+        offerState?.promotions && offerState.promotions.length > 0
+          ? offerState.promotions
+          : undefined,
+      );
 
   // Resolve storage addon price
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
@@ -871,7 +909,13 @@ export function SignUpPage() {
                 </div>
                 {pricing.discountAmount > 0 && (
                   <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 text-xs text-emerald-400 font-semibold flex items-center justify-between">
-                    <span>Founder Discount Applied:</span>
+                    {/* Only the founder campaign is a "Founder Discount"; when the offer is off
+                        the saving is just the standard annual discount, so label it honestly. */}
+                    <span>
+                      {(pricing as { founderStatus?: boolean }).founderStatus
+                        ? "Founder Discount Applied:"
+                        : "Annual Discount Applied:"}
+                    </span>
                     <span>- ₹{pricing.discountAmount}</span>
                   </div>
                 )}
