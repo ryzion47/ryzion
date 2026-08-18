@@ -29,7 +29,7 @@ Medium/Low hardening gaps.
 | C1 | 🔴 Critical | `wedding_guests` — anonymous public READ/INSERT/UPDATE of guest PII | ✅ **FIXED** (verified anon→401) |
 | H1 | 🟠 High | `POST /api/public/seed-dev-admin` reachable on public dev — potential internet-facing superadmin bootstrap | ⏳ **Ops — you must verify env** |
 | M1 | 🟡 Medium | `promotions` table world-readable — all coupon slugs & prices harvestable by anon | ✅ **FIXED** (anon→401; banner still server-served) |
-| M2 | 🟡 Medium | CSP allows `'unsafe-inline'` and `'unsafe-eval'` in `script-src` | ⏳ **Deferred** (needs nonce migration + testing) |
+| M2 | 🟡 Medium | CSP allows `'unsafe-inline'` and `'unsafe-eval'` in `script-src` | 🟡 **Partially fixed** (added object-src/base-uri/frame-ancestors; eval/inline kept — see note) |
 | L1 | 🔵 Low | Non-constant-time signature comparison (webhook + payment completion) | ✅ **FIXED** (timingSafeEqual, 4 sites) |
 | L2 | 🔵 Low | `/api/public/health` discloses env, version, subsystem timings | ✅ **FIXED** (minimal public body) |
 | L3 | 🔵 Low | Account-existence enumeration via `checkSignupEmailAvailable` | ➖ **Accepted** (UX tradeoff, rate-limited) |
@@ -41,9 +41,13 @@ Medium/Low hardening gaps.
 > migration `20260818000000_security_rls_hardening.sql` and the code changes in
 > `auth.functions.ts`, `consent.functions.ts`, `health.ts`, `webhooks.razorpay.ts`.
 > **Remaining and why:** **H1** is a deployment env var (`ENABLE_DEV_SEEDING`) + host access
-> control that only you can set — not reachable from the codebase. **M2** (drop
-> `unsafe-inline`/`unsafe-eval`) needs a per-request nonce and full-app testing so it doesn't
-> break Razorpay/inline scripts — a dedicated change, not a blind one. **L3** is the standard
+> control that only you can set — not reachable from the codebase. **M2** — the safe subset is now applied
+> (`object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, deployed and verified on
+> dev with no CSP violations). `'unsafe-eval'` was **kept** because a bundle scan found a real
+> `Function()` constructor call in a dependency (projects page) that would break without it;
+> `'unsafe-inline'` was kept because removing it needs per-request SSR nonces matched to the
+> hydration scripts. Both remaining relaxations require replacing a dependency / a nonce
+> migration, not a header edit. **L3** is the standard
 > "email already registered" signup UX, already rate-limited; changing it degrades the flow.
 
 ---
