@@ -31,6 +31,8 @@ import {
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -52,6 +54,7 @@ const fmtBytes = (b: number) => {
 };
 
 export function GalleryPage() {
+  const confirm = useConfirm();
   const _albums = useServerFn(listAlbums);
   const _createAlbum = useServerFn(createAlbum);
   const _deleteAlbum = useServerFn(deleteAlbum);
@@ -187,17 +190,15 @@ export function GalleryPage() {
           console.error("Upload error for file:", file.name, err);
           const msg = err?.message || String(err);
           if (msg.includes("NO_STORAGE_PLAN") || msg.includes("0 GB")) {
-            alert(
-              "No Active Storage Plan (0 GB Allocated):\n\nYour studio currently has no storage plan active. Please add a storage plan under Studio -> Storage to upload media.",
+            toast.error(
+              "No active storage plan (0 GB). Add a storage plan under Studio → Storage to upload media.",
             );
             break;
           } else if (msg.includes("QUOTA_EXCEEDED") || msg.includes("quota exceeded")) {
-            alert(
-              `Storage Quota Exceeded:\n\n${msg}\n\nPlease visit Studio -> Storage to upgrade your storage plan.`,
-            );
+            toast.error(`Storage quota exceeded. ${msg} Visit Studio → Storage to upgrade.`);
             break;
           } else {
-            alert(`Upload failed for ${file.name}: ${msg}`);
+            toast.error(`Upload failed for ${file.name}: ${msg}`);
           }
         }
       }
@@ -222,14 +223,25 @@ export function GalleryPage() {
   };
 
   const onDeleteAsset = async (id: string) => {
-    if (!confirm("Delete this photo?")) return;
+    if (
+      !(await confirm({ title: "Delete this photo?", confirmLabel: "Delete", destructive: true }))
+    )
+      return;
     await _delAsset({ data: { id } });
     setAssets((prev) => prev.filter((a) => a.id !== id));
     await refreshAlbums();
   };
 
   const onDeleteAlbum = async (a: Album) => {
-    if (!confirm(`Delete album "${a.name}"? Photos will remain unfiled.`)) return;
+    if (
+      !(await confirm({
+        title: `Delete album "${a.name}"?`,
+        description: "Photos will remain unfiled.",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     await _deleteAlbum({ data: { id: a.id } });
     setAlbums((prev) => prev.filter((x) => x.id !== a.id));
   };
@@ -237,20 +249,22 @@ export function GalleryPage() {
   const onAIFaceScan = async () => {
     if (!activeAlbum) return;
     if (assets.length === 0) {
-      alert("Please upload some photos to this album before running AI Face Scan.");
+      toast.error("Upload some photos to this album before running AI Face Scan.");
       return;
     }
     setIndexingAI(true);
     try {
       const res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id } });
-      alert(`✨ ${res.message}`);
+      toast.success(`✨ ${res.message}`);
       await refreshAlbums();
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes("Growth Plan") || msg.includes("exclusively available")) {
-        alert("✨ AI Face Scan is exclusive to the Growth Plan.\n\nUpgrade your workspace to Growth Plan in Studio -> Settings -> Plan & Billing to enable instant guest facial recognition.");
+        toast.error(
+          "AI Face Scan is exclusive to the Growth Plan. Upgrade under Studio → Settings → Plan & Billing.",
+        );
       } else {
-        alert(`Face Scan notice: ${msg}`);
+        toast.error(`Face Scan notice: ${msg}`);
       }
     } finally {
       setIndexingAI(false);
@@ -501,7 +515,9 @@ export function GalleryPage() {
             </div>
 
             <p className="text-xs text-white/60 mb-4 leading-relaxed">
-              Share this link with event guests. When guests open this link, they will see the event banner and take a quick selfie to unlock <strong className="text-white">only their photos</strong>.
+              Share this link with event guests. When guests open this link, they will see the event
+              banner and take a quick selfie to unlock{" "}
+              <strong className="text-white">only their photos</strong>.
             </p>
 
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4 mb-4 flex items-center gap-3">
@@ -512,12 +528,16 @@ export function GalleryPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-sm text-white truncate">{activeAlbum.name}</div>
-                <div className="text-[11px] text-white/40">{assets.length} photos in this folder</div>
+                <div className="text-[11px] text-white/40">
+                  {assets.length} photos in this folder
+                </div>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="text-[11px] uppercase tracking-wider text-white/40 font-mono">Public Guest URL (No Login Required)</div>
+              <div className="text-[11px] uppercase tracking-wider text-white/40 font-mono">
+                Public Guest URL (No Login Required)
+              </div>
               <div className="flex items-center gap-2">
                 <input
                   readOnly
@@ -533,7 +553,11 @@ export function GalleryPage() {
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-white/90 transition-all flex-shrink-0 cursor-pointer"
                 >
-                  {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedLink ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
                   {copiedLink ? "Copied!" : "Copy Link"}
                 </button>
               </div>

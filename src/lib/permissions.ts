@@ -6,6 +6,8 @@ export interface UserPermissions {
   canUseWebsiteBuilder: boolean;
   canUseInvitations: boolean;
   canUseGallery: boolean;
+  /** The AI assistant / Copilot. Growth-plan and above. */
+  canUseAI: boolean;
   canUseAIFaceScan: boolean;
   canUseClientPortal: boolean;
   canUseStaffPortal: boolean;
@@ -42,6 +44,9 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
     plan === "GROWTH" ||
     plan === "ENTERPRISE";
   const canUseGallery = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
+  // AI (assistant / Copilot) is a Growth-plan capability and is being rolled out — gate it to
+  // Growth and above so it stays hidden on Creator/Studio until release.
+  const canUseAI = plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseAIFaceScan = plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseClientPortal = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
   const canUseStaffPortal = plan === "STUDIO" || plan === "GROWTH" || plan === "ENTERPRISE";
@@ -80,6 +85,7 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
     canUseWebsiteBuilder,
     canUseInvitations,
     canUseGallery,
+    canUseAI,
     canUseAIFaceScan,
     canUseClientPortal,
     canUseStaffPortal,
@@ -238,6 +244,7 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
         canUseAutomation: false,
         // Was omitted when the field was added — undefined read as falsy so the deny still
         // held at runtime, but it broke the type (the whole file failed tsc). Explicit now.
+        canUseAI: false,
         canUseAIFaceScan: false,
         canUseAPI: false,
         canUseStorage: false,

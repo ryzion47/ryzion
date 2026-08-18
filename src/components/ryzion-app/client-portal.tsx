@@ -50,6 +50,7 @@ import {
 } from "@/lib/finance.functions";
 import { listInvites } from "@/lib/invites.functions";
 import { Layout } from "@/components/ryzion-app/shell";
+import { useConfirm } from "@/components/ui/confirm";
 import { toast } from "sonner";
 import {
   listClients,
@@ -1023,6 +1024,7 @@ function daysUntil(date: string | null | undefined): number | null {
 }
 
 function ClientPortalAdminView() {
+  const confirm = useConfirm();
   const listFn = useServerFn(listClients);
   const createFn = useServerFn(createClientUser);
   const deleteFn = useServerFn(deleteClient);
@@ -1222,10 +1224,15 @@ function ClientPortalAdminView() {
                         </td>
                         <td className="py-4 text-right">
                           <button
-                            onClick={(e) => {
+                            onClick={async (e) => {
                               e.stopPropagation();
                               if (
-                                confirm(`Are you sure you want to delete ${c.fullName}'s login?`)
+                                await confirm({
+                                  title: `Delete ${c.fullName}'s login?`,
+                                  description: "They will lose access to the client portal.",
+                                  confirmLabel: "Delete",
+                                  destructive: true,
+                                })
                               ) {
                                 deleteMutation.mutate(c.id);
                               }

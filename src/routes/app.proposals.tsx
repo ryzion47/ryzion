@@ -26,6 +26,8 @@ import {
   ChevronRight,
   ShieldCheck,
   AlertCircle,
+  Save,
+  X,
 } from "lucide-react";
 import { getCrmBoard } from "@/lib/crm.functions";
 import { DEFAULT_GST_RATE, computeGstAmount } from "@/lib/gst";
@@ -35,7 +37,11 @@ import {
   createProposalVersion,
   deleteProposal,
   sendProposal,
+  savePackage,
+  deletePackage,
 } from "@/lib/proposals.functions";
+import { downloadQuotationPdf } from "@/lib/documents.functions";
+import { useConfirm } from "@/components/ui/confirm";
 
 export const Route = createFileRoute("/app/proposals")({
   head: () => ({
@@ -103,12 +109,38 @@ type Package = {
 function ProposalsPage() {
   const { user } = useSessionUser();
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const getProposalsFn = useServerFn(getProposals);
   const getCrmBoardFn = useServerFn(getCrmBoard);
   const saveProposalFn = useServerFn(saveProposal);
   const sendProposalFn = useServerFn(sendProposal);
   const createVersionFn = useServerFn(createProposalVersion);
   const deleteProposalFn = useServerFn(deleteProposal);
+  const downloadQuotationFn = useServerFn(downloadQuotationPdf);
+  const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
+
+  const handleDownloadQuotation = async (proposalId: string) => {
+    setDownloadingPdf(proposalId);
+    try {
+      const res = await downloadQuotationFn({ data: { proposalId } });
+      const bin = atob(res.base64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([arr], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = res.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(res.stored ? "Quotation PDF downloaded & saved" : "Quotation PDF downloaded");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate quotation PDF");
+    } finally {
+      setDownloadingPdf(null);
+    }
+  };
 
   const [activeTab, setActiveTab] = useState<"list" | "builder">("list");
   const [editingProposal, setEditingProposal] = useState<Proposal | null>(null);
@@ -173,6 +205,35 @@ function ProposalsPage() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const savePackageFn = useServerFn(savePackage);
+  const deletePackageFn = useServerFn(deletePackage);
+
+  const savePackageMut = useMutation({
+    mutationFn: (v: any) => savePackageFn({ data: v }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+      toast.success("Package saved — reuse it on any proposal");
+      setShowPkgForm(false);
+      setPkgName("");
+      setPkgDesc("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deletePackageMut = useMutation({
+    mutationFn: (id: string) => deletePackageFn({ data: { id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+      toast.success("Package removed");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  // "Save current line items as a reusable package" inline form.
+  const [showPkgForm, setShowPkgForm] = useState(false);
+  const [pkgName, setPkgName] = useState("");
+  const [pkgDesc, setPkgDesc] = useState("");
 
   // Builder States
   const [selectedLeadId, setSelectedLeadId] = useState("");
@@ -276,6 +337,24 @@ function ProposalsPage() {
   const handleApplyPackage = (pkg: Package) => {
     setItems(pkg.items.map((item) => ({ ...item })));
     toast.success(`Applied package: ${pkg.name}`);
+  };
+
+  const handleSavePackage = () => {
+    if (!pkgName.trim()) {
+      toast.error("Give the package a name");
+      return;
+    }
+    const validItems = items.filter((it) => (it.description ?? "").trim());
+    if (validItems.length === 0) {
+      toast.error("Add at least one line item before saving a package");
+      return;
+    }
+    savePackageMut.mutate({
+      name: pkgName.trim(),
+      description: pkgDesc.trim() || null,
+      price: subtotal,
+      items: validItems,
+    });
   };
 
   // Calculations
@@ -509,6 +588,18 @@ function ProposalsPage() {
                             </button>
                           )}
                           <button
+                            onClick={() => handleDownloadQuotation(p.id)}
+                            disabled={downloadingPdf === p.id}
+                            className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition disabled:opacity-60"
+                          >
+                            {downloadingPdf === p.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <FileText className="h-3 w-3" />
+                            )}{" "}
+                            PDF
+                          </button>
+                          <button
                             onClick={() => versionMut.mutate(p.id)}
                             className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
                           >
@@ -521,8 +612,15 @@ function ProposalsPage() {
                             Edit
                           </button>
                           <button
-                            onClick={() => {
-                              if (confirm("Delete this proposal version?")) {
+                            onClick={async () => {
+                              if (
+                                await confirm({
+                                  title: "Delete this proposal version?",
+                                  description: "This version will be permanently removed.",
+                                  confirmLabel: "Delete",
+                                  destructive: true,
+                                })
+                              ) {
                                 deleteMut.mutate(p.id);
                               }
                             }}
@@ -568,28 +666,111 @@ function ProposalsPage() {
               {/* Left pane: Library & templates (3 cols) */}
               <div className="lg:col-span-3 space-y-4">
                 <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01] p-4">
-                  <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40 mb-3 flex items-center gap-1.5">
-                    <Layers className="h-3.5 w-3.5 text-white/30" /> Reusable Packages
-                  </h3>
-                  <div className="space-y-2">
-                    {packages.map((pkg) => (
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40 flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5 text-white/30" /> Reusable Packages
+                    </h3>
+                    <button
+                      onClick={() => setShowPkgForm((v) => !v)}
+                      title="Save the current line items as a reusable package"
+                      className="h-6 w-6 rounded-md bg-white/5 hover:bg-white/10 border border-white/5 flex items-center justify-center text-white/70 transition"
+                    >
+                      {showPkgForm ? (
+                        <X className="h-3.5 w-3.5" />
+                      ) : (
+                        <Plus className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {showPkgForm && (
+                    <div className="mb-3 rounded-lg border border-[var(--op-brand)]/25 bg-[var(--op-brand)]/[0.04] p-3 space-y-2">
+                      <p className="text-[10.5px] text-white/50 leading-snug">
+                        Saves your current line items (
+                        {items.filter((i) => (i.description ?? "").trim()).length}) at{" "}
+                        <span className="font-semibold text-white/70">
+                          ₹{subtotal.toLocaleString("en-IN")}
+                        </span>{" "}
+                        as a template you can reuse on any proposal.
+                      </p>
+                      <input
+                        value={pkgName}
+                        onChange={(e) => setPkgName(e.target.value)}
+                        placeholder="Package name (e.g. Wedding Diamond)"
+                        className="w-full rounded-md border border-white/10 bg-black/20 px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[var(--op-brand)]"
+                      />
+                      <input
+                        value={pkgDesc}
+                        onChange={(e) => setPkgDesc(e.target.value)}
+                        placeholder="Short description (optional)"
+                        className="w-full rounded-md border border-white/10 bg-black/20 px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[var(--op-brand)]"
+                      />
                       <button
-                        key={pkg.id}
-                        onClick={() => handleApplyPackage(pkg)}
-                        className="w-full text-left rounded-lg border border-white/5 bg-white/[0.015] hover:bg-white/[0.04] p-3 transition group"
+                        onClick={handleSavePackage}
+                        disabled={savePackageMut.isPending}
+                        className="w-full h-8 rounded-md bg-[var(--op-brand)] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-50 transition"
                       >
-                        <div className="flex justify-between items-start gap-2">
-                          <span className="text-[13px] font-medium text-white/90 group-hover:text-white">
-                            {pkg.name}
-                          </span>
-                          <span className="text-[11.5px] font-semibold text-[var(--op-brand)]">
-                            ₹{pkg.price.toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                        <p className="text-[10.5px] text-white/40 mt-1 leading-snug">
-                          {pkg.description}
-                        </p>
+                        {savePackageMut.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        Save package
                       </button>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    {packages.length === 0 && !showPkgForm && (
+                      <p className="text-[11px] text-white/35 leading-snug py-1">
+                        No packages yet. Build your line items, then tap{" "}
+                        <Plus className="inline h-3 w-3 -mt-0.5" /> to save them as a reusable
+                        package.
+                      </p>
+                    )}
+                    {packages.map((pkg) => (
+                      <div
+                        key={pkg.id}
+                        className="relative rounded-lg border border-white/5 bg-white/[0.015] hover:bg-white/[0.04] transition group"
+                      >
+                        <button
+                          onClick={() => handleApplyPackage(pkg)}
+                          className="w-full text-left p-3 pr-8"
+                        >
+                          <div className="flex justify-between items-start gap-2">
+                            <span className="text-[13px] font-medium text-white/90 group-hover:text-white">
+                              {pkg.name}
+                            </span>
+                            <span className="text-[11.5px] font-semibold text-[var(--op-brand)] shrink-0">
+                              ₹{pkg.price.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          {pkg.description && (
+                            <p className="text-[10.5px] text-white/40 mt-1 leading-snug">
+                              {pkg.description}
+                            </p>
+                          )}
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (
+                              await confirm({
+                                title: `Delete package "${pkg.name}"?`,
+                                description:
+                                  "This reusable package will be removed for your studio.",
+                                confirmLabel: "Delete",
+                                destructive: true,
+                              })
+                            ) {
+                              deletePackageMut.mutate(pkg.id);
+                            }
+                          }}
+                          title="Delete package"
+                          className="absolute top-2 right-2 h-6 w-6 rounded-md flex items-center justify-center text-white/25 opacity-0 group-hover:opacity-100 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>

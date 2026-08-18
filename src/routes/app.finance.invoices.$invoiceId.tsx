@@ -10,6 +10,7 @@ import {
   type Invoice,
   type Payment,
 } from "@/lib/finance.functions";
+import { downloadInvoicePdf } from "@/lib/documents.functions";
 import {
   Loader2,
   Printer,
@@ -34,11 +35,13 @@ function PrintableInvoicePage() {
   const { invoiceId } = Route.useParams();
   const getInvoiceFn = useServerFn(getInvoiceWithPayments);
   const sendEmailFn = useServerFn(sendInvoiceEmail);
+  const downloadPdfFn = useServerFn(downloadInvoicePdf);
 
   const [showSendModal, setShowSendModal] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["invoice-print", invoiceId],
@@ -71,7 +74,9 @@ function PrintableInvoicePage() {
 
   const { invoice, payments, studioName, userPlan = "creator", projectName } = data;
 
-  const totalInvoiceAmount = Number(invoice.total_amount || (Number(invoice.amount) + Number(invoice.tax_amount)));
+  const totalInvoiceAmount = Number(
+    invoice.total_amount || Number(invoice.amount) + Number(invoice.tax_amount),
+  );
   const totalPaid = payments.reduce((sum: number, p: Payment) => sum + Number(p.amount), 0);
   const balanceDue = Math.max(0, totalInvoiceAmount - totalPaid);
   const isStudio = userPlan === "studio";
@@ -80,6 +85,31 @@ function PrintableInvoicePage() {
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    setDownloading(true);
+    try {
+      const res = await downloadPdfFn({ data: { invoiceId } });
+      const bin = atob(res.base64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([arr], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = res.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(
+        res.stored ? "Invoice PDF downloaded & saved to storage" : "Invoice PDF downloaded",
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate PDF");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleCopyLink = () => {
@@ -171,7 +201,11 @@ function PrintableInvoicePage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white transition"
             title="Copy shareable link"
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
             {copied ? "Copied" : "Copy Link"}
           </button>
 
@@ -193,10 +227,23 @@ function PrintableInvoicePage() {
 
           <button
             onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90 transition shadow-lg"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white transition"
           >
-            <Printer className="h-4 w-4" />
-            Print / Download PDF
+            <Printer className="h-3.5 w-3.5" />
+            Print
+          </button>
+
+          <button
+            onClick={handleDownloadPdf}
+            disabled={downloading}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90 transition shadow-lg disabled:opacity-60"
+          >
+            {downloading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileText className="h-4 w-4" />
+            )}
+            Download PDF
           </button>
         </div>
       </div>
@@ -242,7 +289,10 @@ function PrintableInvoicePage() {
                   Payment Received & Verified
                 </div>
                 <div className="text-sm text-white/90 font-medium print:text-black">
-                  Amount Paid: <strong className="text-emerald-300 font-mono print:text-black">₹{totalPaid.toLocaleString("en-IN")}</strong>
+                  Amount Paid:{" "}
+                  <strong className="text-emerald-300 font-mono print:text-black">
+                    ₹{totalPaid.toLocaleString("en-IN")}
+                  </strong>
                 </div>
               </div>
             </div>
@@ -312,7 +362,11 @@ function PrintableInvoicePage() {
             <tr className="text-white/80 print:text-black">
               <td className="py-4 font-medium">
                 Professional Photography & Event Management Services
-                {projectName && <span className="block text-[11px] text-white/40 print:text-gray-500 mt-0.5">{projectName}</span>}
+                {projectName && (
+                  <span className="block text-[11px] text-white/40 print:text-gray-500 mt-0.5">
+                    {projectName}
+                  </span>
+                )}
               </td>
               <td className="py-4 text-right font-mono font-medium">
                 ₹{Number(invoice.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
@@ -322,7 +376,8 @@ function PrintableInvoicePage() {
               <tr className="text-white/50 print:text-gray-600">
                 <td className="py-3 text-right pr-4">Output GST ({gstRatePct}%)</td>
                 <td className="py-3 text-right font-mono">
-                  ₹{Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  ₹
+                  {Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                 </td>
               </tr>
             )}
@@ -362,7 +417,10 @@ function PrintableInvoicePage() {
                       </div>
                     )}
                     <div className="text-[9px] text-white/30 mt-1 print:text-gray-400">
-                      Received Date: {p.received_at && !isNaN(new Date(p.received_at).getTime()) ? new Date(p.received_at).toLocaleDateString("en-IN") : "Recent"}
+                      Received Date:{" "}
+                      {p.received_at && !isNaN(new Date(p.received_at).getTime())
+                        ? new Date(p.received_at).toLocaleDateString("en-IN")
+                        : "Recent"}
                     </div>
                   </div>
                   <div className="font-semibold text-emerald-400 font-mono text-sm print:text-emerald-700">
@@ -381,7 +439,8 @@ function PrintableInvoicePage() {
               Outstanding Balance
             </div>
             <p className="text-[10px] text-white/30 mt-1 print:text-gray-400">
-              Total Contract Value (₹{totalInvoiceAmount.toLocaleString("en-IN")}) minus Payments Paid (₹{totalPaid.toLocaleString("en-IN")})
+              Total Contract Value (₹{totalInvoiceAmount.toLocaleString("en-IN")}) minus Payments
+              Paid (₹{totalPaid.toLocaleString("en-IN")})
             </p>
           </div>
           <div className="text-right">
@@ -409,7 +468,8 @@ function PrintableInvoicePage() {
         )}
 
         <div className="border-t border-white/10 pt-8 mt-12 text-center text-[10px] text-white/30 print:text-gray-400 print:border-gray-200">
-          Thank you for choosing {studioName}. For any billing queries, please contact your studio manager.
+          Thank you for choosing {studioName}. For any billing queries, please contact your studio
+          manager.
         </div>
       </div>
 
@@ -433,7 +493,8 @@ function PrintableInvoicePage() {
             {isStudio ? (
               <form onSubmit={handleSendEmail} className="space-y-4">
                 <p className="text-xs text-white/60">
-                  Enter the client's email address. An official invoice and payment receipt summary will be dispatched instantly.
+                  Enter the client's email address. An official invoice and payment receipt summary
+                  will be dispatched instantly.
                 </p>
                 <div>
                   <label className="block text-xs text-white/50 mb-1">Client Email Address</label>
@@ -460,7 +521,11 @@ function PrintableInvoicePage() {
                     disabled={sending || !recipientEmail.trim()}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 disabled:opacity-50"
                   >
-                    {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    {sending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
                     Send Invoice Now
                   </button>
                 </div>
@@ -472,7 +537,8 @@ function PrintableInvoicePage() {
                     <Sparkles className="h-3.5 w-3.5" />
                     Creator Plan Sharing
                   </div>
-                  On the <strong>Creator Plan</strong>, you can download the print-ready PDF or copy your client's unique invoice link to share directly via WhatsApp or email.
+                  On the <strong>Creator Plan</strong>, you can download the print-ready PDF or copy
+                  your client's unique invoice link to share directly via WhatsApp or email.
                 </div>
 
                 <div className="space-y-2">

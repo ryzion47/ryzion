@@ -14,6 +14,7 @@ import {
   type TaskStatus,
   type TaskPriority,
 } from "@/lib/tasks.functions";
+import { useConfirm } from "@/components/ui/confirm";
 
 // Labels only. The stored values stay backlog/in_progress/review/done because they are
 // pinned by a CHECK constraint on tasks.status (20260717001945); renaming the value would
@@ -45,6 +46,7 @@ function formatDue(iso: string | null) {
 
 export function TasksPage() {
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const listFn = useServerFn(listTasks);
   const createFn = useServerFn(createTask);
   const moveFn = useServerFn(moveTask);
@@ -205,8 +207,15 @@ export function TasksPage() {
                               </span>
                             )}
                             <button
-                              onClick={() => {
-                                if (confirm("Delete task?")) deleteMut.mutate(t.id);
+                              onClick={async () => {
+                                if (
+                                  await confirm({
+                                    title: "Delete task?",
+                                    confirmLabel: "Delete",
+                                    destructive: true,
+                                  })
+                                )
+                                  deleteMut.mutate(t.id);
                               }}
                               className="ml-1 rounded p-0.5 text-white/30 opacity-0 transition hover:text-white/80 group-hover:opacity-100"
                             >

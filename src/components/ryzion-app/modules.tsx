@@ -373,7 +373,7 @@ export const MODULE_CAPABILITIES: Record<string, keyof UserPermissions> = {
   hr: "canUsePayroll",
   attendance: "canUseAttendance",
   automation: "canUseAutomation",
-  ai: "canUseCRM",
+  ai: "canUseAI",
 };
 
 /**
