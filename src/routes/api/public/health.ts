@@ -14,7 +14,7 @@ import { createClient } from "@supabase/supabase-js";
 export const Route = createFileRoute("/api/public/health")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const started = performance.now();
         const version = process.env.APP_VERSION ?? "dev";
         const env = process.env.VITE_APP_ENV ?? "development";
@@ -83,20 +83,34 @@ export const Route = createFileRoute("/api/public/health")({
         checks.auth = { ok: !!process.env.SUPABASE_URL };
 
         const ok = Object.values(checks).every((c) => c.ok);
-        return new Response(
-          JSON.stringify({
-            status: ok ? "healthy" : "degraded",
-            version,
-            env,
-            ts: new Date().toISOString(),
-            duration_ms: Math.round(performance.now() - started),
-            checks,
-          }),
-          {
-            status: ok ? 200 : 503,
-            headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-          },
-        );
+
+        // The public body is deliberately minimal — just the up/down status a monitor needs.
+        // env, version, per-subsystem timings and the check breakdown disclose infrastructure
+        // topology to anonymous callers, so they are returned only when the caller presents
+        // HEALTH_DETAIL_TOKEN (header `x-health-token` or `?token=`). If the token is unset,
+        // detail is never exposed publicly.
+        const detailToken = process.env.HEALTH_DETAIL_TOKEN;
+        const provided =
+          request.headers.get("x-health-token") ??
+          new URL(request.url).searchParams.get("token") ??
+          "";
+        const showDetail = !!detailToken && provided === detailToken;
+
+        const body = showDetail
+          ? {
+              status: ok ? "healthy" : "degraded",
+              version,
+              env,
+              ts: new Date().toISOString(),
+              duration_ms: Math.round(performance.now() - started),
+              checks,
+            }
+          : { status: ok ? "healthy" : "degraded", ts: new Date().toISOString() };
+
+        return new Response(JSON.stringify(body), {
+          status: ok ? 200 : 503,
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        });
       },
     },
   },

@@ -102,6 +102,15 @@ export const recordConsent = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
+    // Public, unauthenticated endpoint — throttle per IP so the consent ledger cannot be
+    // flooded. A blocked call records nothing, same shape as the write-failure path below.
+    {
+      const { getRequest } = await import("@tanstack/react-start/server");
+      const { clientIpFromRequest, enforce } = await import("@/lib/rate-limit.server");
+      const gate = await enforce("public_form", `consent:ip:${clientIpFromRequest(getRequest())}`);
+      if (!gate.allowed) return { ok: false as const, recorded: 0 };
+    }
+
     // A caller must not be able to manufacture a receipt for a purpose the surface
     // never displayed — that would be a consent record with no notice behind it.
     const offending = data.decisions.find(

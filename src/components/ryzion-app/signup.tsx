@@ -51,6 +51,7 @@ const CODE_REJECTION_TEXT: Record<string, string> = {
   not_started: "This code isn't active yet.",
   inactive: "This code is no longer active.",
   yearly_only: "This code only applies to yearly billing. Switch to yearly to use it.",
+  rate_limited: "Too many attempts — wait a moment and try again.",
   default: "We couldn't apply that code. Check it and try again.",
 };
 
