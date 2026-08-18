@@ -1092,7 +1092,7 @@ async function resolveSignupCode(
   },
 ) {
   let planPrice = args.planPayable;
-  let referralDiscount = 0;
+  let referralMonths = 0;
   let referralApplied = false;
 
   const { quoteInfluencerCoupon } = await import("./influencer-coupon.functions");
@@ -1113,20 +1113,20 @@ async function resolveSignupCode(
   const isInfluencerCode = !!influencerQuote?.couponId;
 
   // Referral code — only if the code was neither kind of coupon. A valid one, owned by
-  // someone other than this new user, gives the referee 20% off.
+  // someone other than this new user, grants the referee FREE MONTHS on an annual plan
+  // (there is no longer a discount): the referee pays full price and gets extra time. The
+  // months are applied at completion by extending renews_at; planPrice is left untouched.
   if (args.code && !args.couponApplied && !isInfluencerCode) {
     const { resolveReferralCode } = await import("./referral.functions");
-    const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
+    const { isSelfReferral, refereeMonths } = await import("./referral");
     const ref = await resolveReferralCode(admin, args.code);
     if (ref && !isSelfReferral(ref.referrerId, args.userId)) {
-      const discounted = applyRefereeDiscount(args.planPayable);
-      referralDiscount = discounted.discount;
-      planPrice = discounted.price;
-      referralApplied = referralDiscount > 0;
+      referralMonths = refereeMonths(args.billing); // 2 on annual, 0 on monthly
+      referralApplied = referralMonths > 0;
     }
   }
 
-  return { planPrice, referralDiscount, referralApplied, influencerQuote };
+  return { planPrice, referralMonths, referralApplied, influencerQuote };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -1205,7 +1205,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
       userId: context.userId,
     });
     let amount = codeOutcome.planPrice;
-    const { referralDiscount, referralApplied, influencerQuote } = codeOutcome;
+    const { referralMonths, referralApplied, influencerQuote } = codeOutcome;
 
     // Resolve extra storage price
     if (data.storage) {
@@ -1265,8 +1265,10 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
       // For the signup UI: whether the code was accepted (either kind) and the ₹ off.
       couponApplied,
       couponDiscount: couponApplied ? Math.max(0, pricing.originalPrice - pricing.finalPrice) : 0,
+      // Referral now grants the referee FREE MONTHS (annual only), not a discount — the amount
+      // charged is unchanged. `referralMonths` is added to their subscription at completion.
       referralApplied,
-      referralDiscount,
+      referralMonths,
       // Influencer coupon. `influencerMonths` is the free time a months_free code will grant
       // at completion — it changes nothing about today's total, so the UI shows it as a
       // benefit rather than a discount. `influencerReason` says why a known code was refused
@@ -1358,11 +1360,11 @@ export const previewSignupCode = createServerFn({ method: "POST" })
       applied,
       // The plan price after the code. Storage is quoted separately and never discounted.
       planPrice: outcome.planPrice,
-      discount:
-        couponDiscount + outcome.referralDiscount + (outcome.influencerQuote?.discount ?? 0),
-      // Free months a months_free influencer coupon will grant at completion. Costs nothing
-      // today, so it is shown as a benefit rather than a discount.
-      months: outcome.influencerQuote?.months ?? 0,
+      // Referral no longer discounts, so only a coupon or influencer-percent code moves this.
+      discount: couponDiscount + (outcome.influencerQuote?.discount ?? 0),
+      // Free months granted at completion — a months_free influencer coupon OR a referral
+      // (referee's 2 months on an annual plan). Costs nothing today, shown as a benefit.
+      months: (outcome.influencerQuote?.months ?? 0) + outcome.referralMonths,
       kind: couponApplied
         ? ("coupon" as const)
         : outcome.influencerQuote?.applied
@@ -1619,14 +1621,18 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       }
     }
 
-    // Referral code — only if the code was neither kind of coupon.
+    // Referral code — only if the code was neither kind of coupon. There is NO referee
+    // discount now: the referee pays full price and gets FREE MONTHS on an annual plan
+    // (added to renews_at below), while the referrer's own months are paid by the worker
+    // after the hold. attributeReferral/convertReferral still run so the referrer gets credit.
+    let refereeReferralMonths = 0;
     if (signupData.couponCode && !couponApplied && !influencerCoupon) {
       const { resolveReferralCode, attributeReferral, convertReferral } =
         await import("./referral.functions");
-      const { isSelfReferral, applyRefereeDiscount } = await import("./referral");
+      const { isSelfReferral, refereeMonths } = await import("./referral");
       const ref = await resolveReferralCode(supabaseAdmin, signupData.couponCode);
       if (ref && !isSelfReferral(ref.referrerId, context.userId)) {
-        planPrice = applyRefereeDiscount(pricing.finalPrice).price;
+        refereeReferralMonths = refereeMonths(billingPeriod); // 2 on annual, 0 on monthly
         await attributeReferral(supabaseAdmin, {
           codeId: ref.codeId,
           referrerId: ref.referrerId,
@@ -1644,15 +1650,16 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     }
     const amount = planPrice + storagePrice;
 
-    // The term the customer paid for, and then the term they actually get. A months_free
-    // influencer coupon is applied HERE, to renews_at, so the free time exists from the
-    // moment the subscription does — no worker, no waiting. It moves the renewal date only:
-    // storage_gb is set from the storage they bought, at full price, and is untouched by any
-    // coupon.
+    // The term the customer paid for, and then the term they actually get. Free months from a
+    // months_free influencer coupon AND from a referral (the referee's reward) are applied
+    // HERE, to renews_at, so the free time exists from the moment the subscription does — no
+    // worker, no waiting. It moves the renewal date only: storage_gb is set from the storage
+    // they bought, at full price, and is untouched by any reward.
+    const freeMonthsAtSignup = couponMonthsGranted + refereeReferralMonths;
     const baseRenewsAt = new Date(
       Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
     ).toISOString();
-    const renewsAt = extendRenewalByMonths(baseRenewsAt, couponMonthsGranted);
+    const renewsAt = extendRenewalByMonths(baseRenewsAt, freeMonthsAtSignup);
 
     // Create Subscription record (defensive against pre-migration schema)
     const fullSub = {
@@ -1700,6 +1707,8 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     // referral reward, clawback, or coupon — lands in one trail. The redemption row is the
     // coupon's own ledger; this is the subscription-side record. Written only once the
     // subscription actually exists, and never fatal.
+    // A signup uses ONE code field, so it is either a coupon OR a referral — the two months
+    // values are mutually exclusive, and renewsAt reflects whichever is non-zero.
     if (!subInsert.error && couponMonthsGranted > 0) {
       await logCouponMonthsGrant(supabaseAdmin, {
         userId: context.userId,
@@ -1708,6 +1717,17 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
         months: couponMonthsGranted,
         oldRenewsAt: baseRenewsAt,
         newRenewsAt: renewsAt,
+      });
+    }
+    if (!subInsert.error && refereeReferralMonths > 0) {
+      await logCouponMonthsGrant(supabaseAdmin, {
+        userId: context.userId,
+        orgId: org.id,
+        plan: signupData.plan.toUpperCase(),
+        months: refereeReferralMonths,
+        oldRenewsAt: baseRenewsAt,
+        newRenewsAt: renewsAt,
+        recipientRole: "referee",
       });
     }
 
