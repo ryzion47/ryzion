@@ -33,6 +33,7 @@ import {
   Camera,
   Palette,
   Rocket,
+  LayoutTemplate,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -219,6 +220,15 @@ export const MODULES: ModuleDef[] = [
     icon: Globe,
     section: "Creative",
     roles: ["admin", "owner", "manager"],
+  },
+  {
+    id: "portfolio",
+    label: "Portfolio Site",
+    href: "/app/portfolio",
+    icon: LayoutTemplate,
+    section: "Creative",
+    roles: ["admin", "owner", "manager"],
+    businessTypes: ["photography", "videography", "planner", "decor", "makeup"],
   },
   {
     id: "invitation",
