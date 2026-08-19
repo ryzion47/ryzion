@@ -143,6 +143,12 @@ export const setStaffModuleAccess = createServerFn({ method: "POST" })
       .eq("id", member.user_id);
     if (error) throw new Error(error.message);
 
+    // A hand-tuned module set no longer matches a clean preset — label it Custom.
+    await (context.supabase as any)
+      .from("team_members")
+      .update({ access_role: "custom" })
+      .eq("id", data.teamMemberId);
+
     return { disabled: next };
   });
 
@@ -189,5 +195,11 @@ export const applyStaffPreset = createServerFn({ method: "POST" })
       .eq("id", member.user_id);
     if (error) throw new Error(error.message);
 
-    return { disabled: next };
+    // Record the preset so the card can show its label.
+    await (context.supabase as any)
+      .from("team_members")
+      .update({ access_role: data.preset })
+      .eq("id", data.teamMemberId);
+
+    return { disabled: next, accessRole: data.preset };
   });

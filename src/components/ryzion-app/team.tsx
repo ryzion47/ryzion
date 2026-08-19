@@ -227,6 +227,23 @@ export function TeamPage() {
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${present ? "bg-emerald-400" : "bg-white/20"}`}
                       />
+                      {(s as any).access_role && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                            (s as any).access_role === "manager"
+                              ? "bg-indigo-500/15 text-indigo-300"
+                              : (s as any).access_role === "hr"
+                                ? "bg-teal-500/15 text-teal-300"
+                                : "bg-white/10 text-white/50"
+                          }`}
+                        >
+                          {(s as any).access_role === "manager"
+                            ? "Manager"
+                            : (s as any).access_role === "hr"
+                              ? "HR"
+                              : "Custom"}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-white/50">{s.role}</div>
                     {s.city && (
@@ -497,7 +514,13 @@ export function TeamPage() {
       )}
 
       {accessMember && (
-        <StaffAccessModal member={accessMember} onClose={() => setAccessMember(null)} />
+        <StaffAccessModal
+          member={accessMember}
+          onClose={() => {
+            setAccessMember(null);
+            refresh();
+          }}
+        />
       )}
     </Layout>
   );
