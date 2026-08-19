@@ -16,6 +16,7 @@ import {
   X,
   Loader2,
   UserPlus,
+  KeyRound,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -27,6 +28,11 @@ import {
   listAttendance,
   markAttendance,
 } from "@/lib/team.functions";
+import {
+  getStaffAccess,
+  setStaffModuleAccess,
+  STAFF_TOGGLEABLE_MODULES,
+} from "@/lib/staff-access.functions";
 import { useConfirm } from "@/components/ui/confirm";
 
 type Member = Awaited<ReturnType<typeof listTeamMembers>>[number];
@@ -65,6 +71,7 @@ export function TeamPage() {
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState(false);
   const [staffCreds, setStaffCreds] = useState<{ email: string; password: string } | null>(null);
+  const [accessMember, setAccessMember] = useState<Member | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -252,12 +259,23 @@ export function TeamPage() {
                     {s.jobs_count} weddings
                   </span>
                   {!isStaff && (
-                    <button
-                      onClick={() => removeMember(s.id)}
-                      className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {(s as any).user_id && (
+                        <button
+                          onClick={() => setAccessMember(s)}
+                          title="Manage module access"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-white/30 hover:text-white"
+                        >
+                          <KeyRound className="h-3 w-3" /> Access
+                        </button>
+                      )}
+                      <button
+                        onClick={() => removeMember(s.id)}
+                        className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   )}
                 </div>
               </motion.div>
@@ -475,7 +493,104 @@ export function TeamPage() {
           </div>
         </div>
       )}
+
+      {accessMember && (
+        <StaffAccessModal member={accessMember} onClose={() => setAccessMember(null)} />
+      )}
     </Layout>
+  );
+}
+
+function StaffAccessModal({ member, onClose }: { member: Member; onClose: () => void }) {
+  const getAccessFn = useServerFn(getStaffAccess);
+  const setAccessFn = useServerFn(setStaffModuleAccess);
+  const [disabled, setDisabled] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [savingCode, setSavingCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    getAccessFn({ data: { teamMemberId: member.id } })
+      .then((r) => setDisabled(new Set(r.disabled ?? [])))
+      .catch((e: any) => toast.error(e?.message || "Failed to load access"))
+      .finally(() => setLoading(false));
+  }, [getAccessFn, member.id]);
+
+  const toggle = async (code: string, enabled: boolean) => {
+    setSavingCode(code);
+    // Optimistic: reflect immediately, roll back on error.
+    setDisabled((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+    try {
+      const r = await setAccessFn({ data: { teamMemberId: member.id, module: code, enabled } });
+      setDisabled(new Set(r.disabled ?? []));
+    } catch (e: any) {
+      toast.error(e?.message || "Could not update access");
+      setDisabled((prev) => {
+        const next = new Set(prev);
+        if (enabled) next.add(code);
+        else next.delete(code);
+        return next;
+      });
+    } finally {
+      setSavingCode(null);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+        <div className="mb-1 flex items-center justify-between">
+          <h3 className="text-lg font-semibold">Module access</h3>
+          <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mb-4 text-xs text-white/50">
+          Choose what <span className="text-white/80">{member.full_name}</span> can open. Dashboard
+          and Settings are always available.
+        </p>
+        {loading ? (
+          <div className="flex items-center justify-center py-10 text-white/40">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {STAFF_TOGGLEABLE_MODULES.map((m) => {
+              const on = !disabled.has(m.code);
+              return (
+                <label
+                  key={m.code}
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--op-line-strong)] bg-white/[0.02] px-3 py-2.5"
+                >
+                  <span className="text-[13px] text-white/80">{m.label}</span>
+                  <button
+                    onClick={() => toggle(m.code, !on)}
+                    disabled={savingCode === m.code}
+                    className={`relative h-5 w-9 rounded-full transition ${on ? "bg-[var(--op-brand)]" : "bg-white/10"} disabled:opacity-50`}
+                  >
+                    <span
+                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-4.5" : "left-0.5"}`}
+                    />
+                  </button>
+                </label>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-5 flex justify-end">
+          <button
+            onClick={onClose}
+            className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

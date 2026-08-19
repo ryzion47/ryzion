@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { planMeetsMinimum } from "@/lib/pricing.config";
 
@@ -246,4 +247,109 @@ export const markAttendance = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     return row;
+  });
+
+/* ───────────────────────────────────────────── Staff self-service punch in / punch out */
+
+/** True when the org the roster owner belongs to is on Growth+ (where Attendance/HR lives). */
+async function ownerPlanIsGrowth(admin: any, ownerId: string): Promise<boolean> {
+  const { data: prof } = await admin
+    .from("profiles")
+    .select("current_organization_id")
+    .eq("id", ownerId)
+    .maybeSingle();
+  const orgId = prof?.current_organization_id;
+  if (!orgId) return false;
+  const { data: org } = await admin
+    .from("organizations")
+    .select("plan")
+    .eq("id", orgId)
+    .maybeSingle();
+  return planMeetsMinimum(org?.plan ?? "FREE", "GROWTH");
+}
+
+/**
+ * The signed-in staff member's own attendance for today, plus whether punching is available on
+ * their studio's plan. Runs as service_role because a staff account can't see its own
+ * team_members row through owner-scoped RLS.
+ */
+export const getMyAttendanceToday = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { data: member } = await admin
+      .from("team_members")
+      .select("id, owner_id, full_name")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!member) return { linked: false as const };
+
+    const punchEnabled = await ownerPlanIsGrowth(admin, member.owner_id);
+    const today = new Date().toISOString().slice(0, 10);
+    const { data: rec } = await admin
+      .from("team_attendance")
+      .select("status, check_in_at, check_out_at")
+      .eq("member_id", member.id)
+      .eq("day", today)
+      .maybeSingle();
+
+    return {
+      linked: true as const,
+      punchEnabled,
+      memberName: member.full_name as string,
+      status: (rec?.status ?? null) as string | null,
+      checkInAt: (rec?.check_in_at ?? null) as string | null,
+      checkOutAt: (rec?.check_out_at ?? null) as string | null,
+    };
+  });
+
+/** Record the caller's own punch in/out for today. Growth-gated; one in and one out per day. */
+export const punchInOut = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({ action: z.enum(["in", "out"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { data: member } = await admin
+      .from("team_members")
+      .select("id, owner_id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!member) throw new Error("No staff profile is linked to your account.");
+
+    if (!(await ownerPlanIsGrowth(admin, member.owner_id))) {
+      throw new Error("Attendance punch-in is available on the Growth plan.");
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const { data: existing } = await admin
+      .from("team_attendance")
+      .select("id, check_in_at, check_out_at")
+      .eq("member_id", member.id)
+      .eq("day", today)
+      .maybeSingle();
+
+    if (data.action === "in") {
+      if (existing?.check_in_at) throw new Error("You've already punched in today.");
+      await admin.from("team_attendance").upsert(
+        {
+          owner_id: member.owner_id,
+          member_id: member.id,
+          day: today,
+          status: "present",
+          check_in_at: now,
+        },
+        { onConflict: "member_id,day" },
+      );
+      return { action: "in" as const, at: now };
+    }
+
+    if (!existing?.check_in_at) throw new Error("Punch in before punching out.");
+    if (existing?.check_out_at) throw new Error("You've already punched out today.");
+    await admin.from("team_attendance").update({ check_out_at: now }).eq("id", existing.id);
+    return { action: "out" as const, at: now };
   });

@@ -10,6 +10,7 @@ import {
   BUSINESS_TYPES,
   type BusinessType,
 } from "@/components/ryzion-app/modules";
+import { StaffPunchCard } from "@/components/ryzion-app/staff-punch-card";
 
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -1899,6 +1900,8 @@ function DashboardContent() {
 
   return (
     <div className="mx-auto max-w-7xl pt-8 space-y-6">
+      {/* Staff attendance punch — self-hides for non-staff */}
+      <StaffPunchCard />
       {/* Greeting */}
       <div className="flex items-end justify-between gap-6 flex-wrap">
         <div>
