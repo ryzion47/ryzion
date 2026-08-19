@@ -31,7 +31,9 @@ import {
 import {
   getStaffAccess,
   setStaffModuleAccess,
+  applyStaffPreset,
   STAFF_TOGGLEABLE_MODULES,
+  STAFF_ROLE_PRESETS,
 } from "@/lib/staff-access.functions";
 import { useConfirm } from "@/components/ui/confirm";
 
@@ -504,9 +506,24 @@ export function TeamPage() {
 function StaffAccessModal({ member, onClose }: { member: Member; onClose: () => void }) {
   const getAccessFn = useServerFn(getStaffAccess);
   const setAccessFn = useServerFn(setStaffModuleAccess);
+  const applyPresetFn = useServerFn(applyStaffPreset);
   const [disabled, setDisabled] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [savingCode, setSavingCode] = useState<string | null>(null);
+  const [applyingPreset, setApplyingPreset] = useState<string | null>(null);
+
+  const applyPreset = async (preset: "manager" | "hr") => {
+    setApplyingPreset(preset);
+    try {
+      const r = await applyPresetFn({ data: { teamMemberId: member.id, preset } });
+      setDisabled(new Set(r.disabled ?? []));
+      toast.success(`Applied ${STAFF_ROLE_PRESETS[preset].label} access`);
+    } catch (e: any) {
+      toast.error(e?.message || "Could not apply preset");
+    } finally {
+      setApplyingPreset(null);
+    }
+  };
 
   useEffect(() => {
     getAccessFn({ data: { teamMemberId: member.id } })
@@ -558,27 +575,45 @@ function StaffAccessModal({ member, onClose }: { member: Member; onClose: () => 
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
         ) : (
-          <div className="space-y-1.5">
-            {STAFF_TOGGLEABLE_MODULES.map((m) => {
-              const on = !disabled.has(m.code);
-              return (
-                <label
-                  key={m.code}
-                  className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--op-line-strong)] bg-white/[0.02] px-3 py-2.5"
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-widest text-white/40">
+                Quick presets
+              </span>
+              {(["manager", "hr"] as const).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => applyPreset(p)}
+                  disabled={applyingPreset !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2.5 py-1 text-[11px] text-white/80 hover:border-white/30 hover:text-white disabled:opacity-50"
                 >
-                  <span className="text-[13px] text-white/80">{m.label}</span>
-                  <button
-                    onClick={() => toggle(m.code, !on)}
-                    disabled={savingCode === m.code}
-                    className={`relative h-5 w-9 rounded-full transition ${on ? "bg-[var(--op-brand)]" : "bg-white/10"} disabled:opacity-50`}
+                  {applyingPreset === p && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {STAFF_ROLE_PRESETS[p].label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              {STAFF_TOGGLEABLE_MODULES.map((m) => {
+                const on = !disabled.has(m.code);
+                return (
+                  <label
+                    key={m.code}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--op-line-strong)] bg-white/[0.02] px-3 py-2.5"
                   >
-                    <span
-                      className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-4.5" : "left-0.5"}`}
-                    />
-                  </button>
-                </label>
-              );
-            })}
+                    <span className="text-[13px] text-white/80">{m.label}</span>
+                    <button
+                      onClick={() => toggle(m.code, !on)}
+                      disabled={savingCode === m.code}
+                      className={`relative h-5 w-9 rounded-full transition ${on ? "bg-[var(--op-brand)]" : "bg-white/10"} disabled:opacity-50`}
+                    >
+                      <span
+                        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-4.5" : "left-0.5"}`}
+                      />
+                    </button>
+                  </label>
+                );
+              })}
+            </div>
           </div>
         )}
         <div className="mt-5 flex justify-end">
