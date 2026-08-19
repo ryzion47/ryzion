@@ -226,6 +226,8 @@ export const deletePackage = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "delete this package");
 
     const { data: profile } = await supabase
       .from("profiles")
@@ -406,6 +408,8 @@ export const deleteProposal = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "delete this proposal");
     const { error } = await (supabase as any).from("crm_proposals").delete().eq("id", data.id);
     if (error) throw error;
     return { ok: true };

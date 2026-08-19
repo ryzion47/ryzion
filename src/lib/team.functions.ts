@@ -140,6 +140,9 @@ async function provisionStaffLogin(
       full_name: input.fullName,
       current_organization_id: orgId,
       user_type: "STUDIO",
+      // Staff join an already-onboarded workspace — never send them through the owner's
+      // first-run onboarding flow.
+      onboarded_at: new Date().toISOString(),
     });
 
     await admin.from("user_roles").insert({ user_id: userId, role: "staff" });
@@ -197,6 +200,8 @@ export const deleteTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "remove a team member");
     const { error } = await context.supabase.from("team_members").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

@@ -333,6 +333,8 @@ export const deleteLead = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this lead");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 

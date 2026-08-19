@@ -523,6 +523,8 @@ export const deleteAsset = createServerFn({ method: "POST" })
   .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "delete this file");
 
     // RLS enforces the caller can only see rows in their own org.
     const { data: asset, error } = await supabase

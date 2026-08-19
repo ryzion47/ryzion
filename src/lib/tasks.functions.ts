@@ -124,6 +124,8 @@ export const deleteTask = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this task");
     const { error } = await context.supabase
       .from("crm_tasks")
       .delete()

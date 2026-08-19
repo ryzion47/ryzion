@@ -61,6 +61,8 @@ export const deleteAlbum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this album");
     const { error } = await context.supabase.from("gallery_albums").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -216,6 +218,8 @@ export const deleteAsset = createServerFn({ method: "POST" })
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this photo");
     const { data: asset } = await supabase
       .from("storage_assets")
       .select("path,bucket_id")

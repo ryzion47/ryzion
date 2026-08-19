@@ -223,6 +223,8 @@ export const deleteProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((i: { id: string }) => i)
   .handler(async ({ context, data }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this project");
     const { error } = await context.supabase.from("projects").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

@@ -31,6 +31,10 @@ function AppShellRoute() {
         supabase.from("user_roles").select("role").eq("user_id", uid),
       ]);
       const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
+      // Staff join an existing, already-onboarded workspace — onboarding is the owner's
+      // first-run flow, so a staff account must never be sent through it even though its
+      // profile has no onboarded_at of its own.
+      const isStaff = (roles ?? []).some((r: any) => r.role === "staff");
       if (active) {
         if (isSuperadmin) {
           navigate({ to: "/app/admin" });
@@ -38,7 +42,7 @@ function AppShellRoute() {
           navigate({ to: "/app/welcome" });
         } else if (p?.user_type === "INVITATION") {
           navigate({ to: "/invitations" });
-        } else if (!p?.onboarded_at) {
+        } else if (!p?.onboarded_at && !isStaff) {
           navigate({ to: "/app/onboarding" });
         }
       }
