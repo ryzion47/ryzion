@@ -876,6 +876,9 @@ export const deleteClient = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "delete this client");
+
     const { data: profile } = await supabaseAdmin
       .from("profiles")
       .select("current_organization_id")

@@ -1029,6 +1029,9 @@ export const deleteInvitationGuest = createServerFn({ method: "POST" })
 
     if (!acc) throw new Error("No invitation account found");
 
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "delete this guest");
+
     const { error } = await supabaseAdmin
       .from("wedding_guests")
       .delete()
