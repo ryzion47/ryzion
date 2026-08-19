@@ -36,6 +36,23 @@ export const STAFF_TOGGLEABLE_MODULES: Array<{ code: string; label: string }> = 
 
 const TOGGLEABLE_SET = new Set(STAFF_TOGGLEABLE_MODULES.map((m) => m.code));
 
+/**
+ * One-click access bundles. Applying a preset turns on exactly its modules and turns the rest
+ * off — a starting point the owner can still fine-tune with the per-module toggles.
+ *   - manager: full studio operations (everything).
+ *   - hr: people & scheduling — team, calendar, tasks, and reporting.
+ */
+export const STAFF_ROLE_PRESETS: Record<string, { label: string; modules: string[] }> = {
+  manager: {
+    label: "Manager",
+    modules: STAFF_TOGGLEABLE_MODULES.map((m) => m.code),
+  },
+  hr: {
+    label: "HR",
+    modules: ["team", "calendar", "tasks", "analytics"],
+  },
+};
+
 /** Resolve a roster row the caller owns; returns null if it isn't theirs (RLS-scoped). */
 async function ownedStaff(
   supabase: any,
@@ -120,6 +137,52 @@ export const setStaffModuleAccess = createServerFn({ method: "POST" })
     else current.add(data.module);
 
     const next = [...current];
+    const { error } = await admin
+      .from("profiles")
+      .update({ disabled_modules: next })
+      .eq("id", member.user_id);
+    if (error) throw new Error(error.message);
+
+    return { disabled: next };
+  });
+
+/** Apply a named access preset (Manager / HR) to a staff member in one go. */
+export const applyStaffPreset = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        teamMemberId: z.string().uuid(),
+        preset: z.enum(["manager", "hr"]),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const member = await ownedStaff(context.supabase, data.teamMemberId);
+    if (!member) throw new Error("Team member not found");
+    if (!member.user_id) throw new Error("This member has no login yet.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    // Preserve any disabled entries outside the staff-toggleable set; replace the toggleable
+    // portion with the preset's on/off shape.
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("disabled_modules")
+      .eq("id", member.user_id)
+      .maybeSingle();
+    const existing: string[] = Array.isArray(profile?.disabled_modules)
+      ? profile.disabled_modules
+      : [];
+    const nonToggleable = existing.filter((c) => !TOGGLEABLE_SET.has(c));
+
+    const enabled = new Set(STAFF_ROLE_PRESETS[data.preset].modules);
+    const presetDisabled = STAFF_TOGGLEABLE_MODULES.filter((m) => !enabled.has(m.code)).map(
+      (m) => m.code,
+    );
+
+    const next = [...new Set([...nonToggleable, ...presetDisabled])];
     const { error } = await admin
       .from("profiles")
       .update({ disabled_modules: next })
