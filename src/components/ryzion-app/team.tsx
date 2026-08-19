@@ -46,6 +46,7 @@ const rupee = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export function TeamPage() {
   const confirm = useConfirm();
   const { user } = useSessionUser();
+  const isStaff = user?.role === "staff";
   // Payroll & compensation is a Growth-plan feature (see BUSINESS_PLANS). Below Growth the tab,
   // the monthly-payroll figure and the salary field are hidden. This is UI gating; the numbers
   // still live on team_members, so it's a feature toggle, not a security boundary.
@@ -250,12 +251,14 @@ export function TeamPage() {
                     <TrendingUp className="mb-0.5 mr-1 inline h-3 w-3" />
                     {s.jobs_count} weddings
                   </span>
-                  <button
-                    onClick={() => removeMember(s.id)}
-                    className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                  {!isStaff && (
+                    <button
+                      onClick={() => removeMember(s.id)}
+                      className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
               </motion.div>
             );

@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import {
   Upload,
   Star,
@@ -55,6 +55,7 @@ const fmtBytes = (b: number) => {
 
 export function GalleryPage() {
   const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const _albums = useServerFn(listAlbums);
   const _createAlbum = useServerFn(createAlbum);
   const _deleteAlbum = useServerFn(deleteAlbum);
@@ -436,12 +437,14 @@ export function GalleryPage() {
                         </div>
                       </div>
                     </button>
-                    <button
-                      onClick={() => onDeleteAlbum(a)}
-                      className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                    {!isStaff && (
+                      <button
+                        onClick={() => onDeleteAlbum(a)}
+                        className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
                   </motion.div>
                 ))}
               </div>
@@ -455,7 +458,7 @@ export function GalleryPage() {
                 assets={assets}
                 urls={urls}
                 onStar={onToggleStar}
-                onDelete={onDeleteAsset}
+                onDelete={isStaff ? undefined : onDeleteAsset}
               />
             </div>
           )}
@@ -480,7 +483,12 @@ export function GalleryPage() {
               </button>
             </div>
           ) : (
-            <AssetGrid assets={assets} urls={urls} onStar={onToggleStar} onDelete={onDeleteAsset} />
+            <AssetGrid
+              assets={assets}
+              urls={urls}
+              onStar={onToggleStar}
+              onDelete={isStaff ? undefined : onDeleteAsset}
+            />
           )}
         </>
       )}
@@ -595,7 +603,8 @@ function AssetGrid({
   assets: Asset[];
   urls: Record<string, string>;
   onStar: (a: Asset) => void;
-  onDelete: (id: string) => void;
+  /** Omitted for staff, who can't delete — the button is hidden when this is absent. */
+  onDelete?: (id: string) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
@@ -626,13 +635,15 @@ function AssetGrid({
           >
             <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
           </button>
-          <button
-            onClick={() => onDelete(a.id)}
-            className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
-            title="Delete"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {onDelete && (
+            <button
+              onClick={() => onDelete(a.id)}
+              className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
+              title="Delete"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
             <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
             <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
