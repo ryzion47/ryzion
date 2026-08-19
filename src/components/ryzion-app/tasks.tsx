@@ -2,7 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import { Plus, Filter, Clock, Flag, GripVertical, X, Loader2 } from "lucide-react";
 import {
   listTasks,
@@ -47,6 +47,7 @@ function formatDue(iso: string | null) {
 export function TasksPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const listFn = useServerFn(listTasks);
   const createFn = useServerFn(createTask);
   const moveFn = useServerFn(moveTask);
@@ -206,21 +207,23 @@ export function TasksPage() {
                                 {t.assignee.slice(0, 2).toUpperCase()}
                               </span>
                             )}
-                            <button
-                              onClick={async () => {
-                                if (
-                                  await confirm({
-                                    title: "Delete task?",
-                                    confirmLabel: "Delete",
-                                    destructive: true,
-                                  })
-                                )
-                                  deleteMut.mutate(t.id);
-                              }}
-                              className="ml-1 rounded p-0.5 text-white/30 opacity-0 transition hover:text-white/80 group-hover:opacity-100"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
+                            {!isStaff && (
+                              <button
+                                onClick={async () => {
+                                  if (
+                                    await confirm({
+                                      title: "Delete task?",
+                                      confirmLabel: "Delete",
+                                      destructive: true,
+                                    })
+                                  )
+                                    deleteMut.mutate(t.id);
+                                }}
+                                className="ml-1 rounded p-0.5 text-white/30 opacity-0 transition hover:text-white/80 group-hover:opacity-100"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>

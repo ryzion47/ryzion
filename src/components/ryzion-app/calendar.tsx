@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import { ChevronLeft, ChevronRight, Plus, MapPin, Loader2, Trash2, X } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { listEvents, createEvent, deleteEvent, type CalendarEvent } from "@/lib/calendar.functions";
@@ -30,6 +30,7 @@ function fmtInputLocal(d: Date) {
 }
 
 export function CalendarPage() {
+  const isStaff = useIsStaff();
   const list = useServerFn(listEvents);
   const create = useServerFn(createEvent);
   const remove = useServerFn(deleteEvent);
@@ -260,13 +261,15 @@ export function CalendarPage() {
                     <div className="min-w-0 flex-1 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] p-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="truncate text-sm">{e.title}</div>
-                        <button
-                          onClick={() => handleDelete(e.id)}
-                          className="opacity-0 transition group-hover:opacity-100"
-                          aria-label="Delete"
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-white/40 hover:text-rose-300" />
-                        </button>
+                        {!isStaff && (
+                          <button
+                            onClick={() => handleDelete(e.id)}
+                            className="opacity-0 transition group-hover:opacity-100"
+                            aria-label="Delete"
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-white/40 hover:text-rose-300" />
+                          </button>
+                        )}
                       </div>
                       {e.location && (
                         <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-white/40">

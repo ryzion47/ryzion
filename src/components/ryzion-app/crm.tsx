@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useIsStaff } from "./shell";
 import { motion, AnimatePresence } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -76,6 +77,7 @@ function fmtBudget(n: number | null | undefined) {
 
 export function CRMContent() {
   const qc = useQueryClient();
+  const isStaff = useIsStaff();
   const board = useServerFn(getCrmBoard);
   const create = useServerFn(createLead);
   const move = useServerFn(moveLead);
@@ -336,7 +338,7 @@ export function CRMContent() {
             stages={stages}
             onClose={() => setSelected(null)}
             onPatch={(v) => patchMut.mutate({ id: selected.id, ...v })}
-            onDelete={() => removeMut.mutate(selected.id)}
+            onDelete={isStaff ? undefined : () => removeMut.mutate(selected.id)}
           />
         )}
         {creating && (
@@ -519,7 +521,8 @@ function LeadDrawer({
   stages: Stage[];
   onClose: () => void;
   onPatch: (v: Partial<Lead>) => void;
-  onDelete: () => void;
+  /** Omitted for staff — the delete-lead button is hidden when absent. */
+  onDelete?: () => void;
 }) {
   const [notes, setNotes] = useState(lead.notes ?? "");
   useEffect(() => setNotes(lead.notes ?? ""), [lead.id]);
@@ -802,14 +805,14 @@ function LeadDrawer({
             <div className="mt-6 flex items-center gap-1.5 text-[11.5px] text-white/30">
               <Trash2 className="h-3.5 w-3.5" /> Converted clients cannot be deleted from CRM
             </div>
-          ) : (
+          ) : onDelete ? (
             <button
               onClick={onDelete}
               className="mt-6 flex items-center gap-1.5 text-[12px] text-rose-300 hover:text-rose-200"
             >
               <Trash2 className="h-3.5 w-3.5" /> Delete lead
             </button>
-          )}
+          ) : null}
         </div>
       </motion.aside>
     </>

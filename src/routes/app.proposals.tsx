@@ -108,6 +108,7 @@ type Package = {
 
 function ProposalsPage() {
   const { user } = useSessionUser();
+  const isStaff = user?.role === "staff";
   const qc = useQueryClient();
   const confirm = useConfirm();
   const getProposalsFn = useServerFn(getProposals);
@@ -611,23 +612,25 @@ function ProposalsPage() {
                           >
                             Edit
                           </button>
-                          <button
-                            onClick={async () => {
-                              if (
-                                await confirm({
-                                  title: "Delete this proposal version?",
-                                  description: "This version will be permanently removed.",
-                                  confirmLabel: "Delete",
-                                  destructive: true,
-                                })
-                              ) {
-                                deleteMut.mutate(p.id);
-                              }
-                            }}
-                            className="h-8 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/25 text-rose-400 text-[11.5px] px-3 flex items-center transition"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {!isStaff && (
+                            <button
+                              onClick={async () => {
+                                if (
+                                  await confirm({
+                                    title: "Delete this proposal version?",
+                                    description: "This version will be permanently removed.",
+                                    confirmLabel: "Delete",
+                                    destructive: true,
+                                  })
+                                ) {
+                                  deleteMut.mutate(p.id);
+                                }
+                              }}
+                              className="h-8 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/25 text-rose-400 text-[11.5px] px-3 flex items-center transition"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -751,25 +754,27 @@ function ProposalsPage() {
                             </p>
                           )}
                         </button>
-                        <button
-                          onClick={async () => {
-                            if (
-                              await confirm({
-                                title: `Delete package "${pkg.name}"?`,
-                                description:
-                                  "This reusable package will be removed for your studio.",
-                                confirmLabel: "Delete",
-                                destructive: true,
-                              })
-                            ) {
-                              deletePackageMut.mutate(pkg.id);
-                            }
-                          }}
-                          title="Delete package"
-                          className="absolute top-2 right-2 h-6 w-6 rounded-md flex items-center justify-center text-white/25 opacity-0 group-hover:opacity-100 hover:text-rose-400 hover:bg-rose-500/10 transition"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {!isStaff && (
+                          <button
+                            onClick={async () => {
+                              if (
+                                await confirm({
+                                  title: `Delete package "${pkg.name}"?`,
+                                  description:
+                                    "This reusable package will be removed for your studio.",
+                                  confirmLabel: "Delete",
+                                  destructive: true,
+                                })
+                              ) {
+                                deletePackageMut.mutate(pkg.id);
+                              }
+                            }}
+                            title="Delete package"
+                            className="absolute top-2 right-2 h-6 w-6 rounded-md flex items-center justify-center text-white/25 opacity-0 group-hover:opacity-100 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>

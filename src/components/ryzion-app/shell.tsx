@@ -288,6 +288,16 @@ export function useSessionUser() {
   return state;
 }
 
+/**
+ * True when the signed-in user is a restricted staff account. Used to hide destructive
+ * controls (delete/remove) that the server also blocks via assertStaffCanMutate — the server
+ * is the security boundary; this just keeps staff from seeing actions they can't take.
+ */
+export function useIsStaff(): boolean {
+  const { user } = useSessionUser();
+  return user?.role === "staff";
+}
+
 function TopBanner() {
   const [impersonatedUser, setImpersonatedUser] = useState<string | null>(null);
 

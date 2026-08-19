@@ -49,7 +49,7 @@ import {
   type Payment,
 } from "@/lib/finance.functions";
 import { listInvites } from "@/lib/invites.functions";
-import { Layout } from "@/components/ryzion-app/shell";
+import { Layout, useIsStaff } from "@/components/ryzion-app/shell";
 import { useConfirm } from "@/components/ui/confirm";
 import { toast } from "sonner";
 import {
@@ -1025,6 +1025,7 @@ function daysUntil(date: string | null | undefined): number | null {
 
 function ClientPortalAdminView() {
   const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const listFn = useServerFn(listClients);
   const createFn = useServerFn(createClientUser);
   const deleteFn = useServerFn(deleteClient);
@@ -1223,24 +1224,26 @@ function ClientPortalAdminView() {
                           {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
                         </td>
                         <td className="py-4 text-right">
-                          <button
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              if (
-                                await confirm({
-                                  title: `Delete ${c.fullName}'s login?`,
-                                  description: "They will lose access to the client portal.",
-                                  confirmLabel: "Delete",
-                                  destructive: true,
-                                })
-                              ) {
-                                deleteMutation.mutate(c.id);
-                              }
-                            }}
-                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-white/10 text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {!isStaff && (
+                            <button
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (
+                                  await confirm({
+                                    title: `Delete ${c.fullName}'s login?`,
+                                    description: "They will lose access to the client portal.",
+                                    confirmLabel: "Delete",
+                                    destructive: true,
+                                  })
+                                ) {
+                                  deleteMutation.mutate(c.id);
+                                }
+                              }}
+                              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-white/10 text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

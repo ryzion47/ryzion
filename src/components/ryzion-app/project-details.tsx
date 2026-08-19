@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { isWeakClientPin } from "@/lib/client-pin";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import {
   ArrowLeft,
   Calendar,
@@ -80,6 +80,7 @@ export function ProjectDetailsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId" });
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const [activeTab, setActiveTab] = useState<
     "overview" | "schedule" | "quote" | "deliverables" | "payments" | "photos" | "team" | "calendar"
   >("overview");
@@ -1113,15 +1114,17 @@ export function ProjectDetailsPage() {
                               Created: {new Date(album.created_at).toLocaleDateString()}
                             </p>
                           </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteAlbum(album);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-rose-400 p-1"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {!isStaff && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteAlbum(album);
+                              }}
+                              className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-rose-400 p-1"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1220,14 +1223,16 @@ export function ProjectDetailsPage() {
                             <Star className="h-3.5 w-3.5 fill-amber-400" />
                           </div>
                         )}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end p-3">
-                          <button
-                            onClick={() => handleDeleteAsset(asset.id)}
-                            className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                        {!isStaff && (
+                          <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end p-3">
+                            <button
+                              onClick={() => handleDeleteAsset(asset.id)}
+                              className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

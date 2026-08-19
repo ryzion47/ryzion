@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import { listInvites, createInvite, updateInvite, deleteInvite } from "@/lib/invites.functions";
 import {
   Sparkles,
@@ -77,6 +77,7 @@ function fmtDMY(d: string | null) {
 
 export function InvitesPage() {
   const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const list = useServerFn(listInvites);
   const create = useServerFn(createInvite);
   const update = useServerFn(updateInvite);
@@ -235,14 +236,16 @@ export function InvitesPage() {
                 <Eye className="h-3.5 w-3.5" />
                 Preview
               </a>
-              <button
-                disabled={isLocked}
-                onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200 disabled:opacity-40"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
+              {!isStaff && (
+                <button
+                  disabled={isLocked}
+                  onClick={handleDelete}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200 disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              )}
               <button
                 disabled={isLocked}
                 onClick={() => patch({ status: "sent" })}
