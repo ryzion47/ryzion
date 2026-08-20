@@ -22,6 +22,7 @@ import {
 import { getHostname, detectDomainContext, portfolioTargetFromHost } from "../lib/domain";
 import { getPublicPortfolio } from "@/lib/portfolio.functions";
 import { PortfolioSite, type PortfolioData } from "@/components/ryzion-app/portfolio-site";
+import { StickyMobileCTA } from "@/components/ryzion/sticky-mobile-cta";
 
 export const Route = createFileRoute("/")({
   beforeLoad: ({ context }) => {
@@ -100,6 +101,9 @@ function RyzionLanding() {
         <AboutAndDataUse />
       </main>
       <Footer />
+      {/* Spacer so the fixed mobile CTA never covers the footer's last line. */}
+      <div className="h-20 md:hidden" />
+      <StickyMobileCTA />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -221,6 +222,9 @@ function RootComponent() {
             exactly the public pages that strangers land on. Renders nothing until the
             client confirms no decision is on file. */}
         <CookieConsentBanner />
+        {/* Vercel Web Analytics — cookieless, first-party (/_vercel/insights/*), a no-op off
+            production so dev/preview record nothing. Needs no CSP allowance beyond 'self'. */}
+        <Analytics />
       </ConfirmProvider>
     </QueryClientProvider>
   );
