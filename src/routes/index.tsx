@@ -49,17 +49,24 @@ export const Route = createFileRoute("/")({
     });
     return { portfolio: (res as any)?.site ? (res as PortfolioData) : null };
   },
-  head: ({ loaderData }) =>
-    loaderData?.portfolio
-      ? {
-          meta: [
-            { title: `${loaderData.portfolio.site.displayName} · Portfolio` },
-            ...(loaderData.portfolio.site.tagline
-              ? [{ name: "description", content: loaderData.portfolio.site.tagline }]
-              : []),
-          ],
-        }
-      : {},
+  head: ({ loaderData }) => {
+    const portfolio = loaderData?.portfolio;
+    if (!portfolio) return {};
+    // A published studio portfolio is served AT this route on its own
+    // subdomain/custom domain. Without portfolio-specific OG tags the share
+    // card inherits the marketing og:title/description from the root route,
+    // so every studio's link previewed as "Ryzion OS". Override them here.
+    const pageTitle = `${portfolio.site.displayName} · Portfolio`;
+    const desc = portfolio.site.tagline || `${portfolio.site.displayName} — portfolio powered by Ryzion OS.`;
+    return {
+      meta: [
+        { title: pageTitle },
+        { name: "description", content: desc },
+        { property: "og:title", content: pageTitle },
+        { property: "og:description", content: desc },
+      ],
+    };
+  },
   component: RootPage,
 });
 
