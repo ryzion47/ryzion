@@ -30,6 +30,7 @@ import {
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
+import { track } from "@/lib/analytics";
 import { recordConsent } from "@/lib/consent.functions";
 import {
   ConsentCheckboxes,
@@ -464,6 +465,7 @@ export function SignUpPage() {
           window.sessionStorage.setItem("ryzion.pending_signup_studio", studioName.trim());
         }
 
+        track("Signup", { type: "studio_trial" });
         toast.success("Account created. Your 14-day free trial has started.");
         window.location.href = "/app/welcome";
       } catch (err) {
@@ -519,6 +521,7 @@ export function SignUpPage() {
           console.warn("Could not set profile user_type at signup:", profErr.message);
         }
 
+        track("Signup", { type: "invitation" });
         toast.success("Account created successfully! Welcome to Ryzion OS.");
         window.location.href = "/app/welcome";
       } catch (err: any) {
@@ -602,6 +605,7 @@ export function SignUpPage() {
               password: password,
             });
 
+            track("Signup", { type: "studio_paid" });
             if (signInErr) {
               toast.success("Registration completed! Please sign in.");
               navigate({ to: "/login" });

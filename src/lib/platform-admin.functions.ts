@@ -38,6 +38,24 @@ async function assertSuperAdmin(context: { supabase: any; userId: string; realUs
   }
 }
 
+/**
+ * Non-throwing counterpart to assertSuperAdmin, for the route guard. Every data fn already
+ * enforces access on its own (defence in depth stays), but the /app/admin route needs a way to
+ * decide whether to even mount the console shell for the current user. Returns a plain boolean so
+ * the client can redirect a non-admin away instead of painting the admin chrome and then failing
+ * every request.
+ */
+export const adminCheckAccess = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    try {
+      await assertSuperAdmin(context);
+      return { allowed: true };
+    } catch {
+      return { allowed: false };
+    }
+  });
+
 /* ───────────────────────────────────────────────────────────── 1. Dashboard Stats */
 
 export const adminGetDashboardStats = createServerFn({ method: "GET" })

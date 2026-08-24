@@ -22,6 +22,9 @@ import {
 import { getHostname, detectDomainContext, portfolioTargetFromHost } from "../lib/domain";
 import { getPublicPortfolio } from "@/lib/portfolio.functions";
 import { PortfolioSite, type PortfolioData } from "@/components/ryzion-app/portfolio-site";
+import { StickyMobileCTA } from "@/components/ryzion/sticky-mobile-cta";
+import { Waitlist } from "@/components/ryzion/waitlist";
+import { isComingSoon } from "@/lib/env";
 
 export const Route = createFileRoute("/")({
   beforeLoad: ({ context }) => {
@@ -48,23 +51,34 @@ export const Route = createFileRoute("/")({
     });
     return { portfolio: (res as any)?.site ? (res as PortfolioData) : null };
   },
-  head: ({ loaderData }) =>
-    loaderData?.portfolio
-      ? {
-          meta: [
-            { title: `${loaderData.portfolio.site.displayName} · Portfolio` },
-            ...(loaderData.portfolio.site.tagline
-              ? [{ name: "description", content: loaderData.portfolio.site.tagline }]
-              : []),
-          ],
-        }
-      : {},
+  head: ({ loaderData }) => {
+    const portfolio = loaderData?.portfolio;
+    if (!portfolio) return {};
+    // A published studio portfolio is served AT this route on its own
+    // subdomain/custom domain. Without portfolio-specific OG tags the share
+    // card inherits the marketing og:title/description from the root route,
+    // so every studio's link previewed as "Ryzion OS". Override them here.
+    const pageTitle = `${portfolio.site.displayName} · Portfolio`;
+    const desc = portfolio.site.tagline || `${portfolio.site.displayName} — portfolio powered by Ryzion OS.`;
+    return {
+      meta: [
+        { title: pageTitle },
+        { name: "description", content: desc },
+        { property: "og:title", content: pageTitle },
+        { property: "og:description", content: desc },
+      ],
+    };
+  },
   component: RootPage,
 });
 
 function RootPage() {
   const { portfolio } = Route.useLoaderData();
+  // A published studio portfolio always wins (its own subdomain/custom domain), even during the
+  // pre-launch window. Otherwise, when the coming-soon flag is on, the bare marketing host shows
+  // the waitlist instead of the full landing.
   if (portfolio) return <PortfolioSite data={portfolio} />;
+  if (isComingSoon()) return <Waitlist />;
   return <RyzionLanding />;
 }
 
@@ -100,6 +114,9 @@ function RyzionLanding() {
         <AboutAndDataUse />
       </main>
       <Footer />
+      {/* Spacer so the fixed mobile CTA never covers the footer's last line. */}
+      <div className="h-20 md:hidden" />
+      <StickyMobileCTA />
     </div>
   );
 }
