@@ -2,91 +2,121 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { joinWaitlist } from "@/lib/waitlist.functions";
 import { getContactEmail } from "@/lib/env";
+import { RyzionLogo } from "@/components/brand/logo";
 
 /**
- * Pre-launch coming-soon / waitlist page (the "Ryzion Waitlist" design).
+ * Pre-launch coming-soon / waitlist page — aligned to the Ryzion OS Brand Guidelines.
  *
  * Rendered on the bare marketing host at `/` when VITE_COMING_SOON=true, in place of the full
- * landing. All styles are scoped under `.rz-wl` so nothing leaks into the rest of the app while
- * this route is mounted. The email forms POST to the joinWaitlist server function (rate-limited,
- * stored in Supabase) with real loading / success / error states.
+ * landing. Brand rules applied here (guidelines 01–03):
+ *   - Single-family Inter, no serif/script faces anywhere. Display type is Inter, heavy weight,
+ *     negative tracking, with ss01/cv11 enabled.
+ *   - Near-black #0A0B0F cover surface (Neutral 950); neutrals do the work (60/30/10 rationing).
+ *   - The real duotone mark via <RyzionLogo tone="dark"> (white body + deep centre pair). Never a
+ *     re-drawn "R" in a tile.
+ *   - Brand colour is stepped UP on dark: labels/accents use Primary 300 #9BA5F4 (8.2:1), never
+ *     Primary 500 as text. Indigo is for action, not prose. Violet only ever inside a gradient.
+ *   - Exactly ONE brand gradient per viewport — the hero headline word — Primary 500 → Secondary
+ *     500. Every CTA is a solid Primary 500 fill (the single primary action).
+ * All styles are scoped under `.rz-wl` so nothing leaks while this route is mounted.
  */
 
 const CSS = `
 .rz-wl{
-  --bg:#0a0912; --bg-soft:#100e1c; --surface:#16142268; --surface-solid:#171528;
-  --line:rgba(255,255,255,.09); --line-strong:rgba(255,255,255,.18);
-  --ink:#f5f4fb; --muted:#a6a2bd; --faint:#726d8a; --brand:#737FEA; --brand-2:#A66EE8;
-  --grad:linear-gradient(120deg,#737FEA 0%,#A66EE8 100%);
+  --bg:#0A0B0F;              /* Neutral 950 — dark cover surface */
+  --panel:rgba(255,255,255,0.035);
+  --line:rgba(255,255,255,0.08);   /* dark hairline: white 6–12% */
+  --line-2:rgba(255,255,255,0.12);
+  --ink:#FFFFFF;            /* 19.4:1 on near-black */
+  --muted:#B0B5C4;          /* Neutral 300 — secondary text */
+  --faint:#6B7080;          /* Neutral 500 — least-important text */
+  --p300:#9BA5F4;           /* Primary 300 — brand accent/labels on dark (8.2:1) */
+  --p400:#737FEA;           /* Primary 400 — focus ring on dark */
+  --p500:#4A5BE0;           /* Primary 500 — primary actions */
+  --p600:#3742C2;           /* Primary 600 — pressed */
+  --v500:#7F45DA;           /* Secondary 500 — gradient terminus only */
+  --err:#F0899A;            /* functional error, lifted for dark */
+  --grad:linear-gradient(120deg,#4A5BE0 0%,#7F45DA 100%);
   --sans:'Inter','Helvetica Neue',Arial,sans-serif;
-  --serif:'Instrument Serif','Cormorant Garamond',Georgia,serif;
   min-height:100vh; background:var(--bg); color:var(--ink); font-family:var(--sans);
   line-height:1.6; -webkit-font-smoothing:antialiased; overflow-x:hidden; position:relative;
+  font-feature-settings:'ss01','cv11';
 }
 .rz-wl *{box-sizing:border-box;}
-.rz-wl ::selection{background:var(--brand); color:#fff;}
+.rz-wl ::selection{background:var(--p500); color:#fff;}
 .rz-wl a{color:inherit;}
 .rz-wl .wrap{max-width:1080px; margin:0 auto; padding:0 28px; position:relative; z-index:1;}
+/* One subtle indigo ambient wash — not a competing gradient. */
 .rz-wl .glow{position:absolute; inset:0; z-index:0; pointer-events:none;
-  background:radial-gradient(60% 40% at 50% -6%,#737FEA33 0%,transparent 60%),radial-gradient(50% 40% at 88% 12%,#A66EE822 0%,transparent 60%),radial-gradient(48% 40% at 6% 30%,#4A5BE022 0%,transparent 60%);}
-.rz-wl .grid-lines{position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.5;
-  background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);
-  background-size:90px 90px;
-  -webkit-mask-image:radial-gradient(80% 55% at 50% 20%,#000 20%,transparent 90%);
-  mask-image:radial-gradient(80% 55% at 50% 20%,#000 20%,transparent 90%);}
+  background:radial-gradient(60% 42% at 50% -8%, rgba(74,91,224,0.16) 0%, transparent 62%);}
+.rz-wl .grid-lines{position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.45;
+  background-image:linear-gradient(rgba(255,255,255,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.05) 1px,transparent 1px);
+  background-size:96px 96px;
+  -webkit-mask-image:radial-gradient(80% 55% at 50% 18%,#000 20%,transparent 90%);
+  mask-image:radial-gradient(80% 55% at 50% 18%,#000 20%,transparent 90%);}
 .rz-wl nav{display:flex; align-items:center; justify-content:space-between; padding:26px 0;}
-.rz-wl .brand{display:flex; align-items:center; gap:12px; font-family:var(--serif); font-size:30px; letter-spacing:.5px;}
-.rz-wl .mark{width:38px; height:38px; border-radius:10px; background:var(--grad); display:grid; place-items:center; font-family:var(--sans); font-weight:800; font-size:20px; color:#fff; box-shadow:0 8px 24px #737FEA44;}
-.rz-wl .nav-cta{font-family:var(--sans); font-size:15px; font-weight:600; text-decoration:none; padding:10px 20px; border:1px solid var(--line-strong); border-radius:999px; color:var(--ink); transition:border-color .2s,background .2s;}
-.rz-wl .nav-cta:hover{border-color:var(--brand); background:#ffffff08;}
+.rz-wl .brand{color:var(--ink);}
+.rz-wl .nav-cta{font-size:15px; font-weight:600; text-decoration:none; padding:10px 20px; border:1px solid var(--line-2); border-radius:999px; color:var(--ink); transition:border-color .2s,background .2s;}
+.rz-wl .nav-cta:hover{border-color:var(--p400); background:rgba(255,255,255,0.04);}
+
 .rz-wl .hero{padding:78px 0 54px; text-align:center;}
-.rz-wl .eyebrow{display:inline-block; font-size:13px; font-weight:700; letter-spacing:4px; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:22px;}
-.rz-wl h1{font-family:var(--serif); font-weight:400; font-size:clamp(52px,9vw,108px); line-height:.98; letter-spacing:-.5px; margin:0 auto; max-width:15ch; text-wrap:balance;}
-.rz-wl h1 em{font-style:italic; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent;}
-.rz-wl .sub{margin:26px auto 0; max-width:56ch; font-size:clamp(17px,2.2vw,21px); color:var(--muted); text-wrap:balance;}
+.rz-wl .eyebrow{display:inline-block; font-size:12px; font-weight:700; letter-spacing:3.5px; text-transform:uppercase; color:var(--p300); margin-bottom:22px;}
+.rz-wl h1{font-weight:800; font-size:clamp(48px,8.5vw,96px); line-height:1.02; letter-spacing:-.03em; margin:0 auto; max-width:16ch; text-wrap:balance;}
+/* The single brand gradient of the hero viewport — large display text (passes AA at large sizes). */
+.rz-wl .grad-word{background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent;}
+.rz-wl .sub{margin:26px auto 0; max-width:54ch; font-size:clamp(17px,2.1vw,20px); color:var(--muted); text-wrap:balance;}
+
 .rz-wl .form{margin:40px auto 0; max-width:520px;}
-.rz-wl .field{display:flex; gap:10px; background:var(--surface-solid); border:1px solid var(--line-strong); border-radius:14px; padding:8px;}
+.rz-wl .field{display:flex; gap:10px; background:rgba(255,255,255,0.04); border:1px solid var(--line-2); border-radius:14px; padding:8px;}
 .rz-wl .field input{flex:1; background:transparent; border:0; outline:none; color:var(--ink); font-family:var(--sans); font-size:16px; padding:12px 14px; min-width:0;}
 .rz-wl .field input::placeholder{color:var(--faint);}
-.rz-wl .btn{font-family:var(--sans); font-weight:700; font-size:16px; white-space:nowrap; border:0; border-radius:10px; padding:13px 22px; color:#fff; cursor:pointer; background:var(--grad); box-shadow:0 10px 30px #737FEA44; transition:transform .12s,box-shadow .2s;}
-.rz-wl .btn:hover{transform:translateY(-1px); box-shadow:0 14px 36px #737FEA66;}
+/* Primary action = solid Primary 500, white text (approved 5.6:1 pair). */
+.rz-wl .btn{font-weight:600; font-size:16px; white-space:nowrap; border:0; border-radius:10px; padding:13px 24px; color:#fff; cursor:pointer; background:var(--p500); transition:background .18s,transform .12s;}
+.rz-wl .btn:hover{background:var(--p600); transform:translateY(-1px);}
 .rz-wl .btn:disabled{opacity:.6; cursor:default; transform:none;}
-.rz-wl .btn:focus-visible,.rz-wl .nav-cta:focus-visible,.rz-wl .field input:focus-visible{outline:2px solid var(--brand); outline-offset:3px;}
+.rz-wl .btn:focus-visible,.rz-wl .nav-cta:focus-visible,.rz-wl .field input:focus-visible{outline:2px solid var(--p400); outline-offset:3px;}
 .rz-wl .note{margin-top:14px; font-size:14px; color:var(--faint);}
 .rz-wl .note strong{color:var(--muted); font-weight:600;}
 .rz-wl .thanks{margin-top:16px; font-size:17px; color:var(--ink);}
-.rz-wl .err{margin-top:12px; font-size:14px; color:#ff9a9a;}
+.rz-wl .err{margin-top:12px; font-size:14px; color:var(--err);}
+
 .rz-wl section{padding:62px 0; position:relative; z-index:1;}
-.rz-wl .kicker{font-size:13px; font-weight:700; letter-spacing:3px; color:var(--brand); text-transform:uppercase;}
-.rz-wl h2{font-family:var(--serif); font-weight:400; font-size:clamp(34px,5vw,54px); line-height:1.05; margin:12px 0 0; letter-spacing:-.3px; text-wrap:balance;}
-.rz-wl h2 em{font-style:italic; color:var(--brand-2);}
+.rz-wl .kicker{font-size:12px; font-weight:700; letter-spacing:2.5px; color:var(--p300); text-transform:uppercase;}
+.rz-wl h2{font-weight:800; font-size:clamp(32px,4.6vw,50px); line-height:1.06; margin:12px 0 0; letter-spacing:-.025em; text-wrap:balance;}
+.rz-wl h2 em{font-style:normal; color:var(--p300);}
+.rz-wl .lead{color:var(--muted); font-size:18px; max-width:60ch; margin-top:14px;}
+
 .rz-wl .vs{display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:34px;}
-.rz-wl .card{background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:28px; backdrop-filter:blur(6px);}
-.rz-wl .card h3{margin:0 0 16px; font-size:15px; font-weight:700; letter-spacing:1px; text-transform:uppercase;}
+.rz-wl .card{background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:28px;}
+.rz-wl .card h3{margin:0 0 16px; font-size:13px; font-weight:700; letter-spacing:1px; text-transform:uppercase;}
 .rz-wl .card.bad h3{color:var(--faint);}
-.rz-wl .card.good h3{background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent;}
+.rz-wl .card.good h3{color:var(--p300);}
 .rz-wl .card ul{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:12px;}
 .rz-wl .card li{display:flex; gap:12px; align-items:flex-start; font-size:16px; color:var(--muted);}
 .rz-wl .card.good li{color:var(--ink);}
 .rz-wl .dot{flex:none; width:8px; height:8px; border-radius:50%; margin-top:9px;}
-.rz-wl .bad .dot{background:#5a5470;}
-.rz-wl .good .dot{background:var(--brand); box-shadow:0 0 10px var(--brand);}
+.rz-wl .bad .dot{background:var(--faint);}
+.rz-wl .good .dot{background:var(--p500); box-shadow:0 0 10px rgba(74,91,224,.55);}
+
 .rz-wl .mods{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:34px;}
-.rz-wl .mod{background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:24px; transition:border-color .2s,transform .2s;}
-.rz-wl .mod:hover{border-color:var(--brand); transform:translateY(-3px);}
-.rz-wl .mod .m-ico{width:40px; height:40px; border-radius:11px; background:#737FEA1f; display:grid; place-items:center; margin-bottom:14px;}
-.rz-wl .mod .m-ico span{width:14px; height:14px; border-radius:4px; background:var(--grad);}
+.rz-wl .mod{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:24px; transition:border-color .2s,transform .2s;}
+.rz-wl .mod:hover{border-color:var(--line-2); transform:translateY(-3px);}
+.rz-wl .mod .m-ico{width:40px; height:40px; border-radius:11px; background:rgba(115,127,234,0.12); display:grid; place-items:center; margin-bottom:14px;}
+.rz-wl .mod .m-ico span{width:14px; height:14px; border-radius:4px; background:var(--p400);}
 .rz-wl .mod h4{margin:0 0 6px; font-size:19px; font-weight:700;}
 .rz-wl .mod p{margin:0; font-size:15px; color:var(--muted);}
+
 .rz-wl .aud{display:flex; flex-wrap:wrap; gap:12px; margin-top:30px;}
-.rz-wl .chip{border:1px solid var(--line-strong); border-radius:999px; padding:12px 22px; font-size:16px; font-weight:600; color:var(--ink);}
-.rz-wl .chip span{color:var(--brand-2);}
-.rz-wl .final{text-align:center; background:linear-gradient(180deg,#14121f 0%,#0d0b16 100%); border:1px solid var(--line); border-radius:28px; padding:60px 28px; margin:20px 0 0;}
+.rz-wl .chip{border:1px solid var(--line-2); border-radius:999px; padding:12px 22px; font-size:16px; font-weight:600; color:var(--ink);}
+.rz-wl .chip span{color:var(--p300);}
+
+.rz-wl .final{text-align:center; background:rgba(255,255,255,0.03); border:1px solid var(--line); border-radius:28px; padding:60px 28px; margin:20px 0 0;}
 .rz-wl .final h2{margin-bottom:8px;}
 .rz-wl .socials{display:flex; gap:22px; justify-content:center; margin-top:26px; font-size:16px; font-weight:600; flex-wrap:wrap;}
 .rz-wl .socials a{text-decoration:none; color:var(--muted); transition:color .2s;}
-.rz-wl .socials a:hover{color:var(--brand);}
+.rz-wl .socials a:hover{color:var(--p300);}
 .rz-wl footer{text-align:center; padding:44px 0 60px; color:var(--faint); font-size:14px; position:relative; z-index:1;}
+
 @media (max-width:760px){
   .rz-wl .vs{grid-template-columns:1fr;}
   .rz-wl .mods{grid-template-columns:1fr;}
@@ -157,18 +187,17 @@ export function Waitlist() {
 
       <main className="wrap">
         <nav>
-          <div className="brand">
-            <div className="mark">R</div> Ryzion
-          </div>
+          {/* The real master-vector mark + "Ryzion OS" wordmark, dark-surface treatment. */}
+          <RyzionLogo tone="dark" size={36} className="brand" />
           <a className="nav-cta" href="#waitlist">
             Join the waitlist
           </a>
         </nav>
 
         <header className="hero" id="waitlist">
-          <div className="eyebrow">THE EVENT BUSINESS OS · FOR WEDDINGS &amp; EVERY EVENT</div>
+          <div className="eyebrow">The event business OS · for weddings &amp; every event</div>
           <h1>
-            Run every event, <em>beautifully.</em>
+            Run every event, <span className="grad-word">beautifully.</span>
           </h1>
           <p className="sub">
             Clients, proposals, invoices, invites, galleries, and your whole team — in one place.
@@ -251,7 +280,7 @@ export function Waitlist() {
 
         <section>
           <div className="final">
-            <div className="eyebrow">LAUNCHING SOON</div>
+            <div className="eyebrow">Launching soon</div>
             <h2>Be first in line.</h2>
             <p className="sub" style={{ marginTop: 14 }}>
               Join the waitlist and get early access — plus founder pricing when we open the doors.
@@ -269,7 +298,7 @@ export function Waitlist() {
           </div>
         </section>
 
-        <footer>Ryzion — the operating system for your event business. © 2026</footer>
+        <footer>Ryzion OS — the operating system for your event business. © 2026</footer>
       </main>
     </div>
   );
