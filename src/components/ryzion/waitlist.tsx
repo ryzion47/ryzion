@@ -62,7 +62,7 @@ const CSS = `
 
 .rz-wl .hero{padding:78px 0 54px; text-align:center;}
 .rz-wl .eyebrow{display:inline-block; font-size:12px; font-weight:700; letter-spacing:3.5px; text-transform:uppercase; color:var(--p300); margin-bottom:22px;}
-.rz-wl h1{font-weight:800; font-size:clamp(48px,8.5vw,96px); line-height:1.02; letter-spacing:-.03em; margin:0 auto; max-width:16ch; text-wrap:balance;}
+.rz-wl h1{font-family:var(--serif); font-weight:400; font-size:clamp(52px,9vw,104px); line-height:1.0; letter-spacing:-.01em; margin:0 auto; max-width:15ch; text-wrap:balance;}
 /* Emphasis word: Instrument Serif italic (marketing display accent), carrying the single brand
    gradient of the hero viewport — large display text passes AA at these sizes. */
 .rz-wl .grad-word{font-family:var(--serif); font-style:italic; font-weight:400; letter-spacing:0; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent;}
@@ -84,7 +84,7 @@ const CSS = `
 
 .rz-wl section{padding:62px 0; position:relative; z-index:1;}
 .rz-wl .kicker{font-size:12px; font-weight:700; letter-spacing:2.5px; color:var(--p300); text-transform:uppercase;}
-.rz-wl h2{font-weight:800; font-size:clamp(32px,4.6vw,50px); line-height:1.06; margin:12px 0 0; letter-spacing:-.025em; text-wrap:balance;}
+.rz-wl h2{font-family:var(--serif); font-weight:400; font-size:clamp(36px,5vw,56px); line-height:1.04; margin:12px 0 0; letter-spacing:-.005em; text-wrap:balance;}
 .rz-wl h2 em{font-family:var(--serif); font-style:italic; font-weight:400; letter-spacing:0; color:var(--p300);}
 .rz-wl .lead{color:var(--muted); font-size:18px; max-width:60ch; margin-top:14px;}
 
