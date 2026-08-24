@@ -23,6 +23,8 @@ import { getHostname, detectDomainContext, portfolioTargetFromHost } from "../li
 import { getPublicPortfolio } from "@/lib/portfolio.functions";
 import { PortfolioSite, type PortfolioData } from "@/components/ryzion-app/portfolio-site";
 import { StickyMobileCTA } from "@/components/ryzion/sticky-mobile-cta";
+import { Waitlist } from "@/components/ryzion/waitlist";
+import { isComingSoon } from "@/lib/env";
 
 export const Route = createFileRoute("/")({
   beforeLoad: ({ context }) => {
@@ -72,7 +74,11 @@ export const Route = createFileRoute("/")({
 
 function RootPage() {
   const { portfolio } = Route.useLoaderData();
+  // A published studio portfolio always wins (its own subdomain/custom domain), even during the
+  // pre-launch window. Otherwise, when the coming-soon flag is on, the bare marketing host shows
+  // the waitlist instead of the full landing.
   if (portfolio) return <PortfolioSite data={portfolio} />;
+  if (isComingSoon()) return <Waitlist />;
   return <RyzionLanding />;
 }
 

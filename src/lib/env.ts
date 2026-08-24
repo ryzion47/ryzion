@@ -168,6 +168,19 @@ export function isGoogleAuthEnabled(): boolean {
   return readViteVar("VITE_ENABLE_GOOGLE_AUTH")?.toLowerCase() === "true";
 }
 
+/**
+ * Coming-soon / waitlist gate for the PUBLIC marketing site.
+ *
+ * When VITE_COMING_SOON="true", the bare marketing landing at `/` renders the Ryzion Waitlist
+ * page instead of the full site — so production can collect early-access signups before launch
+ * while the real app keeps shipping to develop/dev. Off everywhere by default; turn it on for the
+ * prod Vercel project, then flip it off (one env var) on launch day. Published portfolio hosts
+ * (`<slug>.ryzionos.com`, custom domains) and the app/login subdomains are unaffected.
+ */
+export function isComingSoon(): boolean {
+  return readViteVar("VITE_COMING_SOON")?.toLowerCase() === "true";
+}
+
 // Validate Supabase environment variables on startup.
 // We check window presence so this only logs on the client side, avoiding double execution.
 if (typeof window !== "undefined") {
