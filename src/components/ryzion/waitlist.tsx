@@ -156,7 +156,9 @@ function WaitlistForm({ buttonLabel }: { buttonLabel: string }) {
   }
 
   if (status === "done") {
-    return <p className="thanks">Thanks — you’re on the list. We’ll email your invite. ✨</p>;
+    return (
+      <p className="thanks">Thanks — you’re on the list. We’ll email you the moment early access opens. ✨</p>
+    );
   }
 
   return (
