@@ -45,11 +45,23 @@ export const joinWaitlist = createServerFn({ method: "POST" })
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const admin = supabaseAdmin as any;
-      // Idempotent: a second submit of the same address hits the unique index and is ignored.
+      // Insert (not upsert) so we can tell a first-time signup from a repeat: a repeat hits the
+      // unique index (23505) and is treated as an idempotent success WITHOUT re-sending mail.
       const { error } = await admin
         .from("waitlist_signups")
-        .upsert({ email, source: data.source ?? "coming_soon" }, { onConflict: "email", ignoreDuplicates: true });
-      if (error) throw new Error(error.message);
+        .insert({ email, source: data.source ?? "coming_soon" });
+      if (error) {
+        if ((error as { code?: string }).code === "23505") return { ok: true };
+        throw new Error(error.message);
+      }
+      // New signup → confirmation email, best-effort. Never fail the signup on email trouble: the
+      // address is already stored, and email is gated on RESEND_API_KEY being configured.
+      try {
+        const { sendWaitlistConfirmation } = await import("./email.server");
+        await sendWaitlistConfirmation(email);
+      } catch (mailErr) {
+        console.error("[waitlist] confirmation email failed:", mailErr);
+      }
       return { ok: true };
     } catch (err) {
       console.error("[waitlist] capture failed:", err);
