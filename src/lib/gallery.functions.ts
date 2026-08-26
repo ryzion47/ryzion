@@ -213,6 +213,61 @@ export const signAssetUrl = createServerFn({ method: "POST" })
     return { url: signed.url };
   });
 
+/**
+ * Batched variant of {@link signAssetUrl}. The gallery grid needs a signed URL for every visible
+ * tile; issuing one server-fn request per asset means 60 HTTP round-trips (each re-running the
+ * auth middleware and its own DB query), and the grid stays blank until the slowest one returns.
+ * Signing is a local HMAC presign — no per-object network call — so the whole page's worth of URLs
+ * can be produced from a single request backed by one `.in(...)` query.
+ */
+export const signAssetUrls = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .object({
+        items: z
+          .array(
+            z.object({
+              id: z.string().uuid(),
+              variant: z.enum(["original", "thumb", "webp", "avif"]).default("original"),
+            }),
+          )
+          .max(200),
+        ttl: z.number().min(60).max(900).default(900),
+        // Requested delivery width in px. Passed to the CDN media proxy so a grid pulls
+        // downscaled tiles instead of full-size originals; ignored on the raw-S3 path.
+        width: z.number().int().min(1).max(4096).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const ids = [...new Set(data.items.map((i) => i.id))];
+    if (ids.length === 0) return { urls: {} as Record<string, string> };
+
+    const { data: rows } = await supabase
+      .from("storage_assets")
+      .select("id,path,bucket_id,derivatives")
+      .in("id", ids);
+    const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+
+    const { resolveVariantPath } = await import("../storage/provider");
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+
+    const urls: Record<string, string> = {};
+    await Promise.all(
+      data.items.map(async (item) => {
+        const asset = byId.get(item.id);
+        if (!asset) return;
+        const objectPath = resolveVariantPath(asset.path, asset.derivatives, item.variant);
+        const signed = await provider.signGet(objectPath, data.ttl, { width: data.width });
+        if (signed.url) urls[item.id] = signed.url;
+      }),
+    );
+    return { urls };
+  });
+
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))

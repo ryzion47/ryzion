@@ -26,7 +26,7 @@ import {
   listGalleryAssets,
   toggleStar,
   registerUploadedAsset,
-  signAssetUrl,
+  signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
@@ -62,7 +62,7 @@ export function GalleryPage() {
   const _assets = useServerFn(listGalleryAssets);
   const _toggleStar = useServerFn(toggleStar);
   const _register = useServerFn(registerUploadedAsset);
-  const _sign = useServerFn(signAssetUrl);
+  const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
   const _requestUploadUrl = useServerFn(requestUploadUrl);
   const _finalizeUpload = useServerFn(finalizeUpload);
@@ -89,15 +89,28 @@ export function GalleryPage() {
   const refreshAssets = async (albumId: string | null) => {
     const list = await _assets({ data: { albumId: albumId ?? undefined, limit: 60 } });
     setAssets(list);
-    // sign urls in parallel
-    const entries = await Promise.all(
-      list.slice(0, 60).map(async (a) => {
-        const variant = a.thumb_status === "ready" ? "thumb" : "original";
-        const s = await _sign({ data: { id: a.id, ttl: 900, variant } });
-        return [a.id, s.url ?? ""] as const;
-      }),
-    );
-    setUrls(Object.fromEntries(entries.filter(([, u]) => u)));
+    // Sign every tile's URL in a single batched round-trip instead of one request per asset, and
+    // do it in the background: the grid renders immediately (tiles show a placeholder until their
+    // URL lands) rather than blocking the whole page on 60 separate signing requests.
+    void (async () => {
+      if (list.length === 0) {
+        setUrls({});
+        return;
+      }
+      const items = list.map((a) => ({
+        id: a.id,
+        variant: (a.thumb_status === "ready" ? "thumb" : "original") as "thumb" | "original",
+      }));
+      try {
+        // Ask the CDN for ~400px tiles. When a real thumbnail derivative already exists we serve
+        // that untouched (it's already small); otherwise the width lets the media proxy downscale
+        // the original instead of shipping a multi-megabyte file into a small square.
+        const { urls } = await _signMany({ data: { items, ttl: 900, width: 400 } });
+        setUrls(urls);
+      } catch (err) {
+        console.error("Failed to sign gallery URLs:", err);
+      }
+    })();
   };
 
   useEffect(() => {
@@ -622,6 +635,7 @@ function AssetGrid({
               alt={a.original_name ?? ""}
               className="h-full w-full object-cover"
               loading="lazy"
+              decoding="async"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-white/20">
