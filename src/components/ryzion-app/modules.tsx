@@ -33,7 +33,6 @@ import {
   Camera,
   Palette,
   Rocket,
-  LayoutTemplate,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -213,23 +212,21 @@ export const MODULES: ModuleDef[] = [
     roles: ["admin", "owner", "manager", "photographer", "editor", "client"],
     businessTypes: ["photography", "videography", "planner"],
   },
-  {
-    id: "builder",
-    label: "Website Builder",
-    href: "/app/builder",
-    icon: Globe,
-    section: "Creative",
-    roles: ["admin", "owner", "manager"],
-  },
-  {
-    id: "portfolio",
-    label: "Portfolio Site",
-    href: "/app/portfolio",
-    icon: LayoutTemplate,
-    section: "Creative",
-    roles: ["admin", "owner", "manager"],
-    businessTypes: ["photography", "videography", "planner", "decor", "makeup"],
-  },
+  // "Website Builder" module removed (2026-08-24) — dropped from the product.
+  //
+  // "Portfolio Site" is ON HOLD until after the production launch. The code is intact — the
+  // /app/portfolio editor, the public /p/:slug + subdomain render, portfolio.functions.ts and the
+  // portfolio_sites table — it's only unlinked from the nav so it isn't live yet. To bring it back
+  // (as a cross-vertical add-on, not studio-only), restore this entry and widen businessTypes:
+  // {
+  //   id: "portfolio",
+  //   label: "Portfolio Site",
+  //   href: "/app/portfolio",
+  //   icon: LayoutTemplate,
+  //   section: "Creative",
+  //   roles: ["admin", "owner", "manager"],
+  //   businessTypes: ["photography", "videography", "planner", "decor", "makeup"],
+  // },
   {
     id: "invitation",
     label: "Invitation Builder",
