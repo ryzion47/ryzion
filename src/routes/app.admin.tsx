@@ -49,8 +49,10 @@ function AdminRoute() {
       }, 900);
     };
 
-    // Watchdog: if the access check hasn't resolved in 8s (stale token, network), stop spinning.
-    const watchdog = setTimeout(() => deny("error"), 8000);
+    // Watchdog: if the access check never resolves (dead network, truly stuck), stop spinning.
+    // Generous (20s) so a slow cold-start / first-hit serverless response isn't killed early and
+    // mistaken for a failure — the check normally resolves in well under a second.
+    const watchdog = setTimeout(() => deny("error"), 20000);
 
     adminCheckAccess()
       .then((res) => {
