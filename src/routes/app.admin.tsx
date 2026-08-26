@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +26,6 @@ export const Route = createFileRoute("/app/admin")({
  * infinite spinner. Defence in depth — the server fns remain the real authority.
  */
 function AdminRoute() {
-  const navigate = useNavigate();
   const [allowed, setAllowed] = useState(false);
   const handled = useRef(false);
 
@@ -41,7 +40,13 @@ function AdminRoute() {
           ? "Couldn’t verify admin access — please sign in again."
           : "Platform Administration access required",
       );
-      navigate({ to: "/app", replace: true });
+      // Hard redirect, not the router's navigate: `/app` is this route's PARENT layout, so
+      // `navigate({ to: "/app" })` is treated as already-active and doesn't move — leaving the
+      // spinner up. A full-page load to /app always lands (and /app's boundary re-checks the
+      // session, sending a signed-out user on to login). Small delay so the toast is visible.
+      setTimeout(() => {
+        if (typeof window !== "undefined") window.location.replace("/app");
+      }, 900);
     };
 
     // Watchdog: if the access check hasn't resolved in 8s (stale token, network), stop spinning.
@@ -67,7 +72,7 @@ function AdminRoute() {
       active = false;
       clearTimeout(watchdog);
     };
-  }, [navigate]);
+  }, []);
 
   if (!allowed) {
     return (
