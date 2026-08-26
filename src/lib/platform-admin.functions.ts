@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  requireSupabaseAuth,
+  requireSupabaseAuthAllowExpired,
+} from "@/integrations/supabase/auth-middleware";
 
 export type PaymentMethod =
   | "Razorpay"
@@ -45,8 +48,12 @@ async function assertSuperAdmin(context: { supabase: any; userId: string; realUs
  * the client can redirect a non-admin away instead of painting the admin chrome and then failing
  * every request.
  */
+// Allow-expired: this only asks "is the caller a superadmin?" (via their REAL role), so it must
+// never be trial-gated. Otherwise a superadmin whose own/impersonated org has an expired trial is
+// locked out of the very console they need to manage locked tenants — which is exactly how a stale
+// impersonation session once bricked admin access.
 export const adminCheckAccess = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuthAllowExpired])
   .handler(async ({ context }) => {
     try {
       await assertSuperAdmin(context);
@@ -953,8 +960,10 @@ export const adminStartImpersonation = createServerFn({ method: "POST" })
     };
   });
 
+// Allow-expired: the escape hatch. If the impersonated tenant's trial is expired, the enforcing
+// middleware would block this too, stranding the superadmin inside a locked tenant with no way out.
 export const adminExitImpersonation = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuthAllowExpired])
   .handler(async ({ context }) => {
     await assertSuperAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
