@@ -1,4 +1,4 @@
-import { getContactEmail } from "./env";
+import { getContactEmail, getRootDomain } from "./env";
 
 /**
  * Server-side transactional email via Resend (https://resend.com), over its REST API so we pull in
@@ -26,7 +26,10 @@ export async function sendEmail(opts: {
     console.warn(`[email] RESEND_API_KEY unset — not sending "${opts.subject}" to ${opts.to}`);
     return { ok: false };
   }
-  const from = process.env.EMAIL_FROM || `Ryzion OS <${getContactEmail()}>`;
+  // From is send-only (noreply); humans reach us via reply_to = hello@ (the one real mailbox).
+  // On an env whose verified sending domain is a subdomain (e.g. test.ryzionos.com), EMAIL_FROM
+  // must be set to a from on THAT domain, since Resend only sends from a verified domain.
+  const from = process.env.EMAIL_FROM || `Ryzion OS <noreply@${getRootDomain()}>`;
   try {
     const res = await fetch(RESEND_ENDPOINT, {
       method: "POST",

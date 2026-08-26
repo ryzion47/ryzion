@@ -173,20 +173,27 @@ Two independent email paths, both through **Resend**:
 
 **B1. Waitlist confirmation** (app-level, `src/lib/email.server.ts`, gated on `RESEND_API_KEY`):
 
+**Address convention:** send from **`noreply@ryzionos.com`** (send-only), and keep
+**`hello@ryzionos.com`** as the human inbox for support / feedback / any real communication. The
+code sets **`reply_to = hello@ryzionos.com`** automatically, so a reply to any transactional email
+(or "write to hello@" in the body) lands in your one real mailbox.
+
 1. In **Resend**, verify the **apex `ryzionos.com`** domain — add the SPF/DKIM DNS it shows you in
    **Cloudflare**. (Test used `test.ryzionos.com`; prod should use the apex.)
 2. Create a Resend **API key** (`re_…`, Sending access).
 3. On the **prod Vercel project**, set:
    - `RESEND_API_KEY` = `re_…` (secret)
-   - `EMAIL_FROM` = `Ryzion OS <welcome@ryzionos.com>` (the from **must** be on the verified domain)
-4. Redeploy. A new signup now gets the branded "You're on the list" email; replies route to
-   `hello@ryzionos.com` automatically. Missing key = signup still works, just no email.
+   - `EMAIL_FROM` — optional on prod: the code **defaults to `Ryzion OS <noreply@ryzionos.com>`**
+     once the apex is verified, so you can leave it unset. (On **test** you must set it to
+     `Ryzion OS <noreply@test.ryzionos.com>` because only that subdomain is verified there.)
+4. Redeploy. A new signup now gets the branded "You're on the list" email from `noreply@`; replies
+   route to `hello@ryzionos.com`. Missing key = signup still works, just no email.
 
 **B2. Auth emails** (password reset, verification — Supabase sends these, *not* the app). Fixes the
 "forgot password → no mail" gap. In the **prod** Supabase project → **Authentication → SMTP
 Settings** → Enable custom SMTP:
    - Host `smtp.resend.com`, Port `587`, Username `resend`, Password = your Resend API key
-   - Sender `welcome@ryzionos.com` (on the verified domain), Sender name `Ryzion OS`
+   - Sender `noreply@ryzionos.com` (on the verified domain), Sender name `Ryzion OS`
    - Not required for the coming-soon page; do it before real users onboard.
 
 ## C. Analytics — Vercel Web Analytics
@@ -214,7 +221,8 @@ Test and prod are separate databases, so the real launch list lives in the **pro
 
 - [ ] `ryzionos.com` shows the waitlist page (flag on), mark + fonts render correctly.
 - [ ] Submitting an email shows the success state; the row appears in `waitlist_signups`.
-- [ ] The confirmation email arrives (check spam first time) from `welcome@ryzionos.com`.
+- [ ] The confirmation email arrives (check spam first time) from `noreply@ryzionos.com`, and a
+      reply to it reaches `hello@ryzionos.com`.
 - [ ] Vercel Analytics registers a pageview and the `Signup` event.
 - [ ] (Launch day) flag off → full marketing site + app load; a test signup/login works and a
       password-reset email arrives (B2).
