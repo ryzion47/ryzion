@@ -844,19 +844,35 @@ export const setClientPaymentStatus = createServerFn({ method: "POST" })
     if (!callerProfile?.current_organization_id) {
       throw new Error("Unauthorized: Caller has no organization.");
     }
+    const orgId = callerProfile.current_organization_id;
+
+    // Prove the target client belongs to the caller's organization before any write. The
+    // invitation_accounts update below is keyed only on user_id (that table has no org column),
+    // so without this gate a caller could mark ANY user's invitation as paid by passing their id.
+    const { data: clientLead } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .select("id")
+      .eq("client_user_id", data.clientId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+
+    if (!clientLead) {
+      throw new Error("Forbidden — this client is not part of your organization.");
+    }
 
     // Update crm_leads linked to this client
     const { error } = await (supabaseAdmin as any)
       .from("crm_leads")
       .update({ is_features_unlocked: data.isPaid })
       .eq("client_user_id", data.clientId)
-      .eq("organization_id", callerProfile.current_organization_id);
+      .eq("organization_id", orgId);
 
     if (error) {
       throw new Error(`Failed to update payment status: ${error.message}`);
     }
 
-    // Also update invitation_accounts payment status to Paid or Pending
+    // Also update invitation_accounts payment status to Paid or Pending. Safe now that the
+    // clientId has been proven to belong to the caller's org above.
     const { error: inviteErr } = await supabaseAdmin
       .from("invitation_accounts")
       .update({ payment_status: data.isPaid ? "paid" : "pending" })
@@ -871,7 +887,7 @@ export const setClientPaymentStatus = createServerFn({ method: "POST" })
 
 export const deleteClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { id: string }) => d)
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -888,11 +904,41 @@ export const deleteClient = createServerFn({ method: "POST" })
     if (!profile?.current_organization_id) {
       throw new Error("Unauthorized");
     }
+    const orgId = profile.current_organization_id;
+
+    // Deleting your own account through the client-management path is never intended.
+    if (data.id === userId) {
+      throw new Error("You cannot delete your own account here.");
+    }
+
+    // CRITICAL: the deletes below (user_roles, profiles, auth user) run under the service role
+    // and bypass RLS, so the caller-supplied id MUST first be proven to belong to the caller's
+    // organization. Without this, any owner/admin of any studio could delete ANY account on the
+    // platform by passing its user id — the org filter used to guard only the membership row.
+    const { data: membership } = await supabaseAdmin
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", orgId)
+      .eq("user_id", data.id)
+      .maybeSingle();
+
+    if (!membership) {
+      throw new Error("Forbidden — this user is not a member of your organization.");
+    }
+
+    // Never allow a tenant to delete a superadmin, even one that somehow shares their org.
+    const { data: targetRoles } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.id);
+    if ((targetRoles ?? []).some((r: { role: string }) => r.role === "superadmin")) {
+      throw new Error("Forbidden — this account cannot be deleted.");
+    }
 
     await supabaseAdmin
       .from("organization_members")
       .delete()
-      .eq("organization_id", profile.current_organization_id)
+      .eq("organization_id", orgId)
       .eq("user_id", data.id);
 
     await supabaseAdmin.from("user_roles").delete().eq("user_id", data.id);
@@ -1227,7 +1273,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     const { assertPaymentEnv } = await import("./payments-guard.server");
     const { keyId, keySecret } = assertPaymentEnv();
 
-    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+    let razorpayOrderId = "order_" + globalThis.crypto.randomUUID().replace(/-/g, "");
 
     try {
       const auth =
@@ -1243,7 +1289,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
         body: JSON.stringify({
           amount: Math.round(amount * 100),
           currency: "INR",
-          receipt: `reg_${Math.random().toString(36).substring(2, 10)}`,
+          receipt: `reg_${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`,
         }),
       });
       if (response.ok) {

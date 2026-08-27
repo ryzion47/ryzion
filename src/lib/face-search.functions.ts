@@ -93,11 +93,12 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
       }
     }
 
+    // Env-only, fail closed — never fall back to a hardcoded personal Modal account URL.
     const modalIndexUrl =
       process.env.MODAL_AI_INDEX_URL ||
       (process.env.MODAL_AI_WORKER_URL
         ? `${process.env.MODAL_AI_WORKER_URL.replace(/\/+$/, "")}/index_batch`
-        : "https://rjkriyaz--ryzion-face-worker-faceanalysisworker-index-batch.modal.run");
+        : "");
 
     let totalFacesExtracted = 0;
 
@@ -175,8 +176,10 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
     z
       .object({
         albumId: z.string().uuid(),
-        selfieBase64: z.string().min(50),
-        threshold: z.number().min(0.2).max(0.9).default(0.40),
+        selfieBase64: z.string().min(50).max(15_000_000),
+        // Lower bound is a privacy floor, not a convenience knob: a low threshold makes the
+        // matcher return other guests' faces too, defeating the "only your photos" guarantee.
+        threshold: z.number().min(0.5).max(0.9).default(0.5),
       })
       .parse(d),
   )
@@ -184,11 +187,33 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    // Unauthenticated + calls a paid GPU per request + returns signed photo URLs. Rate-limit by
+    // IP+album so a leaked album link cannot be turned into a cost/DoS or scraping amplifier.
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { enforce, clientIpFromRequest, tooManyRequests, logSecurityEvent } = await import(
+      "./rate-limit.server"
+    );
+    const ip = clientIpFromRequest(getRequest());
+    const hit = await enforce("face_scan", `ip:${ip}:album:${data.albumId}`);
+    if (!hit.allowed) {
+      await logSecurityEvent({
+        eventType: "rate_limit_exceeded",
+        severity: "warn",
+        ip,
+        bucket: "face_scan",
+        route: "face-search/unlock",
+        detail: { albumId: data.albumId, retry_after: hit.retryAfter },
+      });
+      throw tooManyRequests(hit, "Too many scans. Please wait a bit and try again.");
+    }
+
+    // Endpoint is env-only and fails closed. A hardcoded personal Modal URL must never be the
+    // fallback — it couples prod to one developer's account and leaks that infra in the bundle.
     const modalSelfieUrl =
       process.env.MODAL_AI_SELFIE_URL ||
       (process.env.MODAL_AI_WORKER_URL
         ? `${process.env.MODAL_AI_WORKER_URL.replace(/\/+$/, "")}/extract_selfie`
-        : "https://rjkriyaz--ryzion-face-worker-faceanalysisworker-extract-selfie.modal.run");
+        : "");
 
     if (!modalSelfieUrl) {
       throw new Error("AI Face Scan service endpoint is not configured.");
