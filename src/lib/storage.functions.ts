@@ -643,12 +643,35 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
       throw new Error("No linked CRM lead found for this client.");
     }
 
-    // 3. Get image assets for this organization
-    const { data: assets } = await supabaseAdmin
-      .from("storage_assets")
-      .select("id, original_name, path, bytes")
-      .eq("organization_id", profile.current_organization_id)
-      .like("mime", "image/%");
+    // 3. Get image assets scoped to THIS client's own project(s).
+    //    Previously this returned every image in the studio's organization, so one couple could
+    //    see every other couple's private gallery. Photos hang off project -> gallery_albums
+    //    (project_id) -> storage_assets (album_id), and a project is linked to its lead
+    //    (projects.lead_id, set at conversion + backfilled). Walk that chain; if this client
+    //    has no linked project, return no photos rather than leak the whole org.
+    let assets: { id: string; original_name: string | null; path: string; bytes: number }[] = [];
+    const { data: clientProjects } = await supabaseAdmin
+      .from("projects")
+      .select("id")
+      .eq("lead_id", lead.id);
+    const projectIds = (clientProjects ?? []).map((p: { id: string }) => p.id);
+
+    if (projectIds.length > 0) {
+      const { data: albums } = await supabaseAdmin
+        .from("gallery_albums")
+        .select("id")
+        .in("project_id", projectIds);
+      const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
+
+      if (albumIds.length > 0) {
+        const { data: scoped } = await supabaseAdmin
+          .from("storage_assets")
+          .select("id, original_name, path, bytes")
+          .in("album_id", albumIds)
+          .like("mime", "image/%");
+        assets = scoped ?? [];
+      }
+    }
 
     // 4. Get current client selections
     const { data: selections } = await (supabaseAdmin as any)
