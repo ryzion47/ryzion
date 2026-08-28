@@ -74,7 +74,11 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     z
       .object({
         albumId: z.string().uuid().nullable().optional(),
-        limit: z.number().min(1).max(200).default(60),
+        // A page's worth of tiles. Kept small so the browser only downloads and decodes a
+        // screenful of images at a time — pulling hundreds of full-res originals at once is what
+        // freezes the client. The UI pages through the rest with `offset`.
+        limit: z.number().min(1).max(200).default(40),
+        offset: z.number().min(0).default(0),
       })
       .parse(d),
   )
@@ -92,7 +96,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
       )
       .eq("owner_id", context.userId)
       .order("created_at", { ascending: false })
-      .limit(data.limit);
+      .range(data.offset, data.offset + data.limit - 1);
     if (data.albumId) {
       q = q.or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
     }
