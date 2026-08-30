@@ -337,7 +337,7 @@ function PrivacyPolicy() {
 
       <Section id="grievance" heading="11. Grievance Officer, and the Data Protection Board">
         <p>
-          <strong>Grievance Officer:</strong> <Fill>name of the individual appointed</Fill>
+          <strong>Grievance Officer:</strong> Riyazat Jaffar Kazarani
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />

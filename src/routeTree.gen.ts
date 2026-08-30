@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as Public_slugRouteImport } from './routes/$public_slug'
 import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DataRequestRouteImport } from './routes/data-request'
 import { Route as DpaRouteImport } from './routes/dpa'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
@@ -21,6 +22,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RefundsRouteImport } from './routes/refunds'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -100,6 +102,11 @@ const AppRoute = AppRouteImport.update({
   path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DataRequestRoute = DataRequestRouteImport.update({
   id: '/data-request',
   path: '/data-request',
@@ -138,6 +145,11 @@ const PricingRoute = PricingRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundsRoute = RefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -440,6 +452,7 @@ export interface FileRoutesByFullPath {
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/app': typeof AppRouteWithChildren
+  '/contact': typeof ContactRoute
   '/data-request': typeof DataRequestRoute
   '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -448,6 +461,7 @@ export interface FileRoutesByFullPath {
   '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
@@ -511,6 +525,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
+  '/contact': typeof ContactRoute
   '/data-request': typeof DataRequestRoute
   '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -518,6 +533,7 @@ export interface FileRoutesByTo {
   '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
@@ -581,6 +597,7 @@ export interface FileRoutesById {
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/app': typeof AppRouteWithChildren
+  '/contact': typeof ContactRoute
   '/data-request': typeof DataRequestRoute
   '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -589,6 +606,7 @@ export interface FileRoutesById {
   '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
@@ -655,6 +673,7 @@ export interface FileRouteTypes {
     | '/$public_slug'
     | '/accept-invite'
     | '/app'
+    | '/contact'
     | '/data-request'
     | '/dpa'
     | '/forgot-password'
@@ -663,6 +682,7 @@ export interface FileRouteTypes {
     | '/logout'
     | '/pricing'
     | '/privacy'
+    | '/refunds'
     | '/reset-password'
     | '/security'
     | '/signup'
@@ -726,6 +746,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$public_slug'
     | '/accept-invite'
+    | '/contact'
     | '/data-request'
     | '/dpa'
     | '/forgot-password'
@@ -733,6 +754,7 @@ export interface FileRouteTypes {
     | '/logout'
     | '/pricing'
     | '/privacy'
+    | '/refunds'
     | '/reset-password'
     | '/security'
     | '/signup'
@@ -795,6 +817,7 @@ export interface FileRouteTypes {
     | '/$public_slug'
     | '/accept-invite'
     | '/app'
+    | '/contact'
     | '/data-request'
     | '/dpa'
     | '/forgot-password'
@@ -803,6 +826,7 @@ export interface FileRouteTypes {
     | '/logout'
     | '/pricing'
     | '/privacy'
+    | '/refunds'
     | '/reset-password'
     | '/security'
     | '/signup'
@@ -868,6 +892,7 @@ export interface RootRouteChildren {
   Public_slugRoute: typeof Public_slugRoute
   AcceptInviteRoute: typeof AcceptInviteRoute
   AppRoute: typeof AppRouteWithChildren
+  ContactRoute: typeof ContactRoute
   DataRequestRoute: typeof DataRequestRoute
   DpaRoute: typeof DpaRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
@@ -876,6 +901,7 @@ export interface RootRouteChildren {
   LogoutRoute: typeof LogoutRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
+  RefundsRoute: typeof RefundsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SecurityRoute: typeof SecurityRoute
   SignupRoute: typeof SignupRoute
@@ -927,6 +953,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/data-request': {
@@ -983,6 +1016,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refunds': {
+      id: '/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof RefundsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -1521,6 +1561,7 @@ const rootRouteChildren: RootRouteChildren = {
   Public_slugRoute: Public_slugRoute,
   AcceptInviteRoute: AcceptInviteRoute,
   AppRoute: AppRouteWithChildren,
+  ContactRoute: ContactRoute,
   DataRequestRoute: DataRequestRoute,
   DpaRoute: DpaRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
@@ -1529,6 +1570,7 @@ const rootRouteChildren: RootRouteChildren = {
   LogoutRoute: LogoutRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
+  RefundsRoute: RefundsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SecurityRoute: SecurityRoute,
   SignupRoute: SignupRoute,

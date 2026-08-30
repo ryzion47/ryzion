@@ -527,6 +527,8 @@ export function Footer() {
         { label: "Privacy Notice", href: "/privacy" },
         { label: "Your data rights", href: "/data-request" },
         { label: "Terms", href: "/terms" },
+        { label: "Refunds & Cancellation", href: "/refunds" },
+        { label: "Contact us", href: "/contact" },
         { label: "Security", href: "/security" },
         { label: "DPA", href: "/dpa" },
       ],
