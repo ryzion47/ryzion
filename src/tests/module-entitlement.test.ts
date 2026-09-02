@@ -39,7 +39,9 @@ describe("resolveAvailableModules", () => {
 
   it("opens those up on Studio", () => {
     const studio = ids("STUDIO");
-    for (const id of ["crm", "proposals", "gallery", "clients", "team", "builder"]) {
+    // "builder" (Website Builder) was dropped from the product on 2026-08-24, so it is no
+    // longer offered on any plan — see src/components/ryzion-app/modules.tsx.
+    for (const id of ["crm", "proposals", "gallery", "clients", "team"]) {
       expect(studio).toContain(id);
     }
     // Still not Growth's payroll and automation tier.
