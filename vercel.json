@@ -225,7 +225,7 @@
   "crons": [
     {
       "path": "/api/public/process-derivatives?limit=25",
-      "schedule": "*/2 * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }
