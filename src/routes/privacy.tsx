@@ -35,7 +35,7 @@ function PrivacyPolicy() {
         </p>
         <p>
           Ryzion OS is a service operated by Riyazat Jaffar Kazarani, a sole proprietor trading as
-          Ryzion OS, based in Hyderabad, Telangana, India.
+          Ryzion OS, based in Andhra Pradesh, India.
         </p>
         <p>
           For privacy questions or to exercise any right described below, use our{" "}
@@ -341,7 +341,8 @@ function PrivacyPolicy() {
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />
-          <strong>Postal address:</strong> <Fill>full registered postal address</Fill>
+          <strong>Postal address:</strong> 2-100, Nagaram, Thatipaka, Andhra Pradesh 533247,
+          India
           <br />
           <strong>Acknowledgement:</strong> within 72 hours. <strong>Resolution:</strong>{" "}
           <Fill>confirm against the period set by the notified DPDP Rules</Fill>
@@ -417,7 +418,9 @@ function PrivacyPolicy() {
         <p>
           Riyazat Jaffar Kazarani, trading as Ryzion OS
           <br />
-          <Fill>full registered postal address, Hyderabad, Telangana, India</Fill>
+          2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
+          <br />
+          08862294534
           <br />
           <ContactEmail />
         </p>

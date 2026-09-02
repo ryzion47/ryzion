@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 
 const UPDATED = "2026-08-30";
 
@@ -40,11 +40,11 @@ function Contact() {
           <strong>Trading as:</strong> Ryzion OS
           <br />
           <strong>Registered address:</strong>{" "}
-          <Fill>full registered postal address, Hyderabad, Telangana, India</Fill>
+          2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />
-          <strong>Phone:</strong> <Fill>customer-care phone number (E-commerce Rules require one)</Fill>
+          <strong>Phone:</strong> <a href="tel:+918862294534">08862294534</a>
         </p>
       </Section>
 
@@ -60,7 +60,7 @@ function Contact() {
           <strong>Email:</strong> <ContactEmail />
           <br />
           <strong>Postal address:</strong>{" "}
-          <Fill>full registered postal address, Hyderabad, Telangana, India</Fill>
+          2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
           <br />
           <strong>Acknowledgement:</strong> within 72 hours of receipt.{" "}
           <strong>Resolution:</strong> within the period required by the applicable Rules.
