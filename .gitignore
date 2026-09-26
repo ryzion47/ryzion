@@ -77,3 +77,5 @@ supabase/.temp/
 
 # Legacy local pricing store — pricing now lives in Postgres (see getPublicPricingData)
 .data/
+.vercel
+.env*
