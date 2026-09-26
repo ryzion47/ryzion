@@ -6,6 +6,8 @@
 -- the server function, and nobody can enumerate the signup list. Email is unique (case-folded by
 -- the server before insert) so a double-submit is idempotent, not a duplicate row.
 
+BEGIN;
+
 create table if not exists public.waitlist_signups (
   id          uuid primary key default gen_random_uuid(),
   email       text not null unique,
@@ -22,3 +24,5 @@ GRANT ALL ON public.waitlist_signups TO service_role;
 
 comment on table public.waitlist_signups is
   'Pre-launch early-access signups. Written only by the joinWaitlist server fn (service role); RLS denies all direct client access.';
+
+COMMIT;

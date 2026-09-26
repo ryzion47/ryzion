@@ -1,6 +1,8 @@
 -- Migration: 20260815010000_fix_match_guest_faces_rpc.sql
 -- Fix: Remove non-existent thumb_path reference in match_guest_album_faces RPC
 
+BEGIN;
+
 CREATE OR REPLACE FUNCTION public.match_guest_album_faces(
     p_album_id UUID,
     p_query_embedding vector(512),
@@ -34,3 +36,5 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.match_guest_album_faces(UUID, vector(512), FLOAT, INT) TO anon, authenticated, service_role;
+
+COMMIT;
