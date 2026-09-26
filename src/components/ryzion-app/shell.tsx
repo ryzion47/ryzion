@@ -1793,7 +1793,9 @@ function DashboardContent() {
           let notesData: any = null;
           try {
             notesData = typeof p.notes === "string" ? JSON.parse(p.notes) : p.notes;
-          } catch {}
+          } catch {
+            // notes is malformed JSON — leave notesData null and fall through
+          }
           const splits = notesData?.payments?.splits || [];
           const recSplits = splits.filter((s: any) => s.status === "Received");
           if (recSplits.length > 0) {

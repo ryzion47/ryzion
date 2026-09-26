@@ -39,8 +39,8 @@ function Contact() {
           <br />
           <strong>Trading as:</strong> Ryzion OS
           <br />
-          <strong>Registered address:</strong>{" "}
-          2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
+          <strong>Registered address:</strong> 2-100, Nagaram, Thatipaka, Andhra Pradesh 533247,
+          India
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />
@@ -50,20 +50,19 @@ function Contact() {
 
       <Section id="grievance" heading="3. Grievance Officer">
         <p>
-          In line with the Digital Personal Data Protection Act, 2023, the Information Technology Act,
-          2000, and the Consumer Protection (E-Commerce) Rules, 2020, you can raise a complaint with
-          our Grievance Officer:
+          In line with the Digital Personal Data Protection Act, 2023, the Information Technology
+          Act, 2000, and the Consumer Protection (E-Commerce) Rules, 2020, you can raise a complaint
+          with our Grievance Officer:
         </p>
         <p>
           <strong>Grievance Officer:</strong> Riyazat Jaffar Kazarani
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />
-          <strong>Postal address:</strong>{" "}
-          2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
+          <strong>Postal address:</strong> 2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
           <br />
-          <strong>Acknowledgement:</strong> within 72 hours of receipt.{" "}
-          <strong>Resolution:</strong> within the period required by the applicable Rules.
+          <strong>Acknowledgement:</strong> within 72 hours of receipt. <strong>Resolution:</strong>{" "}
+          within the period required by the applicable Rules.
         </p>
         <p>
           Please raise a grievance with us first. For data-protection grievances, if we do not

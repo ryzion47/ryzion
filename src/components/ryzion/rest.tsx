@@ -594,7 +594,10 @@ export function Footer() {
               {getContactEmail()}
             </a>
             . To see, correct or erase your data, or withdraw a consent, use the{" "}
-            <a href="/data-request" className="text-white/80 underline underline-offset-2 hover:text-white">
+            <a
+              href="/data-request"
+              className="text-white/80 underline underline-offset-2 hover:text-white"
+            >
               data rights form
             </a>
             . Unresolved grievances may be escalated to the Data Protection Board of India.

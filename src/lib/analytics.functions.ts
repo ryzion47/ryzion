@@ -60,10 +60,7 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
       { data: payments = [] },
       { data: usage = [] },
     ] = await Promise.all([
-      supabase
-        .from("projects")
-        .select("*")
-        .eq("owner_id", userId),
+      supabase.from("projects").select("*").eq("owner_id", userId),
       supabase
         .from("crm_leads")
         .select("id, stage_id, budget_amount, source, created_at, updated_at")
@@ -72,14 +69,8 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
         .from("crm_stages")
         .select("id, name, is_won, is_lost, position")
         .eq("owner_id", userId),
-      supabase
-        .from("invoices")
-        .select("*")
-        .eq("owner_id", userId),
-      supabase
-        .from("payments")
-        .select("*")
-        .eq("owner_id", userId),
+      supabase.from("invoices").select("*").eq("owner_id", userId),
+      supabase.from("payments").select("*").eq("owner_id", userId),
       supabase
         .from("storage_usage_daily")
         .select("day, bytes_stored, cost_estimate")
@@ -128,9 +119,7 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
       const splits = notesData?.payments?.splits || [];
       const taxPct = Number(notesData?.payments?.tax_pct ?? notesData?.gst_rate ?? 0);
       const gstType =
-        notesData?.payments?.gst_type ||
-        notesData?.gst_type ||
-        (taxPct > 0 ? "exclusive" : "none");
+        notesData?.payments?.gst_type || notesData?.gst_type || (taxPct > 0 ? "exclusive" : "none");
 
       const taxAmount =
         gstType === "none" || taxPct <= 0
@@ -139,9 +128,7 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
             ? Math.round((budget - budget / (1 + taxPct / 100)) * 100) / 100
             : Math.round(budget * (taxPct / 100) * 100) / 100;
       const baseAmount =
-        gstType === "inclusive"
-          ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100
-          : budget;
+        gstType === "inclusive" ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100 : budget;
       const totalAmount = baseAmount + taxAmount;
 
       const receivedSplits = splits.filter((s: any) => s.status === "Received");
@@ -194,8 +181,9 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const totalInquiries = Math.max(bookings, totalLeadsNow.length + currentProjects.length);
     const totalInquiriesPrev = Math.max(bookingsPrev, totalLeadsPrev.length + prevProjects.length);
 
-    const winRate = totalInquiries > 0 ? bookings / totalInquiries : (bookings > 0 ? 1 : 0);
-    const winRatePrev = totalInquiriesPrev > 0 ? bookingsPrev / totalInquiriesPrev : (bookingsPrev > 0 ? 1 : 0);
+    const winRate = totalInquiries > 0 ? bookings / totalInquiries : bookings > 0 ? 1 : 0;
+    const winRatePrev =
+      totalInquiriesPrev > 0 ? bookingsPrev / totalInquiriesPrev : bookingsPrev > 0 ? 1 : 0;
 
     const pct = (a: number, b: number) => (b === 0 ? (a > 0 ? 1 : 0) : (a - b) / b);
 
@@ -249,9 +237,14 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
 
     // If CRM stages has 0 or few items, build standard funnel from projects & leads
     if (!funnel.length || funnel.every((f) => f.value === 0)) {
-      const totalAll = Math.max(processedProjects.length, totalLeadsNow.length + processedProjects.length);
+      const totalAll = Math.max(
+        processedProjects.length,
+        totalLeadsNow.length + processedProjects.length,
+      );
       const withDeposit = processedProjects.filter((p) => p.hasReceivedDeposit).length;
-      const completed = processedProjects.filter((p) => p.status.toLowerCase().includes("complete")).length;
+      const completed = processedProjects.filter((p) =>
+        p.status.toLowerCase().includes("complete"),
+      ).length;
       const inProgress = Math.max(0, processedProjects.length - completed);
 
       funnel = [

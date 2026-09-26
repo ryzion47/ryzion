@@ -248,11 +248,7 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script
-          type="application/ld+json"
-          // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: structuredData() }}
-        />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData() }} />
       </head>
       <body>
         {children}

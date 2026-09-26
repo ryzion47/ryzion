@@ -20,9 +20,8 @@ export const joinWaitlist = createServerFn({ method: "POST" })
       .parse(raw),
   )
   .handler(async ({ data }): Promise<{ ok: boolean; message?: string }> => {
-    const { enforce, clientIpFromRequest, normalizeEmail, logSecurityEvent } = await import(
-      "./rate-limit.server"
-    );
+    const { enforce, clientIpFromRequest, normalizeEmail, logSecurityEvent } =
+      await import("./rate-limit.server");
     const { getRequest } = await import("@tanstack/react-start/server");
 
     const ip = clientIpFromRequest(getRequest());

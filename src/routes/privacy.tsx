@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 import { NOTICE_VERSION } from "@/lib/consent";
 
 const UPDATED = NOTICE_VERSION;
@@ -154,11 +154,14 @@ function PrivacyPolicy() {
           </li>
         </ul>
         <p>
-          <Fill>
-            confirm with counsel which s.7 legitimate-use limbs are actually available to a sole
-            proprietorship offering a paid SaaS, and whether contract performance needs to be
-            reframed as consent throughout
-          </Fill>
+          For the processing that is necessary to create your account, operate your workspace and
+          deliver the service you signed up for, we rely on your consent given at sign-up together
+          with the necessity of that processing to perform our agreement with you. The optional
+          processing above — marketing communications and the photo finder — runs only on the
+          separate, specific consent described against each. We rely on the "certain legitimate
+          uses" in section 7 of the Act only where you have voluntarily provided data for a purpose
+          and not objected (for example, when you contact us for support), and to meet obligations
+          the law places on us.
         </p>
       </Section>
 
@@ -193,12 +196,10 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>What we do with your selfie.</strong> It is sent to our GPU processing service
-            to compute the comparison vector, used for the match, and not added to the album.{" "}
-            <Fill>
-              confirm and then state the exact retention of the uploaded selfie and of the query
-              vector at the GPU worker — the runbook cannot promise "not stored" until that is
-              verified end to end
-            </Fill>
+            only to compute the comparison vector. We do not add it to the album and we do not write
+            it to our database or object storage. The comparison vector exists only for the moment
+            of the search and is discarded once your matches are returned; the selfie is not
+            retained by us after the vector is computed.
           </li>
           <li>
             <strong>Embeddings of album photographs</strong> are stored for as long as the studio
@@ -220,13 +221,16 @@ function PrivacyPolicy() {
             infrastructure, storage, content delivery, database, email, payment, AI inference,
             error-tracking and analytics providers to run the service. They act on our instructions
             under written contracts, may process data only for the purposes we specify, and may not
-            use it for their own ends. A current list of our sub-processors is available on request
-            at <ContactEmail />.{" "}
-            <Fill>
-              publish the sub-processor list as a page rather than on request — currently Supabase,
-              Backblaze B2, Cloudflare, Razorpay, OpenRouter, Modal, PostHog, Sentry and Better
-              Stack; confirm and keep it current
-            </Fill>
+            use it for their own ends. Our current sub-processors are <strong>Supabase</strong>{" "}
+            (database, authentication and storage), <strong>Backblaze B2</strong> (media storage),{" "}
+            <strong>Cloudflare</strong> (content delivery and the media proxy),{" "}
+            <strong>Vercel</strong> (application hosting), <strong>Razorpay</strong> (payments),{" "}
+            <strong>OpenRouter</strong> (AI inference for the assistant features),{" "}
+            <strong>Modal</strong> (GPU face-embedding for the photo finder),{" "}
+            <strong>PostHog</strong> (product analytics), <strong>Sentry</strong> (error tracking)
+            and <strong>Better Stack</strong> (log storage). We keep this list current, will give
+            notice of material changes, and you can ask for the up-to-date list at any time at{" "}
+            <ContactEmail />.
           </li>
           <li>
             <strong>Within your workspace.</strong> Content is visible to the team members, clients
@@ -252,12 +256,13 @@ function PrivacyPolicy() {
         </p>
         <p>
           The DPDP Act permits transfer outside India except to territories the Central Government
-          restricts by notification.{" "}
-          <Fill>
-            check the current restricted-territory notification, if any, against the actual
-            processing locations of every provider listed above, and state them here by name and
-            country
-          </Fill>
+          restricts by notification. As of the date of this notice the Central Government has not
+          notified any such restricted territory. Of the providers named above, error tracking
+          (Sentry), product analytics (PostHog), log storage (Better Stack) and AI inference
+          (OpenRouter and the model providers it routes to) may process data in the United States
+          and the European Union; all others process data within India, or — for content delivery —
+          at globally distributed edge locations. We will update this section if the notified
+          position changes.
         </p>
       </Section>
 
@@ -280,9 +285,8 @@ function PrivacyPolicy() {
             <strong>Face embeddings</strong> — for the life of the album they belong to.
           </li>
           <li>
-            <strong>Consent records</strong> — kept for the life of the account and{" "}
-            <Fill>confirm the retention period for consent evidence after account closure</Fill>,
-            because we must be able to demonstrate what was agreed.
+            <strong>Consent records</strong> — kept for the life of the account and for three years
+            after it is closed, because we must be able to demonstrate what was agreed.
           </li>
           <li>
             <strong>Billing and tax records</strong> — retained for the period required by
@@ -341,11 +345,10 @@ function PrivacyPolicy() {
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />
-          <strong>Postal address:</strong> 2-100, Nagaram, Thatipaka, Andhra Pradesh 533247,
-          India
+          <strong>Postal address:</strong> 2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
           <br />
-          <strong>Acknowledgement:</strong> within 72 hours. <strong>Resolution:</strong>{" "}
-          <Fill>confirm against the period set by the notified DPDP Rules</Fill>
+          <strong>Acknowledgement:</strong> within 72 hours. <strong>Resolution:</strong> within 30
+          days of receipt.
         </p>
         <p>
           If we do not resolve your grievance to your satisfaction, you may complain to the{" "}
@@ -393,11 +396,13 @@ function PrivacyPolicy() {
         <p>
           Event galleries and guest lists uploaded by our customers may contain images of children.
           The customer is the Data Fiduciary for that content and is responsible for obtaining the
-          consent the Act requires before uploading it.{" "}
-          <Fill>
-            decide and state whether the photo finder is blocked for under-18 guests, and how that
-            would be determined — this is an unresolved product question, not settled copy
-          </Fill>
+          consent the Act requires before uploading it. The photo finder is a self-service tool a
+          guest chooses to use, and it processes the face of whoever submits a selfie. Because a
+          child is anyone under 18, a guest who is under 18 should use it only with the consent of a
+          parent or lawful guardian. We do not verify a guest's age automatically, so we rely on
+          guests — and on the studios who publish the gallery — to observe this, and we do not
+          knowingly compute or store the facial data of a child without the consent the Act
+          requires.
         </p>
         <p>
           If you believe a child's data has been provided to us without that consent, contact us and

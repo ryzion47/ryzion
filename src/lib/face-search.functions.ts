@@ -190,9 +190,8 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
     // Unauthenticated + calls a paid GPU per request + returns signed photo URLs. Rate-limit by
     // IP+album so a leaked album link cannot be turned into a cost/DoS or scraping amplifier.
     const { getRequest } = await import("@tanstack/react-start/server");
-    const { enforce, clientIpFromRequest, tooManyRequests, logSecurityEvent } = await import(
-      "./rate-limit.server"
-    );
+    const { enforce, clientIpFromRequest, tooManyRequests, logSecurityEvent } =
+      await import("./rate-limit.server");
     const ip = clientIpFromRequest(getRequest());
     const hit = await enforce("face_scan", `ip:${ip}:album:${data.albumId}`);
     if (!hit.allowed) {
@@ -262,7 +261,10 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
     });
 
     if (rpcRes.error) {
-      console.warn("Retrying match_guest_album_faces with vector string representation...", rpcRes.error);
+      console.warn(
+        "Retrying match_guest_album_faces with vector string representation...",
+        rpcRes.error,
+      );
       const retryRes = await admin.rpc("match_guest_album_faces", {
         p_album_id: data.albumId,
         p_query_embedding: `[${queryEmbedding.join(",")}]`,
@@ -279,7 +281,9 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
 
     if (rpcError) {
       console.error("match_guest_album_faces error:", rpcError);
-      throw new Error(`Failed to match gallery faces: ${rpcError.message || JSON.stringify(rpcError)}`);
+      throw new Error(
+        `Failed to match gallery faces: ${rpcError.message || JSON.stringify(rpcError)}`,
+      );
     }
 
     // 3. Generate signed URLs for the matched photos so the guest can view/download them

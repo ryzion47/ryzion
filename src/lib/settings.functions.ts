@@ -327,180 +327,24 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       amountPaise: Math.round(finalPrice * 100),
     });
 
-    // Everything below this line is a system-of-record write, so it runs as
-    // service_role rather than on the caller's JWT. The signature above is what
-    // authorises it. Migration 20260808000000 deliberately leaves `plan`,
-    // `trial_ends_at` and the subscriptions/ledger/history tables unwritable by
-    // owners -- otherwise a user could forge the very records that document what
-    // they paid, which is exactly the hole that migration closes.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin;
-
-    // supabase-js resolves with `{ error }` instead of throwing, so the bare
-    // try/catch blocks these writes used to sit in caught nothing and discarded
-    // every failure. 11 captured payments left zero history rows that way.
-    const recordFailures: string[] = [];
-    const record = async (label: string, op: PromiseLike<{ error: unknown }>) => {
-      const { error } = await op;
-      if (error) {
-        recordFailures.push(label);
-        console.error(`[subscriptions] ${label} write failed:`, error);
-      }
-    };
-
-    const { data: profile, error: pErr } = await supabase
-      .from("profiles")
-      .select("email, current_organization_id")
-      .eq("id", userId)
-      .single();
-    if (pErr || !profile?.current_organization_id) {
-      throw new Error("No organization found");
-    }
-
-    const orgId = profile.current_organization_id;
-    const planUpper = data.plan.toUpperCase();
-
-    // 2. Update organization & studio tables.
-    // trial_ends_at is cleared here: the trial is over because they paid, and a
-    // stale timestamp would re-lock the workspace the moment it passed.
-    const { error: uErr } = await admin
-      .from("organizations")
-      .update({
-        plan: planUpper,
-        trial_ends_at: null,
-        settings: {
-          is_paid: true,
-        },
-      })
-      .eq("id", orgId);
-    if (uErr) {
-      throw new Error(`Failed to update organization plan: ${uErr.message}`);
-    }
-
-    // The 30s cache would otherwise keep the workspace locked after payment.
-    const { invalidateSubscriptionState } = await import("./subscription.server");
-    invalidateSubscriptionState(userId);
-
-    await record("studios.plan", admin.from("studios").update({ plan: planUpper }).eq("id", orgId));
-
-    // 3. Pricing was resolved in step 1b — the same `pricing` / `finalPrice` that the
-    //    order was verified against, so what gets recorded is what Razorpay confirmed.
-
-    // 4. Upsert Active Subscription Record
-    const { data: existingSub } = await admin
-      .from("subscriptions")
-      .select("id")
-      .eq("studio_id", orgId)
-      .maybeSingle();
-
-    const fullSubPayload = {
-      studio_id: orgId,
-      plan: planUpper,
-      status: "Active",
-      renews_at: new Date(
-        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
-      ).toISOString(),
-      updated_at: new Date().toISOString(),
-      amount: finalPrice,
-      original_price: finalPrice,
-      discount: pricing.originalPrice - finalPrice,
-      final_price: finalPrice,
-      founder_status: pricing.founderStatus,
-      subscription_date: new Date().toISOString(),
-    };
-
-    // Fallback payload without promotion columns for environments where
-    // migration 20260722120000_promotions_and_billing.sql hasn't been applied yet.
-    const basicSubPayload = {
-      studio_id: orgId,
-      plan: planUpper,
-      status: "Active",
-      renews_at: fullSubPayload.renews_at,
-      updated_at: fullSubPayload.updated_at,
-      amount: finalPrice,
-    };
-
-    async function persistSub(payload: any) {
-      if (existingSub) {
-        return admin.from("subscriptions").update(payload).eq("id", existingSub.id);
-      }
-      return admin.from("subscriptions").insert(payload);
-    }
-
-    let subRes = await persistSub(fullSubPayload);
-    if (subRes.error && /column .* does not exist|Could not find the/i.test(subRes.error.message)) {
-      console.warn(
-        "[subscriptions] promotion columns missing; falling back to basic payload:",
-        subRes.error.message,
-      );
-      subRes = await persistSub(basicSubPayload);
-    }
-    if (subRes.error) {
-      console.error("[subscriptions] insert/update failed:", subRes.error);
-      throw new Error(`Failed to persist subscription: ${subRes.error.message}`);
-    }
-
-    // 4. Sync selected_plan in invitation_accounts
-    await record(
-      "invitation_accounts.selected_plan",
-      admin
-        .from("invitation_accounts")
-        .update({
-          selected_plan: planUpper === "CREATOR" ? "STANDARD" : "PREMIUM",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("user_id", userId),
-    );
-
-    // 5. Subscription History
-    await record(
-      "subscription_history",
-      admin.from("subscription_history").insert({
-        studio_id: orgId,
-        user_id: userId,
-        new_plan: planUpper,
-        action: "upgrade",
-        reason: "Self-service online checkout",
-        performed_by: userId,
-      }),
-    );
-
-    // 6. Billing Ledger
-    await record(
-      "billing_ledgers",
-      admin.from("billing_ledgers").insert({
-        user_id: userId,
-        studio_id: orgId,
-        amount: finalPrice,
-        type: "debit",
-        description: `Plan Upgrade Checkout: ${planUpper} Tier`,
-      }),
-    );
-
-    // 7. Audit Event
-    await record(
-      "audit_events",
-      admin.from("audit_events").insert({
-        user_id: userId,
-        event_type: "subscription_upgrade",
-        details: {
-          new_plan: planUpper,
-          reason: "Self-service online checkout",
-          performed_by: userId,
-        },
-      }),
-    );
-
-    if (recordFailures.length) {
-      // The plan is live and the money is taken -- do not fail the request. But
-      // these are the rows finance reconciles against, so make the gap loud.
-      console.error(
-        `[subscriptions] plan ${planUpper} activated for org ${orgId} with missing records:`,
-        recordFailures.join(", "),
-      );
-    }
-
-    return { ok: true, plan: planUpper, recordFailures };
+    // Turn the verified payment into entitlement. Extracted to subscription-grant.server so
+    // the Razorpay webhook (the fallback for a checkout the browser never completes) settles a
+    // plan through the exact same writes — the two paths can never diverge. All writes run as
+    // service_role: migration 20260808000000 leaves plan / trial_ends_at / the subscription,
+    // ledger and history tables unwritable by owners, so a user cannot forge what they paid.
+    const { grantPlanUpgrade } = await import("./subscription-grant.server");
+    return await grantPlanUpgrade({
+      userId,
+      plan: planId,
+      billing: billingPeriod,
+      finalPrice,
+      originalPrice: pricing.originalPrice,
+      founderStatus: pricing.founderStatus,
+      reason: "Self-service online checkout",
+      source: "checkout",
+      razorpayOrderId: data.orderId,
+      razorpayPaymentId: data.razorpayPaymentId,
+    });
   });
 
 // ─────────────────────────────────────────────────────────────────────────────

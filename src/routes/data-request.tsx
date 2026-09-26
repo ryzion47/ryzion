@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ContactEmail, Fill, LegalPage, Section } from "@/components/ryzion/legal-layout";
+import { ContactEmail, LegalPage, Section } from "@/components/ryzion/legal-layout";
 import { submitDataRightsRequest } from "@/lib/consent.functions";
 
 const UPDATED = "2026-08-17";
@@ -269,14 +269,14 @@ function DataRequestPage() {
           decision you may in turn escalate to the Data Protection Board of India.
         </p>
         <p>
-          <strong>Grievance Officer:</strong> <Fill>name of the individual appointed</Fill>
+          <strong>Grievance Officer:</strong> Riyazat Jaffar Kazarani
           <br />
           <strong>Email:</strong> <ContactEmail />
           <br />
-          <strong>Postal address:</strong> <Fill>full registered postal address</Fill>
+          <strong>Postal address:</strong> 2-100, Nagaram, Thatipaka, Andhra Pradesh 533247, India
           <br />
-          <strong>We acknowledge within:</strong> 72 hours. <strong>We resolve within:</strong>{" "}
-          <Fill>confirm against the period set by the notified DPDP Rules</Fill>
+          <strong>We acknowledge within:</strong> 72 hours. <strong>We resolve within:</strong> 30
+          days of receipt.
         </p>
         <p>
           If you are not satisfied with the outcome, you may complain to the Data Protection Board

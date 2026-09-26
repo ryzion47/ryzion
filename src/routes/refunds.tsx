@@ -27,8 +27,8 @@ function Refunds() {
     >
       <Section id="scope" heading="1. Who this applies to">
         <p>
-          This policy governs payments made to Riyazat Jaffar Kazarani, trading as Ryzion OS ("Ryzion
-          OS", "we"), for subscription plans and one-off purchases. It sits alongside our{" "}
+          This policy governs payments made to Riyazat Jaffar Kazarani, trading as Ryzion OS
+          ("Ryzion OS", "we"), for subscription plans and one-off purchases. It sits alongside our{" "}
           <a href="/terms">Terms of Service</a> — where the two describe the same thing, they are
           meant to say the same thing.
         </p>
@@ -48,9 +48,9 @@ function Refunds() {
 
       <Section id="subscription-refunds" heading="3. Refunds on subscriptions">
         <p>
-          <strong>30-day money-back guarantee.</strong> Request a refund within 30 days of your first
-          payment on a plan and we will refund it in full. This applies to the first payment on a
-          plan, not to subsequent renewals.
+          <strong>30-day money-back guarantee.</strong> Request a refund within 30 days of your
+          first payment on a plan and we will refund it in full. This applies to the first payment
+          on a plan, not to subsequent renewals.
         </p>
         <p>
           <strong>Renewals.</strong> Renewal charges are not refundable once taken. If you do not
@@ -60,10 +60,10 @@ function Refunds() {
 
       <Section id="oneoff-refunds" heading="4. One-off event and invitation purchases">
         <p>
-          One-off purchases — such as a paid event gallery or a digital wedding-invitation site — are
-          refundable up until the point the site or event is published or otherwise made live, since
-          that is the point at which the deliverable has been provided. After a site has gone live,
-          these purchases are not refundable.
+          One-off purchases — such as a paid event gallery or a digital wedding-invitation site —
+          are refundable up until the point the site or event is published or otherwise made live,
+          since that is the point at which the deliverable has been provided. After a site has gone
+          live, these purchases are not refundable.
         </p>
       </Section>
 

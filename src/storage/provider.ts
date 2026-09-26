@@ -57,11 +57,7 @@ export interface StorageProvider {
    * providers that hand back a raw signed object URL, since appending an unsigned param to an
    * AWS SigV4 URL would invalidate its signature.
    */
-  signGet(
-    objectKey: string,
-    ttlSeconds?: number,
-    opts?: { width?: number },
-  ): Promise<SignedUrl>;
+  signGet(objectKey: string, ttlSeconds?: number, opts?: { width?: number }): Promise<SignedUrl>;
 
   /** Signed URL for the client to upload an object directly. */
   signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl>;
