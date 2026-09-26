@@ -39,19 +39,19 @@ so deploying first is safe.
 
 All are idempotent. Apply in this order (they're only on dev right now):
 
-| Migration | What it does |
-|---|---|
-| `20260817000000_dpdp_consent_and_rights.sql` | consent + data-rights tables (if not already on prod) |
-| `20260819000000_referral_schema.sql` | referral tables |
-| `20260820000000_referral_reward_cron.sql` | referral payout worker + pg_cron |
-| `20260821000000_influencer_coupons.sql` | influencer coupons |
-| `20260817…`→`20260818000000_security_rls_hardening.sql` | **the wedding_guests PII fix — do NOT skip** |
-| `20260822000000_drop_dead_client_pin_column.sql` | drops the dead client_pin column |
-| `20260823000000_portfolio_sites.sql` | **the portfolio table** |
-| `20260824000000_document_pdfs.sql` | invoice/quotation PDF storage |
-| `20260824000001_team_member_login.sql` | staff logins |
-| `20260825000000_staff_attendance_punch.sql` | staff punch in/out |
-| `20260825000001_staff_access_role.sql` | per-staff access roles |
+| Migration                                                                    | What it does                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `20260817000000_dpdp_consent_and_rights.sql`                                 | consent + data-rights tables (if not already on prod)                    |
+| `20260819000000_referral_schema.sql`                                         | referral tables                                                          |
+| `20260820000000_referral_reward_cron.sql`                                    | referral payout worker + pg_cron                                         |
+| `20260821000000_influencer_coupons.sql`                                      | influencer coupons                                                       |
+| `20260817…`→`20260818000000_security_rls_hardening.sql`                      | **the wedding_guests PII fix — do NOT skip**                             |
+| `20260822000000_drop_dead_client_pin_column.sql`                             | drops the dead client_pin column                                         |
+| `20260823000000_portfolio_sites.sql`                                         | **the portfolio table**                                                  |
+| `20260824000000_document_pdfs.sql`                                           | invoice/quotation PDF storage                                            |
+| `20260824000001_team_member_login.sql`                                       | staff logins                                                             |
+| `20260825000000_staff_attendance_punch.sql`                                  | staff punch in/out                                                       |
+| `20260825000001_staff_access_role.sql`                                       | per-staff access roles                                                   |
 | `20260826000000_waitlist_signups.sql` + `20260826000001_waitlist_grants.sql` | **the waitlist table (needed for the coming-soon page — see section B)** |
 
 Rule of thumb: apply **every migration `dev` has that prod doesn't, in filename order.** Run each
@@ -189,12 +189,13 @@ code sets **`reply_to = hello@ryzionos.com`** automatically, so a reply to any t
 4. Redeploy. A new signup now gets the branded "You're on the list" email from `noreply@`; replies
    route to `hello@ryzionos.com`. Missing key = signup still works, just no email.
 
-**B2. Auth emails** (password reset, verification — Supabase sends these, *not* the app). Fixes the
+**B2. Auth emails** (password reset, verification — Supabase sends these, _not_ the app). Fixes the
 "forgot password → no mail" gap. In the **prod** Supabase project → **Authentication → SMTP
 Settings** → Enable custom SMTP:
-   - Host `smtp.resend.com`, Port `587`, Username `resend`, Password = your Resend API key
-   - Sender `noreply@ryzionos.com` (on the verified domain), Sender name `Ryzion OS`
-   - Not required for the coming-soon page; do it before real users onboard.
+
+- Host `smtp.resend.com`, Port `587`, Username `resend`, Password = your Resend API key
+- Sender `noreply@ryzionos.com` (on the verified domain), Sender name `Ryzion OS`
+- Not required for the coming-soon page; do it before real users onboard.
 
 ## C. Analytics — Vercel Web Analytics
 

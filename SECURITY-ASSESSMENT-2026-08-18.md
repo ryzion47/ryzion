@@ -24,18 +24,18 @@ However, there is **one Critical, unauthenticated data-exposure vulnerability** 
 confirmed exploitable with the public anon key, plus one High item to verify and several
 Medium/Low hardening gaps.
 
-| # | Severity | Finding | Status |
-|---|----------|---------|--------|
-| C1 | 🔴 Critical | `wedding_guests` — anonymous public READ/INSERT/UPDATE of guest PII | ✅ **FIXED** (verified anon→401) |
-| H1 | 🟠 High | `POST /api/public/seed-dev-admin` reachable on public dev — potential internet-facing superadmin bootstrap | ⏳ **Ops — you must verify env** |
-| M1 | 🟡 Medium | `promotions` table world-readable — all coupon slugs & prices harvestable by anon | ✅ **FIXED** (anon→401; banner still server-served) |
-| M2 | 🟡 Medium | CSP allows `'unsafe-inline'` and `'unsafe-eval'` in `script-src` | ✅ **eval removed** + object-src/base-uri/frame-ancestors added; `unsafe-inline` remains (needs SSR nonces) |
-| L1 | 🔵 Low | Non-constant-time signature comparison (webhook + payment completion) | ✅ **FIXED** (timingSafeEqual, 4 sites) |
-| L2 | 🔵 Low | `/api/public/health` discloses env, version, subsystem timings | ✅ **FIXED** (minimal public body) |
-| L3 | 🔵 Low | Account-existence enumeration via `checkSignupEmailAvailable` | ➖ **Accepted** (UX tradeoff, rate-limited) |
-| L4 | 🔵 Low | `previewSignupCode` public with no dedicated rate limit | ✅ **FIXED** (per-IP `enforce`) |
-| L5 | 🔵 Low | `consent_records` / `data_rights_requests` anon INSERT (`check=true`) — no RLS-level throttle | ✅ **FIXED** (`recordConsent` throttled; rights already was) |
-| I1 | ⚪ Info | `feature_flags` world-readable | ✅ **FIXED** (anon→401) |
+| #   | Severity    | Finding                                                                                                    | Status                                                                                                      |
+| --- | ----------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| C1  | 🔴 Critical | `wedding_guests` — anonymous public READ/INSERT/UPDATE of guest PII                                        | ✅ **FIXED** (verified anon→401)                                                                            |
+| H1  | 🟠 High     | `POST /api/public/seed-dev-admin` reachable on public dev — potential internet-facing superadmin bootstrap | ⏳ **Ops — you must verify env**                                                                            |
+| M1  | 🟡 Medium   | `promotions` table world-readable — all coupon slugs & prices harvestable by anon                          | ✅ **FIXED** (anon→401; banner still server-served)                                                         |
+| M2  | 🟡 Medium   | CSP allows `'unsafe-inline'` and `'unsafe-eval'` in `script-src`                                           | ✅ **eval removed** + object-src/base-uri/frame-ancestors added; `unsafe-inline` remains (needs SSR nonces) |
+| L1  | 🔵 Low      | Non-constant-time signature comparison (webhook + payment completion)                                      | ✅ **FIXED** (timingSafeEqual, 4 sites)                                                                     |
+| L2  | 🔵 Low      | `/api/public/health` discloses env, version, subsystem timings                                             | ✅ **FIXED** (minimal public body)                                                                          |
+| L3  | 🔵 Low      | Account-existence enumeration via `checkSignupEmailAvailable`                                              | ➖ **Accepted** (UX tradeoff, rate-limited)                                                                 |
+| L4  | 🔵 Low      | `previewSignupCode` public with no dedicated rate limit                                                    | ✅ **FIXED** (per-IP `enforce`)                                                                             |
+| L5  | 🔵 Low      | `consent_records` / `data_rights_requests` anon INSERT (`check=true`) — no RLS-level throttle              | ✅ **FIXED** (`recordConsent` throttled; rights already was)                                                |
+| I1  | ⚪ Info     | `feature_flags` world-readable                                                                             | ✅ **FIXED** (anon→401)                                                                                     |
 
 > **Remediation applied 2026-08-18** (branch `develop`): 7 of 10 fixed and verified. See
 > migration `20260818000000_security_rls_hardening.sql` and the code changes in
@@ -123,8 +123,8 @@ REVOKE ALL ON public.wedding_guests FROM anon;
 
 **What.** `POST /api/public/seed-dev-admin` exists on the internet-facing dev host. It
 bootstraps the first super-admin from server env vars (`DEV_SUPER_ADMIN_EMAIL` /
-`_PASSWORD`) and is gated by `isDevSeedingEnabled()` = *(app env is `development`)* **AND**
-*(`ENABLE_DEV_SEEDING="true"`)*. The handler is POST-only; a GET returns the SPA shell.
+`_PASSWORD`) and is gated by `isDevSeedingEnabled()` = _(app env is `development`)_ **AND**
+_(`ENABLE_DEV_SEEDING="true"`)_. The handler is POST-only; a GET returns the SPA shell.
 
 **Why it matters.** `dev.ryzionos.com` reports `env: "development"`, so the first gate is
 already satisfied. If `ENABLE_DEV_SEEDING` is also `true` on this deployment, then an
@@ -137,6 +137,7 @@ say whether seeding is currently enabled. A sibling endpoint, `POST /api/public/
 returned `403 "demo seeding is disabled…"`, which is a good sign but uses its own gate.
 
 **Remediation.**
+
 - Confirm `ENABLE_DEV_SEEDING` is **unset/false** on every internet-reachable deployment
   (including this dev host); rely on it only for truly local/private environments.
 - Put `dev.ryzionos.com` behind access control (Cloudflare Access / IP allowlist / basic

@@ -3,13 +3,14 @@
 > **Document Version:** 1.0.0  
 > **Status:** Production Architecture Specification & Implementation Plan  
 > **Target Tier:** Growth Plan & Enterprise (Campaigns & Integrations Engine)  
-> **Applicable Stack:** TanStack Start / React, PostgreSQL (Supabase), Meta Graph API v21.0, WhatsApp Business Cloud API  
+> **Applicable Stack:** TanStack Start / React, PostgreSQL (Supabase), Meta Graph API v21.0, WhatsApp Business Cloud API
 
 ---
 
 ## Executive Summary
 
 This specification defines the end-to-end technical architecture, data flows, security protocols, campaign execution engine, and implementation roadmap for:
+
 1. **Instagram Lead Capture**: Automatically capturing leads from Meta Lead Ads (Instant Forms), Instagram Direct Messages (DMs), Story Mentions, and Comment triggers, and instantly injecting them into the Ryzion CRM as a **"New Enquiry"** lead with source attribution.
 2. **WhatsApp Campaign Engine (Growth Plan exclusive)**: A compliant, scalable broadcast and automated drip marketing system using the official Meta WhatsApp Business Cloud API (WABA), featuring Meta template synchronization, audience segmentation, background rate-limited queue dispatching, and real-time delivery/read tracking.
 3. **High-Conversion Event Growth Playbooks**: Comprehensive strategies for wedding planners, photography studios, decorators, and event agencies to maximize lead conversion, reduce response latency to <60 seconds, and automate client communication.
@@ -74,6 +75,7 @@ This specification defines the end-to-end technical architecture, data flows, se
 To support multi-tenant Meta connectivity, lead mapping, WhatsApp template caching, and broadcast campaign analytics, the following schema additions are implemented.
 
 ### 2.1 Table: `public.meta_integrations`
+
 Stores encrypted credentials, page tokens, and configuration per organization.
 
 ```sql
@@ -81,13 +83,13 @@ CREATE TABLE IF NOT EXISTS public.meta_integrations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
     created_by UUID NOT NULL REFERENCES public.profiles(id),
-    
+
     -- Instagram Graph API Details
     instagram_business_account_id TEXT,
     facebook_page_id TEXT,
     facebook_page_name TEXT,
     instagram_username TEXT,
-    
+
     -- WhatsApp Business Account (WABA) Details
     waba_id TEXT,
     phone_number_id TEXT,
@@ -95,25 +97,25 @@ CREATE TABLE IF NOT EXISTS public.meta_integrations (
     verified_name TEXT,
     quality_rating TEXT DEFAULT 'UNKNOWN',
     messaging_limit_tier TEXT DEFAULT 'TIER_1K',
-    
+
     -- Secure Credential Storage (Tokens encrypted at rest)
     access_token_encrypted TEXT NOT NULL,
     token_expires_at TIMESTAMPTZ,
     token_scope JSONB DEFAULT '[]'::jsonb,
-    
+
     -- Webhook Configuration
     webhook_verify_token TEXT NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT true,
-    
+
     -- Settings & Default Mappings
     auto_responder_enabled BOOLEAN NOT NULL DEFAULT false,
     auto_responder_template_id UUID,
     default_lead_pipeline_id UUID REFERENCES public.crm_pipelines(id) ON DELETE SET NULL,
     default_lead_stage_id UUID REFERENCES public.crm_stages(id) ON DELETE SET NULL,
-    
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    
+
     CONSTRAINT uq_meta_integrations_org UNIQUE (organization_id)
 );
 
@@ -125,6 +127,7 @@ CREATE INDEX idx_meta_integrations_ig ON public.meta_integrations (instagram_bus
 ---
 
 ### 2.2 Table: `public.whatsapp_templates`
+
 Synchronizes and stores Meta-approved WhatsApp message templates.
 
 ```sql
@@ -134,26 +137,26 @@ CREATE TYPE public.whatsapp_template_status AS ENUM ('APPROVED', 'PENDING', 'REJ
 CREATE TABLE IF NOT EXISTS public.whatsapp_templates (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-    
+
     meta_template_id TEXT NOT NULL,
     name TEXT NOT NULL,
     language TEXT NOT NULL DEFAULT 'en',
     category public.whatsapp_template_category NOT NULL,
     status public.whatsapp_template_status NOT NULL DEFAULT 'PENDING',
-    
+
     -- Template Structure
     header_type TEXT DEFAULT 'NONE', -- 'TEXT', 'IMAGE', 'DOCUMENT', 'VIDEO', 'NONE'
     header_content TEXT,
     body_text TEXT NOT NULL,
     footer_text TEXT,
     buttons JSONB DEFAULT '[]'::jsonb, -- Quick Replies or Call to Action URLs
-    
+
     -- Variable Schema Definitions (e.g., ["client_name", "wedding_date", "proposal_link"])
     variables_mapping JSONB DEFAULT '[]'::jsonb,
-    
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    
+
     CONSTRAINT uq_whatsapp_template_org_name_lang UNIQUE (organization_id, name, language)
 );
 ```
@@ -161,6 +164,7 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_templates (
 ---
 
 ### 2.3 Tables: `public.whatsapp_campaigns` & `public.whatsapp_message_logs`
+
 Manages broadcast campaigns, audience filters, dispatch queues, and granular recipient logs.
 
 ```sql
@@ -171,12 +175,12 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_campaigns (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
     created_by UUID NOT NULL REFERENCES public.profiles(id),
-    
+
     name TEXT NOT NULL,
     type public.whatsapp_campaign_type NOT NULL DEFAULT 'BROADCAST',
     template_id UUID NOT NULL REFERENCES public.whatsapp_templates(id),
     status public.whatsapp_campaign_status NOT NULL DEFAULT 'DRAFT',
-    
+
     -- Audience Segmentation Filters
     target_stages JSONB DEFAULT '[]'::jsonb, -- e.g. ["New Enquiry", "Proposal Sent"]
     target_event_types JSONB DEFAULT '[]'::jsonb, -- e.g. ["wedding", "corporate"]
@@ -184,12 +188,12 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_campaigns (
     date_range_start DATE,
     date_range_end DATE,
     min_budget NUMERIC(12, 2),
-    
+
     -- Scheduling
     scheduled_at TIMESTAMPTZ,
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
-    
+
     -- Real-time Aggregate Counters
     total_recipients INT NOT NULL DEFAULT 0,
     sent_count INT NOT NULL DEFAULT 0,
@@ -197,7 +201,7 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_campaigns (
     read_count INT NOT NULL DEFAULT 0,
     replied_count INT NOT NULL DEFAULT 0,
     failed_count INT NOT NULL DEFAULT 0,
-    
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -207,18 +211,18 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_message_logs (
     organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
     campaign_id UUID REFERENCES public.whatsapp_campaigns(id) ON DELETE SET NULL,
     lead_id UUID REFERENCES public.crm_leads(id) ON DELETE SET NULL,
-    
+
     recipient_phone TEXT NOT NULL,
     recipient_name TEXT,
     meta_message_id TEXT,
-    
+
     status TEXT NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED', 'SENDING', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'UNDELIVERED')),
     error_code TEXT,
     error_message TEXT,
-    
+
     template_name TEXT,
     rendered_body TEXT,
-    
+
     sent_at TIMESTAMPTZ,
     delivered_at TIMESTAMPTZ,
     read_at TIMESTAMPTZ,
@@ -235,7 +239,9 @@ CREATE INDEX idx_wa_logs_lead ON public.whatsapp_message_logs (lead_id);
 ## 3. Instagram Lead Ingestion Engine
 
 ### 3.1 Lead Sources from Instagram
+
 Ryzion captures leads through four distinct Instagram entry points:
+
 1. **Meta Lead Ads (Instant Forms)**: User clicks an Instagram Sponsored Ad, auto-fills contact info on the native Meta form, and submits.
 2. **Instagram Direct Message (DM) Keyphrase**: User messages the business account with a trigger keyword (e.g., `PRICING`, `AVAILABILITY 2026`).
 3. **Reel / Post Comment-to-DM**: User comments a keyword on a Reel/Post; Ryzion auto-sends a DM containing an interactive inquiry form link or collects details directly.
@@ -244,9 +250,11 @@ Ryzion captures leads through four distinct Instagram entry points:
 ---
 
 ### 3.2 Webhook Ingestion & Signature Verification
+
 Meta delivers webhook payloads as HTTP POST requests to `https://app.ryzionos.com/api/webhooks/meta`.
 
 #### Security Guarantee: HMAC SHA-256 Signature Verification
+
 Every incoming payload is validated using the `X-Hub-Signature-256` header against the Meta App Secret before processing.
 
 ```typescript
@@ -256,19 +264,19 @@ import crypto from "crypto";
 export function verifyMetaWebhookSignature(
   rawBody: string,
   signatureHeader: string | null,
-  appSecret: string
+  appSecret: string,
 ): boolean {
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) {
     return false;
   }
-  
+
   const expectedSignature = signatureHeader.substring(7);
   const hmac = crypto.createHmac("sha256", appSecret);
   const calculatedSignature = hmac.update(rawBody, "utf8").digest("hex");
-  
+
   return crypto.timingSafeEqual(
     Buffer.from(expectedSignature, "utf8"),
-    Buffer.from(calculatedSignature, "utf8")
+    Buffer.from(calculatedSignature, "utf8"),
   );
 }
 ```
@@ -276,6 +284,7 @@ export function verifyMetaWebhookSignature(
 ---
 
 ### 3.3 Lead Retrieval & Field Mapping Logic
+
 When a `leadgen` webhook event arrives, Meta provides a `leadgen_id`. The server queries the Meta Graph API to fetch the full form field responses.
 
 ```typescript
@@ -297,19 +306,19 @@ export async function processMetaLeadgenEvent(
   leadgenId: string,
   pageId: string,
   accessToken: string,
-  organizationId: string
+  organizationId: string,
 ) {
   // 1. Fetch lead details from Meta Graph API v21.0
   const response = await fetch(
-    `https://graph.facebook.com/v21.0/${leadgenId}?access_token=${accessToken}`
+    `https://graph.facebook.com/v21.0/${leadgenId}?access_token=${accessToken}`,
   );
-  
+
   if (!response.ok) {
     throw new Error(`Failed to fetch Meta lead: ${response.statusText}`);
   }
-  
+
   const leadData: MetaLeadData = await response.json();
-  
+
   // 2. Parse standard & custom fields
   const fieldMap = new Map<string, string>();
   for (const field of leadData.field_data) {
@@ -317,22 +326,23 @@ export async function processMetaLeadgenEvent(
       fieldMap.set(field.name.toLowerCase(), field.values[0].trim());
     }
   }
-  
+
   // Normalized lead fields
-  const coupleName = 
-    fieldMap.get("full_name") || 
-    `${fieldMap.get("first_name") || ""} ${fieldMap.get("last_name") || ""}`.trim() || 
-    fieldMap.get("couple_name") || 
+  const coupleName =
+    fieldMap.get("full_name") ||
+    `${fieldMap.get("first_name") || ""} ${fieldMap.get("last_name") || ""}`.trim() ||
+    fieldMap.get("couple_name") ||
     "Instagram Lead";
-    
+
   const contactPhone = fieldMap.get("phone_number") || fieldMap.get("phone") || null;
   const contactEmail = fieldMap.get("email") || null;
-  const city = fieldMap.get("city") || fieldMap.get("event_city") || fieldMap.get("location") || null;
+  const city =
+    fieldMap.get("city") || fieldMap.get("event_city") || fieldMap.get("location") || null;
   const eventType = fieldMap.get("event_type") || "wedding";
   const weddingDateStr = fieldMap.get("event_date") || fieldMap.get("wedding_date") || null;
   const rawBudget = fieldMap.get("budget") || fieldMap.get("estimated_budget") || null;
   const budgetAmount = rawBudget ? parseFloat(rawBudget.replace(/[^0-9.]/g, "")) : null;
-  
+
   // 3. Resolve Default Pipeline & "New Enquiry" Stage
   const { data: pipeline } = await supabaseAdmin
     .from("crm_pipelines")
@@ -340,9 +350,9 @@ export async function processMetaLeadgenEvent(
     .eq("organization_id", organizationId)
     .eq("is_default", true)
     .single();
-    
+
   const pipelineId = pipeline?.id;
-  
+
   const { data: firstStage } = await supabaseAdmin
     .from("crm_stages")
     .select("id")
@@ -350,7 +360,7 @@ export async function processMetaLeadgenEvent(
     .order("position", { ascending: true })
     .limit(1)
     .single();
-    
+
   const stageId = firstStage?.id;
 
   // 4. Calculate next position in Kanban
@@ -381,7 +391,7 @@ export async function processMetaLeadgenEvent(
       source: "Instagram Lead Ad",
       notes: `Captured automatically via Meta Lead Ad (Form ID: ${leadData.form_id}, Lead ID: ${leadgenId})`,
       score: 75, // High initial intent
-      last_activity_at: new Date().toISOString()
+      last_activity_at: new Date().toISOString(),
     })
     .select()
     .single();
@@ -404,25 +414,26 @@ export async function processMetaLeadgenEvent(
 WhatsApp Campaign features (broadcasting, drip automations, bulk messaging, template manager) are restricted to the **Growth Plan** and **Enterprise Tier**.
 
 #### Server-Side Gate:
+
 ```typescript
 // File: src/lib/subscription.server.ts & permissions.ts
 export async function assertGrowthPlan(organizationId: string): Promise<void> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  
+
   const { data: org, error } = await supabaseAdmin
     .from("organizations")
     .select("plan")
     .eq("id", organizationId)
     .single();
-    
+
   if (error || !org) {
     throw new Error("Organization not found.");
   }
-  
+
   const plan = (org.plan || "").toUpperCase();
   if (plan !== "GROWTH" && plan !== "ENTERPRISE") {
     throw new Error(
-      "WhatsApp Campaigns & Automated Integrations require the Ryzion Growth Plan. Please upgrade to unlock."
+      "WhatsApp Campaigns & Automated Integrations require the Ryzion Growth Plan. Please upgrade to unlock.",
     );
   }
 }
@@ -433,11 +444,13 @@ export async function assertGrowthPlan(organizationId: string): Promise<void> {
 ### 4.2 Meta WhatsApp Business Cloud API Integration
 
 Ryzion interacts directly with Meta's Official Cloud API:
+
 - **Base URL:** `https://graph.facebook.com/v21.0/{phone_number_id}/messages`
 - **Authentication:** Bearer Token (`EAA...` System User Access Token)
 - **Supported Formats:** Template Messages (Marketing & Utility), Interactive Quick-Reply Buttons, Media Headers (PDF Proposals, JPG Lookbooks).
 
 #### Dispatch Function:
+
 ```typescript
 // File: src/lib/whatsapp/client.server.ts
 export interface SendWhatsAppTemplateParams {
@@ -504,7 +517,7 @@ export async function sendWhatsAppTemplateMessage(params: SendWhatsAppTemplatePa
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
-    }
+    },
   );
 
   const data = await response.json();
@@ -665,38 +678,42 @@ Here are high-converting strategies and real-world workflows that event professi
 ---
 
 ### Playbook 1: The <60-Second "Speed-to-Lead" Auto-Responder
+
 - **The Problem**: 78% of couples book the first vendor that responds. Inquiries left uncontacted for >1 hour have a 7x lower close rate.
 - **The Flow**:
   1. A couple taps a sponsored Instagram Reel showcasing a destination wedding and submits the Meta Instant Form.
   2. Within **30 seconds**, the webhook parses their wedding date, budget, and venue preference.
   3. Ryzion creates an Enquiry lead in CRM and dispatches an approved WhatsApp Utility message:
-     > *"Hi Aisha! ✨ Thank you for reaching out to Luminary Weddings on Instagram. We've reserved your wedding date (Dec 14, 2026) in our preview calendar. Here is our 2026 Lookbook & Pricing Guide [PDF Attachment]. When is a good time for a 10-min intro call today?"*
+     > _"Hi Aisha! ✨ Thank you for reaching out to Luminary Weddings on Instagram. We've reserved your wedding date (Dec 14, 2026) in our preview calendar. Here is our 2026 Lookbook & Pricing Guide [PDF Attachment]. When is a good time for a 10-min intro call today?"_
   4. The studio owner gets an instant desktop notification + mobile push alert.
 
 ---
 
 ### Playbook 2: Instagram Reel Comment "Keyword-to-Booking" Engine
+
 - **The Problem**: Traditional "link-in-bio" drops lose 60% of social media traffic due to friction.
 - **The Flow**:
-  1. The studio posts a viral Reel: *"Planning your 2026 wedding? Comment 'BUDGET' below and we'll calculate your custom photo package breakdown."*
+  1. The studio posts a viral Reel: _"Planning your 2026 wedding? Comment 'BUDGET' below and we'll calculate your custom photo package breakdown."_
   2. A follower comments `"BUDGET"`.
   3. Ryzion's Meta webhook catches the comment ID and sends an automated Instagram DM:
-     > *"Hey Priya! Click here to open our WhatsApp concierge to get your exact quote in 2 taps: [wa.me link with pre-filled text]"*
+     > _"Hey Priya! Click here to open our WhatsApp concierge to get your exact quote in 2 taps: [wa.me link with pre-filled text]"_
   4. Once Priya taps WhatsApp, the conversational bot collects her city, date, and package preference, and injects her as a qualified lead into Ryzion CRM.
 
 ---
 
 ### Playbook 3: 3-Stage WhatsApp Nurture Drip for Stalled Inquiries
+
 - **Target**: Leads sitting in the **"New Enquiry"** or **"Proposal Sent"** stages for >48 hours without replying.
 - **Sequence**:
   - **Day 1 (Value Delivery)**: Send a lookbook highlighting real wedding photo stories and venue ideas.
   - **Day 3 (Social Proof / Video)**: Send a 30-second teaser video of a past bride talking about the seamless experience.
-  - **Day 7 (Urgency / Date Hold)**: 
-    > *"Hi Priya, another couple just enquired for December 14th in Udaipur. Because you enquired first, we can hold the date for you until tomorrow evening. Would you like to schedule a quick 10-min walkthrough?"*
+  - **Day 7 (Urgency / Date Hold)**:
+    > _"Hi Priya, another couple just enquired for December 14th in Udaipur. Because you enquired first, we can hold the date for you until tomorrow evening. Would you like to schedule a quick 10-min walkthrough?"_
 
 ---
 
 ### Playbook 4: Broadcast Campaigns for Seasonal Slots & Mini-Sessions
+
 - **Target**: Previous leads who were lost or postponed, filtered by event type and budget.
 - **Campaign Execution**:
   - Filter CRM leads by `event_type = 'pre_wedding'` or `stage = 'Lost'`.
@@ -705,6 +722,7 @@ Here are high-converting strategies and real-world workflows that event professi
 ---
 
 ### Playbook 5: Interactive WhatsApp RSVP & Guest Management
+
 - **The Problem**: Physical and email RSVPs have less than 30% completion rates.
 - **The Flow**:
   1. The event planner imports the guest list into Ryzion's Guest Management module.
@@ -716,24 +734,27 @@ Here are high-converting strategies and real-world workflows that event professi
 ---
 
 ### Playbook 6: AI Face-Scan Photo Gallery Delivery & Viral Referrals
+
 - **The Flow**:
   1. The photographer finishes uploading high-resolution photos to the Ryzion Gallery album.
   2. The AI worker computes 512-dimensional face vectors.
   3. Ryzion sends a WhatsApp broadcast to all registered guests:
-     > *"Hi Kabir! Your photos from Rahul & Simran's wedding are ready! 📸 Take a selfie to instantly find every photo of you: [Private AI Face-Scan Link]"*
-  4. When guests open their personalized album, a subtle banner appears: *"Loved the photos? Book Luminary Studios for your next event."* — creating a continuous loop of organic CRM leads.
+     > _"Hi Kabir! Your photos from Rahul & Simran's wedding are ready! 📸 Take a selfie to instantly find every photo of you: [Private AI Face-Scan Link]"_
+  4. When guests open their personalized album, a subtle banner appears: _"Loved the photos? Book Luminary Studios for your next event."_ — creating a continuous loop of organic CRM leads.
 
 ---
 
 ## 6. End-to-End Technical Implementation Plan
 
 ### Step 1: Database Migration
+
 - [x] Create `meta_integrations` table with encrypted token support and organization constraints.
 - [x] Create `whatsapp_templates`, `whatsapp_campaigns`, and `whatsapp_message_logs` tables.
 - [x] Add composite indexes on `waba_id`, `campaign_id`, and `meta_message_id`.
 - [x] Grant RLS and service-role permissions.
 
 ### Step 2: Meta Developer App & OAuth Configuration
+
 - [ ] Create a Meta Business App in [developers.facebook.com](https://developers.facebook.com).
 - [ ] Add **WhatsApp Business API** and **Instagram Graph API** products.
 - [ ] Configure Webhooks with endpoint: `https://app.ryzionos.com/api/webhooks/meta`.
@@ -748,20 +769,24 @@ Here are high-converting strategies and real-world workflows that event professi
   - `whatsapp_business_messaging`
 
 ### Step 3: Webhook Endpoint Implementation (`src/routes/api.webhooks.meta.ts`)
+
 - [ ] Implement `GET` handler for Meta Webhook Hub Challenge verification (`hub.mode === 'subscribe'` and `hub.verify_token`).
 - [ ] Implement `POST` handler with HMAC SHA-256 validation.
 - [ ] Route `leadgen` events to `processMetaLeadgenEvent`.
 - [ ] Route `messages` / `statuses` events to WhatsApp campaign log updater.
 
 ### Step 4: CRM Integration & Lead Pipeline Sync
+
 - [ ] Update `src/lib/crm.functions.ts` to support source badges (`Instagram Ad`, `Instagram DM`, `WhatsApp Campaign`).
 - [ ] Implement auto-linking of incoming WhatsApp replies into `crm_leads.notes` / lead activity feed.
 
 ### Step 5: Growth Plan Entitlement Enforcement
+
 - [ ] Update `src/lib/permissions.ts` to include `canUseWhatsAppCampaigns: boolean` and `maxWhatsAppBroadcastsMonthly: number`.
 - [ ] Enforce plan checks on all campaign creation, template creation, and broadcast execution server functions.
 
 ### Step 6: Frontend UI Components
+
 - [ ] **Integrations Page (`src/components/ryzion-app/settings.tsx`)**:
   - Connect Facebook / Instagram / WhatsApp button (OAuth Popup & manual System User token option).
   - WABA Status, Quality Score badge, Tier indicator.
@@ -775,6 +800,7 @@ Here are high-converting strategies and real-world workflows that event professi
   - "Chat on WhatsApp" instant action button on lead detail modal.
 
 ### Step 7: Security, Compliance & Opt-Out Handling
+
 - [ ] Encrypt all Meta access tokens using AES-256-GCM before saving to Postgres.
 - [ ] Implement mandatory Opt-Out mechanism: If a user sends `"STOP"`, `"UNSUBSCRIBE"`, or `"OPTOUT"`, immediately flag `is_whatsapp_opted_out = true` on `crm_leads` and suppress further broadcasts.
 - [ ] Strict 24-hour customer service window compliance: Only approved template messages allowed outside the 24-hour window.
@@ -783,13 +809,13 @@ Here are high-converting strategies and real-world workflows that event professi
 
 ## 7. Meta API Verification & Testing Checklist
 
-| Test Case | Description | Expected Outcome | Status |
-| :--- | :--- | :--- | :--- |
-| **TC-01** | Webhook Handshake Verification | Returns `hub.challenge` with status 200 on matching token. | Planned |
-| **TC-02** | Invalid HMAC Signature Rejection | Webhook request with altered body or bad header returns HTTP 403. | Planned |
-| **TC-03** | Instagram Lead Ad Ingestion | Test lead submission in Meta Lead Testing Tool creates lead in CRM within 2s. | Planned |
-| **TC-04** | Growth Plan Gating | Studio/Creator tier attempting to trigger campaign receives 403 Upgrade Required. | Planned |
-| **TC-05** | Template Parameter Mapping | Variable substitution renders correct couple names and dates without escaping errors. | Planned |
-| **TC-06** | Rate-Limited Dispatch | 500-recipient campaign dispatches at ≤25 msg/s without 429 errors from Meta. | Planned |
-| **TC-07** | Read Receipt Status Callback | Webhook status `read` updates `whatsapp_message_logs` and campaign `read_count`. | Planned |
-| **TC-08** | "STOP" Opt-Out Handling | Recipient replying "STOP" suppresses all future non-utility broadcasts. | Planned |
+| Test Case | Description                      | Expected Outcome                                                                      | Status  |
+| :-------- | :------------------------------- | :------------------------------------------------------------------------------------ | :------ |
+| **TC-01** | Webhook Handshake Verification   | Returns `hub.challenge` with status 200 on matching token.                            | Planned |
+| **TC-02** | Invalid HMAC Signature Rejection | Webhook request with altered body or bad header returns HTTP 403.                     | Planned |
+| **TC-03** | Instagram Lead Ad Ingestion      | Test lead submission in Meta Lead Testing Tool creates lead in CRM within 2s.         | Planned |
+| **TC-04** | Growth Plan Gating               | Studio/Creator tier attempting to trigger campaign receives 403 Upgrade Required.     | Planned |
+| **TC-05** | Template Parameter Mapping       | Variable substitution renders correct couple names and dates without escaping errors. | Planned |
+| **TC-06** | Rate-Limited Dispatch            | 500-recipient campaign dispatches at ≤25 msg/s without 429 errors from Meta.          | Planned |
+| **TC-07** | Read Receipt Status Callback     | Webhook status `read` updates `whatsapp_message_logs` and campaign `read_count`.      | Planned |
+| **TC-08** | "STOP" Opt-Out Handling          | Recipient replying "STOP" suppresses all future non-utility broadcasts.               | Planned |

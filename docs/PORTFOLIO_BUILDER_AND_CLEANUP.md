@@ -89,7 +89,7 @@ the CDN worker (`cdn-dev.ryzionos.com` → Backblaze). The portfolio should:
   (§1.7-c).**
 - **Downloads = free.** The portfolio "Download" serves the **original** (or a full-res `webp`)
   with **no charge and no gate** — the point of a portfolio is shareability. Concretely: a public
-  `GET /portfolio/:slug/download/:assetId` that (a) verifies the asset belongs to a *published*
+  `GET /portfolio/:slug/download/:assetId` that (a) verifies the asset belongs to a _published_
   section of that slug, (b) streams the original from Backblaze via a signed, short-lived URL.
   No payment, no PIN. (Contrast: the client gallery ZIP download is studio-side and auth'd.)
 
@@ -100,6 +100,7 @@ the CDN worker (`cdn-dev.ryzionos.com` → Backblaze). The portfolio should:
 ### 1.5 Studio editor (inside the app)
 
 A new Studio-plan page (`/app/portfolio`) where the owner:
+
 - sets the slug (with live availability check, like the invitation slug flow already does),
 - toggles Published,
 - edits display name / tagline / about / contact / socials / theme,
