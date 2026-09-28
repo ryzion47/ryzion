@@ -1,5 +1,7 @@
 import { motion } from "motion/react";
-import { Layout } from "./shell";
+import { toast } from "sonner";
+import { Layout, useSessionUser } from "./shell";
+import { planMeetsMinimum } from "@/lib/pricing.config";
 import {
   Plus,
   Search,
@@ -14,6 +16,7 @@ import {
   X,
   Loader2,
   UserPlus,
+  KeyRound,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,6 +28,14 @@ import {
   listAttendance,
   markAttendance,
 } from "@/lib/team.functions";
+import {
+  getStaffAccess,
+  setStaffModuleAccess,
+  applyStaffPreset,
+  STAFF_TOGGLEABLE_MODULES,
+  STAFF_ROLE_PRESETS,
+} from "@/lib/staff-access.functions";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Member = Awaited<ReturnType<typeof listTeamMembers>>[number];
 type Attn = Awaited<ReturnType<typeof listAttendance>>[number];
@@ -41,6 +52,13 @@ const TINTS = [
 const rupee = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 export function TeamPage() {
+  const confirm = useConfirm();
+  const { user } = useSessionUser();
+  const isStaff = user?.role === "staff";
+  // Payroll & compensation is a Growth-plan feature (see BUSINESS_PLANS). Below Growth the tab,
+  // the monthly-payroll figure and the salary field are hidden. This is UI gating; the numbers
+  // still live on team_members, so it's a feature toggle, not a security boundary.
+  const isGrowth = planMeetsMinimum(user?.plan, "GROWTH");
   const _list = useServerFn(listTeamMembers);
   const _create = useServerFn(createTeamMember);
   const _update = useServerFn(updateTeamMember);
@@ -54,6 +72,8 @@ export function TeamPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState(false);
+  const [staffCreds, setStaffCreds] = useState<{ email: string; password: string } | null>(null);
+  const [accessMember, setAccessMember] = useState<Member | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -97,7 +117,14 @@ export function TeamPage() {
   };
 
   const removeMember = async (id: string) => {
-    if (!confirm("Remove this team member?")) return;
+    if (
+      !(await confirm({
+        title: "Remove this team member?",
+        confirmLabel: "Remove",
+        destructive: true,
+      }))
+    )
+      return;
     await _delete({ data: { id } });
     setMembers((prev) => prev.filter((m) => m.id !== id));
   };
@@ -114,7 +141,7 @@ export function TeamPage() {
           <h1 className="text-4xl font-semibold tracking-tight">Team</h1>
           <p className="mt-2 text-sm text-white/50">
             {members.length} {members.length === 1 ? "member" : "members"} · {presentCount} present
-            today · {rupee(monthlyPayroll)} monthly payroll
+            today{isGrowth ? ` · ${rupee(monthlyPayroll)} monthly payroll` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -138,7 +165,10 @@ export function TeamPage() {
       </div>
 
       <div className="mb-6 flex gap-1 rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-1 text-xs">
-        {(["staff", "attendance", "payroll"] as const).map((t) => (
+        {(isGrowth
+          ? (["staff", "attendance", "payroll"] as const)
+          : (["staff", "attendance"] as const)
+        ).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -197,6 +227,23 @@ export function TeamPage() {
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${present ? "bg-emerald-400" : "bg-white/20"}`}
                       />
+                      {(s as any).access_role && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                            (s as any).access_role === "manager"
+                              ? "bg-indigo-500/15 text-indigo-300"
+                              : (s as any).access_role === "hr"
+                                ? "bg-teal-500/15 text-teal-300"
+                                : "bg-white/10 text-white/50"
+                          }`}
+                        >
+                          {(s as any).access_role === "manager"
+                            ? "Manager"
+                            : (s as any).access_role === "hr"
+                              ? "HR"
+                              : "Custom"}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-white/50">{s.role}</div>
                     {s.city && (
@@ -230,12 +277,25 @@ export function TeamPage() {
                     <TrendingUp className="mb-0.5 mr-1 inline h-3 w-3" />
                     {s.jobs_count} weddings
                   </span>
-                  <button
-                    onClick={() => removeMember(s.id)}
-                    className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                  {!isStaff && (
+                    <div className="flex items-center gap-1.5">
+                      {(s as any).user_id && (
+                        <button
+                          onClick={() => setAccessMember(s)}
+                          title="Manage module access"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-white/30 hover:text-white"
+                        >
+                          <KeyRound className="h-3 w-3" /> Access
+                        </button>
+                      )}
+                      <button
+                        onClick={() => removeMember(s.id)}
+                        className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </motion.div>
             );
@@ -334,7 +394,7 @@ export function TeamPage() {
         </div>
       )}
 
-      {!loading && members.length > 0 && tab === "payroll" && (
+      {!loading && members.length > 0 && tab === "payroll" && isGrowth && (
         <div className="overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
             <div>
@@ -387,11 +447,78 @@ export function TeamPage() {
 
       {modal && (
         <InviteModal
+          showSalary={isGrowth}
           onClose={() => setModal(false)}
           onCreate={async (payload) => {
-            const row = await _create({ data: payload });
-            setMembers((prev) => [row, ...prev]);
-            setModal(false);
+            try {
+              const res = await _create({ data: payload });
+              setMembers((prev) => [res.member as Member, ...prev]);
+              setModal(false);
+              if (res.login?.tempPassword) {
+                setStaffCreds({ email: res.login.email, password: res.login.tempPassword });
+              } else if (res.login?.existing) {
+                toast.success(
+                  `${payload.full_name} was linked to their existing account — they can sign in with their current password.`,
+                );
+              } else {
+                toast.success("Team member added");
+              }
+            } catch (err: any) {
+              toast.error(err?.message || "Could not add team member");
+            }
+          }}
+        />
+      )}
+
+      {staffCreds && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+            <h3 className="text-lg font-semibold">Staff login created</h3>
+            <p className="mt-1 text-xs text-white/50">
+              Share these credentials with your team member. This password is shown only once — copy
+              it now. They can change it after signing in.
+            </p>
+            <div className="mt-4 space-y-2">
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                <div className="text-[10px] uppercase tracking-widest text-white/40">Email</div>
+                <div className="font-mono text-sm text-white/90">{staffCreds.email}</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                <div className="text-[10px] uppercase tracking-widest text-white/40">
+                  Temporary password
+                </div>
+                <div className="font-mono text-sm text-white/90">{staffCreds.password}</div>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `Email: ${staffCreds.email}\nPassword: ${staffCreds.password}`,
+                  );
+                  toast.success("Credentials copied");
+                }}
+                className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
+              >
+                Copy
+              </button>
+              <button
+                onClick={() => setStaffCreds(null)}
+                className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {accessMember && (
+        <StaffAccessModal
+          member={accessMember}
+          onClose={() => {
+            setAccessMember(null);
+            refresh();
           }}
         />
       )}
@@ -399,9 +526,136 @@ export function TeamPage() {
   );
 }
 
+function StaffAccessModal({ member, onClose }: { member: Member; onClose: () => void }) {
+  const getAccessFn = useServerFn(getStaffAccess);
+  const setAccessFn = useServerFn(setStaffModuleAccess);
+  const applyPresetFn = useServerFn(applyStaffPreset);
+  const [disabled, setDisabled] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [savingCode, setSavingCode] = useState<string | null>(null);
+  const [applyingPreset, setApplyingPreset] = useState<string | null>(null);
+
+  const applyPreset = async (preset: "manager" | "hr") => {
+    setApplyingPreset(preset);
+    try {
+      const r = await applyPresetFn({ data: { teamMemberId: member.id, preset } });
+      setDisabled(new Set(r.disabled ?? []));
+      toast.success(`Applied ${STAFF_ROLE_PRESETS[preset].label} access`);
+    } catch (e: any) {
+      toast.error(e?.message || "Could not apply preset");
+    } finally {
+      setApplyingPreset(null);
+    }
+  };
+
+  useEffect(() => {
+    getAccessFn({ data: { teamMemberId: member.id } })
+      .then((r) => setDisabled(new Set(r.disabled ?? [])))
+      .catch((e: any) => toast.error(e?.message || "Failed to load access"))
+      .finally(() => setLoading(false));
+  }, [getAccessFn, member.id]);
+
+  const toggle = async (code: string, enabled: boolean) => {
+    setSavingCode(code);
+    // Optimistic: reflect immediately, roll back on error.
+    setDisabled((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+    try {
+      const r = await setAccessFn({ data: { teamMemberId: member.id, module: code, enabled } });
+      setDisabled(new Set(r.disabled ?? []));
+    } catch (e: any) {
+      toast.error(e?.message || "Could not update access");
+      setDisabled((prev) => {
+        const next = new Set(prev);
+        if (enabled) next.add(code);
+        else next.delete(code);
+        return next;
+      });
+    } finally {
+      setSavingCode(null);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+        <div className="mb-1 flex items-center justify-between">
+          <h3 className="text-lg font-semibold">Module access</h3>
+          <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mb-4 text-xs text-white/50">
+          Choose what <span className="text-white/80">{member.full_name}</span> can open. Dashboard
+          and Settings are always available.
+        </p>
+        {loading ? (
+          <div className="flex items-center justify-center py-10 text-white/40">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-widest text-white/40">
+                Quick presets
+              </span>
+              {(["manager", "hr"] as const).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => applyPreset(p)}
+                  disabled={applyingPreset !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2.5 py-1 text-[11px] text-white/80 hover:border-white/30 hover:text-white disabled:opacity-50"
+                >
+                  {applyingPreset === p && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {STAFF_ROLE_PRESETS[p].label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              {STAFF_TOGGLEABLE_MODULES.map((m) => {
+                const on = !disabled.has(m.code);
+                return (
+                  <label
+                    key={m.code}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--op-line-strong)] bg-white/[0.02] px-3 py-2.5"
+                  >
+                    <span className="text-[13px] text-white/80">{m.label}</span>
+                    <button
+                      onClick={() => toggle(m.code, !on)}
+                      disabled={savingCode === m.code}
+                      className={`relative h-5 w-9 rounded-full transition ${on ? "bg-[var(--op-brand)]" : "bg-white/10"} disabled:opacity-50`}
+                    >
+                      <span
+                        className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? "left-4.5" : "left-0.5"}`}
+                      />
+                    </button>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <div className="mt-5 flex justify-end">
+          <button
+            onClick={onClose}
+            className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-white/90"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function InviteModal({
   onClose,
   onCreate,
+  showSalary,
 }: {
   onClose: () => void;
   onCreate: (p: {
@@ -413,6 +667,7 @@ function InviteModal({
     base_salary?: number;
     tint: string;
   }) => Promise<void>;
+  showSalary: boolean;
 }) {
   const [full_name, setName] = useState("");
   const [role, setRole] = useState("Lead Photographer");
@@ -496,14 +751,16 @@ function InviteModal({
               />
             </Field>
           </div>
-          <Field label="Base salary (₹ / month)">
-            <input
-              value={base}
-              onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ""))}
-              className={inputCls}
-              placeholder="0"
-            />
-          </Field>
+          {showSalary && (
+            <Field label="Base salary (₹ / month)">
+              <input
+                value={base}
+                onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ""))}
+                className={inputCls}
+                placeholder="0"
+              />
+            </Field>
+          )}
           <Field label="Accent">
             <div className="flex flex-wrap gap-2">
               {TINTS.map((t) => (

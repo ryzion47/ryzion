@@ -1,8 +1,9 @@
 import { createFileRoute, useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getClientProjectDetails, toggleClientPhotoStar } from "@/lib/projects.functions";
+import { computePaymentBreakdown } from "@/lib/gst";
 import {
   Heart,
   Calendar,
@@ -13,6 +14,9 @@ import {
   ArrowLeft,
   FileText,
   Clock,
+  X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -82,9 +86,16 @@ function ClientProjectPortalPage() {
     try {
       await toggleStarFn({ data: { assetId: asset.id, starred: updatedStarred, projectId, pin } });
     } catch (err: any) {
+      // Roll the optimistic change back so the star reflects the true server state.
+      setAssets((prev) =>
+        prev.map((a) => (a.id === asset.id ? { ...a, starred: asset.starred } : a)),
+      );
       toast.error("Failed to update selection: " + err.message);
     }
   };
+
+  // Lightbox — full-image viewer with next/prev over the photos in the open folder.
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,6 +113,26 @@ function ClientProjectPortalPage() {
     : null;
 
   const filteredAssets = assets.filter((a) => a.album_id === activeAlbum?.id);
+  const lightboxAsset = lightboxIndex === null ? null : (filteredAssets[lightboxIndex] ?? null);
+  const showNext = () =>
+    setLightboxIndex((i) => (i === null ? i : (i + 1) % filteredAssets.length));
+  const showPrev = () =>
+    setLightboxIndex((i) =>
+      i === null ? i : (i - 1 + filteredAssets.length) % filteredAssets.length,
+    );
+
+  // Keyboard nav while the lightbox is open: ← → to move, Esc to close.
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxIndex(null);
+      else if (e.key === "ArrowRight") showNext();
+      else if (e.key === "ArrowLeft") showPrev();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lightboxIndex, filteredAssets.length]);
 
   if (!unlocked) {
     return (
@@ -151,19 +182,20 @@ function ClientProjectPortalPage() {
     );
   }
 
-  // Calculations for Payments
-  const calcInclTax = () => {
-    const total = notesData.payments.total_amount;
-    const tax = total * (notesData.payments.tax_pct / 100);
-    return total + tax;
-  };
+  // Payments — computed through the shared breakdown so the client sees the SAME numbers the
+  // studio Payments tab shows (respecting gst_type: none / inclusive / exclusive), instead of
+  // the old hard-coded 18%.
+  const payBreakdown = computePaymentBreakdown(
+    notesData.payments.total_amount,
+    notesData.payments.tax_pct ?? 18,
+    notesData.payments.gst_type ?? notesData.gst_type,
+  );
 
   const calcBalance = () => {
-    const totalWithTax = calcInclTax();
     const received = notesData.payments.splits
       .filter((s: any) => s.status === "Received")
       .reduce((acc: number, s: any) => acc + s.amount, 0);
-    return totalWithTax - received;
+    return payBreakdown.totalWithTax - received;
   };
 
   return (
@@ -286,16 +318,17 @@ function ClientProjectPortalPage() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                      {filteredAssets.map((asset) => (
+                      {filteredAssets.map((asset, idx) => (
                         <div
                           key={asset.id}
-                          className="group relative aspect-square overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
+                          className="group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
+                          onClick={() => setLightboxIndex(idx)}
                         >
                           {asset.url ? (
                             <img
                               src={asset.url}
                               alt={asset.original_name}
-                              className="h-full w-full object-cover"
+                              className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-white/20">
@@ -303,26 +336,26 @@ function ClientProjectPortalPage() {
                             </div>
                           )}
 
-                          {/* Quick Select Overlay */}
-                          <div className="absolute inset-0 bg-black/35 opacity-0 transition-opacity group-hover:opacity-100 flex items-start p-3">
-                            <button
-                              onClick={() => handleStarToggle(asset)}
-                              className="rounded-lg bg-neutral-900/80 p-2 text-white hover:bg-neutral-800"
-                            >
-                              <Star
-                                className={`h-4 w-4 ${
-                                  asset.starred ? "fill-amber-400 text-amber-400" : "text-white"
-                                }`}
-                              />
-                            </button>
-                          </div>
-
-                          {/* Star Badge if already selected */}
-                          {asset.starred && (
-                            <div className="absolute top-3 left-3 rounded-lg bg-neutral-950/80 p-1.5 text-amber-400 shadow-md">
-                              <Star className="h-3.5 w-3.5 fill-amber-400" />
-                            </div>
-                          )}
+                          {/* Select toggle — always visible (previously a hover overlay sat
+                              under a separate badge at the same corner, so clicking to DESELECT
+                              hit the badge and did nothing). One button now, stops propagation
+                              so tapping the star selects without opening the lightbox. */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleStarToggle(asset);
+                            }}
+                            title={asset.starred ? "Deselect this photo" : "Select for your album"}
+                            className={`absolute top-3 left-3 rounded-lg p-1.5 shadow-md transition ${
+                              asset.starred
+                                ? "bg-amber-400/20 text-amber-400"
+                                : "bg-neutral-900/80 text-white hover:bg-neutral-800"
+                            }`}
+                          >
+                            <Star
+                              className={`h-4 w-4 ${asset.starred ? "fill-amber-400 text-amber-400" : ""}`}
+                            />
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -402,15 +435,19 @@ function ClientProjectPortalPage() {
                   </span>
                 </div>
                 <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                  <span className="block text-xs text-white/40">Tax (18%)</span>
+                  <span className="block text-xs text-white/40">
+                    {payBreakdown.gstType === "none"
+                      ? "Tax (No GST)"
+                      : `Tax (${payBreakdown.taxPct}%${payBreakdown.gstType === "inclusive" ? " incl." : ""})`}
+                  </span>
                   <span className="font-bold text-lg">
-                    ₹{Number(notesData.payments.total_amount * 0.18).toLocaleString("en-IN")}
+                    ₹{Number(payBreakdown.taxAmount).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
                   <span className="block text-xs text-white/40">Total Incl. Tax</span>
                   <span className="font-bold text-lg">
-                    ₹{Number(calcInclTax()).toLocaleString("en-IN")}
+                    ₹{Number(payBreakdown.totalWithTax).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
@@ -459,6 +496,87 @@ function ClientProjectPortalPage() {
           )}
         </div>
       </div>
+
+      {/* Lightbox — full image with prev/next and keyboard nav. The client can also
+          select/deselect from here. Clicking the backdrop closes it. */}
+      {lightboxAsset && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <button
+            onClick={() => setLightboxIndex(null)}
+            title="Close (Esc)"
+            className="absolute right-5 top-5 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+
+          {filteredAssets.length > 1 && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                showPrev();
+              }}
+              title="Previous (←)"
+              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-3 text-white hover:bg-white/20 md:left-6"
+            >
+              <ChevronLeft className="h-6 w-6" />
+            </button>
+          )}
+
+          <div className="flex max-h-[90vh] max-w-[92vw] flex-col items-center gap-4">
+            {lightboxAsset.url ? (
+              <img
+                src={lightboxAsset.url}
+                alt={lightboxAsset.original_name}
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[80vh] max-w-[92vw] rounded-xl object-contain shadow-2xl"
+              />
+            ) : (
+              <div
+                className="flex h-64 w-64 items-center justify-center rounded-xl bg-white/5 text-white/30"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <ImageIcon className="h-10 w-10" />
+              </div>
+            )}
+            <div
+              className="flex items-center gap-4 text-sm text-white/70"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="max-w-[50vw] truncate">{lightboxAsset.original_name}</span>
+              <span className="text-white/30">
+                {(lightboxIndex ?? 0) + 1} / {filteredAssets.length}
+              </span>
+              <button
+                onClick={() => handleStarToggle(lightboxAsset)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  lightboxAsset.starred
+                    ? "bg-amber-400/20 text-amber-400"
+                    : "bg-white/10 text-white hover:bg-white/20"
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${lightboxAsset.starred ? "fill-amber-400" : ""}`} />
+                {lightboxAsset.starred ? "Selected" : "Select"}
+              </button>
+            </div>
+          </div>
+
+          {filteredAssets.length > 1 && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                showNext();
+              }}
+              title="Next (→)"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-3 text-white hover:bg-white/20 md:right-6"
+            >
+              <ChevronRight className="h-6 w-6" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

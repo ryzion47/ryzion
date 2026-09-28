@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -12,7 +13,9 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportError } from "../lib/error-reporting";
 import { EnvBanner } from "../components/env-banner";
+import { CookieConsentBanner } from "../components/ryzion/cookie-consent-banner";
 import { Toaster } from "../components/ui/sonner";
+import { ConfirmProvider } from "../components/ui/confirm";
 import { getHostname, detectDomainContext } from "../lib/domain";
 import { getRootDomain } from "../lib/env";
 import { getRequestHost } from "../lib/auth.functions";
@@ -85,7 +88,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     let host = "";
     if (typeof window !== "undefined") {
       host = window.location.host;
@@ -94,6 +97,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     }
     return {
       host: host.split(":")[0],
+      // Request path, captured here so head() can build a self-referencing
+      // canonical + og:url. pathname excludes query/hash, which is exactly
+      // what should be canonicalised.
+      path: location.pathname,
     };
   },
   head: (match: any) => {
@@ -111,34 +118,39 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // every unconfigured render. A stale card is not a visible failure, so it
     // would have gone unnoticed. Fall back to the canonical apex instead.
     const ogOrigin = context?.host ? `https://${context.host}` : `https://${getRootDomain()}`;
+    // Self-referencing canonical + og:url from the real request host and path.
+    const canonicalUrl = `${ogOrigin}${context?.path ?? "/"}`;
 
     let title = "Ryzion OS — AI-powered CRM & Event Management Platform";
     let description =
       "Ryzion OS is the AI-powered operating system for the event industry (weddings included) — photography studios, planners, venues, decorators, and caterers.";
 
-    if (context === "app") {
+    // Branch on the detected domain context (previously compared the context
+    // OBJECT to these strings, so it never matched and every surface fell back
+    // to the default marketing title).
+    if (domainContext === "app") {
       title = "CRM Workspace · Ryzion OS";
       description =
         "Access your Ryzion OS CRM workspace to manage leads, invoices, calendars, and clients.";
-    } else if (context === "studio") {
+    } else if (domainContext === "studio") {
       title = "Studio Dashboard · Ryzion OS";
       description =
         "Manage your photography or design studio with Ryzion OS's AI-powered dashboard.";
-    } else if (context === "client") {
+    } else if (domainContext === "client") {
       title = "Client Portal · Ryzion OS";
       description =
         "Access your studio client portal to view galleries, download photos/videos, sign contracts, and pay invoices.";
-    } else if (context === "invitation") {
+    } else if (domainContext === "invitation") {
       title = "Invitation Builder · Ryzion OS";
       description =
         "Design, build, and publish your custom digital event invitations and wedding websites.";
-    } else if (context === "docs") {
+    } else if (domainContext === "docs") {
       title = "Documentation · Ryzion OS";
       description = "Read guide docs and developer API references for Ryzion OS.";
-    } else if (context === "status") {
+    } else if (domainContext === "status") {
       title = "System Status · Ryzion OS";
       description = "Check real-time uptime status and system response statistics for Ryzion OS.";
-    } else if (context === "event") {
+    } else if (domainContext === "event") {
       title = "Event Portal · Ryzion OS";
       description =
         "View custom event websites, RSVP details, guest directories, and seating layouts.";
@@ -154,6 +166,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
+        { property: "og:url", content: canonicalUrl },
         { property: "og:site_name", content: "Ryzion OS" },
         { property: "og:image", content: `${ogOrigin}/og.png` },
         { property: "og:image:width", content: "1200" },
@@ -166,10 +179,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         // summary_large_image was already declared but had no image to show, so
         // every share rendered as a bare link.
         { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
         { name: "twitter:image", content: `${ogOrigin}/og.png` },
         { name: "theme-color", content: "#4A5BE0" },
       ],
       links: [
+        { rel: "canonical", href: canonicalUrl },
         { rel: "stylesheet", href: appCss },
         { rel: "icon", href: "/favicon.ico", sizes: "48x48 32x32 16x16" },
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
@@ -190,11 +206,49 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+// Site-wide structured data. Kept to the apex origin so the graph is stable
+// regardless of which host served the request, and deliberately free of any
+// figures we can't stand behind (no invented price or rating).
+function structuredData() {
+  const origin = `https://${getRootDomain()}`;
+  const graph = [
+    {
+      "@type": "Organization",
+      "@id": `${origin}/#organization`,
+      name: "Ryzion OS",
+      url: origin,
+      logo: `${origin}/icon-512.png`,
+      description:
+        "The event business operating system — one platform for wedding planners, photography studios, videographers, decorators, and event agencies.",
+      sameAs: ["https://instagram.com/ryzionos", "https://youtube.com/@ryzionos"],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${origin}/#website`,
+      name: "Ryzion OS",
+      url: origin,
+      publisher: { "@id": `${origin}/#organization` },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Ryzion OS",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: origin,
+      description:
+        "Run your entire event business from one place: clients, proposals, invoices, invites, guest portals, galleries, calendar, and team.",
+      publisher: { "@id": `${origin}/#organization` },
+    },
+  ];
+  return JSON.stringify({ "@context": "https://schema.org", "@graph": graph });
+}
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData() }} />
       </head>
       <body>
         {children}
@@ -209,10 +263,20 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <EnvBanner />
-      <Toaster position="bottom-right" theme="dark" />
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <ConfirmProvider>
+        <EnvBanner />
+        <Toaster position="bottom-right" theme="dark" />
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+        {/* Root-level so the consent gate covers the marketing site, the workspace and
+            every published event site alike — a banner mounted per-layout would miss
+            exactly the public pages that strangers land on. Renders nothing until the
+            client confirms no decision is on file. */}
+        <CookieConsentBanner />
+        {/* Vercel Web Analytics — cookieless, first-party (/_vercel/insights/*), a no-op off
+            production so dev/preview record nothing. Needs no CSP allowance beyond 'self'. */}
+        <Analytics />
+      </ConfirmProvider>
     </QueryClientProvider>
   );
 }

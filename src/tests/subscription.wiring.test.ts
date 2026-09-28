@@ -35,6 +35,12 @@ const ALLOWED = new Set([
   // one action that buys a subscription.
   "createStudioSignupOrder",
   "completeStudioSignup",
+  // Superadmin-only, and deliberately exempt: both are gated by assertSuperAdmin, and
+  // exit-impersonation MUST answer after a trial expires — a superadmin impersonating an
+  // expired tenant would otherwise be trapped inside it with no way out. adminCheckAccess is
+  // the read that decides whether to show the admin panel at all.
+  "adminCheckAccess",
+  "adminExitImpersonation",
 ]);
 
 type Fn = { file: string; name: string; permissive: boolean };

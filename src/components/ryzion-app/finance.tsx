@@ -28,6 +28,14 @@ import {
   type FinanceOverview,
   type Invoice,
 } from "@/lib/finance.functions";
+import { getDocumentStorageSummary } from "@/lib/documents.functions";
+
+const fmtBytes = (n: number) => {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(0)} KB`;
+  return `${n} B`;
+};
 
 const fmtINR = (n: number) => {
   if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)}Cr`;
@@ -49,8 +57,15 @@ export function FinancePage() {
   const createFn = useServerFn(createInvoice);
   const updateFn = useServerFn(updateInvoiceStatus);
   const recordFn = useServerFn(recordPayment);
+  const docStorageFn = useServerFn(getDocumentStorageSummary);
 
   const [data, setData] = useState<FinanceOverview | null>(null);
+  const [docStorage, setDocStorage] = useState<{
+    count: number;
+    bytes: number;
+    quotations: number;
+    invoices: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "sent" | "paid" | "overdue">("all");
   const [showNew, setShowNew] = useState(false);
@@ -64,6 +79,11 @@ export function FinancePage() {
       .finally(() => setLoading(false));
   };
   useEffect(reload, [loadFn]);
+  useEffect(() => {
+    docStorageFn({})
+      .then((r) => setDocStorage(r as any))
+      .catch(() => setDocStorage(null));
+  }, [docStorageFn]);
 
   const invoicesFiltered = useMemo(() => {
     if (!data) return [];
@@ -228,6 +248,25 @@ export function FinancePage() {
         ))}
       </div>
 
+      {docStorage && docStorage.count > 0 && (
+        <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.02] px-5 py-3 text-xs text-white/60">
+          <span className="inline-flex items-center gap-1.5 font-medium text-white/80">
+            <FileText className="h-3.5 w-3.5 text-[#a8bcff]" />
+            Invoices &amp; Quotations in storage
+          </span>
+          <span>
+            <strong className="text-white/90">{docStorage.count}</strong> documents
+          </span>
+          <span>
+            <strong className="text-white/90">{docStorage.invoices}</strong> invoices ·{" "}
+            <strong className="text-white/90">{docStorage.quotations}</strong> quotations
+          </span>
+          <span>
+            <strong className="text-white/90">{fmtBytes(docStorage.bytes)}</strong> used
+          </span>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
@@ -268,7 +307,9 @@ export function FinancePage() {
               </thead>
               <tbody>
                 {invoicesFiltered.map((inv) => {
-                  const total = Number(inv.total_amount || (Number(inv.amount) + Number(inv.tax_amount)));
+                  const total = Number(
+                    inv.total_amount || Number(inv.amount) + Number(inv.tax_amount),
+                  );
                   const paid = Number(inv.paid_amount || 0);
                   const pending = Number(
                     inv.pending_amount !== undefined
@@ -277,7 +318,10 @@ export function FinancePage() {
                   );
 
                   return (
-                    <tr key={inv.id} className="border-t border-white/5 hover:bg-white/[0.03] transition">
+                    <tr
+                      key={inv.id}
+                      className="border-t border-white/5 hover:bg-white/[0.03] transition"
+                    >
                       <td className="px-4 py-3 font-mono text-[11px]">
                         <a
                           href={`/app/finance/invoices/${inv.id}`}
@@ -287,10 +331,7 @@ export function FinancePage() {
                         </a>
                       </td>
                       <td className="px-4 py-3 font-medium text-white/90">
-                        <a
-                          href={`/app/finance/invoices/${inv.id}`}
-                          className="hover:text-white"
-                        >
+                        <a href={`/app/finance/invoices/${inv.id}`} className="hover:text-white">
                           {inv.client_name}
                         </a>
                       </td>

@@ -19,16 +19,53 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
-import { STORAGE_TIERS } from "@/lib/pricing.config";
+import { STORAGE_TIERS, BUSINESS_PLANS } from "@/lib/pricing.config";
+import type { Promotion } from "@/lib/promotion";
 import {
   createStudioSignupOrder,
   completeStudioSignup,
   checkSignupEmailAvailable,
+  previewSignupCode,
 } from "@/lib/auth.functions";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
+import { track } from "@/lib/analytics";
+import { recordConsent } from "@/lib/consent.functions";
+import {
+  ConsentCheckboxes,
+  ConsentFootnote,
+  initialConsentState,
+  requiredConsentsGiven,
+  toDecisions,
+  type ConsentState,
+} from "@/components/ryzion/consent-checkboxes";
+import type { ConsentPurpose } from "@/lib/consent";
+
+/**
+ * Why a code did not apply, in the customer's words. Keyed by the `reason` the server
+ * returns for a KNOWN influencer coupon; anything else (an unknown code, a self-referral,
+ * a typo) falls through to `default`, which deliberately does not distinguish between them
+ * — telling a stranger which codes exist would turn this into a way to go fishing for them.
+ */
+const CODE_REJECTION_TEXT: Record<string, string> = {
+  cap_reached: "This code has been fully claimed — all the spots are taken.",
+  expired: "This code has expired.",
+  not_started: "This code isn't active yet.",
+  inactive: "This code is no longer active.",
+  yearly_only: "This code only applies to yearly billing. Switch to yearly to use it.",
+  rate_limited: "Too many attempts — wait a moment and try again.",
+  default: "We couldn't apply that code. Check it and try again.",
+};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Marketing is a separate, optional tick — never bundled into the account one.
+ * s.6(1) requires consent to be unconditional, and making a trial contingent on
+ * accepting marketing is the textbook example of what that forbids.
+ */
+const SIGNUP_PURPOSES: ConsentPurpose[] = ["account_service", "marketing_email"];
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -52,24 +89,27 @@ export function SignUpPage() {
   // FREE is the default. It used to be STUDIO, so a bare /signup — and every
   // "Start Free" button on the site — dropped the visitor onto a ₹13,482
   // checkout instead of the free trial they were promised.
-  const selectedPlan = search.plan || "FREE";
-  const billingCycle = search.billing || "yearly";
-  const storageTierId = search.storage || "";
-
-  const selectedPlanUpper = selectedPlan.toUpperCase();
-  const plan = (
-    selectedPlanUpper === "CREATOR"
-      ? "CREATOR"
-      : selectedPlanUpper === "STARTER" || selectedPlanUpper === "STANDARD"
-        ? "STARTER"
-        : selectedPlanUpper === "PREMIUM"
-          ? "PREMIUM"
-          : selectedPlanUpper === "STUDIO"
-            ? "STUDIO"
-            : "FREE"
-  ) as "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM";
-  const billing = (billingCycle.toLowerCase() === "monthly" ? "monthly" : "yearly") as
-    "monthly" | "yearly";
+  // The link (?plan=&billing=&storage=) seeds the initial choice, but /signup is
+  // self-contained: the visitor can change plan, billing, storage and business type and
+  // enter a referral/promo code right here. So these are state, seeded once from the URL.
+  const initialPlan = ((): "FREE" | "CREATOR" | "STUDIO" | "STARTER" | "PREMIUM" => {
+    const u = (search.plan || "FREE").toUpperCase();
+    if (u === "CREATOR") return "CREATOR";
+    if (u === "STARTER" || u === "STANDARD") return "STARTER";
+    if (u === "PREMIUM") return "PREMIUM";
+    if (u === "STUDIO") return "STUDIO";
+    return "FREE";
+  })();
+  const [plan, setPlan] = useState(initialPlan);
+  const [billing, setBilling] = useState<"monthly" | "yearly">(
+    (search.billing || "yearly").toLowerCase() === "monthly" ? "monthly" : "yearly",
+  );
+  const [storageTierId, setStorageTierId] = useState(search.storage || "");
+  // Business type folds onboarding into signup, so there is no separate step after. Only the
+  // verticals with a working workspace — the values match SELECTABLE_BUSINESS_TYPES server-side.
+  const [businessType, setBusinessType] = useState<"photography" | "planner" | "videography">(
+    "photography",
+  );
 
   const isFree = plan === "FREE";
   const isOneTime = plan === "STARTER" || plan === "PREMIUM";
@@ -83,6 +123,10 @@ export function SignUpPage() {
   const [studioName, setStudioName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const _recordConsent = useServerFn(recordConsent);
+  const [consent, setConsent] = useState<ConsentState>(() => initialConsentState(SIGNUP_PURPOSES));
+  const consentGiven = requiredConsentsGiven(SIGNUP_PURPOSES, consent);
 
   // Email verification gate. Nothing below the email field can be submitted —
   // no account finished, no rupee charged — until the visitor types back a code
@@ -99,9 +143,53 @@ export function SignUpPage() {
   const normalizedEmail = email.trim().toLowerCase();
   const emailVerified = otpStage === "verified" && verifiedEmail === normalizedEmail;
 
+  // Referral / influencer-coupon code. Prefilled from ?code=, which is what /r/:code
+  // redirects to after counting the click, so a visitor arriving from an influencer's link
+  // never has to type it. What it is WORTH is decided by the server, every time — this
+  // component only displays the answer.
+  const [couponCode, setCouponCode] = useState(search.code ?? "");
+  const [codeChecking, setCodeChecking] = useState(false);
+  const [codeResult, setCodeResult] = useState<{
+    applied: boolean;
+    planPrice: number;
+    discount: number;
+    months: number;
+    kind: string | null;
+    label: string | null;
+    reason: string | null;
+  } | null>(null);
+
   const createOrder = useServerFn(createStudioSignupOrder);
+  const checkCode = useServerFn(previewSignupCode);
   const completeSignup = useServerFn(completeStudioSignup);
   const checkEmailAvailable = useServerFn(checkSignupEmailAvailable);
+  const fetchPricing = useServerFn(getPublicPricingData);
+
+  // The founder offer's live state is the SERVER's call — a countdown that has run out, or an
+  // offer switched off, means standard pricing. The page used to assume the offer was always
+  // live (resolvePromotion defaults offerActive=true), so it quoted the founder price while the
+  // server charged standard — a visitor saw ₹8,982 and was billed ₹10,541. Fetch the real
+  // state (and the DB promotions the server prices from) and compute with THEM, so the quote
+  // always matches the charge. Defaults to "live" before the fetch, matching the server's own
+  // fail-open fallback, so the common (offer-live) case never flickers.
+  const [offerState, setOfferState] = useState<{ live: boolean; promotions: Promotion[] } | null>(
+    null,
+  );
+  useEffect(() => {
+    let alive = true;
+    fetchPricing()
+      .then((res: any) => {
+        if (alive)
+          setOfferState({ live: res?.offerLive !== false, promotions: res?.promotions ?? [] });
+      })
+      .catch(() => {
+        /* keep the fail-open default */
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const navigate = useNavigate();
 
   // Resend cooldown countdown, same 60s budget the phone OTP on /login uses.
@@ -116,7 +204,16 @@ export function SignUpPage() {
   // plan id, so it must not be called on the free path.
   const pricing = isFree
     ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
-    : resolvePromotion(planIdForPromo, isOneTime ? "one-time" : billing);
+    : resolvePromotion(
+        planIdForPromo,
+        isOneTime ? "one-time" : billing,
+        {},
+        // The server's live state and promotions, so the client price == the charged price.
+        offerState?.live ?? true,
+        offerState?.promotions && offerState.promotions.length > 0
+          ? offerState.promotions
+          : undefined,
+      );
 
   // Resolve storage addon price
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
@@ -129,7 +226,10 @@ export function SignUpPage() {
     }
   }
 
-  const amount = pricing.finalPrice + storagePrice;
+  // The plan price the server last quoted for the typed code, else the undiscounted one.
+  // Storage is added on top either way — no code discounts it.
+  const planPayable = codeResult?.applied ? codeResult.planPrice : pricing.finalPrice;
+  const amount = planPayable + storagePrice;
 
   const resolvedPlanName = isFree
     ? "Free Trial"
@@ -228,7 +328,9 @@ export function SignUpPage() {
       // No expiry promised in the copy: how long a code lives is a Supabase
       // project setting, so any number hard-coded here is a lie waiting for
       // someone to change that setting.
-      setOtpNotice(`We sent a verification code to ${normalizedEmail}. Enter it below to continue.`);
+      setOtpNotice(
+        `We sent a verification code to ${normalizedEmail}. Enter it below to continue.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the verification code.");
     } finally {
@@ -303,6 +405,24 @@ export function SignUpPage() {
       return setError("Verify your email address before continuing.");
     }
 
+    if (!requiredConsentsGiven(SIGNUP_PURPOSES, consent)) {
+      return setError("Please agree to the processing needed to create your account.");
+    }
+
+    // Fire before the account work starts. If signup then fails the receipt records
+    // a consent for an account that never existed, which is harmless; the reverse —
+    // an account created with no record of what was agreed — is not.
+    void _recordConsent({
+      data: {
+        collectionPoint: "signup",
+        subjectKind: "user",
+        subjectEmail: email.trim().toLowerCase() || undefined,
+        decisions: toDecisions(SIGNUP_PURPOSES, consent),
+      },
+    }).catch(() => {
+      /* never block a signup on the ledger */
+    });
+
     setLoading(true);
 
     // FREE trial: create the account and stop. No Razorpay, no order.
@@ -331,6 +451,8 @@ export function SignUpPage() {
             last_name: lastName.trim(),
             full_name: `${firstName} ${lastName}`,
             studio_name: studioName.trim(),
+            // Business type collected here so onboarding at /app/welcome is pre-filled.
+            company_type: businessType,
             country: "India",
           },
         });
@@ -343,6 +465,7 @@ export function SignUpPage() {
           window.sessionStorage.setItem("ryzion.pending_signup_studio", studioName.trim());
         }
 
+        track("Signup", { type: "studio_trial" });
         toast.success("Account created. Your 14-day free trial has started.");
         window.location.href = "/app/welcome";
       } catch (err) {
@@ -398,6 +521,7 @@ export function SignUpPage() {
           console.warn("Could not set profile user_type at signup:", profErr.message);
         }
 
+        track("Signup", { type: "invitation" });
         toast.success("Account created successfully! Welcome to Ryzion OS.");
         window.location.href = "/app/welcome";
       } catch (err: any) {
@@ -435,6 +559,8 @@ export function SignUpPage() {
           studioName: studioName.trim(),
           password,
           storage: storageTierId || undefined,
+          businessType,
+          couponCode: couponCode.trim() || undefined,
         },
       });
 
@@ -465,6 +591,10 @@ export function SignUpPage() {
                   studioName: studioName.trim(),
                   password,
                   storage: storageTierId || undefined,
+                  businessType,
+                  // The SAME code the order was created with, so the recorded subscription
+                  // matches the charge and the coupon is redeemed against the right campaign.
+                  couponCode: couponCode.trim() || undefined,
                 },
               },
             });
@@ -475,6 +605,7 @@ export function SignUpPage() {
               password: password,
             });
 
+            track("Signup", { type: "studio_paid" });
             if (signInErr) {
               toast.success("Registration completed! Please sign in.");
               navigate({ to: "/login" });
@@ -506,6 +637,16 @@ export function SignUpPage() {
     }
   }
 
+  // For the paid subscription plans (Creator/Studio), the feature list is sourced from
+  // BUSINESS_PLANS — the same config the public pricing page uses — so signup can never drift
+  // from it or miss a feature. The included storage is prepended (the config keeps it in a
+  // separate storageDesc field, so it was absent from the feature list before), and any extra
+  // storage the visitor picked is shown as its own line.
+  const subPlan =
+    plan === "CREATOR" || plan === "STUDIO"
+      ? BUSINESS_PLANS.find((p) => p.dbKey === plan)
+      : undefined;
+
   // Mirrors the FREE row seeded into subscription_limits by
   // 20260807010000_free_trial_plan.sql. Change both together.
   const features = isFree
@@ -515,44 +656,30 @@ export function SignUpPage() {
         "1 team member",
         "1 client",
         "1 event",
-        "5 GB storage",
+        "5 GB storage included",
         "Upgrade any time to unlock more",
       ]
-    : plan === "STUDIO"
+    : subPlan
       ? [
-          "Up to 10 team seats",
-          "Unlimited clients & events",
-          "Client CRM & Portals",
-          "Wedding Website Builder & RSVPs",
-          "Client Gallery Delivery system",
-          "Universal Planning Calendar",
-          "Staff Roles & Permissions",
-          "Dedicated AI Assistant",
+          `${subPlan.storageDesc.replace(/ Included$/i, "")} storage included`,
+          ...subPlan.features,
+          ...(storageOpt && storagePrice > 0 ? [`+ ${storageOpt.size} extra storage add-on`] : []),
         ]
-      : plan === "CREATOR"
+      : plan === "PREMIUM"
         ? [
-            "Up to 3 team seats",
-            "Up to 100 clients & 25 events",
-            "Standard Client Portals",
-            "Basic Wedding Website templates",
-            "Universal Planning Calendar",
-            "Standard invoicing",
+            "Everything in Starter",
+            "Access to Premium Themes",
+            "Separate Bride & Groom Websites",
+            "Separate Subdomains (bride.ryzion, groom.ryzion)",
+            "Unlimited Website Editing",
+            "Priority Support",
           ]
-        : plan === "PREMIUM"
-          ? [
-              "Everything in Starter",
-              "Access to Premium Themes",
-              "Separate Bride & Groom Websites",
-              "Separate Subdomains (bride.ryzion, groom.ryzion)",
-              "Unlimited Website Editing",
-              "Priority Support",
-            ]
-          : [
-              "1 Event Invitation Website",
-              "Single Invitation Website (Bride OR Groom)",
-              "Basic Theme Preset",
-              "Digital RSVP Collection",
-            ];
+        : [
+            "1 Event Invitation Website",
+            "Single Invitation Website (Bride OR Groom)",
+            "Basic Theme Preset",
+            "Digital RSVP Collection",
+          ];
 
   return (
     <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 relative overflow-hidden flex items-center justify-center">
@@ -589,6 +716,76 @@ export function SignUpPage() {
                 </p>
               </div>
 
+              {/* Plan + billing chooser — /signup is self-contained, so pick it here.
+                  Changing plan or billing clears any code preview, which was priced for the
+                  old selection. One-time event plans have their own flow and no chooser. */}
+              {!isOneTime && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["FREE", "CREATOR", "STUDIO"] as const).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          setPlan(p);
+                          setCodeResult(null);
+                        }}
+                        className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                          plan === p
+                            ? "border-[#4A5BE0] bg-[#4A5BE0]/15 text-white"
+                            : "border-white/10 bg-white/[0.02] text-white/50 hover:border-white/20"
+                        }`}
+                      >
+                        {p === "FREE" ? "Free" : p === "CREATOR" ? "Creator" : "Studio"}
+                      </button>
+                    ))}
+                  </div>
+                  {!isFree && (
+                    <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.02] p-1">
+                      {(["monthly", "yearly"] as const).map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => {
+                            setBilling(b);
+                            setCodeResult(null);
+                          }}
+                          className={`rounded-lg px-3 py-1 text-[11px] font-semibold capitalize transition ${
+                            billing === b
+                              ? "bg-white/[0.12] text-white"
+                              : "text-white/45 hover:text-white/70"
+                          }`}
+                        >
+                          {b === "yearly" ? "Yearly · save 25%" : "Monthly"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Extra storage add-on — a separate purchase, charged in full. Referral and
+                  coupon rewards extend the plan term only and never touch storage. */}
+              {!isFree && !isOneTime && (
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-white/40">
+                    Extra Storage
+                  </label>
+                  <select
+                    value={storageTierId}
+                    onChange={(e) => setStorageTierId(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#141416] px-3 py-2.5 text-sm text-white focus:border-[#4A5BE0] focus:outline-none transition"
+                  >
+                    <option value="">Plan default (no add-on)</option>
+                    {STORAGE_TIERS.filter((t) => t.priceMonthly > 0).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.size} — ₹{t.priceMonthly}/mo
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="border-t border-white/5 pt-6 space-y-4">
                 <div className="flex justify-between items-baseline text-xs text-white/60">
                   <span>Base Plan ({resolvedPlanName}):</span>
@@ -608,6 +805,84 @@ export function SignUpPage() {
                     <span>
                       ₹{storagePrice} /{billing === "yearly" ? "year" : "mo"}
                     </span>
+                  </div>
+                )}
+
+                {/* Referral / influencer code. Paid subscriptions only — a code has nothing
+                    to discount on the free trial, and one-time event plans are not part of
+                    either programme. */}
+                {!isFree && !isOneTime && (
+                  <div className="space-y-2">
+                    <label className="text-[10px] text-white/40 uppercase tracking-wider">
+                      Referral or promo code
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={couponCode}
+                        onChange={(e) => {
+                          setCouponCode(e.target.value.toUpperCase());
+                          setCodeResult(null);
+                        }}
+                        placeholder="RYZ-AK7M2Q"
+                        className="flex-1 min-w-0 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white placeholder:text-white/20 focus:border-purple-500/40 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={!couponCode.trim() || codeChecking}
+                        title="Check what this code is worth"
+                        onClick={async () => {
+                          setCodeChecking(true);
+                          try {
+                            // The server prices it. Whatever comes back is only shown; the
+                            // real discount is applied again when the order is created.
+                            const res = await checkCode({
+                              data: {
+                                plan: plan as "CREATOR" | "STUDIO",
+                                billing,
+                                code: couponCode.trim(),
+                              },
+                            });
+                            setCodeResult(res);
+                          } catch {
+                            setCodeResult({
+                              applied: false,
+                              planPrice: pricing.finalPrice,
+                              discount: 0,
+                              months: 0,
+                              kind: null,
+                              label: null,
+                              reason: null,
+                            });
+                          } finally {
+                            setCodeChecking(false);
+                          }
+                        }}
+                        className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white/70 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {codeChecking ? "Checking…" : "Apply"}
+                      </button>
+                    </div>
+
+                    {codeResult && (
+                      <p
+                        className={`text-[11px] ${codeResult.applied ? "text-emerald-300" : "text-amber-300"}`}
+                      >
+                        {codeResult.applied
+                          ? codeResult.months > 0
+                            ? `Code applied — ${codeResult.months} extra months free on your subscription.`
+                            : `Code applied — ₹${codeResult.discount} off your plan.`
+                          : CODE_REJECTION_TEXT[codeResult.reason ?? "default"] ||
+                            CODE_REJECTION_TEXT.default}
+                      </p>
+                    )}
+
+                    {/* Storage is deliberately excluded from every discount. Saying so here
+                        avoids a customer expecting the total to drop by more than it does. */}
+                    {codeResult?.applied && storageOpt && (
+                      <p className="text-[10px] text-white/30">
+                        Extra storage is charged at full price.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -638,7 +913,13 @@ export function SignUpPage() {
                 </div>
                 {pricing.discountAmount > 0 && (
                   <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 text-xs text-emerald-400 font-semibold flex items-center justify-between">
-                    <span>Founder Discount Applied:</span>
+                    {/* Only the founder campaign is a "Founder Discount"; when the offer is off
+                        the saving is just the standard annual discount, so label it honestly. */}
+                    <span>
+                      {(pricing as { founderStatus?: boolean }).founderStatus
+                        ? "Founder Discount Applied:"
+                        : "Annual Discount Applied:"}
+                    </span>
                     <span>- ₹{pricing.discountAmount}</span>
                   </div>
                 )}
@@ -778,6 +1059,28 @@ export function SignUpPage() {
                       className="w-full rounded-xl border border-white/10 bg-white/[0.02] py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/20 focus:border-[#4A5BE0] focus:outline-none transition"
                     />
                   </div>
+                </div>
+              )}
+
+              {/* Onboarding, folded in: business type at signup, so there is no separate
+                  onboarding step after. Only the verticals with a working workspace. */}
+              {!isOneTime && (
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold uppercase text-white/40">
+                    Business Type
+                  </label>
+                  <select
+                    value={businessType}
+                    onChange={(e) =>
+                      setBusinessType(e.target.value as "photography" | "planner" | "videography")
+                    }
+                    disabled={loading}
+                    className="w-full rounded-xl border border-white/10 bg-[#141416] py-2.5 px-3 text-sm text-white focus:border-[#4A5BE0] focus:outline-none transition"
+                  >
+                    <option value="photography">Photography Studio</option>
+                    <option value="planner">Wedding Planner</option>
+                    <option value="videography">Videography Studio</option>
+                  </select>
                 </div>
               )}
 
@@ -923,10 +1226,26 @@ export function SignUpPage() {
                   verification block above is the primary action, so there is
                   never a moment with nothing to click — and never a moment
                   where an unverified address can start a payment. */}
+              {/* Sits directly above the submit button: the last thing read before
+                  the account is created, and the thing that unlocks it. */}
+              {emailVerified && (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <ConsentCheckboxes
+                    purposes={SIGNUP_PURPOSES}
+                    value={consent}
+                    onChange={setConsent}
+                    tone="dark"
+                    idPrefix="signup"
+                    disabled={loading}
+                  />
+                  <ConsentFootnote tone="dark" />
+                </div>
+              )}
+
               {emailVerified ? (
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !consentGiven}
                   className="w-full rounded-xl bg-[#4A5BE0] hover:bg-[#4669eb] text-white py-3.5 text-xs font-bold shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {loading ? (

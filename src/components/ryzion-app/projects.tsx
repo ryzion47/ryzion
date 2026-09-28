@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -26,6 +26,7 @@ import {
   deleteProject,
   type ProjectRow,
 } from "@/lib/projects.functions";
+import { useConfirm } from "@/components/ui/confirm";
 
 const ACCENTS = [
   "from-rose-400 to-orange-300",
@@ -82,6 +83,8 @@ export function ProjectsPage() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [showNew, setShowNew] = useState(false);
   const qc = useQueryClient();
+  const confirm = useConfirm();
+  const isStaff = useIsStaff();
 
   const listFn = useServerFn(listProjects);
   const createFn = useServerFn(createProject);
@@ -191,9 +194,20 @@ export function ProjectsPage() {
               i={i}
               onProgress={(progress) => updateMut.mutate({ id: p.id, progress })}
               onStatus={(status) => updateMut.mutate({ id: p.id, status })}
-              onDelete={() => {
-                if (confirm(`Delete "${p.name}"?`)) deleteMut.mutate(p.id);
-              }}
+              onDelete={
+                isStaff
+                  ? undefined
+                  : async () => {
+                      if (
+                        await confirm({
+                          title: `Delete "${p.name}"?`,
+                          confirmLabel: "Delete",
+                          destructive: true,
+                        })
+                      )
+                        deleteMut.mutate(p.id);
+                    }
+              }
             />
           ))}
         </div>
@@ -244,14 +258,23 @@ export function ProjectsPage() {
                     </div>
                   </td>
                   <td className="py-4 pr-6 text-right">
-                    <button
-                      onClick={() => {
-                        if (confirm(`Delete "${p.name}"?`)) deleteMut.mutate(p.id);
-                      }}
-                      className="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {!isStaff && (
+                      <button
+                        onClick={async () => {
+                          if (
+                            await confirm({
+                              title: `Delete "${p.name}"?`,
+                              confirmLabel: "Delete",
+                              destructive: true,
+                            })
+                          )
+                            deleteMut.mutate(p.id);
+                        }}
+                        className="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -282,7 +305,8 @@ function ProjectCard({
   i: number;
   onProgress: (v: number) => void;
   onStatus: (v: string) => void;
-  onDelete: () => void;
+  /** Omitted for staff — the delete button is hidden when absent. */
+  onDelete?: () => void;
 }) {
   const days = daysUntil(p.event_date);
 
@@ -316,7 +340,7 @@ function ProjectCard({
             </select>
             <button
               onClick={onDelete}
-              className="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
+              className={`rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white ${onDelete ? "" : "hidden"}`}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

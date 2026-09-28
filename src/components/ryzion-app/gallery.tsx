@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import {
   Upload,
   Star,
@@ -10,6 +10,11 @@ import {
   ImageIcon,
   ArrowLeft,
   FolderPlus,
+  Sparkles,
+  CheckCircle2,
+  Share2,
+  Copy,
+  Check,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,10 +26,13 @@ import {
   listGalleryAssets,
   toggleStar,
   registerUploadedAsset,
-  signAssetUrl,
+  signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
+import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
+import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -45,18 +53,26 @@ const fmtBytes = (b: number) => {
   return `${(b / 1024 ** 3).toFixed(2)} GB`;
 };
 
+// Tiles fetched per page. Small on purpose: the browser has to download AND decode every image,
+// so pulling hundreds of full-res originals at once is what freezes the tab. Load the rest on
+// demand instead.
+const PAGE_SIZE = 40;
+
 export function GalleryPage() {
+  const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const _albums = useServerFn(listAlbums);
   const _createAlbum = useServerFn(createAlbum);
   const _deleteAlbum = useServerFn(deleteAlbum);
   const _assets = useServerFn(listGalleryAssets);
   const _toggleStar = useServerFn(toggleStar);
   const _register = useServerFn(registerUploadedAsset);
-  const _sign = useServerFn(signAssetUrl);
+  const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
   const _requestUploadUrl = useServerFn(requestUploadUrl);
   const _finalizeUpload = useServerFn(finalizeUpload);
   const _processDerivatives = useServerFn(processDerivativesNow);
+  const _triggerFaceIndex = useServerFn(triggerAlbumFaceIndex);
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -64,7 +80,12 @@ export function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [activeAlbum, setActiveAlbum] = useState<Album | null>(null);
   const [modal, setModal] = useState(false);
+  const [shareModal, setShareModal] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [uploading, setUploading] = useState(0);
+  const [indexingAI, setIndexingAI] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refreshAlbums = async () => {
@@ -72,18 +93,50 @@ export function GalleryPage() {
     setAlbums(list);
   };
 
+  // Sign a page of tiles at ~400px in one batched round-trip. `merge` keeps the URLs already
+  // signed for earlier pages (used when paginating) instead of replacing the whole map. Ask the
+  // CDN for a downscaled rendition so a tile pulls tens of KB, not a multi-megabyte original.
+  const signInto = async (list: Asset[], merge: boolean) => {
+    if (list.length === 0) {
+      if (!merge) setUrls({});
+      return;
+    }
+    const items = list.map((a) => ({
+      id: a.id,
+      variant: (a.thumb_status === "ready" ? "thumb" : "original") as "thumb" | "original",
+    }));
+    try {
+      const { urls: signed } = await _signMany({ data: { items, ttl: 900, width: 400 } });
+      setUrls((prev) => (merge ? { ...prev, ...signed } : signed));
+    } catch (err) {
+      console.error("Failed to sign gallery URLs:", err);
+    }
+  };
+
   const refreshAssets = async (albumId: string | null) => {
-    const list = await _assets({ data: { albumId: albumId ?? undefined, limit: 60 } });
+    // Only the first page up front — the grid renders immediately and URLs stream in. The browser
+    // then only has to download/decode a screenful of images instead of the entire album at once.
+    const list = await _assets({
+      data: { albumId: albumId ?? undefined, limit: PAGE_SIZE, offset: 0 },
+    });
     setAssets(list);
-    // sign urls in parallel
-    const entries = await Promise.all(
-      list.slice(0, 60).map(async (a) => {
-        const variant = a.thumb_status === "ready" ? "thumb" : "original";
-        const s = await _sign({ data: { id: a.id, ttl: 900, variant } });
-        return [a.id, s.url ?? ""] as const;
-      }),
-    );
-    setUrls(Object.fromEntries(entries.filter(([, u]) => u)));
+    setHasMore(list.length === PAGE_SIZE);
+    void signInto(list, false);
+  };
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await _assets({
+        data: { albumId: activeAlbum?.id ?? undefined, limit: PAGE_SIZE, offset: assets.length },
+      });
+      setAssets((prev) => [...prev, ...page]);
+      setHasMore(page.length === PAGE_SIZE);
+      void signInto(page, true);
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
   useEffect(() => {
@@ -177,29 +230,40 @@ export function GalleryPage() {
           console.error("Upload error for file:", file.name, err);
           const msg = err?.message || String(err);
           if (msg.includes("NO_STORAGE_PLAN") || msg.includes("0 GB")) {
-            alert(
-              "No Active Storage Plan (0 GB Allocated):\n\nYour studio currently has no storage plan active. Please add a storage plan under Studio -> Storage to upload media.",
+            toast.error(
+              "No active storage plan (0 GB). Add a storage plan under Studio → Storage to upload media.",
             );
             break;
           } else if (msg.includes("QUOTA_EXCEEDED") || msg.includes("quota exceeded")) {
-            alert(
-              `Storage Quota Exceeded:\n\n${msg}\n\nPlease visit Studio -> Storage to upgrade your storage plan.`,
-            );
+            toast.error(`Storage quota exceeded. ${msg} Visit Studio → Storage to upgrade.`);
             break;
           } else {
-            alert(`Upload failed for ${file.name}: ${msg}`);
+            toast.error(`Upload failed for ${file.name}: ${msg}`);
           }
         }
       }
       await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
 
-      // Same reason as the project photos tab: finalizeUpload queues the derivative jobs
-      // but nothing renders them until a worker runs, and the cron is daily on a Hobby
-      // plan. Fire-and-forget — if it fails or the rate limit trips, the jobs simply wait
-      // for the scheduled drain.
-      void _processDerivatives({ data: { limit: 9 } })
-        .then(() => refreshAssets(activeAlbum?.id ?? null))
-        .catch(() => {});
+      // finalizeUpload only *queues* the derivative jobs; until a worker renders them the
+      // grid falls back to full-size originals (thumb_status !== "ready"), and the scheduled
+      // drain can be as sparse as daily on a Hobby plan. So we drain the queue right here in
+      // a bounded loop, refreshing after each pass, until it reports nothing left to claim —
+      // thumbnails (~20 KB) then stream into the grid within seconds of the upload finishing.
+      // Fire-and-forget so the uploader is never blocked; the cron remains the safety net for
+      // whatever a very large burst leaves behind (the loop is capped so it can't run forever).
+      void (async () => {
+        for (let pass = 0; pass < 24; pass++) {
+          let res: Awaited<ReturnType<typeof _processDerivatives>> | undefined;
+          try {
+            res = await _processDerivatives({ data: { limit: 12 } });
+          } catch {
+            break; // transient failure — the scheduled drain will catch these up
+          }
+          await refreshAssets(activeAlbum?.id ?? null);
+          // Stop once the queue is empty or the limiter asks us to back off.
+          if (res?.rateLimited || !res?.claimed) break;
+        }
+      })();
     } finally {
       setUploading(0);
       if (fileRef.current) fileRef.current.value = "";
@@ -212,16 +276,52 @@ export function GalleryPage() {
   };
 
   const onDeleteAsset = async (id: string) => {
-    if (!confirm("Delete this photo?")) return;
+    if (
+      !(await confirm({ title: "Delete this photo?", confirmLabel: "Delete", destructive: true }))
+    )
+      return;
     await _delAsset({ data: { id } });
     setAssets((prev) => prev.filter((a) => a.id !== id));
     await refreshAlbums();
   };
 
   const onDeleteAlbum = async (a: Album) => {
-    if (!confirm(`Delete album "${a.name}"? Photos will remain unfiled.`)) return;
+    if (
+      !(await confirm({
+        title: `Delete album "${a.name}"?`,
+        description: "Photos will remain unfiled.",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     await _deleteAlbum({ data: { id: a.id } });
     setAlbums((prev) => prev.filter((x) => x.id !== a.id));
+  };
+
+  const onAIFaceScan = async () => {
+    if (!activeAlbum) return;
+    if (assets.length === 0) {
+      toast.error("Upload some photos to this album before running AI Face Scan.");
+      return;
+    }
+    setIndexingAI(true);
+    try {
+      const res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id } });
+      toast.success(`✨ ${res.message}`);
+      await refreshAlbums();
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      if (msg.includes("Growth Plan") || msg.includes("exclusively available")) {
+        toast.error(
+          "AI Face Scan is exclusive to the Growth Plan. Upgrade under Studio → Settings → Plan & Billing.",
+        );
+      } else {
+        toast.error(`Face Scan notice: ${msg}`);
+      }
+    } finally {
+      setIndexingAI(false);
+    }
   };
 
   return (
@@ -250,6 +350,36 @@ export function GalleryPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {activeAlbum && (
+            <>
+              <button
+                onClick={() => setShareModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white/90 hover:bg-white/10 transition-colors shadow-sm"
+                title="Get shareable link for event guests to scan selfie and find their photos"
+              >
+                <Share2 className="h-3.5 w-3.5 text-white/70" />
+                Share Guest Link
+              </button>
+              <button
+                onClick={onAIFaceScan}
+                disabled={indexingAI || assets.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/20 hover:border-indigo-500/50 disabled:opacity-60 transition-colors shadow-sm"
+                title="Batch index faces on serverless GPU for instant guest selfie matching"
+              >
+                {indexingAI ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                    Scanning Faces…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                    AI Face Scan
+                  </>
+                )}
+              </button>
+            </>
+          )}
           {!activeAlbum && (
             <button
               onClick={() => setModal(true)}
@@ -359,12 +489,14 @@ export function GalleryPage() {
                         </div>
                       </div>
                     </button>
-                    <button
-                      onClick={() => onDeleteAlbum(a)}
-                      className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                    {!isStaff && (
+                      <button
+                        onClick={() => onDeleteAlbum(a)}
+                        className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
                   </motion.div>
                 ))}
               </div>
@@ -378,7 +510,13 @@ export function GalleryPage() {
                 assets={assets}
                 urls={urls}
                 onStar={onToggleStar}
-                onDelete={onDeleteAsset}
+                onDelete={isStaff ? undefined : onDeleteAsset}
+              />
+              <LoadMore
+                hasMore={hasMore}
+                loading={loadingMore}
+                shown={assets.length}
+                onClick={loadMore}
               />
             </div>
           )}
@@ -403,7 +541,21 @@ export function GalleryPage() {
               </button>
             </div>
           ) : (
-            <AssetGrid assets={assets} urls={urls} onStar={onToggleStar} onDelete={onDeleteAsset} />
+            <>
+              <AssetGrid
+                key={activeAlbum.id}
+                assets={assets}
+                urls={urls}
+                onStar={onToggleStar}
+                onDelete={isStaff ? undefined : onDeleteAsset}
+              />
+              <LoadMore
+                hasMore={hasMore}
+                loading={loadingMore}
+                shown={assets.length}
+                onClick={loadMore}
+              />
+            </>
           )}
         </>
       )}
@@ -418,7 +570,129 @@ export function GalleryPage() {
           }}
         />
       )}
+
+      {shareModal && activeAlbum && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d16] p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
+                  <Share2 className="h-4 w-4" />
+                </div>
+                <h3 className="text-base font-semibold text-white">Guest Face Scan Link</h3>
+              </div>
+              <button
+                onClick={() => setShareModal(false)}
+                className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-white/60 mb-4 leading-relaxed">
+              Share this link with event guests. When guests open this link, they will see the event
+              banner and take a quick selfie to unlock{" "}
+              <strong className="text-white">only their photos</strong>.
+            </p>
+
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 mb-4 flex items-center gap-3">
+              <div
+                className={`w-12 h-12 rounded-xl bg-gradient-to-br ${activeAlbum.cover_tint || "from-rose-300 via-fuchsia-300 to-violet-400"} flex-shrink-0 flex items-center justify-center text-black/80 font-bold text-sm shadow-sm`}
+              >
+                📸
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-sm text-white truncate">{activeAlbum.name}</div>
+                <div className="text-[11px] text-white/40">
+                  {assets.length} photos in this folder
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] uppercase tracking-wider text-white/40 font-mono">
+                Public Guest URL (No Login Required)
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  value={`${typeof window !== "undefined" ? window.location.origin : ""}/events/gallery/${activeAlbum.id}`}
+                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs text-white/90 font-mono select-all focus:outline-none focus:border-indigo-500"
+                />
+                <button
+                  onClick={() => {
+                    const url = `${window.location.origin}/events/gallery/${activeAlbum.id}`;
+                    navigator.clipboard.writeText(url);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-white/90 transition-all flex-shrink-0 cursor-pointer"
+                >
+                  {copiedLink ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedLink ? "Copied!" : "Copy Link"}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <a
+                href={`/events/gallery/${activeAlbum.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white hover:bg-white/10 cursor-pointer"
+              >
+                Open in New Tab
+              </a>
+              <button
+                onClick={() => setShareModal(false)}
+                className="rounded-xl bg-white/10 hover:bg-white/15 px-4 py-2 text-xs font-medium text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
+  );
+}
+
+/** How many tiles to mount initially, and how many more each time the sentinel scrolls in. */
+const GRID_PAGE = 30;
+
+function LoadMore({
+  hasMore,
+  loading,
+  shown,
+  onClick,
+}: {
+  hasMore: boolean;
+  loading: boolean;
+  shown: number;
+  onClick: () => void;
+}) {
+  if (!hasMore) return null;
+  return (
+    <div className="mt-6 flex justify-center">
+      <button
+        onClick={onClick}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-4 py-2 text-xs text-white/70 hover:border-white/20 disabled:opacity-60"
+      >
+        {loading ? (
+          <>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Loading…
+          </>
+        ) : (
+          `Load more · ${shown} shown`
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -431,53 +705,98 @@ function AssetGrid({
   assets: Asset[];
   urls: Record<string, string>;
   onStar: (a: Asset) => void;
-  onDelete: (id: string) => void;
+  /** Omitted for staff, who can't delete — the button is hidden when this is absent. */
+  onDelete?: (id: string) => void;
 }) {
+  // Only mount a window of tiles at a time. A wedding album is hundreds of photos; rendering
+  // them all at once mounts hundreds of <img> nodes whose in-viewport members all fetch and
+  // decode together, which is what stalls the tab. `loading="lazy"` defers off-screen *loads*
+  // but the nodes still exist; not mounting them at all is the stronger guard and keeps a
+  // 2,000-photo album as light as a 30-photo one until the reader actually scrolls. The parent
+  // remounts this component per album (via `key`), so the window resets on album change without
+  // resetting on the content-preserving refreshes the post-upload drain loop triggers.
+  const [visible, setVisible] = useState(GRID_PAGE);
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisible((v) => Math.min(v + GRID_PAGE, assets.length));
+        }
+      },
+      // Grow a screenful early so tiles are already loading by the time they scroll into view.
+      { rootMargin: "800px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [assets.length]);
+
+  const shown = assets.slice(0, visible);
+
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-      {assets.map((a, i) => (
-        <motion.div
-          key={a.id}
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: i * 0.015 }}
-          className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
-        >
-          {urls[a.id] ? (
-            <img
-              src={urls[a.id]}
-              alt={a.original_name ?? ""}
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-white/20">
-              <ImageIcon className="h-5 w-5" />
+    <>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        {shown.map((a, i) => (
+          <motion.div
+            key={a.id}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            // Only stagger the first window; later pages appear on scroll and a per-index delay
+            // there would leave tiles blank for seconds after they're already on screen.
+            transition={{ delay: i < GRID_PAGE ? i * 0.015 : 0 }}
+            className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
+          >
+            {urls[a.id] && !failed[a.id] ? (
+              <img
+                src={urls[a.id]}
+                alt={a.original_name ?? ""}
+                className="h-full w-full object-cover"
+                loading="lazy"
+                decoding="async"
+                // A signed URL can expire or 404 between signing and load; without this the tile
+                // shows a broken-image glyph instead of the neutral placeholder.
+                onError={() => setFailed((f) => ({ ...f, [a.id]: true }))}
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-white/20">
+                <ImageIcon className="h-5 w-5" />
+              </div>
+            )}
+            <button
+              onClick={() => onStar(a)}
+              className="absolute right-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
+              title="Star"
+            >
+              <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
+            </button>
+            {onDelete && (
+              <button
+                onClick={() => onDelete(a.id)}
+                className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
+                title="Delete"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
+              <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
+              <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
+                {fmtBytes(Number(a.bytes || 0))}
+              </span>
             </div>
-          )}
-          <button
-            onClick={() => onStar(a)}
-            className="absolute right-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
-            title="Star"
-          >
-            <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
-          </button>
-          <button
-            onClick={() => onDelete(a.id)}
-            className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
-            title="Delete"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
-            <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
-            <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
-              {fmtBytes(Number(a.bytes || 0))}
-            </span>
-          </div>
-        </motion.div>
-      ))}
-    </div>
+          </motion.div>
+        ))}
+      </div>
+      {visible < assets.length && (
+        <div ref={sentinelRef} className="flex items-center justify-center py-8 text-white/30">
+          <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      )}
+    </>
   );
 }
 

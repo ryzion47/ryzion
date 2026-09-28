@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { computePaymentBreakdown } from "@/lib/gst";
 import {
   DEFAULT_GST_RATE,
   computeGstAmount,
@@ -73,5 +74,49 @@ describe("proposal GST", () => {
     expect(deriveGstRate(100000, 0)).toBe(0);
     // And a zero-amount invoice must not divide by zero.
     expect(deriveGstRate(0, 0)).toBe(0);
+  });
+});
+
+describe("computePaymentBreakdown — studio and client portal share this", () => {
+  it("charges no tax when gst_type is none, whatever the rate field holds", () => {
+    // The exact bug: studio set No GST but the client portal hard-coded 18% and showed a
+    // phantom ₹18,000 on a ₹1,00,000 project.
+    const b = computePaymentBreakdown(100000, 18, "none");
+    expect(b).toEqual({
+      baseAmount: 100000,
+      taxAmount: 0,
+      totalWithTax: 100000,
+      taxPct: 0,
+      gstType: "none",
+    });
+  });
+
+  it("also treats rate 0 as no tax", () => {
+    const b = computePaymentBreakdown(100000, 0, "exclusive");
+    expect(b.taxAmount).toBe(0);
+    expect(b.totalWithTax).toBe(100000);
+    expect(b.gstType).toBe("none");
+  });
+
+  it("adds tax on top when exclusive", () => {
+    const b = computePaymentBreakdown(100000, 18, "exclusive");
+    expect(b.baseAmount).toBe(100000);
+    expect(b.taxAmount).toBe(18000);
+    expect(b.totalWithTax).toBe(118000);
+    expect(b.taxPct).toBe(18);
+  });
+
+  it("backs the base out of the total when inclusive", () => {
+    const b = computePaymentBreakdown(118000, 18, "inclusive");
+    expect(b.baseAmount).toBe(100000);
+    expect(b.taxAmount).toBe(18000);
+    expect(b.totalWithTax).toBe(118000);
+  });
+
+  it("defaults an unknown gst_type to exclusive and survives junk input", () => {
+    expect(computePaymentBreakdown(1000, 10, undefined).gstType).toBe("exclusive");
+    const bad = computePaymentBreakdown(Number.NaN, Number.NaN, "exclusive");
+    expect(Number.isFinite(bad.totalWithTax)).toBe(true);
+    expect(bad.totalWithTax).toBe(0);
   });
 });

@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as Public_slugRouteImport } from './routes/$public_slug'
 import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DataRequestRouteImport } from './routes/data-request'
 import { Route as DpaRouteImport } from './routes/dpa'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as InvitationsRouteImport } from './routes/invitations'
@@ -20,9 +22,11 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RefundsRouteImport } from './routes/refunds'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
@@ -41,6 +45,7 @@ import { Route as AppGuestRouteImport } from './routes/app.guest'
 import { Route as AppInvitesRouteImport } from './routes/app.invites'
 import { Route as AppMarketplaceRouteImport } from './routes/app.marketplace'
 import { Route as AppOnboardingRouteImport } from './routes/app.onboarding'
+import { Route as AppPortfolioRouteImport } from './routes/app.portfolio'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
 import { Route as AppProposalsRouteImport } from './routes/app.proposals'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
@@ -51,6 +56,7 @@ import { Route as AppVendorRouteImport } from './routes/app.vendor'
 import { Route as AppWelcomeRouteImport } from './routes/app.welcome'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ClientProjectIdRouteImport } from './routes/client.$projectId'
+import { Route as EventsGalleryRouteImport } from './routes/events.gallery'
 import { Route as InvitationsIndexRouteImport } from './routes/invitations.index'
 import { Route as InvitationsBillingRouteImport } from './routes/invitations.billing'
 import { Route as InvitationsBuilderRouteImport } from './routes/invitations.builder'
@@ -60,6 +66,8 @@ import { Route as InvitationsProfileRouteImport } from './routes/invitations.pro
 import { Route as InvitationsPublishRouteImport } from './routes/invitations.publish'
 import { Route as InvitationsRsvpRouteImport } from './routes/invitations.rsvp'
 import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.templates'
+import { Route as PSlugRouteImport } from './routes/p.$slug'
+import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
@@ -70,6 +78,7 @@ import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/s
 import { Route as AppFinanceIndexRouteImport } from './routes/app.finance.index'
 import { Route as AppProjectsIndexRouteImport } from './routes/app.projects.index'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/app.projects.$projectId'
+import { Route as EventsGalleryAlbumIdRouteImport } from './routes/events.gallery.$albumId'
 import { Route as ApiPublicWebhooksRazorpayRouteImport } from './routes/api/public/webhooks.razorpay'
 import { Route as AppFinanceInvoicesInvoiceIdRouteImport } from './routes/app.finance.invoices.$invoiceId'
 
@@ -91,6 +100,16 @@ const AcceptInviteRoute = AcceptInviteRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataRequestRoute = DataRequestRouteImport.update({
+  id: '/data-request',
+  path: '/data-request',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DpaRoute = DpaRouteImport.update({
@@ -128,6 +147,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RefundsRoute = RefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -141,6 +165,11 @@ const SecurityRoute = SecurityRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StatusRoute = StatusRouteImport.update({
@@ -233,6 +262,11 @@ const AppOnboardingRoute = AppOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPortfolioRoute = AppPortfolioRouteImport.update({
+  id: '/portfolio',
+  path: '/portfolio',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProjectsRoute = AppProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
@@ -283,6 +317,11 @@ const ClientProjectIdRoute = ClientProjectIdRouteImport.update({
   path: '/client/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventsGalleryRoute = EventsGalleryRouteImport.update({
+  id: '/events/gallery',
+  path: '/events/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InvitationsIndexRoute = InvitationsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -327,6 +366,16 @@ const InvitationsTemplatesRoute = InvitationsTemplatesRouteImport.update({
   id: '/templates',
   path: '/templates',
   getParentRoute: () => InvitationsRoute,
+} as any)
+const PSlugRoute = PSlugRouteImport.update({
+  id: '/p/$slug',
+  path: '/p/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RCodeRoute = RCodeRouteImport.update({
+  id: '/r/$code',
+  path: '/r/$code',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const Studio_slugProposalPublic_tokenRoute =
   Studio_slugProposalPublic_tokenRouteImport.update({
@@ -380,6 +429,11 @@ const AppProjectsProjectIdRoute = AppProjectsProjectIdRouteImport.update({
   path: '/$projectId',
   getParentRoute: () => AppProjectsRoute,
 } as any)
+const EventsGalleryAlbumIdRoute = EventsGalleryAlbumIdRouteImport.update({
+  id: '/$albumId',
+  path: '/$albumId',
+  getParentRoute: () => EventsGalleryRoute,
+} as any)
 const ApiPublicWebhooksRazorpayRoute =
   ApiPublicWebhooksRazorpayRouteImport.update({
     id: '/api/public/webhooks/razorpay',
@@ -398,6 +452,8 @@ export interface FileRoutesByFullPath {
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/app': typeof AppRouteWithChildren
+  '/contact': typeof ContactRoute
+  '/data-request': typeof DataRequestRoute
   '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/invitations': typeof InvitationsRouteWithChildren
@@ -405,9 +461,11 @@ export interface FileRoutesByFullPath {
   '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -425,6 +483,7 @@ export interface FileRoutesByFullPath {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/portfolio': typeof AppPortfolioRoute
   '/app/projects': typeof AppProjectsRouteWithChildren
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
@@ -435,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/app/welcome': typeof AppWelcomeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
+  '/events/gallery': typeof EventsGalleryRouteWithChildren
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -443,6 +503,8 @@ export interface FileRoutesByFullPath {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/p/$slug': typeof PSlugRoute
+  '/r/$code': typeof RCodeRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
@@ -453,6 +515,7 @@ export interface FileRoutesByFullPath {
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
   '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
@@ -462,15 +525,19 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
+  '/contact': typeof ContactRoute
+  '/data-request': typeof DataRequestRoute
   '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -487,6 +554,7 @@ export interface FileRoutesByTo {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/portfolio': typeof AppPortfolioRoute
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/storage': typeof AppStorageRoute
@@ -496,6 +564,7 @@ export interface FileRoutesByTo {
   '/app/welcome': typeof AppWelcomeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
+  '/events/gallery': typeof EventsGalleryRouteWithChildren
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -504,6 +573,8 @@ export interface FileRoutesByTo {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/p/$slug': typeof PSlugRoute
+  '/r/$code': typeof RCodeRoute
   '/app': typeof AppIndexRoute
   '/invitations': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
@@ -514,6 +585,7 @@ export interface FileRoutesByTo {
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
   '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance': typeof AppFinanceIndexRoute
   '/app/projects': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
@@ -525,6 +597,8 @@ export interface FileRoutesById {
   '/$public_slug': typeof Public_slugRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/app': typeof AppRouteWithChildren
+  '/contact': typeof ContactRoute
+  '/data-request': typeof DataRequestRoute
   '/dpa': typeof DpaRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/invitations': typeof InvitationsRouteWithChildren
@@ -532,9 +606,11 @@ export interface FileRoutesById {
   '/logout': typeof LogoutRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refunds': typeof RefundsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/signup': typeof SignupRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -552,6 +628,7 @@ export interface FileRoutesById {
   '/app/invites': typeof AppInvitesRoute
   '/app/marketplace': typeof AppMarketplaceRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/portfolio': typeof AppPortfolioRoute
   '/app/projects': typeof AppProjectsRouteWithChildren
   '/app/proposals': typeof AppProposalsRoute
   '/app/settings': typeof AppSettingsRoute
@@ -562,6 +639,7 @@ export interface FileRoutesById {
   '/app/welcome': typeof AppWelcomeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/client/$projectId': typeof ClientProjectIdRoute
+  '/events/gallery': typeof EventsGalleryRouteWithChildren
   '/invitations/billing': typeof InvitationsBillingRoute
   '/invitations/builder': typeof InvitationsBuilderRoute
   '/invitations/gallery': typeof InvitationsGalleryRoute
@@ -570,6 +648,8 @@ export interface FileRoutesById {
   '/invitations/publish': typeof InvitationsPublishRoute
   '/invitations/rsvp': typeof InvitationsRsvpRoute
   '/invitations/templates': typeof InvitationsTemplatesRoute
+  '/p/$slug': typeof PSlugRoute
+  '/r/$code': typeof RCodeRoute
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
@@ -580,6 +660,7 @@ export interface FileRoutesById {
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
   '/app/projects/$projectId': typeof AppProjectsProjectIdRoute
+  '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
@@ -592,6 +673,8 @@ export interface FileRouteTypes {
     | '/$public_slug'
     | '/accept-invite'
     | '/app'
+    | '/contact'
+    | '/data-request'
     | '/dpa'
     | '/forgot-password'
     | '/invitations'
@@ -599,9 +682,11 @@ export interface FileRouteTypes {
     | '/logout'
     | '/pricing'
     | '/privacy'
+    | '/refunds'
     | '/reset-password'
     | '/security'
     | '/signup'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/verify-email'
@@ -619,6 +704,7 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
+    | '/app/portfolio'
     | '/app/projects'
     | '/app/proposals'
     | '/app/settings'
@@ -629,6 +715,7 @@ export interface FileRouteTypes {
     | '/app/welcome'
     | '/auth/callback'
     | '/client/$projectId'
+    | '/events/gallery'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -637,6 +724,8 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/p/$slug'
+    | '/r/$code'
     | '/app/'
     | '/invitations/'
     | '/$studio_slug/proposal/$public_token'
@@ -647,6 +736,7 @@ export interface FileRouteTypes {
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
     | '/app/projects/$projectId'
+    | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
     | '/api/public/webhooks/razorpay'
@@ -656,15 +746,19 @@ export interface FileRouteTypes {
     | '/'
     | '/$public_slug'
     | '/accept-invite'
+    | '/contact'
+    | '/data-request'
     | '/dpa'
     | '/forgot-password'
     | '/login'
     | '/logout'
     | '/pricing'
     | '/privacy'
+    | '/refunds'
     | '/reset-password'
     | '/security'
     | '/signup'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/verify-email'
@@ -681,6 +775,7 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
+    | '/app/portfolio'
     | '/app/proposals'
     | '/app/settings'
     | '/app/storage'
@@ -690,6 +785,7 @@ export interface FileRouteTypes {
     | '/app/welcome'
     | '/auth/callback'
     | '/client/$projectId'
+    | '/events/gallery'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -698,6 +794,8 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/p/$slug'
+    | '/r/$code'
     | '/app'
     | '/invitations'
     | '/$studio_slug/proposal/$public_token'
@@ -708,6 +806,7 @@ export interface FileRouteTypes {
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
     | '/app/projects/$projectId'
+    | '/events/gallery/$albumId'
     | '/app/finance'
     | '/app/projects'
     | '/api/public/webhooks/razorpay'
@@ -718,6 +817,8 @@ export interface FileRouteTypes {
     | '/$public_slug'
     | '/accept-invite'
     | '/app'
+    | '/contact'
+    | '/data-request'
     | '/dpa'
     | '/forgot-password'
     | '/invitations'
@@ -725,9 +826,11 @@ export interface FileRouteTypes {
     | '/logout'
     | '/pricing'
     | '/privacy'
+    | '/refunds'
     | '/reset-password'
     | '/security'
     | '/signup'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/verify-email'
@@ -745,6 +848,7 @@ export interface FileRouteTypes {
     | '/app/invites'
     | '/app/marketplace'
     | '/app/onboarding'
+    | '/app/portfolio'
     | '/app/projects'
     | '/app/proposals'
     | '/app/settings'
@@ -755,6 +859,7 @@ export interface FileRouteTypes {
     | '/app/welcome'
     | '/auth/callback'
     | '/client/$projectId'
+    | '/events/gallery'
     | '/invitations/billing'
     | '/invitations/builder'
     | '/invitations/gallery'
@@ -763,6 +868,8 @@ export interface FileRouteTypes {
     | '/invitations/publish'
     | '/invitations/rsvp'
     | '/invitations/templates'
+    | '/p/$slug'
+    | '/r/$code'
     | '/app/'
     | '/invitations/'
     | '/$studio_slug/proposal/$public_token'
@@ -773,6 +880,7 @@ export interface FileRouteTypes {
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
     | '/app/projects/$projectId'
+    | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
     | '/api/public/webhooks/razorpay'
@@ -784,6 +892,8 @@ export interface RootRouteChildren {
   Public_slugRoute: typeof Public_slugRoute
   AcceptInviteRoute: typeof AcceptInviteRoute
   AppRoute: typeof AppRouteWithChildren
+  ContactRoute: typeof ContactRoute
+  DataRequestRoute: typeof DataRequestRoute
   DpaRoute: typeof DpaRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   InvitationsRoute: typeof InvitationsRouteWithChildren
@@ -791,15 +901,20 @@ export interface RootRouteChildren {
   LogoutRoute: typeof LogoutRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
+  RefundsRoute: typeof RefundsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SecurityRoute: typeof SecurityRoute
   SignupRoute: typeof SignupRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   VerifyPhoneRoute: typeof VerifyPhoneRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ClientProjectIdRoute: typeof ClientProjectIdRoute
+  EventsGalleryRoute: typeof EventsGalleryRouteWithChildren
+  PSlugRoute: typeof PSlugRoute
+  RCodeRoute: typeof RCodeRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
@@ -838,6 +953,20 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-request': {
+      id: '/data-request'
+      path: '/data-request'
+      fullPath: '/data-request'
+      preLoaderRoute: typeof DataRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dpa': {
@@ -889,6 +1018,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/refunds': {
+      id: '/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof RefundsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -908,6 +1044,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/status': {
@@ -1036,6 +1179,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOnboardingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/portfolio': {
+      id: '/app/portfolio'
+      path: '/portfolio'
+      fullPath: '/app/portfolio'
+      preLoaderRoute: typeof AppPortfolioRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/projects': {
       id: '/app/projects'
       path: '/projects'
@@ -1106,6 +1256,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/events/gallery': {
+      id: '/events/gallery'
+      path: '/events/gallery'
+      fullPath: '/events/gallery'
+      preLoaderRoute: typeof EventsGalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invitations/': {
       id: '/invitations/'
       path: '/'
@@ -1168,6 +1325,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/invitations/templates'
       preLoaderRoute: typeof InvitationsTemplatesRouteImport
       parentRoute: typeof InvitationsRoute
+    }
+    '/p/$slug': {
+      id: '/p/$slug'
+      path: '/p/$slug'
+      fullPath: '/p/$slug'
+      preLoaderRoute: typeof PSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/r/$code': {
+      id: '/r/$code'
+      path: '/r/$code'
+      fullPath: '/r/$code'
+      preLoaderRoute: typeof RCodeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/$studio_slug/proposal/$public_token': {
       id: '/$studio_slug/proposal/$public_token'
@@ -1239,6 +1410,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectIdRouteImport
       parentRoute: typeof AppProjectsRoute
     }
+    '/events/gallery/$albumId': {
+      id: '/events/gallery/$albumId'
+      path: '/$albumId'
+      fullPath: '/events/gallery/$albumId'
+      preLoaderRoute: typeof EventsGalleryAlbumIdRouteImport
+      parentRoute: typeof EventsGalleryRoute
+    }
     '/api/public/webhooks/razorpay': {
       id: '/api/public/webhooks/razorpay'
       path: '/api/public/webhooks/razorpay'
@@ -1298,6 +1476,7 @@ interface AppRouteChildren {
   AppInvitesRoute: typeof AppInvitesRoute
   AppMarketplaceRoute: typeof AppMarketplaceRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
+  AppPortfolioRoute: typeof AppPortfolioRoute
   AppProjectsRoute: typeof AppProjectsRouteWithChildren
   AppProposalsRoute: typeof AppProposalsRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -1323,6 +1502,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppInvitesRoute: AppInvitesRoute,
   AppMarketplaceRoute: AppMarketplaceRoute,
   AppOnboardingRoute: AppOnboardingRoute,
+  AppPortfolioRoute: AppPortfolioRoute,
   AppProjectsRoute: AppProjectsRouteWithChildren,
   AppProposalsRoute: AppProposalsRoute,
   AppSettingsRoute: AppSettingsRoute,
@@ -1364,11 +1544,25 @@ const InvitationsRouteWithChildren = InvitationsRoute._addFileChildren(
   InvitationsRouteChildren,
 )
 
+interface EventsGalleryRouteChildren {
+  EventsGalleryAlbumIdRoute: typeof EventsGalleryAlbumIdRoute
+}
+
+const EventsGalleryRouteChildren: EventsGalleryRouteChildren = {
+  EventsGalleryAlbumIdRoute: EventsGalleryAlbumIdRoute,
+}
+
+const EventsGalleryRouteWithChildren = EventsGalleryRoute._addFileChildren(
+  EventsGalleryRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   Public_slugRoute: Public_slugRoute,
   AcceptInviteRoute: AcceptInviteRoute,
   AppRoute: AppRouteWithChildren,
+  ContactRoute: ContactRoute,
+  DataRequestRoute: DataRequestRoute,
   DpaRoute: DpaRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   InvitationsRoute: InvitationsRouteWithChildren,
@@ -1376,15 +1570,20 @@ const rootRouteChildren: RootRouteChildren = {
   LogoutRoute: LogoutRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
+  RefundsRoute: RefundsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SecurityRoute: SecurityRoute,
   SignupRoute: SignupRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   VerifyPhoneRoute: VerifyPhoneRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ClientProjectIdRoute: ClientProjectIdRoute,
+  EventsGalleryRoute: EventsGalleryRouteWithChildren,
+  PSlugRoute: PSlugRoute,
+  RCodeRoute: RCodeRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,

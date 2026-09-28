@@ -1,0 +1,62 @@
+/**
+ * Per-request CSP nonce, server-only.
+ *
+ * The app's Content-Security-Policy used to allow `script-src 'unsafe-inline'`, which turns any
+ * HTML injection into script execution. To drop it we need a fresh nonce per request that is
+ * both (a) stamped onto every inline script the framework renders and (b) named in the CSP
+ * header for that same response. TanStack Router applies `router.options.ssr.nonce` to all of
+ * its injected scripts/styles; we generate the value here, hand it to the router via an
+ * AsyncLocalStorage the request middleware sets, and build the matching header from the same value.
+ *
+ * AsyncLocalStorage (not a module global) because a Worker isolate can interleave concurrent
+ * requests — a shared global would leak one request's nonce into another's header.
+ *
+ * This module imports `node:async_hooks` and must never reach the browser bundle. `getRouter()`
+ * only calls into it behind an `import.meta.env.SSR` guard so the reference is dead-code-eliminated
+ * from the client build.
+ */
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const nonceStore = new AsyncLocalStorage<string>();
+
+/** Run `fn` (the SSR render) with `nonce` visible to getRouter via {@link getRequestNonce}. */
+export function runWithNonce<T>(nonce: string, fn: () => T): T {
+  return nonceStore.run(nonce, fn);
+}
+
+/** The nonce for the in-flight request, or undefined outside a request scope. */
+export function getRequestNonce(): string | undefined {
+  return nonceStore.getStore();
+}
+
+/** A fresh base64 nonce. 16 random bytes is the CSP-recommended minimum entropy. */
+export function generateNonce(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/**
+ * The full Content-Security-Policy for a document response. Mirrors the policy that used to live
+ * as a static header in vercel.json, with one change: `script-src` no longer carries
+ * `'unsafe-inline'` — inline scripts are trusted only via the per-request nonce. Delivered as a
+ * runtime header so it works identically whether the app is served from Vercel or the Worker,
+ * and so the nonce can differ per request.
+ */
+export function buildCsp(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' blob: https://*.supabase.co https://*.razorpay.com https://static.cloudflareinsights.com https://www.googletagmanager.com`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "img-src 'self' data: blob: https://*.supabase.co https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://*.unsplash.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://openrouter.ai https://static.cloudflareinsights.com https://www.google-analytics.com",
+    "frame-src 'self' https://*.razorpay.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'self'",
+    "upgrade-insecure-requests",
+  ].join("; ");
+}

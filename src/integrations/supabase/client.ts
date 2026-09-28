@@ -10,7 +10,11 @@ function getCookieDomain() {
   const host = window.location.hostname.toLowerCase();
 
   if (host === "localhost" || host === "127.0.0.1" || host.includes("localhost")) {
-    return ".localhost";
+    // Host-only cookie on localhost. A `.localhost` domain attribute is a single-label
+    // domain that browsers reject, so the session cookie was silently dropped and the
+    // login did not survive a full page reload. Returning undefined stores it host-only,
+    // which persists correctly for local development.
+    return undefined;
   }
 
   // Scope the session cookie to whatever domain this environment is configured for, so

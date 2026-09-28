@@ -225,8 +225,13 @@ export const onboardInvitation = createServerFn({ method: "POST" })
         .createHmac("sha256", keySecret)
         .update(data.razorpayOrderId + "|" + data.razorpayPaymentId)
         .digest("hex");
-      if (expectedSignature !== data.razorpaySignature) {
-        throw new Error("Payment signature verification failed");
+      // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
+      {
+        const _exp = Buffer.from(expectedSignature, "utf8");
+        const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
+        if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
+          throw new Error("Payment signature verification failed");
+        }
       }
     }
 
@@ -839,19 +844,35 @@ export const setClientPaymentStatus = createServerFn({ method: "POST" })
     if (!callerProfile?.current_organization_id) {
       throw new Error("Unauthorized: Caller has no organization.");
     }
+    const orgId = callerProfile.current_organization_id;
+
+    // Prove the target client belongs to the caller's organization before any write. The
+    // invitation_accounts update below is keyed only on user_id (that table has no org column),
+    // so without this gate a caller could mark ANY user's invitation as paid by passing their id.
+    const { data: clientLead } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .select("id")
+      .eq("client_user_id", data.clientId)
+      .eq("organization_id", orgId)
+      .maybeSingle();
+
+    if (!clientLead) {
+      throw new Error("Forbidden — this client is not part of your organization.");
+    }
 
     // Update crm_leads linked to this client
     const { error } = await (supabaseAdmin as any)
       .from("crm_leads")
       .update({ is_features_unlocked: data.isPaid })
       .eq("client_user_id", data.clientId)
-      .eq("organization_id", callerProfile.current_organization_id);
+      .eq("organization_id", orgId);
 
     if (error) {
       throw new Error(`Failed to update payment status: ${error.message}`);
     }
 
-    // Also update invitation_accounts payment status to Paid or Pending
+    // Also update invitation_accounts payment status to Paid or Pending. Safe now that the
+    // clientId has been proven to belong to the caller's org above.
     const { error: inviteErr } = await supabaseAdmin
       .from("invitation_accounts")
       .update({ payment_status: data.isPaid ? "paid" : "pending" })
@@ -866,10 +887,13 @@ export const setClientPaymentStatus = createServerFn({ method: "POST" })
 
 export const deleteClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { id: string }) => d)
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
+
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "delete this client");
 
     const { data: profile } = await supabaseAdmin
       .from("profiles")
@@ -880,11 +904,41 @@ export const deleteClient = createServerFn({ method: "POST" })
     if (!profile?.current_organization_id) {
       throw new Error("Unauthorized");
     }
+    const orgId = profile.current_organization_id;
+
+    // Deleting your own account through the client-management path is never intended.
+    if (data.id === userId) {
+      throw new Error("You cannot delete your own account here.");
+    }
+
+    // CRITICAL: the deletes below (user_roles, profiles, auth user) run under the service role
+    // and bypass RLS, so the caller-supplied id MUST first be proven to belong to the caller's
+    // organization. Without this, any owner/admin of any studio could delete ANY account on the
+    // platform by passing its user id — the org filter used to guard only the membership row.
+    const { data: membership } = await supabaseAdmin
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", orgId)
+      .eq("user_id", data.id)
+      .maybeSingle();
+
+    if (!membership) {
+      throw new Error("Forbidden — this user is not a member of your organization.");
+    }
+
+    // Never allow a tenant to delete a superadmin, even one that somehow shares their org.
+    const { data: targetRoles } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.id);
+    if ((targetRoles ?? []).some((r: { role: string }) => r.role === "superadmin")) {
+      throw new Error("Forbidden — this account cannot be deleted.");
+    }
 
     await supabaseAdmin
       .from("organization_members")
       .delete()
-      .eq("organization_id", profile.current_organization_id)
+      .eq("organization_id", orgId)
       .eq("user_id", data.id);
 
     await supabaseAdmin.from("user_roles").delete().eq("user_id", data.id);
@@ -1028,7 +1082,8 @@ export const checkSignupEmailAvailable = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
-    const { enforce, clientIpFromRequest, normalizeEmail } = await import("@/lib/rate-limit.server");
+    const { enforce, clientIpFromRequest, normalizeEmail } =
+      await import("@/lib/rate-limit.server");
 
     const ip = clientIpFromRequest(getRequest());
     const email = normalizeEmail(data.email);
@@ -1058,6 +1113,72 @@ export const checkSignupEmailAvailable = createServerFn({ method: "POST" })
     return { allowed: true, available: !isClaimedProfile(profile) };
   });
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * What a typed signup code is worth, decided entirely on the server.
+ *
+ * One code field, THREE resolvers, tried in order: a promotions-table coupon (resolved by
+ * resolvePromotion before this is called, and passed in as `couponApplied`), then a
+ * superadmin-issued influencer coupon, then a user's referral code. Each applies to the PLAN
+ * price only — extra storage is added by the caller AFTER this returns, at full price, and is
+ * never reduced by any of them.
+ *
+ * This is the QUOTE side. It deliberately does not consume one of an influencer coupon's
+ * limited redemptions: an abandoned checkout must not burn a slot out of "first 100
+ * customers". completeStudioSignup redeems for real, after the payment signature verifies.
+ *
+ * Shared by createStudioSignupOrder (what the customer is charged) and previewSignupCode
+ * (what the form shows them beforehand), so a quoted discount and a charged one cannot drift.
+ */
+async function resolveSignupCode(
+  admin: any,
+  args: {
+    code: string | undefined;
+    billing: string;
+    planPayable: number;
+    couponApplied: boolean;
+    userId: string;
+  },
+) {
+  let planPrice = args.planPayable;
+  let referralMonths = 0;
+  let referralApplied = false;
+
+  const { quoteInfluencerCoupon } = await import("./influencer-coupon.functions");
+  const influencerQuote =
+    args.code && !args.couponApplied
+      ? await quoteInfluencerCoupon(admin, {
+          code: args.code,
+          billing: args.billing,
+          planPayable: args.planPayable,
+        })
+      : null;
+  if (influencerQuote?.applied) {
+    planPrice = influencerQuote.planPrice;
+  }
+
+  // A code that IS an influencer coupon but is exhausted, expired or monthly-only stops
+  // here rather than falling through — it is not somebody's referral code.
+  const isInfluencerCode = !!influencerQuote?.couponId;
+
+  // Referral code — only if the code was neither kind of coupon. A valid one, owned by
+  // someone other than this new user, grants the referee FREE MONTHS on an annual plan
+  // (there is no longer a discount): the referee pays full price and gets extra time. The
+  // months are applied at completion by extending renews_at; planPrice is left untouched.
+  if (args.code && !args.couponApplied && !isInfluencerCode) {
+    const { resolveReferralCode } = await import("./referral.functions");
+    const { isSelfReferral, refereeMonths } = await import("./referral");
+    const ref = await resolveReferralCode(admin, args.code);
+    if (ref && !isSelfReferral(ref.referrerId, args.userId)) {
+      referralMonths = refereeMonths(args.billing); // 2 on annual, 0 on monthly
+      referralApplied = referralMonths > 0;
+    }
+  }
+
+  return { planPrice, referralMonths, referralApplied, influencerQuote };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 const CreateStudioOrderInput = z.object({
   plan: z.enum(["CREATOR", "STUDIO"]),
   billing: z.enum(["monthly", "yearly"]),
@@ -1067,6 +1188,15 @@ const CreateStudioOrderInput = z.object({
   studioName: z.string().min(1),
   password: z.string().min(8),
   storage: z.string().optional(),
+  // Business type, collected in the signup form now that onboarding is folded in. Optional
+  // for backward compatibility — an older client that doesn't send it defaults to photography
+  // at completion. Constrained to the verticals that actually have a working workspace.
+  businessType: z.enum(SELECTABLE_BUSINESS_TYPES).optional(),
+  // Optional referral / promo code. The discount it grants is decided by the server
+  // (resolvePromotion against the promotions table), never by the client — the code is
+  // just a lookup key. Shared by createStudioSignupOrder and completeStudioSignup via
+  // `signupData`, so both the charged amount and the recorded amount use the same code.
+  couponCode: z.string().trim().max(64).optional(),
 });
 
 export const createStudioSignupOrder = createServerFn({ method: "POST" })
@@ -1104,8 +1234,27 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     // Get Founding Member price if active. offerActive and promotions come from the
     // DB so this charges exactly what the pricing page quoted.
     const { promotions, offerActive } = await fetchPricingContext();
-    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
-    let amount = pricing.finalPrice;
+    // Thread the referral/promo code so a coupon-type promotion (matched by code in
+    // resolvePromotion) can discount the charge. Empty context still applies the founder
+    // offer, which needs no code. The discount is the server's decision, not the client's.
+    const couponCtx = data.couponCode ? { couponCode: data.couponCode } : {};
+    const pricing = resolvePromotion(planId, billingPeriod, couponCtx, offerActive, promotions);
+    // Whether the typed code actually matched an active coupon — the UI shows "applied" vs
+    // "invalid/expired". A non-matching code silently yields no discount.
+    const couponApplied = !!data.couponCode && pricing.promotionApplied?.type === "coupon";
+
+    // One helper decides what the typed code is worth, and BOTH the preview the signup form
+    // shows and the order this function charges go through it — so the two can never
+    // disagree about the discount.
+    const codeOutcome = await resolveSignupCode(supabaseAdmin, {
+      code: data.couponCode,
+      billing: billingPeriod,
+      planPayable: pricing.finalPrice,
+      couponApplied,
+      userId: context.userId,
+    });
+    let amount = codeOutcome.planPrice;
+    const { referralMonths, referralApplied, influencerQuote } = codeOutcome;
 
     // Resolve extra storage price
     if (data.storage) {
@@ -1124,7 +1273,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
     const { assertPaymentEnv } = await import("./payments-guard.server");
     const { keyId, keySecret } = assertPaymentEnv();
 
-    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+    let razorpayOrderId = "order_" + globalThis.crypto.randomUUID().replace(/-/g, "");
 
     try {
       const auth =
@@ -1140,7 +1289,7 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
         body: JSON.stringify({
           amount: Math.round(amount * 100),
           currency: "INR",
-          receipt: `reg_${Math.random().toString(36).substring(2, 10)}`,
+          receipt: `reg_${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`,
         }),
       });
       if (response.ok) {
@@ -1162,6 +1311,120 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
       razorpayOrderId,
       amount,
       razorpayKeyId: keyId,
+      // For the signup UI: whether the code was accepted (either kind) and the ₹ off.
+      couponApplied,
+      couponDiscount: couponApplied ? Math.max(0, pricing.originalPrice - pricing.finalPrice) : 0,
+      // Referral now grants the referee FREE MONTHS (annual only), not a discount — the amount
+      // charged is unchanged. `referralMonths` is added to their subscription at completion.
+      referralApplied,
+      referralMonths,
+      // Influencer coupon. `influencerMonths` is the free time a months_free code will grant
+      // at completion — it changes nothing about today's total, so the UI shows it as a
+      // benefit rather than a discount. `influencerReason` says why a known code was refused
+      // ("cap_reached", "expired", "yearly_only") so the form can explain itself.
+      influencerApplied: !!influencerQuote?.applied,
+      influencerDiscount: influencerQuote?.discount ?? 0,
+      influencerMonths: influencerQuote?.months ?? 0,
+      influencerLabel: influencerQuote?.label ?? null,
+      influencerReason: influencerQuote?.reason ?? null,
+      codeApplied: couponApplied || referralApplied || !!influencerQuote?.applied,
+    };
+  });
+
+/**
+ * "Is my code any good?" — priced by the server, without creating an order.
+ *
+ * PUBLIC on purpose: an influencer's code is a public marketing asset (posted on Instagram,
+ * shared via /r/:code), and a visitor must be able to see its value the moment they type it —
+ * before verifying email, before signing in — or the incentive to continue is gone. It
+ * consumes no redemption and creates nothing; it just runs the same resolveSignupCode the
+ * charge runs, so the previewed number matches what will be charged. The rejection text never
+ * distinguishes an unknown code from a typo, so this is not a useful oracle for enumerating
+ * codes, and the authoritative eligibility/cap check still happens at redemption.
+ *
+ * No session means no user id, so the self-referral guard can't fire here — which is correct:
+ * the visitor has no account yet, so they cannot be referring themselves. completeStudioSignup
+ * re-runs the guard with the real user id before anyone is credited.
+ */
+export const previewSignupCode = createServerFn({ method: "POST" })
+  .validator((d: unknown) =>
+    z
+      .object({
+        plan: z.enum(["CREATOR", "STUDIO"]),
+        billing: z.enum(["monthly", "yearly"]),
+        code: z.string().trim().min(1).max(64),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    // Public, unauthenticated endpoint — light IP rate limit so a shared code cannot be
+    // brute-forced and the pricing path cannot be hammered. Checked before any DB work; a
+    // block returns a non-applied result and consumes nothing.
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { enforce, clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const gate = await enforce("signup", `preview:${clientIpFromRequest(getRequest())}`);
+    if (!gate.allowed) {
+      return {
+        applied: false,
+        planPrice: 0,
+        discount: 0,
+        months: 0,
+        kind: null,
+        label: null,
+        reason: "rate_limited",
+      };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const planId = data.plan.toLowerCase();
+
+    const { resolvePromotion } = await import("./promotion");
+    const { fetchPricingContext } = await import("./promotion.server");
+    const { promotions, offerActive } = await fetchPricingContext();
+    const pricing = resolvePromotion(
+      planId,
+      data.billing,
+      { couponCode: data.code },
+      offerActive,
+      promotions,
+    );
+    const couponApplied = pricing.promotionApplied?.type === "coupon";
+
+    const outcome = await resolveSignupCode(supabaseAdmin, {
+      code: data.code,
+      billing: data.billing,
+      planPayable: pricing.finalPrice,
+      couponApplied,
+      // No authenticated user at preview time; "" never matches a referrer, so the
+      // self-referral guard is a no-op here and fires for real at completion.
+      userId: "",
+    });
+
+    const couponDiscount = couponApplied
+      ? Math.max(0, pricing.originalPrice - pricing.finalPrice)
+      : 0;
+    const applied = couponApplied || outcome.referralApplied || !!outcome.influencerQuote?.applied;
+
+    return {
+      applied,
+      // The plan price after the code. Storage is quoted separately and never discounted.
+      planPrice: outcome.planPrice,
+      // Referral no longer discounts, so only a coupon or influencer-percent code moves this.
+      discount: couponDiscount + (outcome.influencerQuote?.discount ?? 0),
+      // Free months granted at completion — a months_free influencer coupon OR a referral
+      // (referee's 2 months on an annual plan). Costs nothing today, shown as a benefit.
+      months: (outcome.influencerQuote?.months ?? 0) + outcome.referralMonths,
+      kind: couponApplied
+        ? ("coupon" as const)
+        : outcome.influencerQuote?.applied
+          ? ("influencer" as const)
+          : outcome.referralApplied
+            ? ("referral" as const)
+            : null,
+      label: outcome.influencerQuote?.label ?? null,
+      // Why a KNOWN influencer coupon was refused — "cap_reached", "expired", "yearly_only",
+      // "inactive". Null for a code that simply isn't one.
+      reason: outcome.influencerQuote?.reason ?? null,
     };
   });
 
@@ -1197,8 +1460,13 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       .createHmac("sha256", keySecret)
       .update(data.orderId + "|" + data.razorpayPaymentId)
       .digest("hex");
-    if (expectedSignature !== data.razorpaySignature) {
-      throw new Error("Payment signature verification failed");
+    // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
+    {
+      const _exp = Buffer.from(expectedSignature, "utf8");
+      const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
+      if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
+        throw new Error("Payment signature verification failed");
+      }
     }
 
     // 2. The account already exists: /signup created it when the visitor proved
@@ -1247,7 +1515,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       full_name: `${signupData.firstName} ${signupData.lastName}`,
       user_type: "STUDIO",
       studio: signupData.studioName.trim(),
-      company_type: "photography",
+      company_type: signupData.businessType ?? "photography",
     });
 
     // No longer deletes the user on failure. This code used to own the account
@@ -1269,7 +1537,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       .insert({
         name: signupData.studioName.trim(),
         slug,
-        company_type: "photography",
+        company_type: signupData.businessType ?? "photography",
         created_by: userId,
         plan: signupData.plan.toUpperCase(),
         settings: {
@@ -1348,22 +1616,106 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       storage_gb: totalStorageGb,
     });
 
-    // 9. Resolve pricing to create subscriptions entry
+    // 9. Resolve pricing to create subscriptions entry.
+    // Re-price with the SAME coupon the order was created with, so the recorded subscription
+    // amount matches what the customer was actually charged. resolvePromotion re-checks the
+    // coupon's window/eligibility server-side, so a code that expired between order and
+    // completion simply stops discounting — the client cannot conjure a discount here.
     const planId = signupData.plan.toLowerCase();
     const { resolvePromotion } = await import("./promotion");
     const { fetchPricingContext } = await import("./promotion.server");
     const { promotions, offerActive } = await fetchPricingContext();
-    const pricing = resolvePromotion(planId, billingPeriod, {}, offerActive, promotions);
-    const amount = pricing.finalPrice + storagePrice;
+    const couponCtx = signupData.couponCode ? { couponCode: signupData.couponCode } : {};
+    const pricing = resolvePromotion(planId, billingPeriod, couponCtx, offerActive, promotions);
+    const couponApplied = !!signupData.couponCode && pricing.promotionApplied?.type === "coupon";
+
+    // Referral: if the code was NOT a coupon, re-derive the same referee discount the order
+    // was created with (so the recorded amount matches the charge), attribute the signup, and
+    // convert it if this was a qualifying annual purchase. All server-authoritative.
+    let planPrice = pricing.finalPrice;
+
+    // Influencer coupon — the authoritative redemption. `redeem_influencer_coupon()` re-runs
+    // every rule (active, window, yearly-only, cap) and claims a capacity slot in a single
+    // conditional UPDATE, so the discount and the free months come from what the DATABASE
+    // authorised, never from the quote the browser was shown. It is idempotent per buyer, so
+    // a retried completion cannot consume a second slot or grant a second set of months.
+    const {
+      resolveInfluencerCoupon,
+      redeemInfluencerCoupon,
+      extendRenewalByMonths,
+      logCouponMonthsGrant,
+    } = await import("./influencer-coupon.functions");
+    const influencerCoupon =
+      signupData.couponCode && !couponApplied
+        ? await resolveInfluencerCoupon(supabaseAdmin, signupData.couponCode)
+        : null;
+    let couponMonthsGranted = 0;
+    if (influencerCoupon) {
+      const { applyCouponDiscount } = await import("./influencer-coupon");
+      const redemption = await redeemInfluencerCoupon(supabaseAdmin, {
+        code: influencerCoupon.code,
+        userId: context.userId,
+        orgId: org.id,
+        plan: planId,
+        billing: billingPeriod,
+        // Pre-discount plan price: the DB derives both what was saved and what was charged
+        // from this one number. Storage is added after, at full price.
+        planAmount: pricing.finalPrice,
+      });
+      if (redemption.redeemed) {
+        couponMonthsGranted = redemption.months;
+        if (redemption.discountPercent > 0) {
+          planPrice = applyCouponDiscount(pricing.finalPrice, redemption.discountPercent).price;
+        }
+      }
+    }
+
+    // Referral code — only if the code was neither kind of coupon. There is NO referee
+    // discount now: the referee pays full price and gets FREE MONTHS on an annual plan
+    // (added to renews_at below), while the referrer's own months are paid by the worker
+    // after the hold. attributeReferral/convertReferral still run so the referrer gets credit.
+    let refereeReferralMonths = 0;
+    if (signupData.couponCode && !couponApplied && !influencerCoupon) {
+      const { resolveReferralCode, attributeReferral, convertReferral } =
+        await import("./referral.functions");
+      const { isSelfReferral, refereeMonths } = await import("./referral");
+      const ref = await resolveReferralCode(supabaseAdmin, signupData.couponCode);
+      if (ref && !isSelfReferral(ref.referrerId, context.userId)) {
+        refereeReferralMonths = refereeMonths(billingPeriod); // 2 on annual, 0 on monthly
+        await attributeReferral(supabaseAdmin, {
+          codeId: ref.codeId,
+          referrerId: ref.referrerId,
+          referrerOrgId: ref.referrerOrgId,
+          refereeId: context.userId,
+          refereeOrgId: org.id,
+        });
+        await convertReferral(supabaseAdmin, {
+          refereeId: context.userId,
+          refereePlan: planId,
+          refereeBilling: billingPeriod,
+          refereePaidAmount: planPrice,
+        });
+      }
+    }
+    const amount = planPrice + storagePrice;
+
+    // The term the customer paid for, and then the term they actually get. Free months from a
+    // months_free influencer coupon AND from a referral (the referee's reward) are applied
+    // HERE, to renews_at, so the free time exists from the moment the subscription does — no
+    // worker, no waiting. It moves the renewal date only: storage_gb is set from the storage
+    // they bought, at full price, and is untouched by any reward.
+    const freeMonthsAtSignup = couponMonthsGranted + refereeReferralMonths;
+    const baseRenewsAt = new Date(
+      Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
+    ).toISOString();
+    const renewsAt = extendRenewalByMonths(baseRenewsAt, freeMonthsAtSignup);
 
     // Create Subscription record (defensive against pre-migration schema)
     const fullSub = {
       studio_id: org.id,
       plan: signupData.plan.toUpperCase(),
       status: "Active",
-      renews_at: new Date(
-        Date.now() + (billingPeriod === "yearly" ? 365 : 30) * 86400000,
-      ).toISOString(),
+      renews_at: renewsAt,
       amount: amount,
       original_price: amount,
       final_price: amount,
@@ -1398,6 +1750,34 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     if (!subInsert.error && pricing.founderStatus && pricing.promotionApplied?.slug) {
       const { bumpFounderClaim } = await import("./promotion.server");
       await bumpFounderClaim(pricing.promotionApplied.slug);
+    }
+
+    // Audit the free months in referral_rewards_log, so every extension of a subscription —
+    // referral reward, clawback, or coupon — lands in one trail. The redemption row is the
+    // coupon's own ledger; this is the subscription-side record. Written only once the
+    // subscription actually exists, and never fatal.
+    // A signup uses ONE code field, so it is either a coupon OR a referral — the two months
+    // values are mutually exclusive, and renewsAt reflects whichever is non-zero.
+    if (!subInsert.error && couponMonthsGranted > 0) {
+      await logCouponMonthsGrant(supabaseAdmin, {
+        userId: context.userId,
+        orgId: org.id,
+        plan: signupData.plan.toUpperCase(),
+        months: couponMonthsGranted,
+        oldRenewsAt: baseRenewsAt,
+        newRenewsAt: renewsAt,
+      });
+    }
+    if (!subInsert.error && refereeReferralMonths > 0) {
+      await logCouponMonthsGrant(supabaseAdmin, {
+        userId: context.userId,
+        orgId: org.id,
+        plan: signupData.plan.toUpperCase(),
+        months: refereeReferralMonths,
+        oldRenewsAt: baseRenewsAt,
+        newRenewsAt: renewsAt,
+        recipientRole: "referee",
+      });
     }
 
     // 10. Log signup audit events
@@ -1593,8 +1973,13 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       .createHmac("sha256", keySecret)
       .update(data.orderId + "|" + data.razorpayPaymentId)
       .digest("hex");
-    if (expectedSignature !== data.razorpaySignature) {
-      throw new Error("Payment signature verification failed");
+    // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
+    {
+      const _exp = Buffer.from(expectedSignature, "utf8");
+      const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
+      if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
+        throw new Error("Payment signature verification failed");
+      }
     }
 
     // 2. Fetch User Profile

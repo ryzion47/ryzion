@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { isWeakClientPin } from "@/lib/client-pin";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Layout } from "./shell";
+import { Layout, useIsStaff } from "./shell";
 import {
   ArrowLeft,
   Calendar,
@@ -39,14 +39,17 @@ import {
   createAlbum,
   deleteAlbum,
   listGalleryAssets,
-  toggleStar,
   signAssetUrl,
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
-import JSZip from "jszip";
+// fflate instead of jszip: jszip pulls in the setimmediate polyfill, whose
+// `new Function("" + cb)` forced 'unsafe-eval' into the site CSP. fflate is eval-free
+// (and smaller/faster), so the zip download no longer depends on that CSP relaxation.
+import { zip as zipAsync } from "fflate";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -76,6 +79,8 @@ function parseProjectNotes(notesStr: string | null) {
 export function ProjectDetailsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId" });
   const qc = useQueryClient();
+  const confirm = useConfirm();
+  const isStaff = useIsStaff();
   const [activeTab, setActiveTab] = useState<
     "overview" | "schedule" | "quote" | "deliverables" | "payments" | "photos" | "team" | "calendar"
   >("overview");
@@ -100,7 +105,6 @@ export function ProjectDetailsPage() {
   const createAlbumFn = useServerFn(createAlbum);
   const deleteAlbumFn = useServerFn(deleteAlbum);
   const listAssetsFn = useServerFn(listGalleryAssets);
-  const toggleStarFn = useServerFn(toggleStar);
   const signUrlFn = useServerFn(signAssetUrl);
   const deleteAssetFn = useServerFn(deleteAsset);
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
@@ -301,7 +305,15 @@ export function ProjectDetailsPage() {
   };
 
   const handleDeleteAlbum = async (album: any) => {
-    if (!confirm(`Delete folder "${album.name}"? Photos inside will remain unfiled.`)) return;
+    if (
+      !(await confirm({
+        title: `Delete folder "${album.name}"?`,
+        description: "Photos inside will remain unfiled.",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     try {
       await deleteAlbumFn({ data: { id: album.id } });
       toast.success("Folder deleted!");
@@ -386,20 +398,15 @@ export function ProjectDetailsPage() {
     }
   };
 
-  const toggleStarred = async (asset: any) => {
-    const updatedStarred = !asset.starred;
-    setAssets((prev) =>
-      prev.map((a) => (a.id === asset.id ? { ...a, starred: updatedStarred } : a)),
-    );
-    try {
-      await toggleStarFn({ data: { id: asset.id, starred: updatedStarred } });
-    } catch (err: any) {
-      toast.error("Failed to update status: " + err.message);
-    }
-  };
-
   const handleDeleteAsset = async (assetId: string) => {
-    if (!confirm("Are you sure you want to delete this photo?")) return;
+    if (
+      !(await confirm({
+        title: "Delete this photo?",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return;
     try {
       await deleteAssetFn({ data: { id: assetId } });
       setAssets((prev) => prev.filter((a) => a.id !== assetId));
@@ -419,7 +426,8 @@ export function ProjectDetailsPage() {
     setZipping(true);
     toast.info("Preparing ZIP file...");
     try {
-      const zip = new JSZip();
+      const files: Record<string, Uint8Array> = {};
+      const usedNames = new Set<string>();
       for (const a of starred) {
         // Sign the ORIGINAL for every file rather than reusing `urls`, which holds the grid's
         // thumbnails. Reusing it would put 480px WebPs into the ZIP under their original .jpg
@@ -428,10 +436,30 @@ export function ProjectDetailsPage() {
         const signed = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "original" } });
         if (!signed?.url) continue;
         const res = await fetch(signed.url);
-        const blob = await res.blob();
-        zip.file(a.original_name || `${a.id}.jpg`, blob);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        // Keep every selection even when two originals share a filename — an object map would
+        // otherwise silently drop the earlier one. Suffix collisions as "name (2).jpg".
+        let name = a.original_name || `${a.id}.jpg`;
+        if (usedNames.has(name)) {
+          const dot = name.lastIndexOf(".");
+          const base = dot > 0 ? name.slice(0, dot) : name;
+          const ext = dot > 0 ? name.slice(dot) : "";
+          let n = 2;
+          while (usedNames.has(`${base} (${n})${ext}`)) n++;
+          name = `${base} (${n})${ext}`;
+        }
+        usedNames.add(name);
+        files[name] = buf;
       }
-      const content = await zip.generateAsync({ type: "blob" });
+      // Store, don't re-compress: these are already-compressed JPEG/WebP originals, so level 0
+      // saves CPU and time at no size cost. Async callback keeps a large selection off the UI
+      // thread.
+      const zipped = await new Promise<Uint8Array>((resolve, reject) => {
+        zipAsync(files, { level: 0 }, (err, data) => (err ? reject(err) : resolve(data)));
+      });
+      // fflate returns a normal (non-shared) Uint8Array; the cast narrows the backing buffer
+      // to ArrayBuffer so it satisfies BlobPart under the generic-typed-array lib.
+      const content = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(content);
       link.download = `${project.name}-${activeAlbum.name}-selected-photos.zip`;
@@ -1086,15 +1114,17 @@ export function ProjectDetailsPage() {
                               Created: {new Date(album.created_at).toLocaleDateString()}
                             </p>
                           </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteAlbum(album);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-rose-400 p-1"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {!isStaff && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteAlbum(album);
+                              }}
+                              className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-rose-400 p-1"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1180,25 +1210,29 @@ export function ProjectDetailsPage() {
                           </div>
                         )}
 
-                        {/* Hover Overlay */}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-between p-3">
-                          <button
-                            onClick={() => toggleStarred(asset)}
-                            className="rounded-lg bg-neutral-900/80 p-2 text-white hover:bg-neutral-800"
+                        {/* The selection (star) belongs to the CLIENT — it is how they pick
+                            their photos in the client portal. The studio VIEWS it to know what
+                            to deliver, but cannot change it: deselecting a client's chosen
+                            photo is not the studio's call. So the star here is a read-only
+                            indicator; only delete remains an action. */}
+                        {asset.starred && (
+                          <div
+                            title="Selected by the client"
+                            className="absolute top-3 left-3 rounded-lg bg-amber-400/20 p-1.5 text-amber-400 shadow-md"
                           >
-                            <Star
-                              className={`h-4 w-4 ${
-                                asset.starred ? "fill-amber-400 text-amber-400" : "text-white"
-                              }`}
-                            />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteAsset(asset.id)}
-                            className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                            <Star className="h-3.5 w-3.5 fill-amber-400" />
+                          </div>
+                        )}
+                        {!isStaff && (
+                          <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end p-3">
+                            <button
+                              onClick={() => handleDeleteAsset(asset.id)}
+                              className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

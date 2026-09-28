@@ -61,6 +61,8 @@ export const deleteAlbum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this album");
     const { error } = await context.supabase.from("gallery_albums").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -72,18 +74,29 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     z
       .object({
         albumId: z.string().uuid().nullable().optional(),
-        limit: z.number().min(1).max(200).default(60),
+        // A page's worth of tiles. Kept small so the browser only downloads and decodes a
+        // screenful of images at a time — pulling hundreds of full-res originals at once is what
+        // freezes the client. The UI pages through the rest with `offset`.
+        limit: z.number().min(1).max(200).default(40),
+        offset: z.number().min(0).default(0),
       })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
+    // storage_assets is owner-scoped by RLS (owner_id = auth.uid()). Under superadmin
+    // impersonation `context.supabase` is authed as the superadmin, not the impersonated user,
+    // so the owner-scoped read returns nothing and the client's photos appear empty. Read via
+    // service role scoped explicitly to `context.userId` (the active identity) — same owner-only
+    // visibility, correct identity. A caller still only ever sees assets their identity owns.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let q = supabaseAdmin
       .from("storage_assets")
       .select(
         "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at",
       )
+      .eq("owner_id", context.userId)
       .order("created_at", { ascending: false })
-      .limit(data.limit);
+      .range(data.offset, data.offset + data.limit - 1);
     if (data.albumId) {
       q = q.or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
     }
@@ -204,11 +217,68 @@ export const signAssetUrl = createServerFn({ method: "POST" })
     return { url: signed.url };
   });
 
+/**
+ * Batched variant of {@link signAssetUrl}. The gallery grid needs a signed URL for every visible
+ * tile; issuing one server-fn request per asset means 60 HTTP round-trips (each re-running the
+ * auth middleware and its own DB query), and the grid stays blank until the slowest one returns.
+ * Signing is a local HMAC presign — no per-object network call — so the whole page's worth of URLs
+ * can be produced from a single request backed by one `.in(...)` query.
+ */
+export const signAssetUrls = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .object({
+        items: z
+          .array(
+            z.object({
+              id: z.string().uuid(),
+              variant: z.enum(["original", "thumb", "webp", "avif"]).default("original"),
+            }),
+          )
+          .max(200),
+        ttl: z.number().min(60).max(900).default(900),
+        // Requested delivery width in px. Passed to the CDN media proxy so a grid pulls
+        // downscaled tiles instead of full-size originals; ignored on the raw-S3 path.
+        width: z.number().int().min(1).max(4096).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const ids = [...new Set(data.items.map((i) => i.id))];
+    if (ids.length === 0) return { urls: {} as Record<string, string> };
+
+    const { data: rows } = await supabase
+      .from("storage_assets")
+      .select("id,path,bucket_id,derivatives")
+      .in("id", ids);
+    const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+
+    const { resolveVariantPath } = await import("../storage/provider");
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+
+    const urls: Record<string, string> = {};
+    await Promise.all(
+      data.items.map(async (item) => {
+        const asset = byId.get(item.id);
+        if (!asset) return;
+        const objectPath = resolveVariantPath(asset.path, asset.derivatives, item.variant);
+        const signed = await provider.signGet(objectPath, data.ttl, { width: data.width });
+        if (signed.url) urls[item.id] = signed.url;
+      }),
+    );
+    return { urls };
+  });
+
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this photo");
     const { data: asset } = await supabase
       .from("storage_assets")
       .select("path,bucket_id")

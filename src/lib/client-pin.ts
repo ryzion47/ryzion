@@ -28,12 +28,17 @@ export function generateClientPin(): string {
   // Largest multiple of `ceiling` that fits in a uint32; values at or above it are rejected.
   const limit = Math.floor(0x1_0000_0000 / ceiling) * ceiling;
   const buf = new Uint32Array(1);
-  let n = 0;
-  do {
+  // Reject on TWO grounds: modulo bias (n >= limit) and weakness. Without the weakness
+  // reject, ~13 of a million draws are all-same-digit or a sequence — which isWeakClientPin
+  // flags, so the generator would occasionally emit a PIN its own strength check condemns.
+  // The weak set is vanishingly small, so this loop effectively never iterates twice.
+  for (;;) {
     crypto.getRandomValues(buf);
-    n = buf[0];
-  } while (n >= limit);
-  return String(n % ceiling).padStart(CLIENT_PIN_LENGTH, "0");
+    const n = buf[0];
+    if (n >= limit) continue;
+    const pin = String(n % ceiling).padStart(CLIENT_PIN_LENGTH, "0");
+    if (!isWeakClientPin(pin)) return pin;
+  }
 }
 
 /**

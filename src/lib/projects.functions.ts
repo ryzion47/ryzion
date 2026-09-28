@@ -223,6 +223,8 @@ export const deleteProject = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((i: { id: string }) => i)
   .handler(async ({ context, data }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this project");
     const { error } = await context.supabase.from("projects").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -233,9 +235,10 @@ export const getProjectDetails = createServerFn({ method: "GET" })
   .validator((i: { projectId: string }) => z.object({ projectId: z.string().uuid() }).parse(i))
   .handler(async ({ context, data }) => {
     const { supabase } = context;
-    const [projRes, albumsRes, teamRes] = await Promise.all([
+    // Authorization gate: `projects` RLS is org-scoped, so this succeeds only if the caller
+    // may see the project. Everything below is gated on it.
+    const [projRes, teamRes] = await Promise.all([
       supabase.from("projects").select("*").eq("id", data.projectId).maybeSingle(),
-      supabase.from("gallery_albums").select("*").eq("project_id", data.projectId),
       supabase
         .from("project_team_members")
         .select("member_id, team_members(*)")
@@ -245,11 +248,26 @@ export const getProjectDetails = createServerFn({ method: "GET" })
     if (projRes.error) throw new Error(projRes.error.message);
     if (!projRes.data) throw new Error("Project not found");
 
+    // gallery_albums is owner-scoped by RLS (owner_id = auth.uid()). Under superadmin
+    // impersonation the RLS-scoped `context.supabase` is authed as the SUPERADMIN (the real
+    // JWT), not the impersonated user, so an owner-scoped read returns nothing — which is why
+    // a studio owner's own photos vanished when viewed through impersonation. Read via service
+    // role scoped explicitly to `context.userId` (the ACTIVE identity — the impersonated user
+    // when impersonating, otherwise the caller themselves). This reproduces the exact
+    // owner-only visibility with the correct identity; a caller can still only ever see albums
+    // their active identity owns.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: albums } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("*")
+      .eq("project_id", data.projectId)
+      .eq("owner_id", context.userId);
+
     const team = (teamRes.data ?? []).map((t: any) => t.team_members).filter(Boolean);
 
     return {
       project: projRes.data as ProjectRow,
-      albums: albumsRes.data ?? [],
+      albums: albums ?? [],
       team,
     };
   });

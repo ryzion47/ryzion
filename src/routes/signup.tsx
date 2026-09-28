@@ -10,6 +10,9 @@ type SignupSearch = {
   plan?: string;
   billing?: string;
   storage?: string;
+  // Referral or influencer-coupon code, normally arriving via /r/:code. Prefills the form's
+  // code field; whether it is worth anything is entirely the server's call at checkout.
+  code?: string;
 };
 
 export const Route = createFileRoute("/signup")({
@@ -22,6 +25,7 @@ export const Route = createFileRoute("/signup")({
     plan: typeof search.plan === "string" ? search.plan : undefined,
     billing: typeof search.billing === "string" ? search.billing : undefined,
     storage: typeof search.storage === "string" ? search.storage : undefined,
+    code: typeof search.code === "string" ? search.code : undefined,
   }),
   beforeLoad: ({ context }) => {
     const host = getHostname(context?.host);

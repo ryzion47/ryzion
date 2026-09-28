@@ -10,6 +10,7 @@ import {
   BUSINESS_TYPES,
   type BusinessType,
 } from "@/components/ryzion-app/modules";
+import { StaffPunchCard } from "@/components/ryzion-app/staff-punch-card";
 
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -286,6 +287,16 @@ export function useSessionUser() {
   }, []);
 
   return state;
+}
+
+/**
+ * True when the signed-in user is a restricted staff account. Used to hide destructive
+ * controls (delete/remove) that the server also blocks via assertStaffCanMutate — the server
+ * is the security boundary; this just keeps staff from seeing actions they can't take.
+ */
+export function useIsStaff(): boolean {
+  const { user } = useSessionUser();
+  return user?.role === "staff";
 }
 
 function TopBanner() {
@@ -721,7 +732,7 @@ export function Layout({
     "/app/payroll": "canUsePayroll",
     "/app/attendance": "canUseAttendance",
     "/app/automation": "canUseAutomation",
-    "/app/ai": "canUseCRM",
+    "/app/ai": "canUseAI",
   };
 
   const planPerms = getPermissionsForPlan(user?.plan || "FREE");
@@ -1587,7 +1598,9 @@ function DashboardContent() {
       // 4. Projects count & rows
       supabase
         .from("projects")
-        .select("id, name, type, event_date, team_size, status, budget_inr, notes, created_at, updated_at")
+        .select(
+          "id, name, type, event_date, team_size, status, budget_inr, notes, created_at, updated_at",
+        )
         .eq("organization_id", activeOrg.id)
         .order("event_date", { ascending: true }),
 
@@ -1657,7 +1670,10 @@ function DashboardContent() {
           const totalAmount = baseAmount + taxAmount;
 
           const receivedSplits = splits.filter((s: any) => s.status === "Received");
-          const paid = receivedSplits.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
+          const paid = receivedSplits.reduce(
+            (sum: number, s: any) => sum + Number(s.amount || 0),
+            0,
+          );
           const pending = Math.max(0, totalAmount - paid);
 
           totalProjectsContractValue += totalAmount;
@@ -1673,8 +1689,10 @@ function DashboardContent() {
           .filter((i) => i.status === "paid")
           .reduce((sum, i) => sum + (i.amount ?? 0), 0);
 
-        const revenueAmount = totalProjectsContractValue > 0 ? totalProjectsContractValue : invoiceRevenue;
-        const outstandingAmount = totalProjectsPending > 0 ? totalProjectsPending : invoiceOutstanding;
+        const revenueAmount =
+          totalProjectsContractValue > 0 ? totalProjectsContractValue : invoiceRevenue;
+        const outstandingAmount =
+          totalProjectsPending > 0 ? totalProjectsPending : invoiceOutstanding;
 
         // Compute active projects
         const activeProjectsCount = projs.length;
@@ -1687,11 +1705,7 @@ function DashboardContent() {
         const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
         const totalLeads = lds.length;
         const conversion =
-          totalLeads > 0
-            ? (wonLeads.length / totalLeads) * 100
-            : projs.length > 0
-              ? 100
-              : 0;
+          totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : projs.length > 0 ? 100 : 0;
 
         // Map leads to New, Qualified, Proposal, Won pipeline segments
         const pipeline = [
@@ -1779,7 +1793,9 @@ function DashboardContent() {
           let notesData: any = null;
           try {
             notesData = typeof p.notes === "string" ? JSON.parse(p.notes) : p.notes;
-          } catch {}
+          } catch {
+            // notes is malformed JSON — leave notesData null and fall through
+          }
           const splits = notesData?.payments?.splits || [];
           const recSplits = splits.filter((s: any) => s.status === "Received");
           if (recSplits.length > 0) {
@@ -1886,6 +1902,8 @@ function DashboardContent() {
 
   return (
     <div className="mx-auto max-w-7xl pt-8 space-y-6">
+      {/* Staff attendance punch — self-hides for non-staff */}
+      <StaffPunchCard />
       {/* Greeting */}
       <div className="flex items-end justify-between gap-6 flex-wrap">
         <div>

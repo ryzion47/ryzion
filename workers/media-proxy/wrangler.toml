@@ -25,6 +25,13 @@ B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
 B2_REGION = "us-east-005"
 B2_BUCKET = "ryzion-media-dev"
 MEDIA_CACHE_TTL = "86400"
+# On-the-fly image downscaling for `?w=<px>` requests. Ships "off" so this Worker version is a
+# pure no-op until Image Resizing is enabled on the ryzionos.com zone (Cloudflare dashboard →
+# the zone → Images/Speed → Image Resizing). Image Resizing is a billed transform, so flip this
+# to "on" only after that toggle is on. With it off, `?w=` is ignored and originals are served.
+# Set "on": resizing activates as soon as Image Resizing is enabled on the zone; until then the
+# Worker still safely serves originals (Cloudflare ignores the resize options when it's not on).
+IMAGE_RESIZING = "on"
 
 # Secrets to set before the first deploy (see README):
 #   wrangler secret put B2_APPLICATION_KEY_ID
@@ -61,3 +68,4 @@ B2_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"    # e.g. https://s3.us-e
 B2_REGION = "us-east-005"        # must match the endpoint's region
 B2_BUCKET = "ryzion-prod"      # the production bucket, NOT ryzion-media-dev
 MEDIA_CACHE_TTL = "86400"
+IMAGE_RESIZING = "on"          # see the dev [vars] note; safe on — no-op until zone resizing is live

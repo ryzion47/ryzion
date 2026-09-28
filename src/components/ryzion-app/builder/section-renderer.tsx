@@ -18,6 +18,16 @@ import type { BuilderSection, SectionStyle, WebsiteTheme } from "@/lib/builder-t
 import { cn } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { submitWeddingRsvp, getWeddingGuestForRsvp } from "@/lib/invitation.functions";
+import { recordConsent } from "@/lib/consent.functions";
+import {
+  ConsentCheckboxes,
+  ConsentFootnote,
+  initialConsentState,
+  requiredConsentsGiven,
+  toDecisions,
+  type ConsentState,
+} from "@/components/ryzion/consent-checkboxes";
+import type { ConsentPurpose } from "@/lib/consent";
 
 // Mock api client for client rsvp demo fallback
 async function api(path: string, options: { method?: string; body?: any } = {}) {
@@ -751,6 +761,7 @@ function VideosSection({ data, style, editing }: Ctx) {
 function RsvpSection({ data, style, editing, slug }: Ctx) {
   const fetchGuestInfo = useServerFn(getWeddingGuestForRsvp);
   const submitRsvp = useServerFn(submitWeddingRsvp);
+  const saveConsent = useServerFn(recordConsent);
 
   const [status, setStatus] = React.useState<"ACCEPTED" | "DECLINED" | "MAYBE">("ACCEPTED");
   const [name, setName] = React.useState("");
@@ -758,6 +769,19 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
   const [done, setDone] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [guestId, setGuestId] = React.useState<string | null>(null);
+
+  // Meal preference is asked as its own purpose rather than folded into the RSVP:
+  // "Jain" or "vegan" can disclose religious belief, which is exactly the kind of
+  // inference DPDP's specificity requirement exists to stop being collected by
+  // default. When the host has not enabled the meal question there is nothing
+  // optional to ask about, so the group is just the required purpose.
+  const purposes = React.useMemo<ConsentPurpose[]>(
+    () => (data.collectFood ? ["rsvp_processing", "dietary_preference"] : ["rsvp_processing"]),
+    [data.collectFood],
+  );
+  const [consent, setConsent] = React.useState<ConsentState>(() => initialConsentState(purposes));
+  const consentGiven = requiredConsentsGiven(purposes, consent);
+  const shareFood = consent.dietary_preference === true;
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
@@ -781,6 +805,7 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (editing) return;
+    if (!consentGiven) return;
     setBusy(true);
     try {
       await submitRsvp({
@@ -789,10 +814,24 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
           guestId: guestId || undefined,
           name: name,
           status: status,
-          foodPreference: data.collectFood ? food : undefined,
+          // The refusal is honoured at the point of transmission, not merely
+          // recorded: an unticked meal box means the value never leaves the browser.
+          foodPreference: data.collectFood && shareFood ? food : undefined,
           notes: name ? `Submitted by ${name}` : undefined,
         },
       });
+
+      void saveConsent({
+        data: {
+          collectionPoint: "rsvp_public_form",
+          subjectKind: "guest",
+          subjectRef: guestId || slug || undefined,
+          decisions: toDecisions(purposes, consent),
+        },
+      }).catch(() => {
+        /* a guest's RSVP must not fail because the ledger did */
+      });
+
       setDone(true);
     } catch (err) {
       console.error("RSVP submission error:", err);
@@ -873,9 +912,32 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
                   {f.replace("_", "-").toLowerCase()}
                 </button>
               ))}
+              {/* Said plainly, next to the control, rather than left for the guest to
+                  infer from an unticked box further down the form. */}
+              {!shareFood && (
+                <p className="w-full text-xs" style={{ color: "var(--site-muted)" }}>
+                  Your meal choice will not be sent unless you tick the meal-preference box below.
+                </p>
+              )}
             </div>
           )}
-          <SiteButton type="submit" disabled={busy}>
+          {/* Published event sites render on a host-chosen palette, so the consent
+              block inherits the site's own muted/text tokens rather than assuming a
+              dark theme — an unreadable consent notice is not an informed one. */}
+          <div
+            className="space-y-3 border-t pt-4"
+            style={{ borderColor: "color-mix(in srgb, var(--site-text) 12%, transparent)" }}
+          >
+            <ConsentCheckboxes
+              purposes={purposes}
+              value={consent}
+              onChange={setConsent}
+              tone="light"
+              idPrefix="rsvp"
+            />
+            <ConsentFootnote tone="light" />
+          </div>
+          <SiteButton type="submit" disabled={busy || !consentGiven}>
             Send RSVP
           </SiteButton>
           {data.deadline && (

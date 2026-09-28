@@ -101,7 +101,11 @@ export class BackblazeStorageProvider implements StorageProvider {
    *
    * Uploads, HEAD and DELETE never use this; see signPut below.
    */
-  async signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl> {
+  async signGet(
+    objectKey: string,
+    ttlSeconds?: number,
+    opts?: { width?: number },
+  ): Promise<SignedUrl> {
     const ttl = clampTtl(ttlSeconds);
     const origin = this.cdnOrigin();
     const secret = process.env.MEDIA_TOKEN_SECRET;
@@ -109,7 +113,10 @@ export class BackblazeStorageProvider implements StorageProvider {
     if (origin && secret) {
       const { buildMediaUrl } = await import("../lib/media-token");
       return {
-        url: await buildMediaUrl(origin, secret, objectKey, ttl),
+        // A width is only meaningful through the CDN proxy, which is the sole thing that can
+        // resize. The raw-S3 fallback below deliberately ignores it — adding a param there would
+        // break the SigV4 signature.
+        url: await buildMediaUrl(origin, secret, objectKey, ttl, opts?.width),
         method: "GET",
         ttlSeconds: ttl,
         expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
@@ -145,6 +152,22 @@ export class BackblazeStorageProvider implements StorageProvider {
       ttlSeconds: ttl,
       expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
     };
+  }
+
+  async putObject(objectKey: string, body: Uint8Array, contentType: string): Promise<number> {
+    // Server-to-B2 PUT, straight to the bucket endpoint — same reasoning as signPut: uploads
+    // have nothing to cache and the CDN caps body size. aws4fetch signs the body via SigV4.
+    const res = await this.client.fetch(this.objectUrl(objectKey), {
+      method: "PUT",
+      headers: { "content-type": contentType },
+      // Uint8Array is a valid fetch body at runtime; the DOM lib's BodyInit type is narrower.
+      body: body as unknown as BodyInit,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`B2 put failed [${res.status}]: ${detail.slice(0, 200)}`);
+    }
+    return body.byteLength;
   }
 
   async delete(objectKey: string): Promise<void> {

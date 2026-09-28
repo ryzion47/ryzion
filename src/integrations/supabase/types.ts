@@ -2294,6 +2294,7 @@ export type Database = {
           event_id: string | null;
           event_type: Database["public"]["Enums"]["event_type_enum"];
           id: string;
+          lead_id: string | null;
           name: string;
           notes: string | null;
           organization_id: string | null;
@@ -2313,6 +2314,7 @@ export type Database = {
           event_id?: string | null;
           event_type?: Database["public"]["Enums"]["event_type_enum"];
           id?: string;
+          lead_id?: string | null;
           name: string;
           notes?: string | null;
           organization_id?: string | null;
@@ -2332,6 +2334,7 @@ export type Database = {
           event_id?: string | null;
           event_type?: Database["public"]["Enums"]["event_type_enum"];
           id?: string;
+          lead_id?: string | null;
           name?: string;
           notes?: string | null;
           organization_id?: string | null;

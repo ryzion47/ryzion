@@ -161,6 +161,12 @@ export const RL_POLICIES = {
     limit: num(process.env.RL_LEAD_CREATE_LIMIT, 30),
     windowSeconds: num(process.env.RL_LEAD_CREATE_WINDOW, 3600),
   },
+  // Unauthenticated guest face-scan. Each call hits a paid GPU worker and returns signed photo
+  // URLs, so it is both a cost and a privacy amplifier — keep it tight, keyed by IP+album.
+  face_scan: {
+    limit: num(process.env.RL_FACE_SCAN_LIMIT, 20),
+    windowSeconds: num(process.env.RL_FACE_SCAN_WINDOW, 3600),
+  },
 } as const;
 
 export type BucketName = keyof typeof RL_POLICIES;

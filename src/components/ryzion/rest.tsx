@@ -524,8 +524,11 @@ export function Footer() {
     {
       title: "Legal",
       items: [
-        { label: "Privacy", href: "/privacy" },
+        { label: "Privacy Notice", href: "/privacy" },
+        { label: "Your data rights", href: "/data-request" },
         { label: "Terms", href: "/terms" },
+        { label: "Refunds & Cancellation", href: "/refunds" },
+        { label: "Contact us", href: "/contact" },
         { label: "Security", href: "/security" },
         { label: "DPA", href: "/dpa" },
       ],
@@ -575,7 +578,33 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="mt-16 pt-8 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+        {/* DPDP s.13 requires the grievance route to be "readily available". A link
+            buried in a policy page is not that, so the contact itself — not just a
+            pointer to it — is published on every page the footer appears on. */}
+        <div className="mt-14 rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4">
+          <div className="text-[11px] uppercase tracking-widest text-white/40">
+            Grievance Officer · DPDP Act, 2023
+          </div>
+          <p className="mt-2 text-[13px] leading-relaxed text-white/60">
+            Data protection queries and complaints:{" "}
+            <a
+              href={`mailto:${getContactEmail()}`}
+              className="text-white/80 underline underline-offset-2 hover:text-white"
+            >
+              {getContactEmail()}
+            </a>
+            . To see, correct or erase your data, or withdraw a consent, use the{" "}
+            <a
+              href="/data-request"
+              className="text-white/80 underline underline-offset-2 hover:text-white"
+            >
+              data rights form
+            </a>
+            . Unresolved grievances may be escalated to the Data Protection Board of India.
+          </p>
+        </div>
+
+        <div className="mt-10 pt-8 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
           <div className="text-[12px] text-white/40">
             {/* No "Inc." — there is no incorporated entity, and claiming one on a
                 site that takes payments is not a cosmetic detail. */}

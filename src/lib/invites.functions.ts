@@ -91,6 +91,8 @@ export const deleteInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(context.userId, "delete this invitation");
     const { error } = await context.supabase.from("wedding_invites").delete().eq("id", data.id);
     if (error) throw new Response(error.message, { status: 400 });
     return { ok: true };
