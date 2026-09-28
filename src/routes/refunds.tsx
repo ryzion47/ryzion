@@ -22,7 +22,6 @@ function Refunds() {
     <LegalPage
       title="Refunds & Cancellation Policy"
       updated={UPDATED}
-      underReview
       summary="What you can cancel, what is refundable, how a refund is paid, and how to ask for one. This policy forms part of, and is consistent with, our Terms of Service."
     >
       <Section id="scope" heading="1. Who this applies to">
