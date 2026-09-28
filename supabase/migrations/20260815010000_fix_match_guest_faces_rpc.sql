@@ -3,6 +3,13 @@
 
 BEGIN;
 
+-- The previous migration (20260815000000_ai_face_scan_engine) creates this function
+-- with a `thumb_path` column in its RETURNS TABLE. This migration removes that column,
+-- which changes the return type — and Postgres refuses to do that via CREATE OR REPLACE
+-- (ERROR 42P13: cannot change return type of existing function). Drop it first so a
+-- fresh, in-order apply succeeds. IF EXISTS keeps this safe when the function is absent.
+DROP FUNCTION IF EXISTS public.match_guest_album_faces(uuid, vector, double precision, integer);
+
 CREATE OR REPLACE FUNCTION public.match_guest_album_faces(
     p_album_id UUID,
     p_query_embedding vector(512),
