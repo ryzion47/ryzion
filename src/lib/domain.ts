@@ -251,11 +251,34 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
 
   // 2. Fallback to default subdomain routing based on profile and roles
   const [{ data: profile }, { data: roles }] = await Promise.all([
-    supabase.from("profiles").select("user_type").eq("id", uid).maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("user_type, current_organization_id")
+      .eq("id", uid)
+      .maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", uid),
   ]);
 
   const isSuperadmin = (roles ?? []).some((r: any) => r.role === "superadmin");
+
+  // A converted CRM client is created as user_type INVITATION so it lands in the couple's
+  // wedding-site product. For a PHOTOGRAPHY studio the deliverable is the delivered gallery,
+  // not a website, so send that studio's clients to their photo portal instead. Other
+  // verticals (planners, venues, …) keep the invitation product.
+  let photographyClientHome: string | null = null;
+  if (profile?.user_type === "INVITATION" && profile.current_organization_id) {
+    const [{ data: orgMembers }, { data: org }] = await Promise.all([
+      supabase.from("organization_members").select("role").eq("user_id", uid),
+      supabase
+        .from("organizations")
+        .select("business_type")
+        .eq("id", profile.current_organization_id)
+        .maybeSingle(),
+    ]);
+    const isClientRole = (orgMembers ?? []).some((o: any) => o.role === "client");
+    const isPhotography = String((org as any)?.business_type || "").toLowerCase() === "photography";
+    if (isClientRole && isPhotography) photographyClientHome = "/app/client-portal";
+  }
 
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
 
@@ -288,15 +311,19 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
     } else if (profile?.user_type === "STUDIO") {
       window.location.href = getTargetUrl("studio", "/app");
     } else if (profile?.user_type === "INVITATION") {
-      const { data: orgs } = await supabase
-        .from("organization_members")
-        .select("role")
-        .eq("user_id", uid);
-      const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
-      if (isClientRole) {
-        window.location.href = getTargetUrl("client", "/invitations");
+      if (photographyClientHome) {
+        window.location.href = getTargetUrl("app", photographyClientHome);
       } else {
-        window.location.href = getTargetUrl("invitation", "/invitations");
+        const { data: orgs } = await supabase
+          .from("organization_members")
+          .select("role")
+          .eq("user_id", uid);
+        const isClientRole = (orgs ?? []).some((o: any) => o.role === "client");
+        if (isClientRole) {
+          window.location.href = getTargetUrl("client", "/invitations");
+        } else {
+          window.location.href = getTargetUrl("invitation", "/invitations");
+        }
       }
     } else {
       window.location.href = getTargetUrl("app", "/app");
@@ -306,7 +333,7 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
     if (isSuperadmin) {
       navigate({ to: "/app/admin" });
     } else if (profile?.user_type === "INVITATION") {
-      navigate({ to: "/invitations" });
+      navigate({ to: photographyClientHome || "/invitations" });
     } else {
       navigate({ to: "/app" });
     }
