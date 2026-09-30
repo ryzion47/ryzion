@@ -735,10 +735,31 @@ export function Layout({
     "/app/ai": "canUseAI",
   };
 
+  // The minimum plan each capability requires, so the lock message names the real
+  // tier to upgrade to instead of always saying "Studio" (AI/automation need Growth).
+  const CAPABILITY_MIN_PLAN: Record<keyof UserPermissions, string> = {
+    canUseFinance: "Creator",
+    canUseCRM: "Studio",
+    canUseWebsiteBuilder: "Studio",
+    canUseGallery: "Studio",
+    canUseClientPortal: "Studio",
+    canUseStaffPortal: "Studio",
+    canUseInvitations: "Creator",
+    canUseAI: "Growth",
+    canUseAIFaceScan: "Growth",
+    canUsePayroll: "Growth",
+    canUseAttendance: "Growth",
+    canUseAutomation: "Growth",
+    canUseAPI: "Growth",
+    canUseStorage: "Creator",
+  } as Record<keyof UserPermissions, string>;
+
   const planPerms = getPermissionsForPlan(user?.plan || "FREE");
   const targetPrefix = Object.keys(ROUTE_PERMISSION_MAP).find((prefix) => path.startsWith(prefix));
 
   const isFeatureLocked = targetPrefix ? !planPerms[ROUTE_PERMISSION_MAP[targetPrefix]] : false;
+  const requiredPlan =
+    (targetPrefix && CAPABILITY_MIN_PLAN[ROUTE_PERMISSION_MAP[targetPrefix]]) || "a higher";
 
   return (
     <ErrorBoundary>
@@ -803,8 +824,7 @@ export function Layout({
                             </h3>
                             <p className="text-xs text-white/50 leading-relaxed">
                               This module is not available on your current plan. Upgrade to the{" "}
-                              <strong>Studio</strong> plan to unlock premium features like CRM,
-                              website building, client galleries, and staff portals.
+                              <strong>{requiredPlan}</strong> plan to unlock it.
                             </p>
                           </div>
                           <Link
