@@ -552,7 +552,7 @@ export function SettingsPage() {
                       the subscriptions row, and each renders "—" rather than a guess when
                       the workspace has no such row (trial, superadmin grant, seeded data). */}
                   <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 backdrop-blur-xl">
-                    <h2 className="text-base font-semibold text-white/90">Studio Plan</h2>
+                    <h2 className="text-base font-semibold text-white/90">Subscription</h2>
                     <p className="text-xs text-white/40 mt-1">
                       Current subscription status and plan boundaries.
                     </p>
