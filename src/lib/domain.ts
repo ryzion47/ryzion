@@ -275,9 +275,12 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
         .eq("id", profile.current_organization_id)
         .maybeSingle(),
     ]);
-    const isClientRole = (orgMembers ?? []).some((o: any) => o.role === "client");
-    const isPhotography = String((org as any)?.business_type || "").toLowerCase() === "photography";
-    if (isClientRole && isPhotography) photographyClientHome = "/app/client-portal";
+    const members = (orgMembers ?? []) as Array<{ role: string | null }>;
+    const isClientRole = members.some((o) => o.role === "client");
+    const businessType = (org as { business_type?: string | null } | null)?.business_type ?? "";
+    if (isClientRole && businessType.toLowerCase() === "photography") {
+      photographyClientHome = "/app/client-portal";
+    }
   }
 
   const host = typeof window !== "undefined" ? window.location.hostname : "ryzionos.com";
