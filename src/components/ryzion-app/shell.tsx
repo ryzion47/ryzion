@@ -1538,6 +1538,11 @@ function UserChip() {
 function DashboardContent() {
   const { user } = useSessionUser();
   const { active: activeOrg } = useOrganizations();
+  // Plan-aware gating: only surface CTAs for modules this plan is entitled to,
+  // so a trial dashboard never links to a "Feature Locked" paywall dead-end.
+  const { availableModules } = useModuleRegistry();
+  const hasModule = (id: string) => availableModules.some((m) => m.id === id);
+  const hasCrm = hasModule("crm");
 
   const [stats, setStats] = useState({
     shootsCount: 0,
@@ -1925,18 +1930,22 @@ function DashboardContent() {
           </p>
         </div>
         <div className="flex gap-2">
-          <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
+          {hasCrm && (
+            <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
+          )}
           <QuickButton
             icon={<Briefcase className="h-3.5 w-3.5" />}
             label="New project"
             to="/app/projects"
           />
-          <QuickButton
-            icon={<Wallet className="h-3.5 w-3.5" />}
-            label="Invoice"
-            to="/app/finance"
-            primary
-          />
+          {hasModule("finance") && (
+            <QuickButton
+              icon={<Wallet className="h-3.5 w-3.5" />}
+              label="Invoice"
+              to="/app/finance"
+              primary
+            />
+          )}
         </div>
       </div>
 
@@ -1981,7 +1990,9 @@ function DashboardContent() {
               spark={[2, 3, 3, 4, 4, 5, 6]}
             />
 
-            {/* Pipeline preview */}
+            {/* Pipeline preview — CRM only; hidden on plans without CRM so it
+                never dead-ends at the paywall */}
+            {hasCrm && (
             <Card className="col-span-12 lg:col-span-8">
               <CardHeader
                 eyebrow="CRM"
@@ -2025,9 +2036,10 @@ function DashboardContent() {
                 ))}
               </div>
             </Card>
+            )}
 
-            {/* Activity feed */}
-            <Card className="col-span-12 lg:col-span-4">
+            {/* Activity feed — widens to fill the row when the pipeline card is hidden */}
+            <Card className={`col-span-12 ${hasCrm ? "lg:col-span-4" : "lg:col-span-12"}`}>
               <CardHeader eyebrow="Live" title="Activity" />
               <ul className="space-y-3.5">
                 {stats.activities.map((a, i) => (
