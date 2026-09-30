@@ -2,30 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { getPermissionsForPlan, type UserPermissions } from "./permissions";
-
-/**
- * Module → plan capability, for the modules whose entitlement is plan-gated and
- * whose capability in getPermissionsForPlan is keyed by the *current* plan codes
- * (Creator/Studio/Growth/Enterprise). Used as the Platform-Default fallback so a
- * paid plan is gated even though `plan_module_defaults` is only seeded with the
- * legacy codes (Free/Professional/Business/Enterprise) and therefore returns no
- * rows for a normalized Studio/Growth/Creator lookup. Modules absent here stay
- * Visible by default (base features, or gated by other means). Invitation/guests/
- * rsvp are intentionally omitted: canUseInvitations still mixes legacy codes, so
- * gating them here could wrongly lock legitimate users.
- */
-const MODULE_CODE_CAPABILITY: Record<string, keyof UserPermissions> = {
-  crm: "canUseCRM",
-  clients: "canUseClientPortal",
-  "client-portal": "canUseClientPortal",
-  gallery: "canUseGallery",
-  builder: "canUseWebsiteBuilder",
-  "website-builder": "canUseWebsiteBuilder",
-  ai: "canUseAI",
-  finance: "canUseFinance",
-  team: "canUseStaffPortal",
-};
+import { platformDefaultModuleState } from "./module-plan-defaults";
 
 /** The caller's own RLS-scoped client, as the auth middleware supplies it on
  *  `context.supabase` — deliberately not the service-role client. */
@@ -224,20 +201,17 @@ export async function resolveUserModuleAccess(
 
   const result: Record<string, ResolvedModulePermission> = {};
 
-  // Plan capabilities from the code source of truth, used to gate the Platform
-  // Default. Without this, paid plans (Studio/Growth/Creator) resolved every
-  // module to Visible — `plan_module_defaults` has no rows for the new plan codes
-  // — so assertModuleAccess allowed premium serverFns above the caller's tier.
-  const planPerms = getPermissionsForPlan(userPlan);
-
   for (const code of ALL_MODULE_CODES) {
     let state: ModuleState = "Visible";
     let resolvedLevel: ResolutionLevel = "Platform Default";
     let reason: string | undefined = undefined;
 
-    // Level 1: Platform Default — gated by the plan's capability where known.
-    const cap = MODULE_CODE_CAPABILITY[code];
-    state = cap && !planPerms[cap] ? "Upgrade Required" : "Visible";
+    // Level 1: Platform Default — gated by the plan's own capability (see
+    // module-plan-defaults). Without this, paid plans (Studio/Growth/Creator)
+    // resolved every module to Visible, because `plan_module_defaults` has no rows
+    // for the new plan codes, so assertModuleAccess allowed premium serverFns
+    // above the caller's tier.
+    state = platformDefaultModuleState(code, userPlan);
     resolvedLevel = "Platform Default";
 
     // Level 2: Subscription Plan
