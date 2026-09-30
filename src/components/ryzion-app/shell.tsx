@@ -1993,49 +1993,49 @@ function DashboardContent() {
             {/* Pipeline preview — CRM only; hidden on plans without CRM so it
                 never dead-ends at the paywall */}
             {hasCrm && (
-            <Card className="col-span-12 lg:col-span-8">
-              <CardHeader
-                eyebrow="CRM"
-                title="Pipeline"
-                action={
-                  <a
-                    href="/app/crm"
-                    className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
-                  >
-                    Open board <ArrowUpRight className="h-3 w-3" />
-                  </a>
-                }
-              />
-              <div className="grid grid-cols-4 gap-3">
-                {stats.pipeline.map((s) => (
-                  <div
-                    key={s.name}
-                    className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11.5px] text-white/60">{s.name}</span>
-                      <span className="text-[11px] text-white/40">{s.count}</span>
+              <Card className="col-span-12 lg:col-span-8">
+                <CardHeader
+                  eyebrow="CRM"
+                  title="Pipeline"
+                  action={
+                    <a
+                      href="/app/crm"
+                      className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
+                    >
+                      Open board <ArrowUpRight className="h-3 w-3" />
+                    </a>
+                  }
+                />
+                <div className="grid grid-cols-4 gap-3">
+                  {stats.pipeline.map((s) => (
+                    <div
+                      key={s.name}
+                      className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11.5px] text-white/60">{s.name}</span>
+                        <span className="text-[11px] text-white/40">{s.count}</span>
+                      </div>
+                      <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
+                      <div className="mt-3 space-y-1.5">
+                        {s.rawItems.length === 0 ? (
+                          <div className="text-[10px] text-white/30 italic py-2">No leads yet</div>
+                        ) : (
+                          s.rawItems.map((item, i) => (
+                            <div
+                              key={i}
+                              className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
+                            >
+                              <div className="text-[11px] text-white/80 truncate">{item.name}</div>
+                              <div className="text-[10px] text-white/40">{item.date}</div>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
-                    <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
-                    <div className="mt-3 space-y-1.5">
-                      {s.rawItems.length === 0 ? (
-                        <div className="text-[10px] text-white/30 italic py-2">No leads yet</div>
-                      ) : (
-                        s.rawItems.map((item, i) => (
-                          <div
-                            key={i}
-                            className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
-                          >
-                            <div className="text-[11px] text-white/80 truncate">{item.name}</div>
-                            <div className="text-[10px] text-white/40">{item.date}</div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
+                  ))}
+                </div>
+              </Card>
             )}
 
             {/* Activity feed — widens to fill the row when the pipeline card is hidden */}
