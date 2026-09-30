@@ -96,7 +96,7 @@ function ScrollProgress() {
 
 function RyzionLanding() {
   return (
-    <div className="min-h-screen bg-white text-black antialiased selection:bg-[#4A5BE0]/20">
+    <div className="min-h-screen overflow-x-clip bg-white text-black antialiased selection:bg-[#4A5BE0]/20">
       <ScrollProgress />
       <Nav />
       <main>
