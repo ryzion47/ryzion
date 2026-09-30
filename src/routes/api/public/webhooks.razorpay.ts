@@ -63,6 +63,7 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
 
           if (event === "order.paid" || event === "payment.captured") {
             // A. Update invitation orders
+            let handledInvitation = false;
             if (razorpayOrderId) {
               const { data: invOrder } = await (supabaseAdmin as any)
                 .from("invitation_orders")
@@ -71,6 +72,7 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
                 .maybeSingle();
 
               if (invOrder) {
+                handledInvitation = true;
                 await (supabaseAdmin as any)
                   .from("invitation_orders")
                   .update({
@@ -93,16 +95,90 @@ export const Route = createFileRoute("/api/public/webhooks/razorpay")({
               }
             }
 
-            // B. Log audit event
-            await (supabaseAdmin as any).from("audit_events").insert({
-              event_type: "payment_succeeded",
-              details: {
-                event,
-                razorpay_order_id: razorpayOrderId,
-                razorpay_payment_id: razorpayPaymentId,
-                amount: paymentEntity?.amount ? paymentEntity.amount / 100 : 0,
-              },
-            });
+            // A2. Plan subscription reconciliation.
+            //
+            // The synchronous checkout (updateSubscriptionPlan) is the primary path and runs
+            // while the browser waits. This is the fallback for when it never completes — the
+            // user closed the tab or lost connection after Razorpay captured the money. Without
+            // it, a paid customer could be left locked out of the workspace they paid for.
+            //
+            // The order is refetched from Razorpay so its server-authored `notes` (written at
+            // creation time, which the browser cannot influence) are the authority on who bought
+            // what. grantPlanUpgrade is idempotent for this path: it no-ops when the org is
+            // already on a paid plan, so a retry — or a delivery that races the synchronous
+            // path — cannot double-charge the ledger or downgrade a paying org. Errors are left
+            // to propagate to the outer handler (HTTP 500) so Razorpay retries a transient
+            // failure rather than silently dropping the payment.
+            if (razorpayOrderId && !handledInvitation) {
+              const { assertPaymentEnv } = await import("@/lib/payments-guard.server");
+              const { keyId, keySecret } = assertPaymentEnv();
+              const rzpAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+              const orderRes = await fetch(
+                `https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`,
+                { headers: { Authorization: `Basic ${rzpAuth}` } },
+              );
+              if (orderRes.ok) {
+                const order = await orderRes.json();
+                const notes = (order?.notes ?? {}) as Record<string, string>;
+                const isStorageAddon = notes.type === "storage_addon";
+                const isPlanOrder = !!notes.plan && !!notes.user_id && !notes.type;
+
+                if (order?.status === "paid" && isPlanOrder) {
+                  const { grantPlanUpgrade } = await import("@/lib/subscription-grant.server");
+                  const result = await grantPlanUpgrade({
+                    userId: String(notes.user_id),
+                    plan: String(notes.plan),
+                    billing:
+                      String(notes.billing).toLowerCase() === "yearly" ? "yearly" : "monthly",
+                    finalPrice: typeof order.amount === "number" ? order.amount / 100 : 0,
+                    reason: "Razorpay webhook reconciliation",
+                    source: "webhook",
+                    razorpayOrderId,
+                    razorpayPaymentId,
+                  });
+                  console.log(
+                    result.skipped
+                      ? `[razorpay-webhook] plan order ${razorpayOrderId} already settled; no-op`
+                      : `[razorpay-webhook] reconciled plan ${result.plan} for user ${notes.user_id} from order ${razorpayOrderId}`,
+                  );
+                } else if (isStorageAddon) {
+                  // Storage add-ons settle synchronously (confirmStorageAddonPurchase). No
+                  // webhook fallback yet — make it visible if one ever slips through.
+                  console.warn(
+                    `[razorpay-webhook] storage add-on order ${razorpayOrderId} has no webhook fallback; relies on the synchronous confirm path.`,
+                  );
+                }
+              } else {
+                console.error(
+                  `[razorpay-webhook] could not fetch order ${razorpayOrderId} for reconciliation:`,
+                  orderRes.status,
+                );
+              }
+            }
+
+            // B. Log audit event — idempotent on payment id so a Razorpay retry does not
+            // duplicate the row finance reconciles against.
+            let alreadyAudited = false;
+            if (razorpayPaymentId) {
+              const { data: existingAudit } = await (supabaseAdmin as any)
+                .from("audit_events")
+                .select("id")
+                .eq("event_type", "payment_succeeded")
+                .eq("details->>razorpay_payment_id", razorpayPaymentId)
+                .maybeSingle();
+              alreadyAudited = !!existingAudit;
+            }
+            if (!alreadyAudited) {
+              await (supabaseAdmin as any).from("audit_events").insert({
+                event_type: "payment_succeeded",
+                details: {
+                  event,
+                  razorpay_order_id: razorpayOrderId,
+                  razorpay_payment_id: razorpayPaymentId,
+                  amount: paymentEntity?.amount ? paymentEntity.amount / 100 : 0,
+                },
+              });
+            }
           } else if (event === "payment.failed") {
             if (razorpayOrderId) {
               await (supabaseAdmin as any)

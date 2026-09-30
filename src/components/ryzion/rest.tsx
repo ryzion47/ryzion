@@ -527,6 +527,8 @@ export function Footer() {
         { label: "Privacy Notice", href: "/privacy" },
         { label: "Your data rights", href: "/data-request" },
         { label: "Terms", href: "/terms" },
+        { label: "Refunds & Cancellation", href: "/refunds" },
+        { label: "Contact us", href: "/contact" },
         { label: "Security", href: "/security" },
         { label: "DPA", href: "/dpa" },
       ],
@@ -592,7 +594,10 @@ export function Footer() {
               {getContactEmail()}
             </a>
             . To see, correct or erase your data, or withdraw a consent, use the{" "}
-            <a href="/data-request" className="text-white/80 underline underline-offset-2 hover:text-white">
+            <a
+              href="/data-request"
+              className="text-white/80 underline underline-offset-2 hover:text-white"
+            >
               data rights form
             </a>
             . Unresolved grievances may be escalated to the Data Protection Board of India.

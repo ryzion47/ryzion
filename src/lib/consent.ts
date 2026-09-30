@@ -19,7 +19,7 @@
  * the page changes. Bump this whenever the notice changes materially, and keep the
  * old text retrievable in git.
  */
-export const NOTICE_VERSION = "2026-08-17";
+export const NOTICE_VERSION = "2026-09-29";
 
 export type ConsentPurpose =
   | "account_service"

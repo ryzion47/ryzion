@@ -776,10 +776,7 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
   // default. When the host has not enabled the meal question there is nothing
   // optional to ask about, so the group is just the required purpose.
   const purposes = React.useMemo<ConsentPurpose[]>(
-    () =>
-      data.collectFood
-        ? ["rsvp_processing", "dietary_preference"]
-        : ["rsvp_processing"],
+    () => (data.collectFood ? ["rsvp_processing", "dietary_preference"] : ["rsvp_processing"]),
     [data.collectFood],
   );
   const [consent, setConsent] = React.useState<ConsentState>(() => initialConsentState(purposes));

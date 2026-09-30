@@ -58,27 +58,26 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const now = Date.now();
-    const [{ data: invs = [] }, { data: pays = [] }, { data: projects = [] }] =
-      await Promise.all([
-        supabase
-          .from("invoices")
-          .select("*")
-          .eq("owner_id", userId)
-          .order("issued_at", { ascending: false })
-          .limit(100),
-        supabase
-          .from("payments")
-          .select("*")
-          .eq("owner_id", userId)
-          .order("received_at", { ascending: false })
-          .limit(100),
-        supabase
-          .from("projects")
-          .select("*")
-          .eq("owner_id", userId)
-          .order("created_at", { ascending: false })
-          .limit(100),
-      ]);
+    const [{ data: invs = [] }, { data: pays = [] }, { data: projects = [] }] = await Promise.all([
+      supabase
+        .from("invoices")
+        .select("*")
+        .eq("owner_id", userId)
+        .order("issued_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("payments")
+        .select("*")
+        .eq("owner_id", userId)
+        .order("received_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("projects")
+        .select("*")
+        .eq("owner_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100),
+    ]);
 
     const invoices: Invoice[] = [];
     const payments: Payment[] = [];
@@ -146,9 +145,7 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
       const splits = notesData?.payments?.splits || [];
       const taxPct = Number(notesData?.payments?.tax_pct ?? notesData?.gst_rate ?? 0);
       const gstType =
-        notesData?.payments?.gst_type ||
-        notesData?.gst_type ||
-        (taxPct > 0 ? "exclusive" : "none");
+        notesData?.payments?.gst_type || notesData?.gst_type || (taxPct > 0 ? "exclusive" : "none");
 
       const taxAmount =
         gstType === "none" || taxPct <= 0
@@ -157,9 +154,7 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
             ? Math.round((budget - budget / (1 + taxPct / 100)) * 100) / 100
             : Math.round(budget * (taxPct / 100) * 100) / 100;
       const baseAmount =
-        gstType === "inclusive"
-          ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100
-          : budget;
+        gstType === "inclusive" ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100 : budget;
       const totalAmount = baseAmount + taxAmount;
 
       // Extract received splits as payments
@@ -190,11 +185,7 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
       // Determine project invoice status
       const isOverdue = proj.event_date && new Date(proj.event_date).getTime() < now;
       const status: Invoice["status"] =
-        totalPaid >= totalAmount && totalAmount > 0
-          ? "paid"
-          : isOverdue
-            ? "overdue"
-            : "sent";
+        totalPaid >= totalAmount && totalAmount > 0 ? "paid" : isOverdue ? "overdue" : "sent";
 
       invoices.push({
         id: proj.id,
@@ -507,9 +498,7 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
               ? Math.round((budget - budget / (1 + taxPct / 100)) * 100) / 100
               : Math.round(budget * (taxPct / 100) * 100) / 100;
         const baseAmount =
-          gstType === "inclusive"
-            ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100
-            : budget;
+          gstType === "inclusive" ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100 : budget;
         const totalAmount = baseAmount + taxAmount;
 
         const receivedSplits = splits.filter((s: any) => s.status === "Received");
@@ -584,15 +573,14 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
 
 export const sendInvoiceEmail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
-    (d: unknown) =>
-      z
-        .object({
-          invoiceId: z.string(),
-          clientEmail: z.string().email(),
-          message: z.string().optional(),
-        })
-        .parse(d),
+  .validator((d: unknown) =>
+    z
+      .object({
+        invoiceId: z.string(),
+        clientEmail: z.string().email(),
+        message: z.string().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;

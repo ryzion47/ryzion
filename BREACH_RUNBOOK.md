@@ -31,18 +31,18 @@ Any unauthorised processing, accidental disclosure, acquisition, sharing, use, a
 destruction, or loss of access to personal data that compromises its confidentiality, integrity
 or availability. Concretely, for this system:
 
-| Scenario | Breach? |
-|---|---|
-| Supabase service-role key leaked in a commit, log or client bundle | **Yes** — total RLS bypass |
-| A studio's client-portal PIN guessed or shared, exposing another couple's gallery | **Yes** |
-| Media Worker token secret (`MEDIA_TOKEN_SECRET`) disclosed | **Yes** — signs any object URL |
-| Face embeddings (`gallery_face_embeddings`) exfiltrated | **Yes** — biometric-derived identifiers |
-| Guest list / RSVP data readable by a party that should not see it | **Yes** |
-| Ransomware or accidental deletion making personal data unrecoverable | **Yes** — loss of availability |
-| B2 bucket made public, or CDN serving without token verification | **Yes** |
-| A studio's own staff member misusing their legitimate access | **Yes**, and the studio is the Fiduciary — see §5 |
-| Failed login attempts, blocked by rate limiting, no access gained | No |
-| A vulnerability reported but with no evidence of exploitation | Not automatically — assess, and document the assessment |
+| Scenario                                                                          | Breach?                                                 |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Supabase service-role key leaked in a commit, log or client bundle                | **Yes** — total RLS bypass                              |
+| A studio's client-portal PIN guessed or shared, exposing another couple's gallery | **Yes**                                                 |
+| Media Worker token secret (`MEDIA_TOKEN_SECRET`) disclosed                        | **Yes** — signs any object URL                          |
+| Face embeddings (`gallery_face_embeddings`) exfiltrated                           | **Yes** — biometric-derived identifiers                 |
+| Guest list / RSVP data readable by a party that should not see it                 | **Yes**                                                 |
+| Ransomware or accidental deletion making personal data unrecoverable              | **Yes** — loss of availability                          |
+| B2 bucket made public, or CDN serving without token verification                  | **Yes**                                                 |
+| A studio's own staff member misusing their legitimate access                      | **Yes**, and the studio is the Fiduciary — see §5       |
+| Failed login attempts, blocked by rate limiting, no access gained                 | No                                                      |
+| A vulnerability reported but with no evidence of exploitation                     | Not automatically — assess, and document the assessment |
 
 **Our role changes who notifies.** For account/billing/usage data we are the Data Fiduciary and
 we notify the Board and the individuals. For customer workspace content (guests, clients,
@@ -53,16 +53,16 @@ support them**; they notify the Board and their Data Principals. Both paths are 
 
 ## 2. Timeline
 
-| When | What | Owner |
-|---|---|---|
-| **T+0** | Anyone becomes aware. Log the time in UTC. This starts the clock. | Whoever noticed |
-| **T+0 → T+1h** | Declare an incident. Name an Incident Lead. Open the log (§3). | Incident Lead |
-| **T+1h → T+6h** | Contain: rotate credentials, revoke sessions, close the hole. Preserve evidence *before* destroying it. | Incident Lead |
-| **T+6h → T+24h** | Scope: which tables, which rows, which individuals, which customers. | Incident Lead |
-| **T+24h** | Notify affected **customers** (where they are the Fiduciary) — template B. | Incident Lead |
-| **T+72h (hard)** | Notify the **Data Protection Board** — template A. Notify affected **Data Principals** — template C. | Incident Lead |
-| **T+72h → close** | Remediate, then write the post-incident review. | Incident Lead |
-| **Ongoing** | Supplementary updates to the Board as facts firm up. | Incident Lead |
+| When              | What                                                                                                    | Owner           |
+| ----------------- | ------------------------------------------------------------------------------------------------------- | --------------- |
+| **T+0**           | Anyone becomes aware. Log the time in UTC. This starts the clock.                                       | Whoever noticed |
+| **T+0 → T+1h**    | Declare an incident. Name an Incident Lead. Open the log (§3).                                          | Incident Lead   |
+| **T+1h → T+6h**   | Contain: rotate credentials, revoke sessions, close the hole. Preserve evidence _before_ destroying it. | Incident Lead   |
+| **T+6h → T+24h**  | Scope: which tables, which rows, which individuals, which customers.                                    | Incident Lead   |
+| **T+24h**         | Notify affected **customers** (where they are the Fiduciary) — template B.                              | Incident Lead   |
+| **T+72h (hard)**  | Notify the **Data Protection Board** — template A. Notify affected **Data Principals** — template C.    | Incident Lead   |
+| **T+72h → close** | Remediate, then write the post-incident review.                                                         | Incident Lead   |
+| **Ongoing**       | Supplementary updates to the Board as facts firm up.                                                    | Incident Lead   |
 
 **Do not let containment delay notification, and do not let notification delay containment.**
 They run in parallel.
@@ -196,6 +196,7 @@ content checklist, not the form itself]`
 > **What we have done.** [CONTAINMENT ACTIONS WITH TIMESTAMPS.]
 >
 > **What you need to do.**
+>
 > 1. Notify the Data Protection Board of India — your clock runs from this email. We have
 >    prepared the factual sections you need; see the attached summary.
 > 2. Notify the affected individuals in your workspace. A draft is attached; edit it as you see fit.
@@ -236,6 +237,7 @@ Plain language. No jargon, no hedging, no "out of an abundance of caution".
 > **What we have done.** [CONTAINMENT, IN PLAIN TERMS.]
 >
 > **What you can do.**
+>
 > - [SPECIFIC, ACTIONABLE STEPS — change a password, be wary of messages referencing the event.]
 > - Ask us what we hold about you, or ask us to erase it: https://ryzionos.com/data-request
 >
@@ -248,13 +250,13 @@ Plain language. No jargon, no hedging, no "out of an abundance of caution".
 
 ## 5. Who notifies whom — quick reference
 
-| Data involved | Fiduciary | We notify | They notify |
-|---|---|---|---|
-| Ryzion OS account, billing, usage | **Ryzion OS** | Board + the affected user | — |
-| Studio's clients, leads, projects | The studio | The studio (template B) | Board + their clients |
-| Wedding guests, RSVPs, meal preferences | The studio / couple | The customer (template B) | Board + the guests |
-| Event photographs and face embeddings | The studio | The customer (template B) | Board + the guests |
-| Ryzion OS internal logs containing user identifiers | **Ryzion OS** | Board + affected individuals | — |
+| Data involved                                       | Fiduciary           | We notify                    | They notify           |
+| --------------------------------------------------- | ------------------- | ---------------------------- | --------------------- |
+| Ryzion OS account, billing, usage                   | **Ryzion OS**       | Board + the affected user    | —                     |
+| Studio's clients, leads, projects                   | The studio          | The studio (template B)      | Board + their clients |
+| Wedding guests, RSVPs, meal preferences             | The studio / couple | The customer (template B)    | Board + the guests    |
+| Event photographs and face embeddings               | The studio          | The customer (template B)    | Board + the guests    |
+| Ryzion OS internal logs containing user identifiers | **Ryzion OS**       | Board + affected individuals | —                     |
 
 Where a single incident spans both columns — which is likely, since one leaked service-role key
 reaches everything — **run both paths.**
@@ -263,15 +265,15 @@ reaches everything — **run both paths.**
 
 ## 6. Contacts
 
-| Role | Who | How |
-|---|---|---|
-| Incident Lead | `[FILL: name]` | `[FILL: phone]` |
-| Deputy | `[FILL: name]` | `[FILL: phone]` |
-| Grievance Officer | `[FILL: name]` | hello@ryzionos.com |
-| Legal counsel (DPDP) | `[FILL: firm + named partner]` | `[FILL]` |
-| Data Protection Board of India | — | `[FILL: current filing channel]` |
-| Supabase support | — | `[FILL: plan-level support channel]` |
-| Cloudflare / Backblaze / Razorpay | — | `[FILL: account-level escalation]` |
+| Role                              | Who                            | How                                  |
+| --------------------------------- | ------------------------------ | ------------------------------------ |
+| Incident Lead                     | `[FILL: name]`                 | `[FILL: phone]`                      |
+| Deputy                            | `[FILL: name]`                 | `[FILL: phone]`                      |
+| Grievance Officer                 | `[FILL: name]`                 | hello@ryzionos.com                   |
+| Legal counsel (DPDP)              | `[FILL: firm + named partner]` | `[FILL]`                             |
+| Data Protection Board of India    | —                              | `[FILL: current filing channel]`     |
+| Supabase support                  | —                              | `[FILL: plan-level support channel]` |
+| Cloudflare / Backblaze / Razorpay | —                              | `[FILL: account-level escalation]`   |
 
 **These must be filled before this runbook is any use.** At 2 a.m. on the day of a breach,
 nobody is going to work out who to call from first principles.

@@ -585,9 +585,11 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       throw new Error(`Failed to update lead: ${updateErr.message}`);
     }
 
-    // 8. Auto-create project
+    // 8. Auto-create project, linked to the lead so the client portal can scope
+    //    this client's photos to their own project (see 20260827000000_projects_lead_link).
     const { error: projectErr } = await supabaseAdmin.from("projects").insert({
       owner_id: userId,
+      lead_id: data.leadId,
       name: lead.couple_name || data.fullName,
       type: lead.event_type || "Wedding",
       event_date: lead.wedding_date || null,

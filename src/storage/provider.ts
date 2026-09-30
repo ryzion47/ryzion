@@ -48,8 +48,16 @@ export interface StorageProvider {
   /** Public identifier of the backing bucket. */
   readonly bucket: string;
 
-  /** Signed URL for the client to fetch an object directly. */
-  signGet(objectKey: string, ttlSeconds?: number): Promise<SignedUrl>;
+  /**
+   * Signed URL for the client to fetch an object directly.
+   *
+   * `opts.width`, when set, asks the delivery layer to serve a downscaled copy at that pixel
+   * width — used so a gallery grid pulls ~400px tiles instead of multi-megabyte originals.
+   * It is honoured only on the CDN-backed path (the Cloudflare media proxy) and ignored by
+   * providers that hand back a raw signed object URL, since appending an unsigned param to an
+   * AWS SigV4 URL would invalidate its signature.
+   */
+  signGet(objectKey: string, ttlSeconds?: number, opts?: { width?: number }): Promise<SignedUrl>;
 
   /** Signed URL for the client to upload an object directly. */
   signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl>;

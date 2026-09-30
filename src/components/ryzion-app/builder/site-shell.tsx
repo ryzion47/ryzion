@@ -7,13 +7,39 @@ import { Petals, Confetti, Fireworks } from "./effects";
 
 function sanitizeCss(raw: string): string {
   let css = raw;
-  // Strip anything that could break out of a <style> tag
+
+  // 1. Decode CSS escape sequences FIRST, so a blocklist can't be slipped past with them
+  //    (e.g. `\65 xpression(`, `@\69 mport`, `url(\6a avascript:…)`). CSS allows any character
+  //    to be written as `\<hex>` (optionally whitespace-terminated) or `\<char>`; a browser
+  //    decodes these before acting on them, so we must too before matching.
+  css = css.replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_m, hex) => {
+    try {
+      return String.fromCodePoint(parseInt(hex, 16));
+    } catch {
+      return "";
+    }
+  });
+  css = css.replace(/\\([^\r\n0-9a-fA-F])/g, "$1");
+
+  // 2. Strip anything that could break out of the <style> element entirely.
   css = css.replace(/<\/?[a-z][^>]*>/gi, "");
-  // Remove CSS expressions (IE) and javascript: URLs
+
+  // 3. Neutralize active-content and network vectors. `url()` is the important one: even
+  //    without javascript:, an external url() (background image, @font-face) exfiltrates the
+  //    visitor's IP/referrer and can be used for tracking. Only allow same-origin, data: and
+  //    the app's own CDN; anything else becomes an inert reference.
   css = css.replace(/expression\s*\(/gi, "");
-  css = css.replace(/url\s*\(\s*["']?\s*javascript:/gi, "url(about:invalid");
-  // Remove @import to prevent loading external stylesheets
   css = css.replace(/@import\b/gi, "");
+  css = css.replace(/url\s*\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (_m, _q, ref: string) => {
+    const v = ref.trim();
+    const allowed =
+      v.startsWith("/") ||
+      v.startsWith("#") ||
+      v.startsWith("data:image/") ||
+      /^https:\/\/([a-z0-9-]+\.)?ryzionos\.com\//i.test(v);
+    return allowed ? `url("${v.replace(/["\\]/g, "")}")` : "url(about:invalid)";
+  });
+
   return css;
 }
 

@@ -26,7 +26,7 @@ import {
   listGalleryAssets,
   toggleStar,
   registerUploadedAsset,
-  signAssetUrl,
+  signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
@@ -53,6 +53,11 @@ const fmtBytes = (b: number) => {
   return `${(b / 1024 ** 3).toFixed(2)} GB`;
 };
 
+// Tiles fetched per page. Small on purpose: the browser has to download AND decode every image,
+// so pulling hundreds of full-res originals at once is what freezes the tab. Load the rest on
+// demand instead.
+const PAGE_SIZE = 40;
+
 export function GalleryPage() {
   const confirm = useConfirm();
   const isStaff = useIsStaff();
@@ -62,7 +67,7 @@ export function GalleryPage() {
   const _assets = useServerFn(listGalleryAssets);
   const _toggleStar = useServerFn(toggleStar);
   const _register = useServerFn(registerUploadedAsset);
-  const _sign = useServerFn(signAssetUrl);
+  const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
   const _requestUploadUrl = useServerFn(requestUploadUrl);
   const _finalizeUpload = useServerFn(finalizeUpload);
@@ -79,6 +84,8 @@ export function GalleryPage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [uploading, setUploading] = useState(0);
   const [indexingAI, setIndexingAI] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refreshAlbums = async () => {
@@ -86,18 +93,50 @@ export function GalleryPage() {
     setAlbums(list);
   };
 
+  // Sign a page of tiles at ~400px in one batched round-trip. `merge` keeps the URLs already
+  // signed for earlier pages (used when paginating) instead of replacing the whole map. Ask the
+  // CDN for a downscaled rendition so a tile pulls tens of KB, not a multi-megabyte original.
+  const signInto = async (list: Asset[], merge: boolean) => {
+    if (list.length === 0) {
+      if (!merge) setUrls({});
+      return;
+    }
+    const items = list.map((a) => ({
+      id: a.id,
+      variant: (a.thumb_status === "ready" ? "thumb" : "original") as "thumb" | "original",
+    }));
+    try {
+      const { urls: signed } = await _signMany({ data: { items, ttl: 900, width: 400 } });
+      setUrls((prev) => (merge ? { ...prev, ...signed } : signed));
+    } catch (err) {
+      console.error("Failed to sign gallery URLs:", err);
+    }
+  };
+
   const refreshAssets = async (albumId: string | null) => {
-    const list = await _assets({ data: { albumId: albumId ?? undefined, limit: 60 } });
+    // Only the first page up front — the grid renders immediately and URLs stream in. The browser
+    // then only has to download/decode a screenful of images instead of the entire album at once.
+    const list = await _assets({
+      data: { albumId: albumId ?? undefined, limit: PAGE_SIZE, offset: 0 },
+    });
     setAssets(list);
-    // sign urls in parallel
-    const entries = await Promise.all(
-      list.slice(0, 60).map(async (a) => {
-        const variant = a.thumb_status === "ready" ? "thumb" : "original";
-        const s = await _sign({ data: { id: a.id, ttl: 900, variant } });
-        return [a.id, s.url ?? ""] as const;
-      }),
-    );
-    setUrls(Object.fromEntries(entries.filter(([, u]) => u)));
+    setHasMore(list.length === PAGE_SIZE);
+    void signInto(list, false);
+  };
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await _assets({
+        data: { albumId: activeAlbum?.id ?? undefined, limit: PAGE_SIZE, offset: assets.length },
+      });
+      setAssets((prev) => [...prev, ...page]);
+      setHasMore(page.length === PAGE_SIZE);
+      void signInto(page, true);
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
   useEffect(() => {
@@ -205,13 +244,26 @@ export function GalleryPage() {
       }
       await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
 
-      // Same reason as the project photos tab: finalizeUpload queues the derivative jobs
-      // but nothing renders them until a worker runs, and the cron is daily on a Hobby
-      // plan. Fire-and-forget — if it fails or the rate limit trips, the jobs simply wait
-      // for the scheduled drain.
-      void _processDerivatives({ data: { limit: 9 } })
-        .then(() => refreshAssets(activeAlbum?.id ?? null))
-        .catch(() => {});
+      // finalizeUpload only *queues* the derivative jobs; until a worker renders them the
+      // grid falls back to full-size originals (thumb_status !== "ready"), and the scheduled
+      // drain can be as sparse as daily on a Hobby plan. So we drain the queue right here in
+      // a bounded loop, refreshing after each pass, until it reports nothing left to claim —
+      // thumbnails (~20 KB) then stream into the grid within seconds of the upload finishing.
+      // Fire-and-forget so the uploader is never blocked; the cron remains the safety net for
+      // whatever a very large burst leaves behind (the loop is capped so it can't run forever).
+      void (async () => {
+        for (let pass = 0; pass < 24; pass++) {
+          let res: Awaited<ReturnType<typeof _processDerivatives>> | undefined;
+          try {
+            res = await _processDerivatives({ data: { limit: 12 } });
+          } catch {
+            break; // transient failure — the scheduled drain will catch these up
+          }
+          await refreshAssets(activeAlbum?.id ?? null);
+          // Stop once the queue is empty or the limiter asks us to back off.
+          if (res?.rateLimited || !res?.claimed) break;
+        }
+      })();
     } finally {
       setUploading(0);
       if (fileRef.current) fileRef.current.value = "";
@@ -460,6 +512,12 @@ export function GalleryPage() {
                 onStar={onToggleStar}
                 onDelete={isStaff ? undefined : onDeleteAsset}
               />
+              <LoadMore
+                hasMore={hasMore}
+                loading={loadingMore}
+                shown={assets.length}
+                onClick={loadMore}
+              />
             </div>
           )}
         </>
@@ -483,12 +541,21 @@ export function GalleryPage() {
               </button>
             </div>
           ) : (
-            <AssetGrid
-              assets={assets}
-              urls={urls}
-              onStar={onToggleStar}
-              onDelete={isStaff ? undefined : onDeleteAsset}
-            />
+            <>
+              <AssetGrid
+                key={activeAlbum.id}
+                assets={assets}
+                urls={urls}
+                onStar={onToggleStar}
+                onDelete={isStaff ? undefined : onDeleteAsset}
+              />
+              <LoadMore
+                hasMore={hasMore}
+                loading={loadingMore}
+                shown={assets.length}
+                onClick={loadMore}
+              />
+            </>
           )}
         </>
       )}
@@ -594,6 +661,41 @@ export function GalleryPage() {
   );
 }
 
+/** How many tiles to mount initially, and how many more each time the sentinel scrolls in. */
+const GRID_PAGE = 30;
+
+function LoadMore({
+  hasMore,
+  loading,
+  shown,
+  onClick,
+}: {
+  hasMore: boolean;
+  loading: boolean;
+  shown: number;
+  onClick: () => void;
+}) {
+  if (!hasMore) return null;
+  return (
+    <div className="mt-6 flex justify-center">
+      <button
+        onClick={onClick}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-4 py-2 text-xs text-white/70 hover:border-white/20 disabled:opacity-60"
+      >
+        {loading ? (
+          <>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Loading…
+          </>
+        ) : (
+          `Load more · ${shown} shown`
+        )}
+      </button>
+    </div>
+  );
+}
+
 function AssetGrid({
   assets,
   urls,
@@ -606,53 +708,95 @@ function AssetGrid({
   /** Omitted for staff, who can't delete — the button is hidden when this is absent. */
   onDelete?: (id: string) => void;
 }) {
+  // Only mount a window of tiles at a time. A wedding album is hundreds of photos; rendering
+  // them all at once mounts hundreds of <img> nodes whose in-viewport members all fetch and
+  // decode together, which is what stalls the tab. `loading="lazy"` defers off-screen *loads*
+  // but the nodes still exist; not mounting them at all is the stronger guard and keeps a
+  // 2,000-photo album as light as a 30-photo one until the reader actually scrolls. The parent
+  // remounts this component per album (via `key`), so the window resets on album change without
+  // resetting on the content-preserving refreshes the post-upload drain loop triggers.
+  const [visible, setVisible] = useState(GRID_PAGE);
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisible((v) => Math.min(v + GRID_PAGE, assets.length));
+        }
+      },
+      // Grow a screenful early so tiles are already loading by the time they scroll into view.
+      { rootMargin: "800px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [assets.length]);
+
+  const shown = assets.slice(0, visible);
+
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-      {assets.map((a, i) => (
-        <motion.div
-          key={a.id}
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: i * 0.015 }}
-          className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
-        >
-          {urls[a.id] ? (
-            <img
-              src={urls[a.id]}
-              alt={a.original_name ?? ""}
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-white/20">
-              <ImageIcon className="h-5 w-5" />
-            </div>
-          )}
-          <button
-            onClick={() => onStar(a)}
-            className="absolute right-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
-            title="Star"
+    <>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        {shown.map((a, i) => (
+          <motion.div
+            key={a.id}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            // Only stagger the first window; later pages appear on scroll and a per-index delay
+            // there would leave tiles blank for seconds after they're already on screen.
+            transition={{ delay: i < GRID_PAGE ? i * 0.015 : 0 }}
+            className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
           >
-            <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
-          </button>
-          {onDelete && (
+            {urls[a.id] && !failed[a.id] ? (
+              <img
+                src={urls[a.id]}
+                alt={a.original_name ?? ""}
+                className="h-full w-full object-cover"
+                loading="lazy"
+                decoding="async"
+                // A signed URL can expire or 404 between signing and load; without this the tile
+                // shows a broken-image glyph instead of the neutral placeholder.
+                onError={() => setFailed((f) => ({ ...f, [a.id]: true }))}
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-white/20">
+                <ImageIcon className="h-5 w-5" />
+              </div>
+            )}
             <button
-              onClick={() => onDelete(a.id)}
-              className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
-              title="Delete"
+              onClick={() => onStar(a)}
+              className="absolute right-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
+              title="Star"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
             </button>
-          )}
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
-            <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
-            <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
-              {fmtBytes(Number(a.bytes || 0))}
-            </span>
-          </div>
-        </motion.div>
-      ))}
-    </div>
+            {onDelete && (
+              <button
+                onClick={() => onDelete(a.id)}
+                className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
+                title="Delete"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
+              <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
+              <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
+                {fmtBytes(Number(a.bytes || 0))}
+              </span>
+            </div>
+          </motion.div>
+        ))}
+      </div>
+      {visible < assets.length && (
+        <div ref={sentinelRef} className="flex items-center justify-center py-8 text-white/30">
+          <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      )}
+    </>
   );
 }
 

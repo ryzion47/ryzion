@@ -59,7 +59,8 @@ export const Route = createFileRoute("/")({
     // card inherits the marketing og:title/description from the root route,
     // so every studio's link previewed as "Ryzion OS". Override them here.
     const pageTitle = `${portfolio.site.displayName} · Portfolio`;
-    const desc = portfolio.site.tagline || `${portfolio.site.displayName} — portfolio powered by Ryzion OS.`;
+    const desc =
+      portfolio.site.tagline || `${portfolio.site.displayName} — portfolio powered by Ryzion OS.`;
     return {
       meta: [
         { title: pageTitle },

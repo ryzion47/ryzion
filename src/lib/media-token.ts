@@ -54,19 +54,29 @@ export async function signMediaToken(
   return toHex(sig);
 }
 
-/** Build the full delivery URL a browser should request. */
+/**
+ * Build the full delivery URL a browser should request.
+ *
+ * `width`, when given, is appended as `&w=<px>`. It sits outside the signed message on purpose:
+ * the token authorises access to the object, not to a particular rendition, so a caller can ask
+ * the media proxy for any size of an object it is already allowed to see. The proxy resizes only
+ * for widths on its own allowlist and only when Image Resizing is enabled, so an arbitrary value
+ * costs nothing.
+ */
 export async function buildMediaUrl(
   cdnOrigin: string,
   secret: string,
   objectKey: string,
   ttlSeconds: number = MEDIA_TOKEN_TTL,
+  width?: number,
 ): Promise<string> {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const token = await signMediaToken(secret, objectKey, exp);
   const base = cdnOrigin.replace(/\/+$/, "");
   // The key is already a path; encode each segment but keep the separators.
   const path = objectKey.split("/").map(encodeURIComponent).join("/");
-  return `${base}/${path}?exp=${exp}&token=${token}`;
+  const w = width && width > 0 ? `&w=${Math.round(width)}` : "";
+  return `${base}/${path}?exp=${exp}&token=${token}${w}`;
 }
 
 export type VerifyResult = { ok: true } | { ok: false; reason: "expired" | "bad-signature" };

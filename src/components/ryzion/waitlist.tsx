@@ -157,7 +157,9 @@ function WaitlistForm({ buttonLabel }: { buttonLabel: string }) {
 
   if (status === "done") {
     return (
-      <p className="thanks">Thanks — you’re on the list. We’ll email you the moment early access opens. ✨</p>
+      <p className="thanks">
+        Thanks — you’re on the list. We’ll email you the moment early access opens. ✨
+      </p>
     );
   }
 
@@ -222,21 +224,41 @@ export function Waitlist() {
             <div className="card bad">
               <h3>Without Ryzion</h3>
               <ul>
-                <li><span className="dot" /> Client chats scattered across WhatsApp and email</li>
-                <li><span className="dot" /> Guest lists in four different spreadsheets</li>
-                <li><span className="dot" /> Invoices chased manually at 11 PM</li>
-                <li><span className="dot" /> Photos dumped in random Drive links</li>
-                <li><span className="dot" /> Your team never on the same page</li>
+                <li>
+                  <span className="dot" /> Client chats scattered across WhatsApp and email
+                </li>
+                <li>
+                  <span className="dot" /> Guest lists in four different spreadsheets
+                </li>
+                <li>
+                  <span className="dot" /> Invoices chased manually at 11 PM
+                </li>
+                <li>
+                  <span className="dot" /> Photos dumped in random Drive links
+                </li>
+                <li>
+                  <span className="dot" /> Your team never on the same page
+                </li>
               </ul>
             </div>
             <div className="card good">
               <h3>With Ryzion</h3>
               <ul>
-                <li><span className="dot" /> Every client and event in one profile</li>
-                <li><span className="dot" /> Invites &amp; guest RSVPs tracked in one place</li>
-                <li><span className="dot" /> Invoices sent, tracked, and paid online</li>
-                <li><span className="dot" /> Beautiful galleries clients love to share</li>
-                <li><span className="dot" /> Your whole team in sync, by role</li>
+                <li>
+                  <span className="dot" /> Every client and event in one profile
+                </li>
+                <li>
+                  <span className="dot" /> Invites &amp; guest RSVPs tracked in one place
+                </li>
+                <li>
+                  <span className="dot" /> Invoices sent, tracked, and paid online
+                </li>
+                <li>
+                  <span className="dot" /> Beautiful galleries clients love to share
+                </li>
+                <li>
+                  <span className="dot" /> Your whole team in sync, by role
+                </li>
               </ul>
             </div>
           </div>
@@ -273,12 +295,24 @@ export function Waitlist() {
             The people who make events <em>unforgettable.</em>
           </h2>
           <div className="aud">
-            <div className="chip">Wedding <span>planners</span></div>
-            <div className="chip">Photography <span>studios</span></div>
-            <div className="chip"><span>Videographers</span></div>
-            <div className="chip"><span>Decorators</span></div>
-            <div className="chip">Creative <span>agencies</span></div>
-            <div className="chip">Event <span>teams</span></div>
+            <div className="chip">
+              Wedding <span>planners</span>
+            </div>
+            <div className="chip">
+              Photography <span>studios</span>
+            </div>
+            <div className="chip">
+              <span>Videographers</span>
+            </div>
+            <div className="chip">
+              <span>Decorators</span>
+            </div>
+            <div className="chip">
+              Creative <span>agencies</span>
+            </div>
+            <div className="chip">
+              Event <span>teams</span>
+            </div>
           </div>
         </section>
 

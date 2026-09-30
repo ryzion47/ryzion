@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
 
 /** Readiness — DB reachable + required env present. Used by orchestrators before routing traffic. */
 export const Route = createFileRoute("/api/public/ready")({
@@ -13,28 +12,26 @@ export const Route = createFileRoute("/api/public/ready")({
           process.env.SUPABASE_URL ||
           process.env.VITE_SUPABASE_URL ||
           import.meta.env.VITE_SUPABASE_URL;
-        const anonKey =
-          process.env.SUPABASE_ANON_KEY ||
-          process.env.VITE_SUPABASE_ANON_KEY ||
-          process.env.SUPABASE_PUBLISHABLE_KEY ||
-          process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-          import.meta.env.VITE_SUPABASE_ANON_KEY;
+        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         const hasUrl = !!url;
-        const hasAnonKey = !!anonKey;
+        const hasServiceKey = !!serviceKey;
         checks.env = {
-          ok: hasUrl && hasAnonKey,
+          ok: hasUrl && hasServiceKey,
           detail:
-            [!hasUrl && "SUPABASE_URL", !hasAnonKey && "SUPABASE_ANON_KEY"]
+            [!hasUrl && "SUPABASE_URL", !hasServiceKey && "SUPABASE_SERVICE_ROLE_KEY"]
               .filter(Boolean)
               .join(",") || undefined,
         };
 
         try {
           const t0 = performance.now();
-          const sb = createClient(url!, anonKey!, {
-            auth: { persistSession: false, autoRefreshToken: false },
-          });
-          const { error } = await sb
+          // Probe DB *connectivity* with the service-role client, which bypasses RLS.
+          // The previous version used the anon key, which cannot read `organizations`
+          // (RLS denies it) — so this check reported "degraded" on every environment
+          // even when the database was perfectly healthy. The dynamic import keeps the
+          // service-role key out of the client bundle (see client.server.ts).
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { error } = await supabaseAdmin
             .from("organizations")
             .select("id", { count: "exact", head: true })
             .limit(1);

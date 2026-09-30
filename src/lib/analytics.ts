@@ -11,10 +11,7 @@ import { track as vercelTrack } from "@vercel/analytics";
  *
  * `track()` swallows every error so a broken analytics call can never take down a page.
  */
-export function track(
-  event: string,
-  props?: Record<string, string | number | boolean>,
-): void {
+export function track(event: string, props?: Record<string, string | number | boolean>): void {
   if (typeof window === "undefined") return;
   try {
     vercelTrack(event, props);

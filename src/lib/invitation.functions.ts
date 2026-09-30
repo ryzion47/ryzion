@@ -249,7 +249,7 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
     const { assertPaymentEnv } = await import("./payments-guard.server");
     const { keyId, keySecret } = assertPaymentEnv();
 
-    let razorpayOrderId = "order_" + Math.random().toString(36).substring(2, 15);
+    let razorpayOrderId = "order_" + globalThis.crypto.randomUUID().replace(/-/g, "");
 
     try {
       const auth =

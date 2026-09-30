@@ -22,7 +22,6 @@ function TermsOfService() {
     <LegalPage
       title="Terms of Service"
       updated={UPDATED}
-      underReview
       summary="These terms form the agreement between you and Ryzion OS when you use our website, workspace application and related services."
     >
       <Section id="agreement" heading="1. The agreement">
@@ -281,9 +280,9 @@ function TermsOfService() {
       <Section id="law" heading="15. Governing law and disputes">
         <p>
           These terms are governed by the laws of India, without regard to conflict-of-laws rules.
-          The courts of Hyderabad, Telangana have exclusive jurisdiction, except that either party
-          may seek injunctive relief in any competent court to protect its intellectual property or
-          confidential information.
+          The competent courts in Andhra Pradesh, India have exclusive jurisdiction, except that
+          either party may seek injunctive relief in any competent court to protect its intellectual
+          property or confidential information.
         </p>
       </Section>
 

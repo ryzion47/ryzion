@@ -199,12 +199,14 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
         data: {
           albumId: targetId,
           selfieBase64: base64Data,
-          threshold: 0.40,
+          threshold: 0.4,
         },
       });
 
       if (!res.ok) {
-        toast.error(res.message || "No face was detected. Please try another selfie with better lighting.");
+        toast.error(
+          res.message || "No face was detected. Please try another selfie with better lighting.",
+        );
         setStep("locked");
         return;
       }
@@ -283,7 +285,12 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
                 {albumInfo?.name || (loadingInfo ? "Loading Event..." : "Event Gallery")}
               </h1>
               <p className="text-sm text-white/60 mt-1.5 leading-relaxed">
-                Hosted by <strong className="text-white">{albumInfo?.organizationName || "Event Host"}</strong> · Photos are private to each guest. Take a selfie below to view and download all photos of you.
+                Hosted by{" "}
+                <strong className="text-white">
+                  {albumInfo?.organizationName || "Event Host"}
+                </strong>{" "}
+                · Photos are private to each guest. Take a selfie below to view and download all
+                photos of you.
               </p>
             </div>
           </div>
@@ -300,7 +307,9 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
               Unlock Your Event Photos
             </h2>
             <p className="text-xs sm:text-sm text-white/60 mt-2 leading-relaxed max-w-md mx-auto">
-              To protect everyone's privacy, full event photos are private. Take or upload a quick selfie to immediately unlock <span className="text-white font-semibold">only your photos</span>.
+              To protect everyone's privacy, full event photos are private. Take or upload a quick
+              selfie to immediately unlock{" "}
+              <span className="text-white font-semibold">only your photos</span>.
             </p>
 
             {/* Consent comes before the capture controls, and gates them. Asking
@@ -373,7 +382,9 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
               />
               <div className="absolute inset-0 border border-dashed border-white/30 rounded-full pointer-events-none" />
             </div>
-            <p className="text-xs text-white/60 mb-6">Align your face inside the circle and click capture</p>
+            <p className="text-xs text-white/60 mb-6">
+              Align your face inside the circle and click capture
+            </p>
 
             <div className="flex items-center justify-center gap-3">
               <button
@@ -415,7 +426,8 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
               Scanning event gallery...
             </div>
             <p className="text-xs text-white/40 mt-2">
-              Extracting 512 facial landmarks and searching across {albumInfo?.name || "event"} photos on serverless GPU
+              Extracting 512 facial landmarks and searching across {albumInfo?.name || "event"}{" "}
+              photos on serverless GPU
             </p>
           </div>
         )}
@@ -435,7 +447,8 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
                   </span>
                 </div>
                 <p className="text-xs text-white/40 mt-1">
-                  🔒 Private stream: Showing photos matching your face only. Full event browsing is blocked for guest privacy.
+                  🔒 Private stream: Showing photos matching your face only. Full event browsing is
+                  blocked for guest privacy.
                 </p>
               </div>
 
@@ -469,7 +482,8 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
                 <ImageIcon className="h-10 w-10 text-white/20 mx-auto mb-3" />
                 <h4 className="text-sm font-semibold text-white/70">No matching photos found</h4>
                 <p className="text-xs text-white/40 mt-1 max-w-sm mx-auto">
-                  We could not find your face in the photos for {albumInfo?.name || "this event"}. The photographer may still be uploading photos.
+                  We could not find your face in the photos for {albumInfo?.name || "this event"}.
+                  The photographer may still be uploading photos.
                 </p>
                 <button
                   onClick={() => setStep("locked")}

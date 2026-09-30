@@ -17,6 +17,8 @@
 -- ---------------------------------------------------------------------------
 -- 1. Consent receipts
 -- ---------------------------------------------------------------------------
+BEGIN;
+
 CREATE TABLE IF NOT EXISTS public.consent_records (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
@@ -158,3 +160,5 @@ COMMENT ON TABLE public.consent_records IS
   'DPDP s.6 consent receipts. Append-only: withdrawal stamps withdrawn_at, never deletes.';
 COMMENT ON TABLE public.data_rights_requests IS
   'DPDP s.11-13 data principal requests. Anon-insertable so guests without accounts can file.';
+
+COMMIT;

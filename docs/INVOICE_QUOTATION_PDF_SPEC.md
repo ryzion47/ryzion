@@ -12,7 +12,7 @@ Decisions locked (2026-08-18):
 
 1. **Server-side, shared renderer** — one jsPDF module in Node; automation and manual download
    share it.
-2. **On signing, save both** — final signed quotation PDF *and* the invoice PDF.
+2. **On signing, save both** — final signed quotation PDF _and_ the invoice PDF.
 3. **Below Growth** — manual "Download PDF" works (server-generated, with logo); nothing is
    auto-saved to B2. Auto-save is the Growth upsell.
 
@@ -20,17 +20,17 @@ Decisions locked (2026-08-18):
 
 ## 1. What already exists (build on it, not beside it)
 
-| Concern | Location | Notes |
-|---|---|---|
-| Quotations | `crm_proposals` + `src/lib/proposals.functions.ts` | Full CRUD, versioning, public view |
-| Signing hook | `confirmProposalBooking()` — `src/lib/proposals.functions.ts:435` | Sets `status=accepted`, `signed_at`, `signature_name`; creates project/calendar/invite. **Automation entry point.** |
-| Public proposal view | `src/routes/$studio_slug.proposal.$public_token.tsx` | Where the client signs |
-| Invoices | `invoices` table + `src/lib/finance.functions.ts` | `createInvoice` mints `INV-{year}-{0001}` |
-| Invoice print page | `src/routes/app.finance.invoices.$invoiceId.tsx:199` | Currently `window.print()` — no jsPDF, no logo, no saved file |
-| B2 adapter | `src/lib/storage-b2.server.ts`, `src/storage/provider.ts` | `buildObjectKey()` comment already lists `"invoices"` as a module |
-| Upload pipeline | `src/lib/storage.functions.ts` | `requestUploadUrl` → PUT → `finalizeUpload`; quota enforced; usage in `storage_usage_by_org` (`bytes_total`, `document_count`) |
-| Owner logo | `organizations.logo_url` = **B2 object key** (folder `branding`) | Resolved by `src/lib/branding.functions.ts` |
-| Growth gating | `src/lib/pricing.config.ts` — `planMeetsMinimum(current, "GROWTH")` | `GROWTH` rank 3; used already in `settings.tsx` |
+| Concern              | Location                                                            | Notes                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Quotations           | `crm_proposals` + `src/lib/proposals.functions.ts`                  | Full CRUD, versioning, public view                                                                                             |
+| Signing hook         | `confirmProposalBooking()` — `src/lib/proposals.functions.ts:435`   | Sets `status=accepted`, `signed_at`, `signature_name`; creates project/calendar/invite. **Automation entry point.**            |
+| Public proposal view | `src/routes/$studio_slug.proposal.$public_token.tsx`                | Where the client signs                                                                                                         |
+| Invoices             | `invoices` table + `src/lib/finance.functions.ts`                   | `createInvoice` mints `INV-{year}-{0001}`                                                                                      |
+| Invoice print page   | `src/routes/app.finance.invoices.$invoiceId.tsx:199`                | Currently `window.print()` — no jsPDF, no logo, no saved file                                                                  |
+| B2 adapter           | `src/lib/storage-b2.server.ts`, `src/storage/provider.ts`           | `buildObjectKey()` comment already lists `"invoices"` as a module                                                              |
+| Upload pipeline      | `src/lib/storage.functions.ts`                                      | `requestUploadUrl` → PUT → `finalizeUpload`; quota enforced; usage in `storage_usage_by_org` (`bytes_total`, `document_count`) |
+| Owner logo           | `organizations.logo_url` = **B2 object key** (folder `branding`)    | Resolved by `src/lib/branding.functions.ts`                                                                                    |
+| Growth gating        | `src/lib/pricing.config.ts` — `planMeetsMinimum(current, "GROWTH")` | `GROWTH` rank 3; used already in `settings.tsx`                                                                                |
 
 **Not installed:** `jspdf`, `jspdf-autotable`. The only new dependency.
 
@@ -67,7 +67,7 @@ Both builders are pure (data in, bytes out) so they are trivially callable from 
 Reuse `buildObjectKey({ tenantId: orgId, module: "invoices", entity, entityId, filename })`:
 
 - Quotation → `tenant/{orgId}/invoices/quotation/{proposalId}/QUO-{year}-{seq}.pdf`
-- Invoice   → `tenant/{orgId}/invoices/invoice/{invoiceId}/INV-{year}-{seq}.pdf`
+- Invoice → `tenant/{orgId}/invoices/invoice/{invoiceId}/INV-{year}-{seq}.pdf`
 
 New server fn `storeGeneratedPdf(orgId, objectKey, bytes)`:
 

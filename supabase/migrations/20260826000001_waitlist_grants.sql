@@ -5,4 +5,8 @@
 -- also present in 20260826000000 now, so on a fresh apply (prod) this file is a harmless no-op; it
 -- exists only to bring the already-migrated dev database into line. anon/authenticated stay ungranted.
 
+BEGIN;
+
 GRANT ALL ON public.waitlist_signups TO service_role;
+
+COMMIT;

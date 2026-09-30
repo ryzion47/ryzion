@@ -33,9 +33,23 @@ export interface Env {
   MEDIA_TOKEN_SECRET: string;
   /** Seconds the edge may keep an object. Objects are write-once, so this can be generous. */
   MEDIA_CACHE_TTL?: string;
+  /**
+   * `"on"` enables on-the-fly downscaling of `?w=<px>` image requests via Cloudflare Image
+   * Resizing. Left unset (or anything other than `"on"`) the Worker serves originals exactly as
+   * before, so this can ship dark and be switched on only once Image Resizing is enabled on the
+   * zone. Image Resizing is a billed transform on Cloudflare, hence the explicit opt-in.
+   */
+  IMAGE_RESIZING?: string;
 }
 
 const DEFAULT_CACHE_TTL = 86_400; // 1 day — a gallery's viewing burst is measured in hours
+
+/**
+ * Widths the proxy will resize to. An allowlist rather than "any integer" bounds two things at
+ * once: the number of distinct edge-cache entries per object, and the number of unique billed
+ * transformations. 400 is the gallery grid tile; the rest cover retina tiles and lightbox views.
+ */
+const ALLOWED_WIDTHS = new Set([200, 400, 800, 1200, 1600]);
 
 /**
  * `<img>` needs no CORS, but `fetch()` does — and the gallery's "Download Selected (ZIP)"
@@ -110,9 +124,23 @@ export default {
       return deny(403, verdict.reason === "expired" ? "Link expired" : "Forbidden");
     }
 
+    // A resize width is honoured only when the feature is switched on, the value is on the
+    // allowlist, and the caller isn't range-requesting (ranges are for video/resumable downloads,
+    // which resizing has no business touching). Anything else falls through to the untouched
+    // original — an unknown or absent `w` never fails a request.
+    const resizingOn = env.IMAGE_RESIZING === "on";
+    const requestedWidth = Number(url.searchParams.get("w"));
+    const range = request.headers.get("range");
+    const width =
+      resizingOn && !range && ALLOWED_WIDTHS.has(requestedWidth) ? requestedWidth : null;
+
     // The cache key omits exp and token, so every guest with a valid token for the same photo
-    // shares one cached copy. This is the difference between a CDN and an expensive proxy.
-    const cacheKey = new Request(`${url.origin}/${objectKey}`, { method: "GET" });
+    // shares one cached copy. This is the difference between a CDN and an expensive proxy. Width
+    // is part of the key so each rendition caches independently rather than clobbering the last.
+    const cacheKey = new Request(
+      width ? `${url.origin}/${objectKey}?w=${width}` : `${url.origin}/${objectKey}`,
+      { method: "GET" },
+    );
     const cache = caches.default;
 
     const cached = await cache.match(cacheKey);
@@ -136,12 +164,36 @@ export default {
       .join("/")}`;
 
     // Range is forwarded so video seeking and resumable downloads keep working. Ranged
-    // responses (206) are deliberately not cached below.
-    const range = request.headers.get("range");
-    const originRes = await client.fetch(originUrl, {
+    // responses (206) are deliberately not cached below. `range` was resolved above.
+    const signed = await client.sign(originUrl, {
       method: "GET",
       headers: range ? { range } : {},
     });
+
+    // When a width is in play, ask Cloudflare to resize on the way through. The output format is
+    // chosen from the browser's Accept header — AVIF then WebP, else the source format — so modern
+    // clients get the smaller encoding; `fit: "scale-down"` never upscales. If the transform path
+    // errors (the source isn't an image, or Image Resizing misbehaves) we fall back to the
+    // untouched original below so a tile never breaks.
+    const accept = request.headers.get("accept") ?? "";
+    const format = accept.includes("image/avif")
+      ? "avif"
+      : accept.includes("image/webp")
+        ? "webp"
+        : undefined;
+    let originRes = await fetch(
+      signed,
+      width
+        ? {
+            cf: {
+              image: { width, fit: "scale-down", quality: 82, ...(format ? { format } : {}) },
+            },
+          }
+        : undefined,
+    );
+    if (width && !originRes.ok && originRes.status !== 206) {
+      originRes = await fetch(signed);
+    }
 
     if (!originRes.ok && originRes.status !== 206) {
       // Never surface B2's XML error body: it names the bucket and the key.
