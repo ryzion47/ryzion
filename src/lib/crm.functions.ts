@@ -587,8 +587,13 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
 
     // 8. Auto-create project, linked to the lead so the client portal can scope
     //    this client's photos to their own project (see 20260827000000_projects_lead_link).
+    //    organization_id is set explicitly: this insert runs as service_role, which carries
+    //    no auth.uid(), so the owner-context defaults the normal create path relies on do not
+    //    apply — without it the project lands with a null org and never shows in the
+    //    org-scoped Projects list (and would fail outright if the column is NOT NULL).
     const { error: projectErr } = await supabaseAdmin.from("projects").insert({
       owner_id: userId,
+      organization_id: callerOrgId,
       lead_id: data.leadId,
       name: lead.couple_name || data.fullName,
       type: lead.event_type || "Wedding",
@@ -600,11 +605,19 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       accent: "from-rose-400 to-orange-300",
     });
 
+    // Best-effort (the client account already exists and an email cannot be re-converted),
+    // but surfaced in the result so a caller is not told the conversion fully succeeded when
+    // the client has no project — the old code only logged this server-side.
     if (projectErr) {
       console.error("Auto-create project failed during conversion:", projectErr.message);
     }
 
-    return { email: emailLower, tempPassword: data.password ? undefined : pwd };
+    return {
+      email: emailLower,
+      tempPassword: data.password ? undefined : pwd,
+      projectCreated: !projectErr,
+      projectError: projectErr?.message,
+    };
   });
 
 export const unlockClientFeatures = createServerFn({ method: "POST" })
