@@ -807,11 +807,12 @@ export function Layout({
                         </div>
                       )}
                     {isFeatureLocked ? (
-                      <div className="relative min-h-[500px] flex items-center justify-center">
-                        <div className="absolute inset-0 blur-md pointer-events-none select-none opacity-20">
-                          {children}
-                        </div>
-                        <div className="relative z-10 max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
+                      // The locked module is not rendered at all — not even as a blurred
+                      // backdrop. Mounting it leaked its empty-state UI through the overlay and
+                      // fired its serverFns, which the entitlement gate only answers with
+                      // "Forbidden". A clean centered card is tidier and makes no doomed calls.
+                      <div className="min-h-[500px] flex items-center justify-center">
+                        <div className="max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
                           <div className="mx-auto h-14 w-14 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400 animate-pulse">
                             <Lock className="h-6 w-6" />
                           </div>
