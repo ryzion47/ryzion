@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Nav } from "./nav";
 import { Footer } from "./rest";
+import { isStudioAvailable, STUDIO_LAUNCH_LABEL } from "@/lib/launch";
 
 import { useServerFn } from "@tanstack/react-start";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
@@ -573,7 +574,11 @@ export function PricingPage() {
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <a
-              href="/signup?plan=STUDIO&billing=monthly"
+              href={
+                isStudioAvailable()
+                  ? "/signup?plan=STUDIO&billing=monthly"
+                  : "/signup?plan=CREATOR&billing=yearly"
+              }
               className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:shadow-[0_8px_30px_-6px_rgba(74,91,224,0.4)] transition-all"
             >
               {heroCms.primaryCta}
@@ -781,7 +786,11 @@ export function PricingPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 items-stretch">
           {dynamicBusinessPlans.map((plan) => {
             const isStudio = plan.id === "studio";
-            const isComingSoon = plan.id === "growth" || plan.id === "enterprise";
+            // Studio is a phased launch — treat it as "coming soon" (shown, not
+            // buyable) until its launch moment, same as Growth/Enterprise.
+            const studioComingSoon = isStudio && !isStudioAvailable();
+            const isComingSoon =
+              plan.id === "growth" || plan.id === "enterprise" || studioComingSoon;
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive, promos);
             const hasPromo = pricing.promotionApplied !== null;
@@ -988,7 +997,11 @@ export function PricingPage() {
                               : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
                     }`}
                   >
-                    {isComingSoon ? "Coming Soon" : plan.cta}
+                    {studioComingSoon
+                      ? `Available ${STUDIO_LAUNCH_LABEL}`
+                      : isComingSoon
+                        ? "Coming Soon"
+                        : plan.cta}
                   </button>
                 </div>
               </div>

@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
 import { STORAGE_TIERS, BUSINESS_PLANS } from "@/lib/pricing.config";
+import { isStudioAvailable, STUDIO_LAUNCH_LABEL } from "@/lib/launch";
 import type { Promotion } from "@/lib/promotion";
 import {
   createStudioSignupOrder,
@@ -97,9 +98,12 @@ export function SignUpPage() {
     if (u === "CREATOR") return "CREATOR";
     if (u === "STARTER" || u === "STANDARD") return "STARTER";
     if (u === "PREMIUM") return "PREMIUM";
-    if (u === "STUDIO") return "STUDIO";
+    // Studio is not on sale until its launch moment — a ?plan=STUDIO link before
+    // then lands on Creator instead of a plan the user can't actually buy.
+    if (u === "STUDIO") return isStudioAvailable() ? "STUDIO" : "CREATOR";
     return "FREE";
   })();
+  const studioLive = isStudioAvailable();
   const [plan, setPlan] = useState(initialPlan);
   const [billing, setBilling] = useState<"monthly" | "yearly">(
     (search.billing || "yearly").toLowerCase() === "monthly" ? "monthly" : "yearly",
@@ -722,23 +726,36 @@ export function SignUpPage() {
               {!isOneTime && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-3 gap-2">
-                    {(["FREE", "CREATOR", "STUDIO"] as const).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => {
-                          setPlan(p);
-                          setCodeResult(null);
-                        }}
-                        className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
-                          plan === p
-                            ? "border-[#4A5BE0] bg-[#4A5BE0]/15 text-white"
-                            : "border-white/10 bg-white/[0.02] text-white/50 hover:border-white/20"
-                        }`}
-                      >
-                        {p === "FREE" ? "Free" : p === "CREATOR" ? "Creator" : "Studio"}
-                      </button>
-                    ))}
+                    {(["FREE", "CREATOR", "STUDIO"] as const).map((p) => {
+                      // Studio is "coming soon" until its launch moment: shown, but
+                      // not selectable, so no one can check out on it early.
+                      const locked = p === "STUDIO" && !studioLive;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          disabled={locked}
+                          title={locked ? `Studio launches ${STUDIO_LAUNCH_LABEL}` : undefined}
+                          onClick={() => {
+                            if (locked) return;
+                            setPlan(p);
+                            setCodeResult(null);
+                          }}
+                          className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                            plan === p
+                              ? "border-[#4A5BE0] bg-[#4A5BE0]/15 text-white"
+                              : locked
+                                ? "cursor-not-allowed border-white/10 bg-white/[0.02] text-white/30"
+                                : "border-white/10 bg-white/[0.02] text-white/50 hover:border-white/20"
+                          }`}
+                        >
+                          {p === "FREE" ? "Free" : p === "CREATOR" ? "Creator" : "Studio"}
+                          {locked && (
+                            <span className="mt-0.5 block text-[9px] text-white/40">Soon</span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                   {!isFree && (
                     <div className="inline-flex rounded-xl border border-white/10 bg-white/[0.02] p-1">
