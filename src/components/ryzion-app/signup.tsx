@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
 import { STORAGE_TIERS, BUSINESS_PLANS } from "@/lib/pricing.config";
-import { isStudioAvailable, STUDIO_LAUNCH_LABEL } from "@/lib/launch";
+import { isStudioAvailable } from "@/lib/launch";
 import type { Promotion } from "@/lib/promotion";
 import {
   createStudioSignupOrder,
@@ -735,7 +735,7 @@ export function SignUpPage() {
                           key={p}
                           type="button"
                           disabled={locked}
-                          title={locked ? `Studio launches ${STUDIO_LAUNCH_LABEL}` : undefined}
+                          title={locked ? "Studio — coming soon" : undefined}
                           onClick={() => {
                             if (locked) return;
                             setPlan(p);

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { Nav } from "./nav";
 import { Footer } from "./rest";
-import { isStudioAvailable, STUDIO_LAUNCH_LABEL } from "@/lib/launch";
+import { isStudioAvailable } from "@/lib/launch";
 
 import { useServerFn } from "@tanstack/react-start";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
@@ -149,7 +149,7 @@ export function PricingPage() {
   const promos = dbPricing?.promotions?.length ? dbPricing.promotions : undefined;
 
   // Calculator State
-  const [selectedPlanId, setSelectedPlanId] = useState<string>("studio");
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("creator");
   const [extraStorageId, setExtraStorageId] = useState<string | null>(null);
   const [selectedAddons, setSelectedAddons] = useState<Record<string, boolean>>({});
   const [teamCount, setTeamCount] = useState<number>(0);
@@ -997,11 +997,7 @@ export function PricingPage() {
                               : "border border-black/15 bg-black/5 text-black hover:bg-black/10"
                     }`}
                   >
-                    {studioComingSoon
-                      ? `Available ${STUDIO_LAUNCH_LABEL}`
-                      : isComingSoon
-                        ? "Coming Soon"
-                        : plan.cta}
+                    {isComingSoon ? "Coming Soon" : plan.cta}
                   </button>
                 </div>
               </div>
@@ -1097,109 +1093,115 @@ export function PricingPage() {
                 )}
               </div>
 
-              {/* Add-ons Section */}
-              <div className="space-y-6">
-                <div>
-                  <span className="text-[10px] font-bold tracking-widest text-[#7F45DA] uppercase">
-                    Custom Integrations
-                  </span>
-                  <h3 className="text-2xl font-bold font-display mt-1">Select Custom Add-ons</h3>
-                  <p className={`text-xs mt-1 ${isDark ? "text-white/50" : "text-black/50"}`}>
-                    Customize your experience with targeted operational integrations.
-                  </p>
-                </div>
+              {/* Add-ons Section — only shown for Growth (payroll/automation tier). */}
+              {selectedPlanId === "growth" && (
+                <div className="space-y-6">
+                  <div>
+                    <span className="text-[10px] font-bold tracking-widest text-[#7F45DA] uppercase">
+                      Custom Integrations
+                    </span>
+                    <h3 className="text-2xl font-bold font-display mt-1">Select Custom Add-ons</h3>
+                    <p className={`text-xs mt-1 ${isDark ? "text-white/50" : "text-black/50"}`}>
+                      Customize your experience with targeted operational integrations.
+                    </p>
+                  </div>
 
-                <div className="flex flex-wrap gap-3">
-                  {addonsCms.map((addon: any) => {
-                    const isSelected = !!selectedAddons[addon.id];
-                    const AddonIcon = addon.icon;
+                  <div className="flex flex-wrap gap-3">
+                    {addonsCms.map((addon: any) => {
+                      const isSelected = !!selectedAddons[addon.id];
+                      const AddonIcon = addon.icon;
 
-                    // Disable specific monthly addons for personal plans
-                    const isPersonal = personalPlansCms.some((p: any) => p.id === selectedPlanId);
-                    const disabled =
-                      isPersonal && (addon.id === "team_member" || addon.id === "whitelabel");
+                      // Disable specific monthly addons for personal plans
+                      const isPersonal = personalPlansCms.some((p: any) => p.id === selectedPlanId);
+                      const disabled =
+                        isPersonal && (addon.id === "team_member" || addon.id === "whitelabel");
 
-                    let displayPrice = addon.displayPrice;
-                    if (addon.priceMonthly && addon.id !== "team_member") {
-                      displayPrice = `₹${Math.round(addon.priceMonthly * discountMultiplier)}/mo`;
-                    }
+                      let displayPrice = addon.displayPrice;
+                      if (addon.priceMonthly && addon.id !== "team_member") {
+                        displayPrice = `₹${Math.round(addon.priceMonthly * discountMultiplier)}/mo`;
+                      }
 
-                    return (
-                      <button
-                        key={addon.id}
-                        disabled={disabled}
-                        onClick={() => toggleAddon(addon.id)}
-                        className={`inline-flex items-center gap-2 rounded-full border px-4.5 py-2.5 text-xs font-semibold transition-all duration-300 relative ${
-                          disabled
-                            ? "opacity-30 cursor-not-allowed border-dashed"
-                            : isSelected
-                              ? "border-[#7F45DA] bg-[#7F45DA]/10 text-white dark:text-white"
-                              : isDark
-                                ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20"
-                                : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
-                        }`}
-                      >
-                        <AddonIcon
-                          className={`h-4 w-4 ${isSelected ? "text-[#7F45DA]" : "opacity-60"}`}
-                        />
-                        <span>{addon.name}</span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold ${
-                            isSelected
-                              ? "bg-[#7F45DA]/20 text-[#7F45DA]"
-                              : isDark
-                                ? "bg-white/10 text-white/60"
-                                : "bg-black/10 text-black/60"
+                      return (
+                        <button
+                          key={addon.id}
+                          disabled={disabled}
+                          onClick={() => toggleAddon(addon.id)}
+                          className={`inline-flex items-center gap-2 rounded-full border px-4.5 py-2.5 text-xs font-semibold transition-all duration-300 relative ${
+                            disabled
+                              ? "opacity-30 cursor-not-allowed border-dashed"
+                              : isSelected
+                                ? "border-[#7F45DA] bg-[#7F45DA]/10 text-white dark:text-white"
+                                : isDark
+                                  ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20"
+                                  : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"
                           }`}
                         >
-                          {displayPrice}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <AddonIcon
+                            className={`h-4 w-4 ${isSelected ? "text-[#7F45DA]" : "opacity-60"}`}
+                          />
+                          <span>{addon.name}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full ml-1 font-bold ${
+                              isSelected
+                                ? "bg-[#7F45DA]/20 text-[#7F45DA]"
+                                : isDark
+                                  ? "bg-white/10 text-white/60"
+                                  : "bg-black/10 text-black/60"
+                            }`}
+                          >
+                            {displayPrice}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                {/* Team member quantity editor */}
-                {selectedAddons.team_member && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={`p-5 rounded-2xl border flex items-center justify-between max-w-md ${
-                      isDark ? "bg-white/[0.02] border-white/10" : "bg-black/[0.01] border-black/5"
-                    }`}
-                  >
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-bold">Extra Team Members</div>
-                      <div className={`text-[10px] ${isDark ? "text-white/40" : "text-black/40"}`}>
-                        ₹{Math.round(99 * discountMultiplier)}/month per seat
+                  {/* Team member quantity editor */}
+                  {selectedAddons.team_member && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className={`p-5 rounded-2xl border flex items-center justify-between max-w-md ${
+                        isDark
+                          ? "bg-white/[0.02] border-white/10"
+                          : "bg-black/[0.01] border-black/5"
+                      }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold">Extra Team Members</div>
+                        <div
+                          className={`text-[10px] ${isDark ? "text-white/40" : "text-black/40"}`}
+                        >
+                          ₹{Math.round(99 * discountMultiplier)}/month per seat
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <button
-                        onClick={() => handleAdjustTeamCount(-1)}
-                        className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
-                          isDark
-                            ? "border-white/10 hover:bg-white/10"
-                            : "border-black/10 hover:bg-black/10"
-                        }`}
-                      >
-                        -
-                      </button>
-                      <span className="text-sm font-bold w-4 text-center">{teamCount}</span>
-                      <button
-                        onClick={() => handleAdjustTeamCount(1)}
-                        className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
-                          isDark
-                            ? "border-white/10 hover:bg-white/10"
-                            : "border-black/10 hover:bg-black/10"
-                        }`}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </div>
+                      <div className="flex items-center gap-4">
+                        <button
+                          onClick={() => handleAdjustTeamCount(-1)}
+                          className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
+                            isDark
+                              ? "border-white/10 hover:bg-white/10"
+                              : "border-black/10 hover:bg-black/10"
+                          }`}
+                        >
+                          -
+                        </button>
+                        <span className="text-sm font-bold w-4 text-center">{teamCount}</span>
+                        <button
+                          onClick={() => handleAdjustTeamCount(1)}
+                          className={`h-7 w-7 rounded-full border grid place-items-center font-bold ${
+                            isDark
+                              ? "border-white/10 hover:bg-white/10"
+                              : "border-black/10 hover:bg-black/10"
+                          }`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Dynamic Sticky Cost Estimator - Right */}
