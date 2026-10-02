@@ -627,6 +627,12 @@ export function SignUpPage() {
           email: email,
           contact: "",
         },
+        // Hide EMI (and the pay-later bundle) from the checkout — subscriptions
+        // aren't a good fit for instalments. Other methods stay enabled.
+        method: {
+          emi: false,
+          paylater: false,
+        },
         theme: {
           color: "#4A5BE0",
         },
