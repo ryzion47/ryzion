@@ -56,6 +56,23 @@ describe("Ryzion Centralized Promotion Engine (V3)", () => {
     expect(growthPricing.annualDiscountApplied).toBe(25);
   });
 
+  it("always gives yearly at least a standalone 20% discount, even with the offer off", () => {
+    // Offer disabled → no founder promo. Yearly must still be 20% cheaper than
+    // 12x monthly, so the Monthly/Yearly toggle always changes the price.
+    const creatorYearly = resolvePromotion("creator", "yearly", {}, false);
+    const creatorMonthly = resolvePromotion("creator", "monthly", {}, false);
+    expect(creatorYearly.annualDiscountApplied).toBe(20);
+    expect(creatorYearly.finalPrice).toBe(Math.round(1098 * 12 * 0.8)); // 10541
+    expect(creatorYearly.finalPrice / 12).toBeLessThan(creatorMonthly.finalPrice);
+  });
+
+  it("never stacks the yearly 20% below a bigger promo discount (founder 25% wins)", () => {
+    // With the founder offer on, the 25% annual discount is used, not 20 — the
+    // floor only raises a smaller/zero annual discount, it never lowers 25.
+    const creatorYearly = resolvePromotion("creator", "yearly");
+    expect(creatorYearly.annualDiscountApplied).toBe(25);
+  });
+
   it("should throw an error for non-existent plans", () => {
     expect(() => resolvePromotion("invalid-plan", "monthly")).toThrow();
   });
