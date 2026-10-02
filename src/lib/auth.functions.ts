@@ -707,6 +707,11 @@ export const listClients = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
+    // A client's current_organization_id is the studio's own org, so without this
+    // a signed-in client could list every other client in the studio.
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
+
     const { data: profile } = await supabaseAdmin
       .from("profiles")
       .select("current_organization_id")
@@ -834,6 +839,9 @@ export const setClientPaymentStatus = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
+
     // Verify caller owns the organization of the client
     const { data: callerProfile } = await supabaseAdmin
       .from("profiles")
@@ -892,7 +900,8 @@ export const deleteClient = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
-    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    const { assertNotClientRole, assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
     await assertStaffCanMutate(userId, "delete this client");
 
     const { data: profile } = await supabaseAdmin
@@ -956,6 +965,9 @@ export const createClientUser = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
+
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
 
     const { resolveUserPermissions } = await import("./permissions");
     const permissions = await resolveUserPermissions(userId);

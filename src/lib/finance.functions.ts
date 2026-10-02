@@ -267,6 +267,8 @@ export const createInvoice = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
     const { count } = await supabase
       .from("invoices")
       .select("id", { count: "exact", head: true })
@@ -302,6 +304,8 @@ export const updateInvoiceStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { id: string; status: Invoice["status"] }) => d)
   .handler(async ({ data, context }) => {
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const patch =
       data.status === "paid"
         ? { status: data.status, paid_at: new Date().toISOString() }
@@ -328,6 +332,8 @@ export const recordPayment = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
     const { data: inserted, error } = await supabase
       .from("payments")
       .insert({
