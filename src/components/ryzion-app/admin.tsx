@@ -1672,8 +1672,8 @@ export function AdminPanel() {
                           cta: "Go Premium",
                           badge: "RECOMMENDED",
                           features: [
-                            "Everything in Starter",
-                            "Access to Premium Themes",
+                            "Everything in Invitation",
+                            "Access to Premium Templates",
                             "Separate Bride Website",
                             "Separate Groom Website",
                             "Separate URLs (bride.yourdomain, groom.yourdomain)",
@@ -3933,7 +3933,7 @@ export function AdminPanel() {
                   {/* Studio Name */}
                   <label className="block space-y-1">
                     <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">
-                      Studio / Business Name
+                      Business Name
                     </span>
                     <input
                       type="text"

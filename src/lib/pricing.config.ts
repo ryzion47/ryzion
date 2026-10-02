@@ -86,8 +86,8 @@ export const PERSONAL_PLANS: PersonalPlanConfig[] = [
     cta: "Go Premium",
     highlighted: true,
     features: [
-      "Everything in Starter",
-      "Access to Premium Themes",
+      "Everything in Invitation",
+      "Access to Premium Templates",
       "Separate Bride Website",
       "Separate Groom Website",
       "Separate URLs (bride.yourdomain, groom.yourdomain)",

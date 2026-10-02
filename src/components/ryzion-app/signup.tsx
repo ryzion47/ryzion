@@ -677,8 +677,8 @@ export function SignUpPage() {
         ]
       : plan === "PREMIUM"
         ? [
-            "Everything in Starter",
-            "Access to Premium Themes",
+            "Everything in Invitation",
+            "Access to Premium Templates",
             "Separate Bride & Groom Websites",
             "Separate Subdomains (bride.ryzion, groom.ryzion)",
             "Unlimited Website Editing",
@@ -1069,7 +1069,7 @@ export function SignUpPage() {
               {!isOneTime && (
                 <div className="space-y-1">
                   <label className="block text-[10px] font-bold uppercase text-white/40">
-                    Studio / Business Name
+                    Business Name
                   </label>
                   <div className="relative">
                     <Briefcase className="absolute left-3 top-3 h-4 w-4 text-white/30" />

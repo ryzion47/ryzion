@@ -10,8 +10,12 @@ const links = ["Platform", "Solutions", "Industries", "Pricing", "Resources"];
 export function Nav() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  // Resolved on the client so the active-page highlight matches the real route
+  // (set after mount to avoid an SSR hydration mismatch).
+  const [path, setPath] = useState("");
 
   useEffect(() => {
+    setPath(window.location.pathname);
     const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -41,15 +45,24 @@ export function Nav() {
           </a>
 
           <nav className="hidden md:flex items-center gap-1">
-            {links.map((l) => (
-              <a
-                key={l}
-                href={l === "Pricing" ? "/pricing" : `/#${l.toLowerCase()}`}
-                className="px-3 py-1.5 text-[13.5px] font-medium text-black/80 hover:text-black dark:text-white/80 dark:hover:text-white rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-              >
-                {l}
-              </a>
-            ))}
+            {links.map((l) => {
+              const href = l === "Pricing" ? "/pricing" : `/#${l.toLowerCase()}`;
+              const active = href === path;
+              return (
+                <a
+                  key={l}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={`px-3 py-1.5 text-[13.5px] font-medium rounded-full transition-colors ${
+                    active
+                      ? "text-black dark:text-white bg-black/5 dark:bg-white/10"
+                      : "text-black/80 hover:text-black dark:text-white/80 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"
+                  }`}
+                >
+                  {l}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -85,16 +98,25 @@ export function Nav() {
               exit={{ opacity: 0, y: -8 }}
               className="md:hidden mt-2 rounded-3xl border border-black/10 bg-white/90 dark:border-white/10 dark:bg-black/90 backdrop-blur-xl p-3"
             >
-              {links.map((l) => (
-                <a
-                  key={l}
-                  href={l === "Pricing" ? "/pricing" : `/#${l.toLowerCase()}`}
-                  onClick={() => setOpen(false)}
-                  className="block px-3 py-2.5 text-sm text-black/80 dark:text-white/80 hover:bg-black/5 dark:hover:bg-white/5 rounded-xl"
-                >
-                  {l}
-                </a>
-              ))}
+              {links.map((l) => {
+                const href = l === "Pricing" ? "/pricing" : `/#${l.toLowerCase()}`;
+                const active = href === path;
+                return (
+                  <a
+                    key={l}
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                    className={`block px-3 py-2.5 text-sm rounded-xl ${
+                      active
+                        ? "text-black dark:text-white bg-black/5 dark:bg-white/10"
+                        : "text-black/80 dark:text-white/80 hover:bg-black/5 dark:hover:bg-white/5"
+                    }`}
+                  >
+                    {l}
+                  </a>
+                );
+              })}
             </motion.div>
           )}
         </AnimatePresence>

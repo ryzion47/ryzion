@@ -91,6 +91,12 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuthAllowExpired])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
+    // Read plan/subscription via the service-role client. The owner-scoped RLS
+    // client cannot read organizations.plan (the column is withheld from the
+    // `authenticated` grant — see 20260808000000), so it silently fell back to
+    // FREE here even for paid workspaces. The org is still established from the
+    // caller's own profile, so this stays scoped to their workspace.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const empty = {
       plan: "FREE",
       status: null as string | null,
@@ -114,7 +120,7 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     }
     const orgId = profile.current_organization_id;
 
-    const { data: org, error: oErr } = await supabase
+    const { data: org, error: oErr } = await supabaseAdmin
       .from("organizations")
       .select("plan")
       .eq("id", orgId)
@@ -128,7 +134,7 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     // subscriptions row (superadmin grants, seeded data, a trial), so every one of these
     // reads degrades to null rather than failing the whole call — the plan itself is
     // what the page cannot render without.
-    const { data: sub } = await supabase
+    const { data: sub } = await supabaseAdmin
       .from("subscriptions")
       .select("status, renews_at, subscription_date, amount, founder_status")
       .eq("studio_id", orgId)
@@ -138,8 +144,8 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     // has — see resolveStorageAllowanceMb. The plan's own included GB is read alongside it
     // so the UI can show what a top-up would be adding to.
     const [{ data: studio }, { data: planRow }] = await Promise.all([
-      supabase.from("studios").select("storage_gb").eq("id", orgId).maybeSingle(),
-      supabase
+      supabaseAdmin.from("studios").select("storage_gb").eq("id", orgId).maybeSingle(),
+      supabaseAdmin
         .from("plans")
         .select("storage_included_gb")
         .eq("code", plan.toUpperCase())

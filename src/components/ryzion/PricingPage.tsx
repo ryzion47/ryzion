@@ -77,6 +77,19 @@ export function PricingPage() {
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("yearly");
   const [isDark, setIsDark] = useState<boolean>(true); // Starting in stunning dark theme by default
 
+  // The light/dark toggle must drive the GLOBAL theme class too. Many elements
+  // (the nav, card prices, badges) use Tailwind `dark:` variants that resolve
+  // against <html>.dark — so switching to Light while <html> kept `.dark` left
+  // that text white on a now-light surface, i.e. invisible. Keep <html>.dark in
+  // sync, and restore the dark default when leaving the page.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", isDark);
+    return () => {
+      root.classList.add("dark");
+    };
+  }, [isDark]);
+
   // Fetch public pricing data dynamically from SuperAdmin settings
   const fetchPricingFn = useServerFn(getPublicPricingData);
   const [dbPricing, setDbPricing] = useState<any>(null);
@@ -657,7 +670,7 @@ export function PricingPage() {
             One-time Event Licenses
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
-            Individuals & Couples (Invitation Pro)
+            Individuals & Couples (Invitation & Invitation Pro)
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
             Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
@@ -1594,9 +1607,9 @@ export function PricingPage() {
                 <td className="p-5 font-medium">Storage Included</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center">BYO / Add-on</td>
-                <td className="p-5 text-center text-purple-400 font-semibold">BYO / Add-on</td>
-                <td className="p-5 text-center">BYO / Add-on</td>
+                <td className="p-5 text-center">500 GB</td>
+                <td className="p-5 text-center text-purple-400 font-semibold">500 GB</td>
+                <td className="p-5 text-center">500 GB</td>
                 <td className="p-5 text-center">Custom / Unlimited</td>
               </tr>
               <tr>
