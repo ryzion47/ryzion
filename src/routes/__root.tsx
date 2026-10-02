@@ -7,6 +7,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -42,11 +43,15 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
-  console.error(error);
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
+  // The router's errorComponent now types `error` as `unknown` (it can be
+  // anything thrown), so normalise to an Error before reading message/stack.
+  const err = error instanceof Error ? error : new Error(String(error));
+  console.error(err);
   const router = useRouter();
   useEffect(() => {
-    reportError(error, { boundary: "tanstack_root_error_component" });
+    reportError(err, { boundary: "tanstack_root_error_component" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error]);
 
   return (
@@ -61,8 +66,8 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 
         {/* Debug details for troubleshooting */}
         <div className="mt-4 text-left bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-rose-400 overflow-auto max-h-60">
-          <p className="font-bold mb-1">Error: {error?.message || "Unknown error"}</p>
-          <pre className="text-[10px] text-zinc-400 whitespace-pre-wrap">{error?.stack}</pre>
+          <p className="font-bold mb-1">Error: {err?.message || "Unknown error"}</p>
+          <pre className="text-[10px] text-zinc-400 whitespace-pre-wrap">{err?.stack}</pre>
         </div>
 
         <div className="mt-6 flex flex-wrap justify-center gap-2">
