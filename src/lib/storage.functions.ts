@@ -205,7 +205,9 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       studioStorageList.sort((a, b) => b.used_bytes - a.used_bytes);
     }
 
-    const maxStorageMb = permissions.maxStorageMb ?? 10240;
+    // resolveUserPermissions always sets this (5 GB on trial); the fallback only
+    // guards against an unexpected null and mirrors the free-trial cap.
+    const maxStorageMb = permissions.maxStorageMb ?? 5120;
     const maxStorageBytes = maxStorageMb * 1024 * 1024;
     const allAssets = assets.data ?? [];
     const usedBytes = allAssets.reduce((sum: number, a: any) => sum + (Number(a.bytes) || 0), 0);

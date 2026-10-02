@@ -25,3 +25,32 @@ export async function assertStaffCanMutate(userId: string, action = "do this"): 
     );
   }
 }
+
+/**
+ * Reject client-role callers from studio-only operations.
+ *
+ * A converted CRM client (`user_roles.role = 'client'`) is created inside the
+ * studio's OWN organization, so its `current_organization_id` is a CRM-enabled
+ * org and it sails through `assertModuleAccess(userId, "crm")` — that guard only
+ * checks the organization's plan entitlement, never the caller's role. The CRM
+ * read fns (getCrmBoard, getUpcomingWeddings) then read every lead in the org
+ * through the service-role client, bypassing RLS, so without this a signed-in
+ * client could pull the studio's entire pipeline — every other couple's email,
+ * budget and notes — from the network response, and the lead mutations
+ * (create/move/update/delete/convert) would be invokable too.
+ *
+ * Clients have their own self-scoped serverFns (getClientLead, getAlbumPhotos);
+ * they never need the studio board. Mirrors assertStaffCanMutate — same
+ * `user_roles` role source, where the convert flow writes `role = 'client'`.
+ */
+export async function assertNotClientRole(userId: string): Promise<void> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: roles } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId);
+  const isClient = (roles ?? []).some((r: { role: string }) => r.role === "client");
+  if (isClient) {
+    throw new Error("Forbidden — this area is not available to client accounts.");
+  }
+}

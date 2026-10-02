@@ -69,11 +69,14 @@ export function StoragePage() {
   );
 
   const assets = data?.assets ?? [];
+  // Placeholder shown only until the real quota loads. Use the free-trial cap (5 GB)
+  // so it matches resolveUserPermissions' trial default instead of flashing a
+  // higher number the plan may not actually grant.
   const quota = data?.quota ?? {
-    maxStorageMb: 10240,
-    maxStorageBytes: 10240 * 1024 * 1024,
+    maxStorageMb: 5120,
+    maxStorageBytes: 5120 * 1024 * 1024,
     usedBytes: assets.reduce((s: number, a: any) => s + Number(a.bytes), 0),
-    remainingBytes: 10240 * 1024 * 1024,
+    remainingBytes: 5120 * 1024 * 1024,
     usedPercent: 0,
     isFull: false,
     isZeroPlan: false,

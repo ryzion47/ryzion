@@ -188,7 +188,7 @@ if (typeof window !== "undefined") {
   const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
   if (supabaseUrl) {
-    console.log("✓ Supabase URL loaded");
+    if (import.meta.env.DEV) console.log("✓ Supabase URL loaded");
   } else {
     console.error(
       "✗ Supabase URL is missing (VITE_SUPABASE_URL is not set). Please check your environment variables.",
@@ -196,7 +196,7 @@ if (typeof window !== "undefined") {
   }
 
   if (supabaseAnonKey) {
-    console.log("✓ Supabase key loaded");
+    if (import.meta.env.DEV) console.log("✓ Supabase key loaded");
   } else {
     console.error(
       "✗ Supabase key is missing (VITE_SUPABASE_ANON_KEY is not set). Please check your environment variables.",

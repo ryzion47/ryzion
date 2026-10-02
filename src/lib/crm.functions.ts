@@ -108,6 +108,8 @@ export const getCrmBoard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -150,6 +152,8 @@ export const createLead = createServerFn({ method: "POST" })
   .validator((d: unknown) => leadInput.parse(d))
   .handler(async ({ data, context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -249,6 +253,8 @@ export const moveLead = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -291,6 +297,8 @@ export const updateLead = createServerFn({ method: "POST" })
   .validator((d: unknown) => leadInput.partial().extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { id, ...patch } = data;
@@ -333,7 +341,8 @@ export const deleteLead = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertModuleAccess(context.userId, "crm");
-    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    const { assertNotClientRole, assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     await assertStaffCanMutate(context.userId, "delete this lead");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -369,6 +378,8 @@ export const getUpcomingWeddings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -406,6 +417,8 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertModuleAccess(context.userId, "crm");
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
     const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -587,8 +600,13 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
 
     // 8. Auto-create project, linked to the lead so the client portal can scope
     //    this client's photos to their own project (see 20260827000000_projects_lead_link).
+    //    organization_id is set explicitly: this insert runs as service_role, which carries
+    //    no auth.uid(), so the owner-context defaults the normal create path relies on do not
+    //    apply — without it the project lands with a null org and never shows in the
+    //    org-scoped Projects list (and would fail outright if the column is NOT NULL).
     const { error: projectErr } = await supabaseAdmin.from("projects").insert({
       owner_id: userId,
+      organization_id: callerOrgId,
       lead_id: data.leadId,
       name: lead.couple_name || data.fullName,
       type: lead.event_type || "Wedding",
@@ -600,11 +618,19 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       accent: "from-rose-400 to-orange-300",
     });
 
+    // Best-effort (the client account already exists and an email cannot be re-converted),
+    // but surfaced in the result so a caller is not told the conversion fully succeeded when
+    // the client has no project — the old code only logged this server-side.
     if (projectErr) {
       console.error("Auto-create project failed during conversion:", projectErr.message);
     }
 
-    return { email: emailLower, tempPassword: data.password ? undefined : pwd };
+    return {
+      email: emailLower,
+      tempPassword: data.password ? undefined : pwd,
+      projectCreated: !projectErr,
+      projectError: projectErr?.message,
+    };
   });
 
 export const unlockClientFeatures = createServerFn({ method: "POST" })
@@ -616,21 +642,23 @@ export const unlockClientFeatures = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ context }) => {
     await assertModuleAccess(context.userId, "crm");
     const { userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    let targetLeadId = data.leadId;
-    if (!targetLeadId) {
-      const { data: lead, error } = await (supabaseAdmin as any)
-        .from("crm_leads")
-        .select("id")
-        .eq("client_user_id", userId)
-        .maybeSingle();
-      if (error || !lead) throw new Error("No linked CRM lead found for this client.");
-      targetLeadId = lead.id;
-    }
+    // Always the caller's own lead, resolved from the session — never a
+    // client-supplied leadId. This runs as service_role (no RLS), so trusting
+    // an input id would let any signed-in client flip is_features_unlocked on
+    // another couple's lead (IDOR). The only caller, the client portal's
+    // "Pay & Unlock", sends no id anyway.
+    const { data: lead, error } = await (supabaseAdmin as any)
+      .from("crm_leads")
+      .select("id")
+      .eq("client_user_id", userId)
+      .maybeSingle();
+    if (error || !lead) throw new Error("No linked CRM lead found for this client.");
+    const targetLeadId = lead.id;
 
     const { error: updateErr } = await (supabaseAdmin as any)
       .from("crm_leads")

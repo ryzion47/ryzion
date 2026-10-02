@@ -22,7 +22,6 @@ function Contact() {
     <LegalPage
       title="Contact us"
       updated={UPDATED}
-      underReview
       summary="How to reach us for support, our business and grievance-redressal details, and the fastest route for each kind of request."
     >
       <Section id="support" heading="1. Support and general enquiries">

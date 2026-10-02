@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { platformDefaultModuleState } from "./module-plan-defaults";
 
 /** The caller's own RLS-scoped client, as the auth middleware supplies it on
  *  `context.supabase` — deliberately not the service-role client. */
@@ -205,8 +206,12 @@ export async function resolveUserModuleAccess(
     let resolvedLevel: ResolutionLevel = "Platform Default";
     let reason: string | undefined = undefined;
 
-    // Level 1: Platform Default
-    state = "Visible";
+    // Level 1: Platform Default — gated by the plan's own capability (see
+    // module-plan-defaults). Without this, paid plans (Studio/Growth/Creator)
+    // resolved every module to Visible, because `plan_module_defaults` has no rows
+    // for the new plan codes, so assertModuleAccess allowed premium serverFns
+    // above the caller's tier.
+    state = platformDefaultModuleState(code, userPlan);
     resolvedLevel = "Platform Default";
 
     // Level 2: Subscription Plan

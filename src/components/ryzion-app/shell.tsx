@@ -735,10 +735,31 @@ export function Layout({
     "/app/ai": "canUseAI",
   };
 
+  // The minimum plan each capability requires, so the lock message names the real
+  // tier to upgrade to instead of always saying "Studio" (AI/automation need Growth).
+  const CAPABILITY_MIN_PLAN: Record<keyof UserPermissions, string> = {
+    canUseFinance: "Creator",
+    canUseCRM: "Studio",
+    canUseWebsiteBuilder: "Studio",
+    canUseGallery: "Studio",
+    canUseClientPortal: "Studio",
+    canUseStaffPortal: "Studio",
+    canUseInvitations: "Creator",
+    canUseAI: "Growth",
+    canUseAIFaceScan: "Growth",
+    canUsePayroll: "Growth",
+    canUseAttendance: "Growth",
+    canUseAutomation: "Growth",
+    canUseAPI: "Growth",
+    canUseStorage: "Creator",
+  } as Record<keyof UserPermissions, string>;
+
   const planPerms = getPermissionsForPlan(user?.plan || "FREE");
   const targetPrefix = Object.keys(ROUTE_PERMISSION_MAP).find((prefix) => path.startsWith(prefix));
 
   const isFeatureLocked = targetPrefix ? !planPerms[ROUTE_PERMISSION_MAP[targetPrefix]] : false;
+  const requiredPlan =
+    (targetPrefix && CAPABILITY_MIN_PLAN[ROUTE_PERMISSION_MAP[targetPrefix]]) || "a higher";
 
   return (
     <ErrorBoundary>
@@ -786,11 +807,12 @@ export function Layout({
                         </div>
                       )}
                     {isFeatureLocked ? (
-                      <div className="relative min-h-[500px] flex items-center justify-center">
-                        <div className="absolute inset-0 blur-md pointer-events-none select-none opacity-20">
-                          {children}
-                        </div>
-                        <div className="relative z-10 max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
+                      // The locked module is not rendered at all — not even as a blurred
+                      // backdrop. Mounting it leaked its empty-state UI through the overlay and
+                      // fired its serverFns, which the entitlement gate only answers with
+                      // "Forbidden". A clean centered card is tidier and makes no doomed calls.
+                      <div className="min-h-[500px] flex items-center justify-center">
+                        <div className="max-w-md w-full rounded-3xl border border-white/10 bg-[#0d0d0f]/80 p-8 text-center backdrop-blur-xl shadow-2xl space-y-6">
                           <div className="mx-auto h-14 w-14 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400 animate-pulse">
                             <Lock className="h-6 w-6" />
                           </div>
@@ -803,8 +825,7 @@ export function Layout({
                             </h3>
                             <p className="text-xs text-white/50 leading-relaxed">
                               This module is not available on your current plan. Upgrade to the{" "}
-                              <strong>Studio</strong> plan to unlock premium features like CRM,
-                              website building, client galleries, and staff portals.
+                              <strong>{requiredPlan}</strong> plan to unlock it.
                             </p>
                           </div>
                           <Link
@@ -1538,6 +1559,11 @@ function UserChip() {
 function DashboardContent() {
   const { user } = useSessionUser();
   const { active: activeOrg } = useOrganizations();
+  // Plan-aware gating: only surface CTAs for modules this plan is entitled to,
+  // so a trial dashboard never links to a "Feature Locked" paywall dead-end.
+  const { availableModules } = useModuleRegistry();
+  const hasModule = (id: string) => availableModules.some((m) => m.id === id);
+  const hasCrm = hasModule("crm");
 
   const [stats, setStats] = useState({
     shootsCount: 0,
@@ -1925,18 +1951,22 @@ function DashboardContent() {
           </p>
         </div>
         <div className="flex gap-2">
-          <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
+          {hasCrm && (
+            <QuickButton icon={<Plus className="h-3.5 w-3.5" />} label="Add lead" to="/app/crm" />
+          )}
           <QuickButton
             icon={<Briefcase className="h-3.5 w-3.5" />}
             label="New project"
             to="/app/projects"
           />
-          <QuickButton
-            icon={<Wallet className="h-3.5 w-3.5" />}
-            label="Invoice"
-            to="/app/finance"
-            primary
-          />
+          {hasModule("finance") && (
+            <QuickButton
+              icon={<Wallet className="h-3.5 w-3.5" />}
+              label="Invoice"
+              to="/app/finance"
+              primary
+            />
+          )}
         </div>
       </div>
 
@@ -1981,53 +2011,56 @@ function DashboardContent() {
               spark={[2, 3, 3, 4, 4, 5, 6]}
             />
 
-            {/* Pipeline preview */}
-            <Card className="col-span-12 lg:col-span-8">
-              <CardHeader
-                eyebrow="CRM"
-                title="Pipeline"
-                action={
-                  <a
-                    href="/app/crm"
-                    className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
-                  >
-                    Open board <ArrowUpRight className="h-3 w-3" />
-                  </a>
-                }
-              />
-              <div className="grid grid-cols-4 gap-3">
-                {stats.pipeline.map((s) => (
-                  <div
-                    key={s.name}
-                    className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11.5px] text-white/60">{s.name}</span>
-                      <span className="text-[11px] text-white/40">{s.count}</span>
+            {/* Pipeline preview — CRM only; hidden on plans without CRM so it
+                never dead-ends at the paywall */}
+            {hasCrm && (
+              <Card className="col-span-12 lg:col-span-8">
+                <CardHeader
+                  eyebrow="CRM"
+                  title="Pipeline"
+                  action={
+                    <a
+                      href="/app/crm"
+                      className="text-[12px] text-white/50 hover:text-white flex items-center gap-1"
+                    >
+                      Open board <ArrowUpRight className="h-3 w-3" />
+                    </a>
+                  }
+                />
+                <div className="grid grid-cols-4 gap-3">
+                  {stats.pipeline.map((s) => (
+                    <div
+                      key={s.name}
+                      className={`rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-b ${s.tone} to-transparent p-3.5`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11.5px] text-white/60">{s.name}</span>
+                        <span className="text-[11px] text-white/40">{s.count}</span>
+                      </div>
+                      <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
+                      <div className="mt-3 space-y-1.5">
+                        {s.rawItems.length === 0 ? (
+                          <div className="text-[10px] text-white/30 italic py-2">No leads yet</div>
+                        ) : (
+                          s.rawItems.map((item, i) => (
+                            <div
+                              key={i}
+                              className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
+                            >
+                              <div className="text-[11px] text-white/80 truncate">{item.name}</div>
+                              <div className="text-[10px] text-white/40">{item.date}</div>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
-                    <div className="mt-2 text-[18px] font-semibold tracking-tight">{s.value}</div>
-                    <div className="mt-3 space-y-1.5">
-                      {s.rawItems.length === 0 ? (
-                        <div className="text-[10px] text-white/30 italic py-2">No leads yet</div>
-                      ) : (
-                        s.rawItems.map((item, i) => (
-                          <div
-                            key={i}
-                            className="rounded-lg bg-white/[0.04] border border-[var(--op-line)] px-2 py-1.5"
-                          >
-                            <div className="text-[11px] text-white/80 truncate">{item.name}</div>
-                            <div className="text-[10px] text-white/40">{item.date}</div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
+                  ))}
+                </div>
+              </Card>
+            )}
 
-            {/* Activity feed */}
-            <Card className="col-span-12 lg:col-span-4">
+            {/* Activity feed — widens to fill the row when the pipeline card is hidden */}
+            <Card className={`col-span-12 ${hasCrm ? "lg:col-span-4" : "lg:col-span-12"}`}>
               <CardHeader eyebrow="Live" title="Activity" />
               <ul className="space-y-3.5">
                 {stats.activities.map((a, i) => (

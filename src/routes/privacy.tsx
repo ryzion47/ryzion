@@ -23,7 +23,6 @@ function PrivacyPolicy() {
     <LegalPage
       title="Privacy Notice"
       updated={UPDATED}
-      underReview
       summary="This notice explains what personal data Ryzion OS collects, why we collect it, who we share it with, how long we keep it, and the rights you have over it under India's Digital Personal Data Protection Act, 2023."
     >
       <Section id="who-we-are" heading="1. Who we are">
@@ -289,8 +288,10 @@ function PrivacyPolicy() {
             after it is closed, because we must be able to demonstrate what was agreed.
           </li>
           <li>
-            <strong>Billing and tax records</strong> — retained for the period required by
-            applicable tax law in India.
+            <strong>Billing and tax records</strong> — retained for at least eight years, to meet
+            our obligations under the Central Goods and Services Tax Act, 2017 (which requires
+            records to be kept for 72 months from the due date of the annual return) and the
+            Income-tax Act, 1961.
           </li>
           <li>
             <strong>Security and audit logs</strong> — retained for 12 months.
