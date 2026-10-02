@@ -4,6 +4,7 @@ import {
   requireSupabaseAuthAllowExpired,
 } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { isStudioAvailable } from "@/lib/launch";
 
 // Create auth.functions.ts for identity RPCs
 
@@ -1219,6 +1220,11 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuthAllowExpired])
   .validator((d: unknown) => CreateStudioOrderInput.parse(d))
   .handler(async ({ data, context }) => {
+    // Phased launch: Studio is not purchasable until its launch moment. Guard the
+    // order server-side so a crafted request can't check out early.
+    if (data.plan === "STUDIO" && !isStudioAvailable()) {
+      throw new Error("The Studio plan is not on sale yet.");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // 1. The order must be for the caller's own verified address, and that
@@ -1453,6 +1459,10 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuthAllowExpired])
   .validator((d: unknown) => CompleteStudioSignupInput.parse(d))
   .handler(async ({ data, context }) => {
+    // Phased launch: Studio can't be completed before its launch moment either.
+    if (data.signupData.plan === "STUDIO" && !isStudioAvailable()) {
+      throw new Error("The Studio plan is not on sale yet.");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
     const { clientIpFromRequest } = await import("@/lib/rate-limit.server");

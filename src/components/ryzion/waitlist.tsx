@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { joinWaitlist } from "@/lib/waitlist.functions";
 import { getContactEmail } from "@/lib/env";
@@ -39,6 +39,7 @@ const CSS = `
   --grad:linear-gradient(120deg,#4A5BE0 0%,#7F45DA 100%);
   --sans:'Inter','Helvetica Neue',Arial,sans-serif;
   --serif:'Instrument Serif','New York',ui-serif,Georgia,serif;   /* marketing display accent only */
+  --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace; /* data/countdown digits */
   min-height:100vh; background:var(--bg); color:var(--ink); font-family:var(--sans);
   line-height:1.6; -webkit-font-smoothing:antialiased; overflow-x:hidden; position:relative;
   font-feature-settings:'ss01','cv11';
@@ -119,11 +120,28 @@ const CSS = `
 .rz-wl .socials a:hover{color:var(--p300);}
 .rz-wl footer{text-align:center; padding:44px 0 60px; color:var(--faint); font-size:14px; position:relative; z-index:1;}
 
+/* ── Launch countdown ───────────────────────────────────────────── */
+.rz-wl .launch-badge{display:inline-flex; align-items:center; gap:10px; font-size:12px; font-weight:700; letter-spacing:2.5px; text-transform:uppercase; color:var(--p300); border:1px solid var(--line-2); border-radius:999px; padding:9px 16px; margin-bottom:22px;}
+.rz-wl .launch-badge .pulse{width:8px; height:8px; border-radius:50%; background:var(--p400); animation:rzpulse 2s infinite;}
+@keyframes rzpulse{0%{box-shadow:0 0 0 0 rgba(115,127,234,.55);}70%{box-shadow:0 0 0 9px rgba(115,127,234,0);}100%{box-shadow:0 0 0 0 rgba(115,127,234,0);}}
+/* Digits use a SOLID brand accent (Primary 300), not a gradient — the hero keeps
+   exactly one brand gradient (the "beautifully." word). */
+.rz-wl .cd{display:flex; gap:14px; justify-content:center; margin:38px auto 0; flex-wrap:wrap;}
+.rz-wl .cd-box{min-width:94px; background:var(--panel); border:1px solid var(--line-2); border-radius:16px; padding:18px 12px 13px;}
+.rz-wl .cd-num{font-family:var(--mono); font-weight:700; font-size:clamp(34px,6vw,54px); line-height:1; letter-spacing:-.02em; font-variant-numeric:tabular-nums; color:var(--p300);}
+.rz-wl .cd-lbl{margin-top:9px; font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; color:var(--faint);}
+.rz-wl .launch-line{margin:24px auto 0; font-size:15px; color:var(--muted); text-wrap:balance;}
+.rz-wl .launch-line b{color:var(--p300); font-weight:700;}
+.rz-wl .live-cta{display:inline-block; margin-top:32px; background:var(--p500); color:#fff; font-weight:700; font-size:17px; text-decoration:none; padding:16px 36px; border-radius:12px; transition:background .18s,transform .12s;}
+.rz-wl .live-cta:hover{background:var(--p600); transform:translateY(-1px);}
+
 @media (max-width:760px){
   .rz-wl .vs{grid-template-columns:1fr;}
   .rz-wl .mods{grid-template-columns:1fr;}
   .rz-wl .field{flex-direction:column;}
   .rz-wl .btn{width:100%;}
+  .rz-wl .cd-box{min-width:70px; padding:14px 8px 10px;}
+  .rz-wl .cd{gap:10px;}
 }
 @media (prefers-reduced-motion:reduce){.rz-wl *{transition:none !important;}}
 `;
@@ -183,6 +201,59 @@ function WaitlistForm({ buttonLabel }: { buttonLabel: string }) {
   );
 }
 
+// Creator-plan launch: 4 October 2026, 11:01 AM IST (UTC+05:30).
+const LAUNCH_TS = Date.parse("2026-10-04T11:01:00+05:30");
+
+function useCountdown(target: number) {
+  // Resolve on the client only, so the SSR markup and first client render match
+  // (a live clock would otherwise hydrate-mismatch).
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const diff = now === null ? Number.NaN : Math.max(0, target - now);
+  return {
+    ready: now !== null,
+    launched: now !== null && diff === 0,
+    d: Number.isNaN(diff) ? 0 : Math.floor(diff / 86400000),
+    h: Number.isNaN(diff) ? 0 : Math.floor((diff % 86400000) / 3600000),
+    m: Number.isNaN(diff) ? 0 : Math.floor((diff % 3600000) / 60000),
+    s: Number.isNaN(diff) ? 0 : Math.floor((diff % 60000) / 1000),
+  };
+}
+
+function Countdown() {
+  const { ready, launched, d, h, m, s } = useCountdown(LAUNCH_TS);
+  if (launched) {
+    return (
+      <div style={{ textAlign: "center" }}>
+        <a className="live-cta" href="/signup?plan=CREATOR">
+          We’re live — start your studio →
+        </a>
+      </div>
+    );
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const units: Array<[string, string]> = [
+    [ready ? String(d) : "—", "Days"],
+    [ready ? pad(h) : "—", "Hours"],
+    [ready ? pad(m) : "—", "Minutes"],
+    [ready ? pad(s) : "—", "Seconds"],
+  ];
+  return (
+    <div className="cd" role="timer" aria-label="Time until launch">
+      {units.map(([val, lbl]) => (
+        <div className="cd-box" key={lbl}>
+          <div className="cd-num">{val}</div>
+          <div className="cd-lbl">{lbl}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Waitlist() {
   const contact = getContactEmail();
   return (
@@ -201,17 +272,25 @@ export function Waitlist() {
         </nav>
 
         <header className="hero" id="waitlist">
-          <div className="eyebrow">The event business OS · for weddings &amp; every event</div>
+          <div className="launch-badge">
+            <span className="pulse" /> Creator plan goes live · 4 Oct, 11:01 AM IST
+          </div>
           <h1>
             Run every event, <span className="grad-word">beautifully.</span>
           </h1>
+          <Countdown />
           <p className="sub">
-            Clients, proposals, invoices, invites, galleries, and your whole team — in one place.
-            Stop running weddings across a dozen apps.
+            The all-in-one home for your event business — clients, proposals, invoices, invites,
+            galleries, and your whole team. It opens with the <strong>Creator</strong> plan on 4
+            October.
           </p>
-          <WaitlistForm buttonLabel="Join the waitlist" />
+          <p className="launch-line">
+            <b>Creator</b> launches 4 Oct · <b>Studio</b> follows next week · founder pricing for
+            the waitlist
+          </p>
+          <WaitlistForm buttonLabel="Get launch-day access" />
           <p className="note">
-            Be first in when we launch. <strong>No spam — just your invite.</strong>
+            Be first in when we open the doors. <strong>No spam — just your invite.</strong>
           </p>
         </header>
 
@@ -318,12 +397,13 @@ export function Waitlist() {
 
         <section>
           <div className="final">
-            <div className="eyebrow">Launching soon</div>
+            <div className="eyebrow">Creator launches 4 Oct · 11:01 AM IST</div>
             <h2>Be first in line.</h2>
             <p className="sub" style={{ marginTop: 14 }}>
-              Join the waitlist and get early access — plus founder pricing when we open the doors.
+              Join the waitlist for launch-day access — plus founder pricing locked in before we
+              open the doors.
             </p>
-            <WaitlistForm buttonLabel="Get early access" />
+            <WaitlistForm buttonLabel="Get launch-day access" />
             <div className="socials">
               <a href="https://instagram.com/ryzionos" target="_blank" rel="noopener noreferrer">
                 Instagram @ryzionos
