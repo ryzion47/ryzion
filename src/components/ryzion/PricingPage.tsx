@@ -804,6 +804,11 @@ export function PricingPage() {
             const studioComingSoon = isStudio && !isStudioAvailable();
             const isComingSoon =
               plan.id === "growth" || plan.id === "enterprise" || studioComingSoon;
+            // Studio only renders as the dark purple card when it's actually
+            // buyable. While coming soon it falls back to the themed card, so
+            // its inner text must follow light/dark — not the always-white
+            // treatment the dark card assumes.
+            const studioStyled = isStudio && !isComingSoon;
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive, promos);
             const hasPromo = pricing.promotionApplied !== null;
@@ -826,7 +831,9 @@ export function PricingPage() {
                 onClick={() => !isComingSoon && handleSelectPlan(plan.id)}
                 className={`relative rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
                   isComingSoon
-                    ? "opacity-50 cursor-not-allowed border-dashed border-white/15 bg-white/[0.01]"
+                    ? isDark
+                      ? "opacity-50 cursor-not-allowed border-dashed border-white/15 bg-white/[0.01]"
+                      : "opacity-60 cursor-not-allowed border-dashed border-black/20 bg-black/[0.02] text-black"
                     : selectedPlanId === plan.id
                       ? isStudio
                         ? "border-[#7F45DA] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(127,69,218,0.45)] ring-2 ring-[#7F45DA]/30 cursor-pointer"
@@ -879,7 +886,7 @@ export function PricingPage() {
                   <h3 className="mt-3 text-2xl font-bold font-display">{plan.name}</h3>
                   <p
                     className={`mt-2 text-xs leading-relaxed ${
-                      isStudio ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
+                      studioStyled ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
                     }`}
                   >
                     {plan.description}
@@ -888,7 +895,9 @@ export function PricingPage() {
                   <div className="mt-6 flex flex-col gap-0.5">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
                       {isComingSoon ? (
-                        <span className="text-3xl font-bold tracking-tight text-white/40">
+                        <span
+                          className={`text-3xl font-bold tracking-tight ${isDark ? "text-white/40" : "text-black/40"}`}
+                        >
                           Coming Soon
                         </span>
                       ) : price !== null ? (
@@ -928,7 +937,7 @@ export function PricingPage() {
                   {/* Limits block */}
                   <div
                     className={`mt-6 p-4 rounded-2xl text-xs space-y-2.5 border ${
-                      isStudio
+                      studioStyled
                         ? "bg-white/5 border-white/10 text-white/90"
                         : isDark
                           ? "bg-white/[0.02] border-white/5 text-white/80"
@@ -967,7 +976,11 @@ export function PricingPage() {
                         </div>
                         <span
                           className={
-                            isStudio ? "text-white/80" : isDark ? "text-white/80" : "text-black/80"
+                            studioStyled
+                              ? "text-white/80"
+                              : isDark
+                                ? "text-white/80"
+                                : "text-black/80"
                           }
                         >
                           {feat}
@@ -998,7 +1011,9 @@ export function PricingPage() {
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
                       isComingSoon
-                        ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
+                        ? isDark
+                          ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
+                          : "bg-black/5 text-black/40 border border-black/10 cursor-not-allowed"
                         : selectedPlanId === plan.id
                           ? isStudio
                             ? "bg-white text-black hover:bg-white/90"
