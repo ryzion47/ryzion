@@ -5,18 +5,20 @@
  * decides who gets what is here so it can be unit-tested without a database, and the DB glue
  * lives in influencer-coupon.functions.ts.
  *
- * Two reward types, never both on one coupon:
+ * Three reward types, never more than one on one coupon:
  *   months_free        — extend the buyer's own subscription by `reward_months`.
  *   percent_off_yearly — `discount_percent` off the yearly PLAN price at checkout.
+ *   fixed_price        — set the yearly PLAN price to exactly `fixed_price_inr` at checkout
+ *                        (a negotiated price for a specific buyer). Yearly-only, like percent.
  *
  * The plan-only rule is the same one the referral discount follows: extra storage is added
  * to the order AFTER the discount, and the months reward moves `renews_at` only — it never
- * touches `storage_gb`. Drives 20260821000000_influencer_coupons.sql, whose CHECK constraints
- * enforce the same shape at the database.
+ * touches `storage_gb`. Drives 20260821000000_influencer_coupons.sql (and the fixed_price
+ * follow-up), whose CHECK constraints enforce the same shape at the database.
  */
 
 /** The reward a single coupon grants. Exactly one is configured per coupon. */
-export type InfluencerRewardType = "months_free" | "percent_off_yearly";
+export type InfluencerRewardType = "months_free" | "percent_off_yearly" | "fixed_price";
 
 /** Default reward sizes the admin form starts from — the two offers actually on sale. */
 export const DEFAULT_COUPON_MONTHS = 2;
@@ -78,6 +80,8 @@ export interface CouponTerms {
   reward_type: InfluencerRewardType;
   reward_months: number;
   discount_percent: number;
+  /** fixed_price only: the exact yearly plan price (₹) the buyer pays. */
+  fixed_price_inr?: number | null;
   is_active: boolean;
   starts_at?: string | null;
   ends_at?: string | null;
@@ -111,7 +115,10 @@ export function checkCouponEligibility(
     if (!Number.isFinite(endsAt) || endsAt < t) return { ok: false, reason: "expired" };
   }
 
-  if (terms.reward_type === "percent_off_yearly" && !isYearlyBilling(billing)) {
+  if (
+    (terms.reward_type === "percent_off_yearly" || terms.reward_type === "fixed_price") &&
+    !isYearlyBilling(billing)
+  ) {
     return { ok: false, reason: "yearly_only" };
   }
 
@@ -142,6 +149,23 @@ export function applyCouponDiscount(
   return { price, discount: Math.max(0, planPayable - price) };
 }
 
+/**
+ * Set the PLAN price to a fixed amount, returning that price and the ₹ saved versus what the
+ * plan would otherwise cost. Never charges MORE than the plan on its own: if the target is at
+ * or above `planPayable` it applies no discount (price = planPayable), so a mis-set high value
+ * can't surcharge a buyer. Storage is added by the caller afterwards, at full price — exactly
+ * like applyCouponDiscount.
+ */
+export function applyFixedPrice(
+  planPayable: number,
+  fixedPriceInr: number,
+): { price: number; discount: number } {
+  if (!(planPayable > 0)) return { price: planPayable, discount: 0 };
+  const target = Math.max(0, Math.round(Number(fixedPriceInr) || 0));
+  const price = Math.min(planPayable, target);
+  return { price, discount: Math.max(0, planPayable - price) };
+}
+
 /** Free months a coupon grants a buyer — 0 unless it is a months_free coupon. Clamped to the
  *  same 1..12 band the DB constraint enforces, so a hand-edited row cannot grant a decade. */
 export function couponMonths(terms: Pick<CouponTerms, "reward_type" | "reward_months">): number {
@@ -162,9 +186,14 @@ export function redemptionsRemaining(
 
 /** A one-line, human summary of the offer for the admin list. */
 export function describeCouponReward(
-  terms: Pick<CouponTerms, "reward_type" | "reward_months" | "discount_percent">,
+  terms: Pick<
+    CouponTerms,
+    "reward_type" | "reward_months" | "discount_percent" | "fixed_price_inr"
+  >,
 ): string {
-  return terms.reward_type === "months_free"
-    ? `${couponMonths(terms)} months free`
-    : `${terms.discount_percent}% off yearly plan`;
+  if (terms.reward_type === "months_free") return `${couponMonths(terms)} months free`;
+  if (terms.reward_type === "fixed_price") {
+    return `Final price ₹${Math.max(0, Math.round(Number(terms.fixed_price_inr ?? 0)))} (yearly plan)`;
+  }
+  return `${terms.discount_percent}% off yearly plan`;
 }

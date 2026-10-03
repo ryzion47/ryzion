@@ -27,12 +27,14 @@ import {
   adminListInfluencerCoupons,
   adminCreateInfluencerCoupon,
   adminUpdateInfluencerCoupon,
+  adminDeleteInfluencerCoupon,
   adminPreviewInfluencerCoupon,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
 } from "@/lib/platform-admin.functions";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm";
 import {
   Shield,
   Users,
@@ -213,6 +215,7 @@ function Btn({
 /* ───────────────────────────────────────────────────────────── Main Component */
 
 export function AdminPanel() {
+  const confirm = useConfirm();
   const [tab, setTab] = useState<PrimaryTab>("dashboard");
   const [stats, setStats] = useState<any>(null);
   const [customers, setCustomers] = useState<any[]>([]);
@@ -312,6 +315,7 @@ export function AdminPanel() {
   const fetchCouponsFn = useServerFn(adminListInfluencerCoupons);
   const createCouponFn = useServerFn(adminCreateInfluencerCoupon);
   const updateCouponFn = useServerFn(adminUpdateInfluencerCoupon);
+  const deleteCouponFn = useServerFn(adminDeleteInfluencerCoupon);
   const previewCouponFn = useServerFn(adminPreviewInfluencerCoupon);
 
   const loadInvitationAccounts = async () => {
@@ -462,9 +466,10 @@ export function AdminPanel() {
     code: "",
     label: "",
     influencerHandle: "",
-    rewardType: "percent_off_yearly" as "months_free" | "percent_off_yearly",
+    rewardType: "percent_off_yearly" as "months_free" | "percent_off_yearly" | "fixed_price",
     rewardMonths: 2,
     discountPercent: 20,
+    fixedPriceInr: 111,
     maxRedemptions: 100,
     capped: true,
   });
@@ -1672,8 +1677,8 @@ export function AdminPanel() {
                           cta: "Go Premium",
                           badge: "RECOMMENDED",
                           features: [
-                            "Everything in Starter",
-                            "Access to Premium Themes",
+                            "Everything in Invitation",
+                            "Access to Premium Templates",
                             "Separate Bride Website",
                             "Separate Groom Website",
                             "Separate URLs (bride.yourdomain, groom.yourdomain)",
@@ -2489,6 +2494,7 @@ export function AdminPanel() {
                             <option value="percent_off_yearly">
                               % off the yearly plan (checkout discount)
                             </option>
+                            <option value="fixed_price">Set final price (₹, yearly plan)</option>
                             <option value="months_free">
                               Free months (extends the subscription)
                             </option>
@@ -2512,6 +2518,28 @@ export function AdminPanel() {
                               }
                               className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
                             />
+                          </div>
+                        ) : newCoupon.rewardType === "fixed_price" ? (
+                          <div>
+                            <label className="text-[10px] text-white/40 block mb-1">
+                              Final price ₹ (yearly only)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={newCoupon.fixedPriceInr}
+                              onChange={(e) =>
+                                setNewCoupon({
+                                  ...newCoupon,
+                                  fixedPriceInr: Math.max(0, parseInt(e.target.value, 10) || 0),
+                                })
+                              }
+                              className="w-full rounded-lg border border-white/10 bg-black/60 p-2 text-white"
+                            />
+                            <span className="text-[10px] text-white/30 block mt-1">
+                              The buyer pays exactly this for the yearly plan. Storage/add-ons are
+                              charged on top.
+                            </span>
                           </div>
                         ) : (
                           <div>
@@ -2583,6 +2611,10 @@ export function AdminPanel() {
                                 discountPercent:
                                   newCoupon.rewardType === "percent_off_yearly"
                                     ? newCoupon.discountPercent
+                                    : undefined,
+                                fixedPriceInr:
+                                  newCoupon.rewardType === "fixed_price"
+                                    ? newCoupon.fixedPriceInr
                                     : undefined,
                                 maxRedemptions: newCoupon.capped ? newCoupon.maxRedemptions : null,
                               },
@@ -2694,6 +2726,31 @@ export function AdminPanel() {
                                           <Play className="h-3 w-3" /> Resume
                                         </>
                                       )}
+                                    </Btn>
+                                    <Btn
+                                      variant="danger"
+                                      title="Delete this coupon"
+                                      onClick={async () => {
+                                        if (
+                                          !(await confirm({
+                                            title: `Delete ${c.code}?`,
+                                            description:
+                                              "This permanently removes the coupon. Only coupons with no redemptions can be deleted.",
+                                            confirmLabel: "Delete",
+                                            destructive: true,
+                                          }))
+                                        )
+                                          return;
+                                        try {
+                                          await deleteCouponFn({ data: { id: c.id } });
+                                          toast.success("Coupon deleted");
+                                          loadGrowth();
+                                        } catch (err: any) {
+                                          toast.error(err.message);
+                                        }
+                                      }}
+                                    >
+                                      <Trash2 className="h-3 w-3" /> Delete
                                     </Btn>
                                   </div>
                                 </div>
@@ -3933,7 +3990,7 @@ export function AdminPanel() {
                   {/* Studio Name */}
                   <label className="block space-y-1">
                     <span className="text-[11px] font-bold text-white/60 uppercase tracking-wider">
-                      Studio / Business Name
+                      Business Name
                     </span>
                     <input
                       type="text"

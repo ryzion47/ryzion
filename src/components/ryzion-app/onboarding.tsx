@@ -380,7 +380,7 @@ export function OnboardingWizard() {
 
                   <div className="mt-8 grid gap-4">
                     <label className="grid gap-2 text-sm">
-                      <span className="opacity-70">Studio / Business name</span>
+                      <span className="opacity-70">Business name</span>
                       <input
                         value={studio}
                         onChange={(e) => setStudio(e.target.value)}

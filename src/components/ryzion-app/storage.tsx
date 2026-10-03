@@ -87,6 +87,14 @@ export function StoragePage() {
   const usedGb = (quota.usedBytes / 1_073_741_824).toFixed(3);
   const remainingGb = (quota.remainingBytes / 1_073_741_824).toFixed(3);
 
+  // Until the real quota resolves, `quota` above is the 5 GB free-trial
+  // placeholder. Show a neutral dash for the headline numbers while loading so
+  // the tiles don't flash "5.0 GB" and then snap to the actual allocation.
+  const maxGbDisplay = isLoading ? "—" : maxGb;
+  const usedGbDisplay = isLoading ? "—" : usedGb;
+  const remainingGbDisplay = isLoading ? "—" : remainingGb;
+  const remainingAvailableDisplay = isLoading ? "—" : `${fmtBytes(quota.remainingBytes)} available`;
+
   // Infrastructure Billing Calculations ($0.006 / GB / Month, 1 USD = 83 INR)
   const usedStorageGb = platformTotalBytes / (1024 * 1024 * 1024);
   const usedCostUsd = usedStorageGb * 0.006;
@@ -452,7 +460,7 @@ export function StoragePage() {
                     Allocated Storage
                   </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-3xl font-black text-white">{maxGb}</span>
+                    <span className="text-3xl font-black text-white">{maxGbDisplay}</span>
                     <span className="text-sm text-white/40">GB</span>
                   </div>
                   <span className="text-[11px] text-white/40">From Studio Creation & Plan</span>
@@ -463,7 +471,7 @@ export function StoragePage() {
                     Used Storage
                   </span>
                   <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-3xl font-black text-amber-300">{usedGb}</span>
+                    <span className="text-3xl font-black text-amber-300">{usedGbDisplay}</span>
                     <span className="text-sm text-white/40">GB</span>
                   </div>
                   <span className="text-[11px] text-white/40">
@@ -479,20 +487,18 @@ export function StoragePage() {
                     <span
                       className={`text-3xl font-black ${quota.remainingBytes > 0 ? "text-emerald-400" : "text-rose-400"}`}
                     >
-                      {remainingGb}
+                      {remainingGbDisplay}
                     </span>
                     <span className="text-sm text-white/40">GB</span>
                   </div>
-                  <span className="text-[11px] text-white/40">
-                    {fmtBytes(quota.remainingBytes)} available
-                  </span>
+                  <span className="text-[11px] text-white/40">{remainingAvailableDisplay}</span>
                 </div>
               </div>
 
               <div className="mt-2">
                 <div className="flex justify-between text-xs text-white/50 mb-2 font-mono">
-                  <span>{usedGb} GB Used</span>
-                  <span>{remainingGb} GB Free</span>
+                  <span>{usedGbDisplay} GB Used</span>
+                  <span>{remainingGbDisplay} GB Free</span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-white/5">
                   <motion.div

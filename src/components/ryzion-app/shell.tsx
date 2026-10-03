@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, useRef, Component, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
+  Component,
+  type ReactNode,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
@@ -1664,6 +1672,10 @@ function DashboardContent() {
         let totalProjectsContractValue = 0;
         let totalProjectsPaid = 0;
         let totalProjectsPending = 0;
+        // "Revenue" = money actually received, net of GST (GST collected is a
+        // pass-through liability, not revenue). Received splits are portions of
+        // the tax-inclusive total, so we take their pre-tax share.
+        let totalProjectsReceivedBase = 0;
 
         projs.forEach((p) => {
           let notesData: any = null;
@@ -1701,10 +1713,12 @@ function DashboardContent() {
             0,
           );
           const pending = Math.max(0, totalAmount - paid);
+          const receivedBase = totalAmount > 0 ? (paid * baseAmount) / totalAmount : paid;
 
           totalProjectsContractValue += totalAmount;
           totalProjectsPaid += paid;
           totalProjectsPending += pending;
+          totalProjectsReceivedBase += receivedBase;
         });
 
         // Compute outstanding + paid revenue across invoices + projects
@@ -1715,8 +1729,13 @@ function DashboardContent() {
           .filter((i) => i.status === "paid")
           .reduce((sum, i) => sum + (i.amount ?? 0), 0);
 
-        const revenueAmount =
-          totalProjectsContractValue > 0 ? totalProjectsContractValue : invoiceRevenue;
+        // Projects are the canonical ledger when present (invoices are the
+        // fallback for studios not using projects), but we now report RECEIVED
+        // pre-tax revenue rather than booked contract value. invoices.amount is
+        // already the pre-tax subtotal (tax lives in a separate tax_amount col).
+        const revenueAmount = Math.round(
+          totalProjectsContractValue > 0 ? totalProjectsReceivedBase : invoiceRevenue,
+        );
         const outstandingAmount =
           totalProjectsPending > 0 ? totalProjectsPending : invoiceOutstanding;
 
@@ -1940,7 +1959,8 @@ function DashboardContent() {
           <p className="mt-2 text-[14px] text-white/50">
             You have{" "}
             <span className="text-white">
-              {stats.shootsCount} {labels.event.toLowerCase()}s scheduled
+              {stats.shootsCount} {labels.event.toLowerCase()}
+              {stats.shootsCount === 1 ? "" : "s"} scheduled
             </span>
             , <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
             invoices, and{" "}
@@ -2169,20 +2189,65 @@ function DashboardContent() {
             {/* AI + storage */}
             <Card className="col-span-12 lg:col-span-4 relative overflow-hidden">
               <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]" />
-              <CardHeader eyebrow="AI Copilot" title="Today's brief" />
-              <p className="text-[13px] leading-relaxed text-white/70">
-                {stats.shootsCount > 0
-                  ? `You have ${stats.shootsCount} shoots scheduled. System is running cleanly with no alerts.`
-                  : `You have no shoots scheduled for today. Focus on culling galleries or follow up with leads.`}
-              </p>
-              <div className="mt-4 flex gap-2">
-                <button className="flex-1 rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90">
-                  Send reminders
-                </button>
-                <button className="rounded-lg border border-white/15 text-[12px] px-3 py-2 hover:bg-white/5">
-                  Ask
-                </button>
-              </div>
+              {hasModule("ai") ? (
+                <>
+                  {/* AI Copilot is a Growth+ capability (hasModule("ai") is true only
+                      when the plan entitles it). Its actions open the real Copilot. */}
+                  <CardHeader eyebrow="AI Copilot" title="Today's brief" />
+                  <p className="text-[13px] leading-relaxed text-white/70">
+                    {stats.shootsCount > 0
+                      ? `You have ${stats.shootsCount} ${labels.event.toLowerCase()}${stats.shootsCount === 1 ? "" : "s"} scheduled. System is running cleanly with no alerts.`
+                      : `You have no ${labels.event.toLowerCase()}s scheduled for today. Focus on culling galleries or follow up with leads.`}
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    <Link
+                      to="/app/ai"
+                      className="flex-1 text-center rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90"
+                    >
+                      Send reminders
+                    </Link>
+                    <Link
+                      to="/app/ai"
+                      className="rounded-lg border border-white/15 text-[12px] px-3 py-2 hover:bg-white/5"
+                    >
+                      Ask
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Creator/Studio have no AI entitlement — show a real, data-driven
+                      focus card with working links instead of a dead AI widget. */}
+                  <CardHeader eyebrow="Today's focus" title="What needs you" />
+                  <p className="text-[13px] leading-relaxed text-white/70">
+                    {stats.shootsCount > 0
+                      ? `You have ${stats.shootsCount} ${labels.event.toLowerCase()}${stats.shootsCount === 1 ? "" : "s"} scheduled${stats.outstandingAmount > 0 ? ` and ${fmtCurrency(stats.outstandingAmount)} pending in invoices` : ""}.`
+                      : `No ${labels.event.toLowerCase()}s scheduled today. Catch up on ${labels.deliverable.toLowerCase()}s or follow up with leads.`}
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    {hasModule("finance") && (
+                      <Link
+                        to="/app/finance"
+                        className="flex-1 text-center rounded-lg bg-white text-black text-[12px] font-medium py-2 hover:bg-white/90"
+                      >
+                        Review invoices
+                      </Link>
+                    )}
+                    <Link
+                      to="/app/projects"
+                      className={`rounded-lg border border-white/15 text-[12px] px-3 py-2 hover:bg-white/5 ${hasModule("finance") ? "" : "flex-1 text-center"}`}
+                    >
+                      View projects
+                    </Link>
+                  </div>
+                  <Link
+                    to="/pricing"
+                    className="mt-3 inline-flex items-center gap-1 text-[11px] text-[var(--op-brand)] hover:underline"
+                  >
+                    <Sparkles className="h-3 w-3" /> Unlock AI Copilot on Growth
+                  </Link>
+                </>
+              )}
 
               <div className="mt-5 pt-5 border-t border-[var(--op-line)]">
                 <div className="flex items-center justify-between text-[11.5px]">
@@ -2205,7 +2270,7 @@ function DashboardContent() {
 
       {/* Empty-state showcase */}
       <Card>
-        <CardHeader eyebrow="Empty state pattern" title="Deliveries" />
+        <CardHeader eyebrow="Overview" title="Deliveries" />
         <div className="py-12 text-center">
           <div className="mx-auto h-14 w-14 rounded-2xl bg-white/[0.04] border border-[var(--op-line)] grid place-items-center">
             <ImageIcon className="h-6 w-6 text-white/40" />
@@ -2215,15 +2280,14 @@ function DashboardContent() {
             When you export a gallery or film, it appears here with signed download links and
             analytics.
           </p>
-          <button className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-3.5 py-2 hover:bg-white/90">
+          <Link
+            to="/app/gallery"
+            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-white text-black text-[12.5px] font-medium px-3.5 py-2 hover:bg-white/90"
+          >
             <Plus className="h-3.5 w-3.5" /> Create delivery
-          </button>
+          </Link>
         </div>
       </Card>
-
-      <p className="pt-4 text-center text-[11px] text-white/30">
-        Design reference · port markup + classes to apps/web/src/app/(studio)
-      </p>
     </div>
   );
 }
@@ -2385,14 +2449,75 @@ function StatusPill({
 
 /* ---------- Command Palette ---------- */
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const items = [
-    { icon: Plus, label: "New lead", hint: "N L" },
-    { icon: Briefcase, label: "New project", hint: "N P" },
-    { icon: Wallet, label: "New invoice", hint: "N I" },
-    { icon: Users, label: "Go to CRM", hint: "G C" },
-    { icon: ImageIcon, label: "Upload gallery", hint: "U G" },
-    { icon: Sparkles, label: "Ask AI Copilot", hint: "⌘ J" },
-  ];
+  const navigate = useNavigate();
+  const items = useMemo(
+    () => [
+      { icon: Plus, label: "New lead", to: "/app/crm", keywords: "crm client contact add" },
+      {
+        icon: Briefcase,
+        label: "New project",
+        to: "/app/projects",
+        keywords: "shoot event wedding job",
+      },
+      {
+        icon: Wallet,
+        label: "New invoice",
+        to: "/app/finance",
+        keywords: "payment bill finance money",
+      },
+      { icon: Users, label: "Go to CRM", to: "/app/crm", keywords: "leads pipeline clients" },
+      {
+        icon: ImageIcon,
+        label: "Upload gallery",
+        to: "/app/gallery",
+        keywords: "photos album delivery media",
+      },
+      { icon: Sparkles, label: "Ask AI Copilot", to: "/app/ai", keywords: "assistant chat help" },
+    ],
+    [],
+  );
+
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((it) => it.label.toLowerCase().includes(q) || it.keywords.includes(q));
+  }, [query, items]);
+
+  // Reset query + selection whenever the palette opens; keep the highlight in
+  // range as typing shrinks the result list.
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setActive(0);
+    }
+  }, [open]);
+  useEffect(() => {
+    setActive((a) => Math.min(a, Math.max(0, results.length - 1)));
+  }, [results.length]);
+
+  const run = (to: string) => {
+    onClose();
+    navigate({ to });
+  };
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => Math.min(a + 1, results.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => Math.max(a - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const sel = results[active];
+      if (sel) run(sel.to);
+    }
+    // Escape is handled by the global window keydown listener in AppShell.
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -2409,12 +2534,15 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={onKeyDown}
             className="w-full max-w-xl rounded-2xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 backdrop-blur-2xl shadow-[0_40px_80px_-20px_rgba(0,0,0,0.6)] overflow-hidden"
           >
             <div className="flex items-center gap-3 border-b border-[var(--op-line)] px-4 py-3.5">
               <Command className="h-4 w-4 text-white/40" />
               <input
                 autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
                 placeholder="Type a command or search…"
                 className="flex-1 bg-transparent text-[14px] placeholder:text-white/30 outline-none"
               />
@@ -2424,18 +2552,34 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
             </div>
             <div className="p-2">
               <div className="px-3 py-1.5 text-[10.5px] uppercase tracking-widest text-white/30">
-                Suggestions
+                {query.trim() ? "Results" : "Suggestions"}
               </div>
-              {items.map((it) => (
-                <button
-                  key={it.label}
-                  className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] text-white/80 hover:bg-white/[0.06] transition"
-                >
-                  <it.icon className="h-4 w-4 text-white/50" />
-                  <span>{it.label}</span>
-                  <span className="ml-auto text-[10.5px] text-white/30">{it.hint}</span>
-                </button>
-              ))}
+              {results.length === 0 ? (
+                <div className="px-3 py-6 text-center text-[12.5px] text-white/40">
+                  No commands match “{query.trim()}”.
+                </div>
+              ) : (
+                results.map((it, idx) => (
+                  <button
+                    key={it.label}
+                    onClick={() => run(it.to)}
+                    onMouseEnter={() => setActive(idx)}
+                    className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition ${
+                      idx === active
+                        ? "bg-white/[0.08] text-white"
+                        : "text-white/80 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <it.icon className="h-4 w-4 text-white/50" />
+                    <span>{it.label}</span>
+                    {idx === active && (
+                      <kbd className="ml-auto text-[10px] text-white/40 border border-[var(--op-line-strong)] rounded px-1.5 py-0.5">
+                        ↵
+                      </kbd>
+                    )}
+                  </button>
+                ))
+              )}
             </div>
           </motion.div>
         </motion.div>

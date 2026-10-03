@@ -108,7 +108,15 @@ export function SignUpPage() {
   const [billing, setBilling] = useState<"monthly" | "yearly">(
     (search.billing || "yearly").toLowerCase() === "monthly" ? "monthly" : "yearly",
   );
-  const [storageTierId, setStorageTierId] = useState(search.storage || "");
+  // A "Contact Sales" storage tier (priceMonthly <= 0, e.g. 5 TB) is never
+  // self-serve purchasable. If one is seeded via ?storage= it must be dropped —
+  // otherwise it prices to ₹0 here yet still gets provisioned, handing the tier
+  // out for free. Only accept a seeded tier that has a real self-serve price.
+  const [storageTierId, setStorageTierId] = useState(() => {
+    const seeded = search.storage || "";
+    const tier = STORAGE_TIERS.find((s) => s.id === seeded);
+    return tier && tier.priceMonthly > 0 ? seeded : "";
+  });
   // Business type folds onboarding into signup, so there is no separate step after. Only the
   // verticals with a working workspace — the values match SELECTABLE_BUSINESS_TYPES server-side.
   const [businessType, setBusinessType] = useState<"photography" | "planner" | "videography">(
@@ -677,8 +685,8 @@ export function SignUpPage() {
         ]
       : plan === "PREMIUM"
         ? [
-            "Everything in Starter",
-            "Access to Premium Themes",
+            "Everything in Invitation",
+            "Access to Premium Templates",
             "Separate Bride & Groom Websites",
             "Separate Subdomains (bride.ryzion, groom.ryzion)",
             "Unlimited Website Editing",
@@ -1069,7 +1077,7 @@ export function SignUpPage() {
               {!isOneTime && (
                 <div className="space-y-1">
                   <label className="block text-[10px] font-bold uppercase text-white/40">
-                    Studio / Business Name
+                    Business Name
                   </label>
                   <div className="relative">
                     <Briefcase className="absolute left-3 top-3 h-4 w-4 text-white/30" />

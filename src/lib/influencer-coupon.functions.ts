@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
   applyCouponDiscount,
+  applyFixedPrice,
   checkCouponEligibility,
   couponMonths,
   isValidCouponCodeFormat,
@@ -30,7 +31,7 @@ import { addMonths } from "@/lib/referral";
 
 /** The coupon columns eligibility and pricing are decided from. */
 const COUPON_COLUMNS =
-  "id, code, label, reward_type, reward_months, discount_percent, is_active, starts_at, ends_at, max_redemptions, current_redemptions";
+  "id, code, label, reward_type, reward_months, discount_percent, fixed_price_inr, is_active, starts_at, ends_at, max_redemptions, current_redemptions";
 
 export interface ResolvedCoupon extends CouponTerms {
   id: string;
@@ -125,7 +126,10 @@ export async function quoteInfluencerCoupon(
     };
   }
 
-  const { price, discount } = applyCouponDiscount(args.planPayable, coupon.discount_percent);
+  const { price, discount } =
+    coupon.reward_type === "fixed_price"
+      ? applyFixedPrice(args.planPayable, Number(coupon.fixed_price_inr ?? 0))
+      : applyCouponDiscount(args.planPayable, coupon.discount_percent);
   return { ...base, applied: true, discount, months: 0, planPrice: price, reason: null };
 }
 

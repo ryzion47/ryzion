@@ -2101,7 +2101,7 @@ export function InvitationPublish() {
                       </li>
                       <li className="flex items-center gap-1.5">
                         <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Access to Premium
-                        Themes
+                        Templates
                       </li>
                       <li className="flex items-center gap-1.5">
                         <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate Bride &

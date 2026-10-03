@@ -77,6 +77,19 @@ export function PricingPage() {
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("yearly");
   const [isDark, setIsDark] = useState<boolean>(true); // Starting in stunning dark theme by default
 
+  // The light/dark toggle must drive the GLOBAL theme class too. Many elements
+  // (the nav, card prices, badges) use Tailwind `dark:` variants that resolve
+  // against <html>.dark — so switching to Light while <html> kept `.dark` left
+  // that text white on a now-light surface, i.e. invisible. Keep <html>.dark in
+  // sync, and restore the dark default when leaving the page.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", isDark);
+    return () => {
+      root.classList.add("dark");
+    };
+  }, [isDark]);
+
   // Fetch public pricing data dynamically from SuperAdmin settings
   const fetchPricingFn = useServerFn(getPublicPricingData);
   const [dbPricing, setDbPricing] = useState<any>(null);
@@ -440,6 +453,13 @@ export function PricingPage() {
     return `/signup?${params.toString()}`;
   };
 
+  // A "Contact Sales" storage tier (priceMonthly <= 0, e.g. 5 TB) has no
+  // self-serve price, so the configurator total reads "Custom". It must NOT
+  // flow into the ₹0 signup/upgrade link — route the CTA to sales instead.
+  const selectedStorageTier = storageTiersCms.find((s: any) => s.id === extraStorageId);
+  const storageIsContactSales =
+    !!selectedStorageTier && !((selectedStorageTier.priceMonthly ?? 0) > 0);
+
   return (
     <div
       className={`min-h-screen antialiased selection:bg-[#4A5BE0]/20 transition-colors duration-500 ${
@@ -657,7 +677,7 @@ export function PricingPage() {
             One-time Event Licenses
           </span>
           <h2 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight font-display">
-            Individuals & Couples (Invitation Pro)
+            Individuals & Couples (Invitation & Invitation Pro)
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
             Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
@@ -791,6 +811,11 @@ export function PricingPage() {
             const studioComingSoon = isStudio && !isStudioAvailable();
             const isComingSoon =
               plan.id === "growth" || plan.id === "enterprise" || studioComingSoon;
+            // Studio only renders as the dark purple card when it's actually
+            // buyable. While coming soon it falls back to the themed card, so
+            // its inner text must follow light/dark — not the always-white
+            // treatment the dark card assumes.
+            const studioStyled = isStudio && !isComingSoon;
             const billingPeriod = isYearly ? "yearly" : "monthly";
             const pricing = resolvePromotion(plan.id, billingPeriod, {}, isOfferLive, promos);
             const hasPromo = pricing.promotionApplied !== null;
@@ -813,7 +838,9 @@ export function PricingPage() {
                 onClick={() => !isComingSoon && handleSelectPlan(plan.id)}
                 className={`relative rounded-[24px] p-8 flex flex-col justify-between border-2 transition-all duration-300 ${
                   isComingSoon
-                    ? "opacity-50 cursor-not-allowed border-dashed border-white/15 bg-white/[0.01]"
+                    ? isDark
+                      ? "opacity-50 cursor-not-allowed border-dashed border-white/15 bg-white/[0.01]"
+                      : "opacity-60 cursor-not-allowed border-dashed border-black/20 bg-black/[0.02] text-black"
                     : selectedPlanId === plan.id
                       ? isStudio
                         ? "border-[#7F45DA] bg-black text-white scale-[1.02] shadow-[0_30px_70px_-15px_rgba(127,69,218,0.45)] ring-2 ring-[#7F45DA]/30 cursor-pointer"
@@ -866,7 +893,7 @@ export function PricingPage() {
                   <h3 className="mt-3 text-2xl font-bold font-display">{plan.name}</h3>
                   <p
                     className={`mt-2 text-xs leading-relaxed ${
-                      isStudio ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
+                      studioStyled ? "text-white/70" : isDark ? "text-white/50" : "text-black/50"
                     }`}
                   >
                     {plan.description}
@@ -875,7 +902,9 @@ export function PricingPage() {
                   <div className="mt-6 flex flex-col gap-0.5">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
                       {isComingSoon ? (
-                        <span className="text-3xl font-bold tracking-tight text-white/40">
+                        <span
+                          className={`text-3xl font-bold tracking-tight ${isDark ? "text-white/40" : "text-black/40"}`}
+                        >
                           Coming Soon
                         </span>
                       ) : price !== null ? (
@@ -915,7 +944,7 @@ export function PricingPage() {
                   {/* Limits block */}
                   <div
                     className={`mt-6 p-4 rounded-2xl text-xs space-y-2.5 border ${
-                      isStudio
+                      studioStyled
                         ? "bg-white/5 border-white/10 text-white/90"
                         : isDark
                           ? "bg-white/[0.02] border-white/5 text-white/80"
@@ -954,7 +983,11 @@ export function PricingPage() {
                         </div>
                         <span
                           className={
-                            isStudio ? "text-white/80" : isDark ? "text-white/80" : "text-black/80"
+                            studioStyled
+                              ? "text-white/80"
+                              : isDark
+                                ? "text-white/80"
+                                : "text-black/80"
                           }
                         >
                           {feat}
@@ -985,7 +1018,9 @@ export function PricingPage() {
                     }}
                     className={`w-full rounded-full py-3.5 text-xs font-bold transition-all duration-300 ${
                       isComingSoon
-                        ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
+                        ? isDark
+                          ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
+                          : "bg-black/5 text-black/40 border border-black/10 cursor-not-allowed"
                         : selectedPlanId === plan.id
                           ? isStudio
                             ? "bg-white text-black hover:bg-white/90"
@@ -1288,8 +1323,8 @@ export function PricingPage() {
                 <div className="pt-2">
                   <a
                     href={
-                      selectedPlanId === "enterprise"
-                        ? "/book-demo"
+                      selectedPlanId === "enterprise" || storageIsContactSales
+                        ? "/contact"
                         : isLoggedIn
                           ? `/app/settings?tab=billing&plan=${selectedPlanId.toUpperCase()}&billing=${isYearly ? "yearly" : "monthly"}${extraStorageId ? "&storage=" + extraStorageId : ""}`
                           : buildCheckoutUrl()
@@ -1297,7 +1332,11 @@ export function PricingPage() {
                     className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(74,91,224,0.4)] transition-all"
                   >
                     <span>
-                      {selectedPlanId === "enterprise" ? "Book Demo Call" : "Get Started Now"}
+                      {selectedPlanId === "enterprise"
+                        ? "Book Demo Call"
+                        : storageIsContactSales
+                          ? "Contact Sales"
+                          : "Get Started Now"}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </a>
@@ -1594,9 +1633,9 @@ export function PricingPage() {
                 <td className="p-5 font-medium">Storage Included</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center">BYO / Add-on</td>
-                <td className="p-5 text-center text-purple-400 font-semibold">BYO / Add-on</td>
-                <td className="p-5 text-center">BYO / Add-on</td>
+                <td className="p-5 text-center">500 GB</td>
+                <td className="p-5 text-center text-purple-400 font-semibold">500 GB</td>
+                <td className="p-5 text-center">500 GB</td>
                 <td className="p-5 text-center">Custom / Unlimited</td>
               </tr>
               <tr>

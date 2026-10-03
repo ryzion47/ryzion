@@ -190,8 +190,12 @@ export function resolvePromotion(
   // 4. Calculate pricing
   let originalPrice = originalBase;
   let finalPrice = originalBase;
+  // Yearly billing always carries at least the standalone 20% annual discount.
+  // A promo may offer a BIGGER annual discount (e.g. a 25% founder campaign), in
+  // which case its value wins — but the two are never stacked, and yearly is
+  // never left without the 20% floor even if a promo sets annual_discount to 0.
   const annualDiscountApplied =
-    billingPeriod === "yearly" ? (appliedPromo?.annual_discount ?? 20) : 0;
+    billingPeriod === "yearly" ? Math.max(20, appliedPromo?.annual_discount ?? 20) : 0;
 
   if (appliedPromo) {
     if (
@@ -212,8 +216,8 @@ export function resolvePromotion(
     const monthlyBase = finalPrice;
     originalPrice = originalBase * 12; // true original yearly price
 
-    // Apply annual discount
-    const standardDiscount = appliedPromo?.annual_discount ?? 20;
+    // Apply annual discount — never below the standalone 20% yearly floor.
+    const standardDiscount = Math.max(20, appliedPromo?.annual_discount ?? 20);
     finalPrice = monthlyBase * 12 * (1 - standardDiscount / 100);
   }
 

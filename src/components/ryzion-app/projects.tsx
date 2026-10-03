@@ -126,7 +126,15 @@ export function ProjectsPage() {
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteFn({ data: { id } }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      toast.success("Project deleted.");
+    },
+    onError: (err: unknown) => {
+      // Without this the delete failed silently — the card just stayed put with
+      // no feedback, which read as "delete does nothing" (bug report #10).
+      toast.error(err instanceof Error ? err.message : "Could not delete the project.");
+    },
   });
 
   const totals = useMemo(() => {
