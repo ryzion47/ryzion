@@ -225,8 +225,18 @@ export const deleteProject = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this project");
-    const { error } = await context.supabase.from("projects").delete().eq("id", data.id);
+    // Return the deleted rows so a 0-row delete (RLS/permission mismatch, or an
+    // already-removed project) surfaces as a real error instead of a silent
+    // "success" the UI can't distinguish from a no-op (bug report #10).
+    const { data: deleted, error } = await context.supabase
+      .from("projects")
+      .delete()
+      .eq("id", data.id)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!deleted || deleted.length === 0) {
+      throw new Error("Project not found, or you don't have permission to delete it.");
+    }
     return { ok: true };
   });
 
