@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   applyCouponDiscount,
+  applyFixedPrice,
   checkCouponEligibility,
   couponMonths,
   describeCouponReward,
@@ -35,6 +36,9 @@ const months = (over: Partial<CouponTerms> = {}): CouponTerms => ({
 
 const percent = (over: Partial<CouponTerms> = {}): CouponTerms =>
   months({ reward_type: "percent_off_yearly", reward_months: 0, discount_percent: 20, ...over });
+
+const fixed = (over: Partial<CouponTerms> = {}): CouponTerms =>
+  months({ reward_type: "fixed_price", reward_months: 0, fixed_price_inr: 111, ...over });
 
 describe("coupon code format", () => {
   it("normalizes to trimmed uppercase", () => {
@@ -153,6 +157,40 @@ describe("discount", () => {
     const { price, discount } = applyCouponDiscount(13482, 20);
     expect(Number.isInteger(price)).toBe(true);
     expect(price + discount).toBe(13482);
+  });
+});
+
+describe("fixed price", () => {
+  it("sets the plan price to the fixed amount and reports the rupees saved", () => {
+    expect(applyFixedPrice(10541, 111)).toEqual({ price: 111, discount: 10430 });
+  });
+
+  it("never surcharges: a fixed price at or above the plan applies no discount", () => {
+    expect(applyFixedPrice(10000, 10000)).toEqual({ price: 10000, discount: 0 });
+    expect(applyFixedPrice(10000, 99999)).toEqual({ price: 10000, discount: 0 });
+  });
+
+  it("is a no-op for a non-positive plan price", () => {
+    expect(applyFixedPrice(0, 111)).toEqual({ price: 0, discount: 0 });
+  });
+
+  it("rounds a fractional target and treats a bad value as 0", () => {
+    expect(applyFixedPrice(10000, 110.6)).toEqual({ price: 111, discount: 9889 });
+    expect(applyFixedPrice(10000, Number.NaN)).toEqual({ price: 0, discount: 10000 });
+  });
+
+  it("is yearly-only, like the percent coupon", () => {
+    expect(checkCouponEligibility(fixed(), "yearly")).toEqual({ ok: true });
+    expect(checkCouponEligibility(fixed(), "monthly")).toEqual({
+      ok: false,
+      reason: "yearly_only",
+    });
+  });
+
+  it("describes the offer as a final price", () => {
+    expect(describeCouponReward(fixed({ fixed_price_inr: 111 }))).toBe(
+      "Final price ₹111 (yearly plan)",
+    );
   });
 });
 

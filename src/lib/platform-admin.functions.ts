@@ -1829,6 +1829,7 @@ export const adminListInfluencerCoupons = createServerFn({ method: "GET" })
         rewardType: c.reward_type,
         rewardMonths: c.reward_months,
         discountPercent: c.discount_percent,
+        fixedPriceInr: c.fixed_price_inr,
         rewardSummary: describeCouponReward(c),
         isActive: c.is_active,
         startsAt: c.starts_at,
@@ -1865,9 +1866,10 @@ export const adminCreateInfluencerCoupon = createServerFn({ method: "POST" })
         label: z.string().trim().min(1).max(120),
         influencerHandle: z.string().trim().max(120).optional(),
         notes: z.string().trim().max(500).optional(),
-        rewardType: z.enum(["months_free", "percent_off_yearly"]),
+        rewardType: z.enum(["months_free", "percent_off_yearly", "fixed_price"]),
         rewardMonths: z.number().int().min(1).max(12).optional(),
         discountPercent: z.number().int().min(1).max(100).optional(),
+        fixedPriceInr: z.number().int().min(0).max(10_000_000).optional(),
         maxRedemptions: z.number().int().min(1).max(1_000_000).nullable().optional(),
         startsAt: z.string().optional(),
         endsAt: z.string().optional(),
@@ -1887,13 +1889,19 @@ export const adminCreateInfluencerCoupon = createServerFn({ method: "POST" })
     } = await import("./influencer-coupon");
 
     const isMonths = data.rewardType === "months_free";
+    const isFixed = data.rewardType === "fixed_price";
+    const isPercent = data.rewardType === "percent_off_yearly";
+    if (isFixed && data.fixedPriceInr == null) {
+      throw new Error("Set the final price (₹) for a fixed-price coupon.");
+    }
     const row = {
       label: data.label,
       influencer_handle: data.influencerHandle || null,
       notes: data.notes || null,
       reward_type: data.rewardType,
       reward_months: isMonths ? (data.rewardMonths ?? DEFAULT_COUPON_MONTHS) : 0,
-      discount_percent: isMonths ? 0 : (data.discountPercent ?? DEFAULT_COUPON_DISCOUNT_PCT),
+      discount_percent: isPercent ? (data.discountPercent ?? DEFAULT_COUPON_DISCOUNT_PCT) : 0,
+      fixed_price_inr: isFixed ? Math.max(0, Math.round(data.fixedPriceInr as number)) : null,
       max_redemptions: data.maxRedemptions ?? null,
       starts_at: data.startsAt || null,
       ends_at: data.endsAt || null,
@@ -1964,6 +1972,46 @@ export const adminUpdateInfluencerCoupon = createServerFn({ method: "POST" })
   });
 
 /**
+ * Delete a coupon.
+ *
+ * Only an UNREDEEMED coupon can be deleted. `influencer_coupon_redemptions.coupon_id` is
+ * ON DELETE CASCADE, so removing a coupon that people have redeemed would silently erase the
+ * ledger of who got what — the one audit trail for a granted discount. A redeemed campaign is
+ * paused instead (that already exists). Checked server-side, re-reading current_redemptions so
+ * a stale client count can't get past it.
+ */
+export const adminDeleteInfluencerCoupon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { data: coupon, error: readErr } = await admin
+      .from("influencer_coupons")
+      .select("current_redemptions")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (readErr) throw new Error(readErr.message);
+    if (!coupon) throw new Error("Coupon not found.");
+    if (Number(coupon.current_redemptions ?? 0) > 0) {
+      throw new Error(
+        "This coupon has redemptions and can't be deleted (it would erase the redemption record). Pause it instead.",
+      );
+    }
+
+    const { data: deleted, error } = await admin
+      .from("influencer_coupons")
+      .delete()
+      .eq("id", data.id)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!deleted || deleted.length === 0) throw new Error("Coupon not found.");
+    return { ok: true };
+  });
+
+/**
  * Dry-run a coupon: what would a buyer on this plan actually get?
  *
  * Runs the REAL rules — the same `checkCouponEligibility` and `applyCouponDiscount` the
@@ -1999,7 +2047,7 @@ export const adminPreviewInfluencerCoupon = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!coupon) throw new Error("Coupon not found");
 
-    const { applyCouponDiscount, checkCouponEligibility, couponMonths } =
+    const { applyCouponDiscount, applyFixedPrice, checkCouponEligibility, couponMonths } =
       await import("./influencer-coupon");
     const { addMonths } = await import("./referral");
     const { resolvePromotion } = await import("./promotion");
@@ -2023,10 +2071,13 @@ export const adminPreviewInfluencerCoupon = createServerFn({ method: "POST" })
     }
 
     const months = couponMonths(coupon);
-    const { price, discount } = applyCouponDiscount(
-      pricing.finalPrice,
-      coupon.reward_type === "percent_off_yearly" ? coupon.discount_percent : 0,
-    );
+    const { price, discount } =
+      coupon.reward_type === "fixed_price"
+        ? applyFixedPrice(pricing.finalPrice, Number(coupon.fixed_price_inr ?? 0))
+        : applyCouponDiscount(
+            pricing.finalPrice,
+            coupon.reward_type === "percent_off_yearly" ? coupon.discount_percent : 0,
+          );
     // The term a buyer signing up today would end with — the same arithmetic
     // completeStudioSignup does, so the preview shows the real renewal date.
     const baseRenewsAt = new Date(
