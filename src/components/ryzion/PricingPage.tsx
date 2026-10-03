@@ -453,6 +453,13 @@ export function PricingPage() {
     return `/signup?${params.toString()}`;
   };
 
+  // A "Contact Sales" storage tier (priceMonthly <= 0, e.g. 5 TB) has no
+  // self-serve price, so the configurator total reads "Custom". It must NOT
+  // flow into the ₹0 signup/upgrade link — route the CTA to sales instead.
+  const selectedStorageTier = storageTiersCms.find((s: any) => s.id === extraStorageId);
+  const storageIsContactSales =
+    !!selectedStorageTier && !((selectedStorageTier.priceMonthly ?? 0) > 0);
+
   return (
     <div
       className={`min-h-screen antialiased selection:bg-[#4A5BE0]/20 transition-colors duration-500 ${
@@ -1316,8 +1323,8 @@ export function PricingPage() {
                 <div className="pt-2">
                   <a
                     href={
-                      selectedPlanId === "enterprise"
-                        ? "/book-demo"
+                      selectedPlanId === "enterprise" || storageIsContactSales
+                        ? "/contact"
                         : isLoggedIn
                           ? `/app/settings?tab=billing&plan=${selectedPlanId.toUpperCase()}&billing=${isYearly ? "yearly" : "monthly"}${extraStorageId ? "&storage=" + extraStorageId : ""}`
                           : buildCheckoutUrl()
@@ -1325,7 +1332,11 @@ export function PricingPage() {
                     className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(74,91,224,0.4)] transition-all"
                   >
                     <span>
-                      {selectedPlanId === "enterprise" ? "Book Demo Call" : "Get Started Now"}
+                      {selectedPlanId === "enterprise"
+                        ? "Book Demo Call"
+                        : storageIsContactSales
+                          ? "Contact Sales"
+                          : "Get Started Now"}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </a>

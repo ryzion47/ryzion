@@ -108,7 +108,15 @@ export function SignUpPage() {
   const [billing, setBilling] = useState<"monthly" | "yearly">(
     (search.billing || "yearly").toLowerCase() === "monthly" ? "monthly" : "yearly",
   );
-  const [storageTierId, setStorageTierId] = useState(search.storage || "");
+  // A "Contact Sales" storage tier (priceMonthly <= 0, e.g. 5 TB) is never
+  // self-serve purchasable. If one is seeded via ?storage= it must be dropped —
+  // otherwise it prices to ₹0 here yet still gets provisioned, handing the tier
+  // out for free. Only accept a seeded tier that has a real self-serve price.
+  const [storageTierId, setStorageTierId] = useState(() => {
+    const seeded = search.storage || "";
+    const tier = STORAGE_TIERS.find((s) => s.id === seeded);
+    return tier && tier.priceMonthly > 0 ? seeded : "";
+  });
   // Business type folds onboarding into signup, so there is no separate step after. Only the
   // verticals with a working workspace — the values match SELECTABLE_BUSINESS_TYPES server-side.
   const [businessType, setBusinessType] = useState<"photography" | "planner" | "videography">(

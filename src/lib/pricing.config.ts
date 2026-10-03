@@ -230,6 +230,26 @@ export const STORAGE_TIERS: StorageTierConfig[] = [
   { id: "5tb", size: "5 TB", sizeGb: 5000, priceMonthly: -1 },
 ];
 
+/**
+ * Resolve a self-serve extra-storage selection into the GB to grant and the
+ * price to charge. Quote-only tiers (priceMonthly <= 0, e.g. the 5 TB tier at
+ * -1) have no checkout price and are NOT self-serve: they grant no GB and cost
+ * nothing here, so they can never be provisioned for free through signup —
+ * they must be arranged through sales. An unknown or empty id is a no-op too.
+ * Yearly applies the standard 25% storage discount.
+ */
+export function resolveSelfServeStorage(
+  tierId: string | null | undefined,
+  billing: "monthly" | "yearly",
+): { addedGb: number; price: number } {
+  if (!tierId) return { addedGb: 0, price: 0 };
+  const tier = STORAGE_TIERS.find((s) => s.id === tierId.toLowerCase());
+  if (!tier || tier.priceMonthly <= 0) return { addedGb: 0, price: 0 };
+  const price =
+    billing === "yearly" ? Math.round(tier.priceMonthly * 12 * 0.75) : tier.priceMonthly;
+  return { addedGb: tier.sizeGb, price };
+}
+
 export const ADDONS: AddonConfig[] = [
   {
     id: "team_member",

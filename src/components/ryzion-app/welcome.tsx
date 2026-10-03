@@ -120,7 +120,13 @@ export function WelcomeSelectionPage() {
       }
 
       if (billingVal === "monthly" || billingVal === "yearly") setPendingBilling(billingVal);
-      if (storageVal) setPendingStorage(storageVal);
+      // Only a self-serve tier (priceMonthly > 0) is a valid extra-storage choice.
+      // A quote-only tier like 5 TB (priceMonthly -1) would otherwise show as a ₹0
+      // add-on and be carried into onboarding; the server ignores it, drop it here too.
+      if (storageVal) {
+        const t = STORAGE_TIERS.find((s) => s.id === storageVal.toLowerCase());
+        if (t && t.priceMonthly > 0) setPendingStorage(storageVal);
+      }
       if (studioVal) setStudioName(studioVal);
     }
   }, []);

@@ -1611,18 +1611,10 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     let totalStorageGb = 500;
     let storagePrice = 0;
     if (signupData.storage) {
-      const { STORAGE_TIERS } = await import("./pricing.config");
-      const storageOpt = STORAGE_TIERS.find((s) => s.id === signupData.storage);
-      if (storageOpt) {
-        totalStorageGb += storageOpt.sizeGb;
-        if (storageOpt.priceMonthly > 0) {
-          if (billingPeriod === "yearly") {
-            storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75);
-          } else {
-            storagePrice = storageOpt.priceMonthly;
-          }
-        }
-      }
+      const { resolveSelfServeStorage } = await import("./pricing.config");
+      const resolved = resolveSelfServeStorage(signupData.storage, billingPeriod);
+      totalStorageGb += resolved.addedGb;
+      storagePrice = resolved.price;
     }
 
     // 8. Populate public.studios
@@ -2078,18 +2070,10 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
     let totalStorageGb = 500;
     let storagePrice = 0;
     if (onboardingData.storage) {
-      const { STORAGE_TIERS } = await import("./pricing.config");
-      const storageOpt = STORAGE_TIERS.find((s) => s.id === onboardingData.storage);
-      if (storageOpt) {
-        totalStorageGb += storageOpt.sizeGb;
-        if (storageOpt.priceMonthly > 0) {
-          if (onboardingData.billing === "yearly") {
-            storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75);
-          } else {
-            storagePrice = storageOpt.priceMonthly;
-          }
-        }
-      }
+      const { resolveSelfServeStorage } = await import("./pricing.config");
+      const resolved = resolveSelfServeStorage(onboardingData.storage, onboardingData.billing);
+      totalStorageGb += resolved.addedGb;
+      storagePrice = resolved.price;
     }
 
     // 8. Populate public.studios
