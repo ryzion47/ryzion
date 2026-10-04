@@ -1672,16 +1672,16 @@ function DashboardContent() {
         // "Revenue" = money actually received, net of GST (GST is a pass-through liability).
         const money = summarizeLedger(
           buildLedger({
-            invoices: invs as any,
-            payments: (paymentsRes.data ?? []) as any,
-            projects: projs as any,
+            invoices: invs,
+            payments: paymentsRes.data ?? [],
+            projects: projs,
           }),
         );
         const revenueAmount = money.revenueReceivedBase;
         const outstandingAmount = money.outstanding;
         // Booked value of all projects (for the pipeline's "Won" column when there's no CRM).
         const totalProjectsContractValue = projs.reduce(
-          (sum, p) => sum + projectContract(p as any).totalAmount,
+          (sum, p) => sum + projectContract(p).totalAmount,
           0,
         );
 
