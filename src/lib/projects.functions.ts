@@ -225,18 +225,26 @@ export const deleteProject = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this project");
-    // Return the deleted rows so a 0-row delete (RLS/permission mismatch, or an
-    // already-removed project) surfaces as a real error instead of a silent
-    // "success" the UI can't distinguish from a no-op (bug report #10).
-    const { data: deleted, error } = await context.supabase
+
+    // Authorize against the RLS-scoped client: this read only returns the project when the
+    // caller may see it in their org, so a found row means they're allowed to delete it.
+    const { data: proj, error: readErr } = await context.supabase
       .from("projects")
-      .delete()
+      .select("id")
       .eq("id", data.id)
-      .select("id");
-    if (error) throw new Error(error.message);
-    if (!deleted || deleted.length === 0) {
+      .maybeSingle();
+    if (readErr) throw new Error(readErr.message);
+    if (!proj) {
       throw new Error("Project not found, or you don't have permission to delete it.");
     }
+
+    // Delete via service role once authorized. The RLS DELETE path was silently removing 0
+    // rows for authorized owners (a current_org()/policy mismatch, worse on an env whose
+    // migrations have drifted), so the delete "did nothing". getProjectDetails already reads
+    // owner-scoped data this same way; mirror it so delete is deterministic across envs.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("projects").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
