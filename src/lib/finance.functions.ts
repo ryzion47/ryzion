@@ -77,7 +77,7 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
     let invQ = supabase.from("invoices").select("*").order("issued_at", { ascending: false });
     let projQ = supabase.from("projects").select("*").order("created_at", { ascending: false });
     if (isClient) {
-      const { data: leads } = await (supabase as any)
+      const { data: leads } = await supabase
         .from("crm_leads")
         .select("id")
         .eq("client_user_id", userId);
@@ -103,9 +103,9 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
 
     const ledger = buildLedger(
       {
-        invoices: (invs ?? []) as any,
-        payments: (pays ?? []) as any,
-        projects: (projects ?? []) as any,
+        invoices: invs ?? [],
+        payments: pays ?? [],
+        projects: projects ?? [],
       },
       now,
     );
@@ -473,7 +473,7 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
 
       // The owner's GSTIN, as printed on the PDF (profiles RLS only exposes the caller's own row).
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: owners } = await (supabaseAdmin as any)
+      const { data: owners } = await supabaseAdmin
         .from("organization_members")
         .select("user_id")
         .eq("organization_id", profile.current_organization_id)
@@ -481,7 +481,7 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
         .limit(1);
       const ownerId: string | null = owners?.[0]?.user_id ?? null;
       if (ownerId) {
-        const { data: owner } = await (supabaseAdmin as any)
+        const { data: owner } = await supabaseAdmin
           .from("profiles")
           .select("gstin")
           .eq("id", ownerId)

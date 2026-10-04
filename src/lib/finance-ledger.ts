@@ -66,11 +66,18 @@ export function parseSafeDate(d: unknown, fallback: string): string {
   return fallback;
 }
 
-function parseNotes(notes: unknown): any {
+type PlanSplit = { amount?: number | string; status?: string; mode?: string; due_date?: string };
+type ProjectNotes = {
+  gst_rate?: number | string;
+  gst_type?: string;
+  payments?: { tax_pct?: number | string; gst_type?: string; splits?: PlanSplit[] };
+};
+
+function parseNotes(notes: unknown): ProjectNotes | null {
   if (!notes) return null;
-  if (typeof notes === "object") return notes;
+  if (typeof notes === "object") return notes as ProjectNotes;
   try {
-    return JSON.parse(String(notes));
+    return JSON.parse(String(notes)) as ProjectNotes;
   } catch {
     return null; // free-form text notes carry no payment plan
   }
@@ -80,7 +87,7 @@ function parseNotes(notes: unknown): any {
 export function projectContract(p: ProjectRow) {
   const notes = parseNotes(p.notes);
   const budget = Number(p.budget_inr || 0);
-  const splits: any[] = notes?.payments?.splits || [];
+  const splits: PlanSplit[] = notes?.payments?.splits || [];
   const taxPct = Number(notes?.payments?.tax_pct ?? notes?.gst_rate ?? 0);
   const gstType =
     notes?.payments?.gst_type || notes?.gst_type || (taxPct > 0 ? "exclusive" : "none");
@@ -172,7 +179,7 @@ export function buildLedger(
     const c = projectContract(proj);
     if (c.totalAmount <= 0 && c.paid <= 0) continue; // no contract value, nothing to bill
 
-    c.received.forEach((split: any, idx: number) => {
+    c.received.forEach((split, idx) => {
       const amount = Number(split.amount || 0);
       if (amount <= 0) return;
       payments.push({
