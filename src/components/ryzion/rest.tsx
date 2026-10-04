@@ -461,6 +461,9 @@ export function AboutAndDataUse() {
             CRM, a spreadsheet and a file-sharing account.
           </p>
         </div>
+        {/* "Signing in with Google" card hidden on the homepage per request. The Google
+            data-use disclosure still lives in the Privacy Policy (/privacy), which is where
+            Google's OAuth verification requires it — re-enable by uncommenting this block.
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Signing in with Google</h2>
           <p className="mt-4 text-[15px] leading-relaxed text-black/65">
@@ -482,6 +485,7 @@ export function AboutAndDataUse() {
             describes the controls protecting it.
           </p>
         </div>
+        */}
       </div>
     </section>
   );
