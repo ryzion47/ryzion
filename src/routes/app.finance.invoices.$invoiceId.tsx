@@ -72,7 +72,7 @@ function PrintableInvoicePage() {
     );
   }
 
-  const { invoice, payments, studioName, userPlan = "creator", projectName } = data;
+  const { invoice, payments, studioName, studioGstin, userPlan = "creator", projectName } = data;
 
   const totalInvoiceAmount = Number(
     invoice.total_amount || Number(invoice.amount) + Number(invoice.tax_amount),
@@ -256,7 +256,11 @@ function PrintableInvoicePage() {
             <div className="h-8 flex items-center font-bold text-lg tracking-tight text-[#a8bcff] print:text-black">
               {studioName}
             </div>
-            <p className="text-xs text-white/40 mt-1 print:text-gray-600">EventOS Partner Studio</p>
+            {studioGstin && (
+              <p className="text-xs text-white/40 mt-1 font-mono print:text-gray-600">
+                GSTIN {studioGstin}
+              </p>
+            )}
           </div>
           <div className="sm:text-right">
             <div className="inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 print:border-black print:text-black mb-2">

@@ -555,7 +555,8 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
       .eq("id", userId)
       .maybeSingle();
 
-    let studioName = "EventOS Studio";
+    let studioName = "Studio";
+    let studioGstin: string | null = null;
     let userPlan = "creator";
 
     if (profile?.current_organization_id) {
@@ -566,12 +567,31 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
         .maybeSingle();
       if (org?.name) studioName = org.name;
       if (org?.plan) userPlan = String(org.plan).toLowerCase();
+
+      // The owner's GSTIN, as printed on the PDF (profiles RLS only exposes the caller's own row).
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: owners } = await (supabaseAdmin as any)
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", profile.current_organization_id)
+        .eq("role", "owner")
+        .limit(1);
+      const ownerId: string | null = owners?.[0]?.user_id ?? null;
+      if (ownerId) {
+        const { data: owner } = await (supabaseAdmin as any)
+          .from("profiles")
+          .select("gstin")
+          .eq("id", ownerId)
+          .maybeSingle();
+        studioGstin = owner?.gstin ?? null;
+      }
     }
 
     return {
       invoice: invoice as Invoice,
       payments: payments as Payment[],
       studioName,
+      studioGstin,
       userPlan,
       projectName,
     };
