@@ -246,7 +246,10 @@ export function LoginPage() {
           </h2>
 
           <p className="mt-2 text-sm text-white/50">
-            {mode === "password" && "Use your work email and password, or sign in via Google."}
+            {mode === "password" &&
+              (isGoogleAuthEnabled()
+                ? "Use your work email and password, or sign in via Google."
+                : "Use your work email and password.")}
             {mode === "phone" &&
               "Enter your registered mobile number to receive a secure OTP code."}
             {mode === "forgot" &&
