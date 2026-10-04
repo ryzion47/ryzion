@@ -513,6 +513,8 @@ export function LoginPage() {
             <div className="flex items-center justify-between">
               {mode === "password" && (
                 <>
+                  {/* Phone OTP login is not built yet — hidden until it is. Re-enable by
+                      uncommenting this button (the "phone" mode UI below is still wired).
                   <button
                     type="button"
                     onClick={() => setMode("phone")}
@@ -520,7 +522,8 @@ export function LoginPage() {
                   >
                     Login with Phone OTP
                   </button>
-                  <Link to="/forgot-password" className="text-white/50 hover:text-white">
+                  */}
+                  <Link to="/forgot-password" className="ml-auto text-white/50 hover:text-white">
                     Forgot password?
                   </Link>
                 </>
