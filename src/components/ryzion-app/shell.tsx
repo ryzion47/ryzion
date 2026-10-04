@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { buildLedger, projectContract, summarizeLedger } from "@/lib/finance-ledger";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
@@ -1617,11 +1618,8 @@ function DashboardContent() {
       // 1. Calendar events today
       supabase.from("calendar_events").select("id, event_type").eq("organization_id", activeOrg.id),
 
-      // 2. Invoices (outstanding + revenue)
-      supabase
-        .from("invoices")
-        .select("id, amount, status, client_name, number")
-        .eq("organization_id", activeOrg.id),
+      // 2. Invoices + payments (outstanding + revenue, via the shared finance ledger)
+      supabase.from("invoices").select("*").eq("organization_id", activeOrg.id),
 
       // 3. Gallery albums count
       supabase
@@ -1653,8 +1651,9 @@ function DashboardContent() {
         .select("id, name, is_won, is_lost")
         .eq("organization_id", activeOrg.id)
         .order("position", { ascending: true }),
+      supabase.from("payments").select("*").eq("organization_id", activeOrg.id),
     ])
-      .then(([events, invoices, albums, projects, storage, leads, stages]) => {
+      .then(([events, invoices, albums, projects, storage, leads, stages, paymentsRes]) => {
         if (!active) return;
 
         const evts = events.data ?? [];
@@ -1668,76 +1667,23 @@ function DashboardContent() {
         const projectShoots = projs.filter((p) => p.event_date).length;
         const shootsCount = evts.filter((e) => e.event_type === "shoot").length || projectShoots;
 
-        // Compute project financials (base + GST - splits)
-        let totalProjectsContractValue = 0;
-        let totalProjectsPaid = 0;
-        let totalProjectsPending = 0;
-        // "Revenue" = money actually received, net of GST (GST collected is a
-        // pass-through liability, not revenue). Received splits are portions of
-        // the tax-inclusive total, so we take their pre-tax share.
-        let totalProjectsReceivedBase = 0;
-
-        projs.forEach((p) => {
-          let notesData: any = null;
-          if (p.notes) {
-            try {
-              notesData = typeof p.notes === "string" ? JSON.parse(p.notes) : p.notes;
-            } catch {
-              notesData = null;
-            }
-          }
-
-          const budget = Number(p.budget_inr || 0);
-          const splits = notesData?.payments?.splits || [];
-          const taxPct = Number(notesData?.payments?.tax_pct ?? notesData?.gst_rate ?? 0);
-          const gstType =
-            notesData?.payments?.gst_type ||
-            notesData?.gst_type ||
-            (taxPct > 0 ? "exclusive" : "none");
-
-          const taxAmount =
-            gstType === "none" || taxPct <= 0
-              ? 0
-              : gstType === "inclusive"
-                ? Math.round((budget - budget / (1 + taxPct / 100)) * 100) / 100
-                : Math.round(budget * (taxPct / 100) * 100) / 100;
-          const baseAmount =
-            gstType === "inclusive"
-              ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100
-              : budget;
-          const totalAmount = baseAmount + taxAmount;
-
-          const receivedSplits = splits.filter((s: any) => s.status === "Received");
-          const paid = receivedSplits.reduce(
-            (sum: number, s: any) => sum + Number(s.amount || 0),
-            0,
-          );
-          const pending = Math.max(0, totalAmount - paid);
-          const receivedBase = totalAmount > 0 ? (paid * baseAmount) / totalAmount : paid;
-
-          totalProjectsContractValue += totalAmount;
-          totalProjectsPaid += paid;
-          totalProjectsPending += pending;
-          totalProjectsReceivedBase += receivedBase;
-        });
-
-        // Compute outstanding + paid revenue across invoices + projects
-        const invoiceOutstanding = invs
-          .filter((i) => i.status === "sent" || i.status === "overdue")
-          .reduce((sum, i) => sum + (i.amount ?? 0), 0);
-        const invoiceRevenue = invs
-          .filter((i) => i.status === "paid")
-          .reduce((sum, i) => sum + (i.amount ?? 0), 0);
-
-        // Projects are the canonical ledger when present (invoices are the
-        // fallback for studios not using projects), but we now report RECEIVED
-        // pre-tax revenue rather than booked contract value. invoices.amount is
-        // already the pre-tax subtotal (tax lives in a separate tax_amount col).
-        const revenueAmount = Math.round(
-          totalProjectsContractValue > 0 ? totalProjectsReceivedBase : invoiceRevenue,
+        // Money figures come from the same ledger as the Finance page: an invoice linked to a
+        // project replaces that project's payment plan, so nothing is counted twice.
+        // "Revenue" = money actually received, net of GST (GST is a pass-through liability).
+        const money = summarizeLedger(
+          buildLedger({
+            invoices: invs as any,
+            payments: (paymentsRes.data ?? []) as any,
+            projects: projs as any,
+          }),
         );
-        const outstandingAmount =
-          totalProjectsPending > 0 ? totalProjectsPending : invoiceOutstanding;
+        const revenueAmount = money.revenueReceivedBase;
+        const outstandingAmount = money.outstanding;
+        // Booked value of all projects (for the pipeline's "Won" column when there's no CRM).
+        const totalProjectsContractValue = projs.reduce(
+          (sum, p) => sum + projectContract(p as any).totalAmount,
+          0,
+        );
 
         // Compute active projects
         const activeProjectsCount = projs.length;

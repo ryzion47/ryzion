@@ -1458,6 +1458,7 @@ export type Database = {
           organization_id: string | null;
           owner_id: string;
           paid_at: string | null;
+          project_id: string | null;
           status: string;
           tax_amount: number;
           updated_at: string;
@@ -1479,6 +1480,7 @@ export type Database = {
           organization_id?: string | null;
           owner_id: string;
           paid_at?: string | null;
+          project_id?: string | null;
           status?: string;
           tax_amount?: number;
           updated_at?: string;
@@ -1500,11 +1502,19 @@ export type Database = {
           organization_id?: string | null;
           owner_id?: string;
           paid_at?: string | null;
+          project_id?: string | null;
           status?: string;
           tax_amount?: number;
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "invoices_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "invoices_client_id_fkey";
             columns: ["client_id"];

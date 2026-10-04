@@ -23,12 +23,13 @@ import {
 import {
   getFinanceOverview,
   createInvoice,
-  updateInvoiceStatus,
   recordPayment,
+  linkInvoiceProject,
   type FinanceOverview,
   type Invoice,
 } from "@/lib/finance.functions";
 import { getDocumentStorageSummary } from "@/lib/documents.functions";
+import { gstInvoiceCsv } from "@/lib/finance-ledger";
 
 const fmtBytes = (n: number) => {
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
@@ -55,8 +56,8 @@ const STATUS_TINT: Record<string, string> = {
 export function FinancePage() {
   const loadFn = useServerFn(getFinanceOverview);
   const createFn = useServerFn(createInvoice);
-  const updateFn = useServerFn(updateInvoiceStatus);
   const recordFn = useServerFn(recordPayment);
+  const linkFn = useServerFn(linkInvoiceProject);
   const docStorageFn = useServerFn(getDocumentStorageSummary);
 
   const [data, setData] = useState<FinanceOverview | null>(null);
@@ -69,7 +70,7 @@ export function FinancePage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "sent" | "paid" | "overdue">("all");
   const [showNew, setShowNew] = useState(false);
-  const [form, setForm] = useState({ client_name: "", amount: "", due_date: "" });
+  const [form, setForm] = useState({ client_name: "", amount: "", due_date: "", project_id: "" });
   const [saving, setSaving] = useState(false);
 
   const reload = () => {
@@ -101,10 +102,11 @@ export function FinancePage() {
           client_name: form.client_name,
           amount: Number(form.amount),
           due_date: form.due_date || undefined,
+          project_id: form.project_id || undefined,
         },
       });
       setShowNew(false);
-      setForm({ client_name: "", amount: "", due_date: "" });
+      setForm({ client_name: "", amount: "", due_date: "", project_id: "" });
       reload();
     } finally {
       setSaving(false);
@@ -115,7 +117,7 @@ export function FinancePage() {
     await recordFn({
       data: {
         invoice_id: inv.id,
-        amount: Number(inv.amount) + Number(inv.tax_amount),
+        amount: Number(inv.pending_amount),
         method: "manual",
         client_name: inv.client_name,
       },
@@ -123,31 +125,24 @@ export function FinancePage() {
     reload();
   };
 
-  const remind = async (inv: Invoice) => {
-    if (inv.status === "draft") await updateFn({ data: { id: inv.id, status: "sent" } });
+  const linkProject = async (inv: Invoice, projectId: string) => {
+    await linkFn({ data: { invoiceId: inv.id, projectId: projectId || null } });
     reload();
   };
 
   const exportCsv = () => {
     if (!data) return;
-    const rows = [
-      ["Invoice", "Client", "Amount", "Tax", "Status", "Due", "Issued"],
-      ...data.invoices.map((i) => [
-        i.number,
-        i.client_name,
-        i.amount,
-        i.tax_amount,
-        i.status,
-        i.due_date ?? "",
-        i.issued_at,
-      ]),
-    ];
-    const csv = rows.map((r) => r.join(",")).join("\n");
+    // One row per issued invoice; projects already covered by a linked invoice are excluded.
+    const csv = gstInvoiceCsv({
+      invoices: data.invoices,
+      payments: data.payments,
+      supersededProjectIds: [],
+    });
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "ryzion-gst-invoices.csv";
+    a.download = `ryzion-gst-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -208,7 +203,7 @@ export function FinancePage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
-            Export GST
+            Export GST list
           </button>
           <button
             onClick={() => setShowNew(true)}
@@ -334,6 +329,25 @@ export function FinancePage() {
                         <a href={`/app/finance/invoices/${inv.id}`} className="hover:text-white">
                           {inv.client_name}
                         </a>
+                        {inv.source === "project" ? (
+                          <div className="mt-0.5 text-[10px] font-normal text-white/40">
+                            Project payment plan
+                          </div>
+                        ) : (
+                          <select
+                            aria-label={`Project for ${inv.number}`}
+                            value={inv.project_id ?? ""}
+                            onChange={(e) => linkProject(inv, e.target.value)}
+                            className="mt-0.5 block max-w-[11rem] truncate bg-transparent text-[10px] font-normal text-white/40 hover:text-white/70 focus:outline-none"
+                          >
+                            <option value="">No project</option>
+                            {(data?.projects ?? []).map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-medium text-white/90">
                         ₹{total.toLocaleString("en-IN")}
@@ -374,15 +388,25 @@ export function FinancePage() {
                               <CheckCircle2 className="h-3 w-3" />
                               Settled
                             </span>
+                          ) : inv.source === "project" ? (
+                            // Project plans are settled split by split on the project itself.
+                            <a
+                              href={`/app/projects/${inv.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              Payments
+                            </a>
                           ) : (
                             <>
-                              <button
-                                onClick={() => remind(inv)}
+                              <a
+                                href={`/app/finance/invoices/${inv.id}`}
                                 className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
+                                title="Share on WhatsApp or email from the invoice page"
                               >
                                 <Send className="h-3 w-3" />
                                 Share
-                              </button>
+                              </a>
                               <button
                                 onClick={() => markPaid(inv)}
                                 className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black hover:bg-white/90"
@@ -462,7 +486,7 @@ export function FinancePage() {
               className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-xs font-medium text-black"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Export GSTR-1 draft
+              Export GST invoice list (CSV)
             </button>
           </div>
         </div>
@@ -489,6 +513,32 @@ export function FinancePage() {
               </button>
             </div>
             <div className="space-y-3">
+              <label className="block text-xs">
+                <span className="text-white/50">Project (optional)</span>
+                <select
+                  value={form.project_id}
+                  onChange={(e) => {
+                    const project = data?.projects.find((p) => p.id === e.target.value);
+                    setForm({
+                      ...form,
+                      project_id: e.target.value,
+                      client_name: form.client_name || project?.name || "",
+                    });
+                  }}
+                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                >
+                  <option value="">No project</option>
+                  {(data?.projects ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-[10px] text-white/35">
+                  Linked invoices replace the project&apos;s payment plan in your totals, so nothing
+                  is counted twice.
+                </span>
+              </label>
               <label className="block text-xs">
                 <span className="text-white/50">Client</span>
                 <input
