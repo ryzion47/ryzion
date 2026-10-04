@@ -325,8 +325,11 @@ function ProjectCard({
       transition={{ delay: i * 0.03 }}
       className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-6 transition hover:border-white/20 hover:bg-white/[0.04]"
     >
+      {/* Decorative corner glow. pointer-events-none is essential: it sits over the
+          top-right action area (status select + delete), and without it this blob
+          swallowed clicks so the delete button never fired. */}
       <div
-        className={`absolute -right-16 -top-16 h-36 w-36 rounded-full bg-gradient-to-br ${p.accent} opacity-10 blur-2xl transition group-hover:opacity-20`}
+        className={`pointer-events-none absolute -right-16 -top-16 h-36 w-36 rounded-full bg-gradient-to-br ${p.accent} opacity-10 blur-2xl transition group-hover:opacity-20`}
       />
 
       <div>
