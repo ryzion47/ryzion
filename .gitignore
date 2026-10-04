@@ -79,3 +79,8 @@ supabase/.temp/
 .data/
 .vercel
 .env*
+
+# Local artifacts — not part of the app source (DB dumps, video projects, stale git locks)
+/ryzion_prod_backup_*.sql
+/videos/
+/_git_stale_locks_to_delete/
