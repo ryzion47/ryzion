@@ -256,6 +256,10 @@ export function PricingPage() {
   // Calculate live price
   const priceBreakdown = useMemo(() => {
     let subtotal = 0;
+    // The true annual billed amount. The plan's annual is its real yearly final price, NOT
+    // the rounded monthly × 12 — rounding the monthly first (e.g. ₹10541/12 → ₹878) and then
+    // × 12 (₹10536) lost ₹5 versus what signup actually charges (₹10541).
+    let annualTotal = 0;
     const details: { label: string; price: number; unit: string }[] = [];
     let isUsageBilled = false;
     let isOneTime = false;
@@ -281,6 +285,7 @@ export function PricingPage() {
         );
         const planPrice = isYearly ? Math.round(pricing.finalPrice / 12) : pricing.finalPrice;
         subtotal += planPrice;
+        annualTotal += isYearly ? pricing.finalPrice : planPrice * 12;
         details.push({
           label: `${activeBusinessPlan.name} Plan`,
           price: planPrice,
@@ -294,6 +299,7 @@ export function PricingPage() {
           isUsageBilled: false,
           isOneTime: false,
           monthlyTotalVal: 0,
+          annualTotalVal: 0,
         };
       }
     }
@@ -305,6 +311,7 @@ export function PricingPage() {
         if (storageOpt.priceMonthly > 0) {
           const storagePrice = Math.round(storageOpt.priceMonthly * discountMultiplier);
           subtotal += storagePrice;
+          annualTotal += storagePrice * 12;
           details.push({
             label: `Extra Storage (${storageOpt.size})`,
             price: storagePrice,
@@ -324,6 +331,7 @@ export function PricingPage() {
             isUsageBilled: false,
             isOneTime: false,
             monthlyTotalVal: 0,
+            annualTotalVal: 0,
           };
         }
       }
@@ -345,10 +353,12 @@ export function PricingPage() {
               unit: "/mo",
             });
             subtotal += totalSeatCost;
+            annualTotal += totalSeatCost * 12;
           }
         } else if (addon.priceMonthly && addon.type === "monthly") {
           const addonPrice = Math.round(addon.priceMonthly * discountMultiplier);
           subtotal += addonPrice;
+          annualTotal += addonPrice * 12;
           details.push({
             label: addon.name,
             price: addonPrice,
@@ -359,6 +369,7 @@ export function PricingPage() {
           if (isYearly) {
             const yearlyPrice = addon.priceYearly;
             subtotal += Math.round(yearlyPrice / 12);
+            annualTotal += yearlyPrice;
             details.push({
               label: `${addon.name} (Billed annually)`,
               price: Math.round(yearlyPrice / 12),
@@ -382,6 +393,7 @@ export function PricingPage() {
       isUsageBilled,
       isOneTime,
       monthlyTotalVal: subtotal,
+      annualTotalVal: annualTotal,
     };
   }, [
     activePersonalPlan,
@@ -1310,7 +1322,7 @@ export function PricingPage() {
                             {priceBreakdown.isOneTime
                               ? "One-time fee"
                               : isYearly
-                                ? `Billed annually (₹${priceBreakdown.total * 12}/yr)`
+                                ? `Billed annually (₹${priceBreakdown.annualTotalVal.toLocaleString("en-IN")}/yr)`
                                 : "Billed monthly"}
                           </div>
                         </>
