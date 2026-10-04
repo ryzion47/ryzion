@@ -17,6 +17,9 @@ export type Invoice = {
   issued_at: string;
   paid_at: string | null;
   notes: string | null;
+  /** "invoice" = a raised invoice; "project" = a project's payment plan with no linked invoice. */
+  source?: "invoice" | "project";
+  project_id?: string | null;
 };
 
 export type Payment = {
@@ -40,9 +43,10 @@ export type FinanceOverview = {
   gst: { output: number; input: number; net: number; dueLabel: string };
   invoices: Invoice[];
   payments: Payment[];
+  /** Projects the caller can link invoices to (empty for client accounts). */
+  projects: { id: string; name: string }[];
+  revenueReceivedBase?: number;
 };
-
-const DAY = 86400000;
 
 function parseSafeDate(d: any, fallback: string): string {
   if (!d) return fallback;
@@ -58,198 +62,58 @@ export const getFinanceOverview = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const now = Date.now();
-    const [{ data: invs = [] }, { data: pays = [] }, { data: projects = [] }] = await Promise.all([
-      supabase
-        .from("invoices")
-        .select("*")
-        .eq("owner_id", userId)
-        .order("issued_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("payments")
-        .select("*")
-        .eq("owner_id", userId)
-        .order("received_at", { ascending: false })
-        .limit(100),
-      supabase
-        .from("projects")
-        .select("*")
-        .eq("owner_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(100),
+    const { buildLedger, summarizeLedger } = await import("./finance-ledger");
+
+    // Studio-wide: RLS already limits these tables to the caller's current organization.
+    // A client-role account is ALSO a member of the studio's organization, so it must be
+    // narrowed to its own lead here, or a couple would receive every other couple's invoices.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: roles } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId);
+    const isClient = (roles ?? []).some((r: { role: string }) => r.role === "client");
+
+    let invQ = supabase.from("invoices").select("*").order("issued_at", { ascending: false });
+    let projQ = supabase.from("projects").select("*").order("created_at", { ascending: false });
+    if (isClient) {
+      const { data: leads } = await (supabase as any)
+        .from("crm_leads")
+        .select("id")
+        .eq("client_user_id", userId);
+      const leadIds: string[] = (leads ?? []).map((l: { id: string }) => l.id);
+      if (!leadIds.length) {
+        const empty = summarizeLedger(
+          { invoices: [], payments: [], supersededProjectIds: [] },
+          now,
+        );
+        return { ...empty, invoices: [], payments: [], projects: [] } satisfies FinanceOverview;
+      }
+      invQ = invQ.in("lead_id", leadIds);
+      projQ = projQ.in("lead_id", leadIds);
+    }
+    const [{ data: invs }, { data: projects }] = await Promise.all([
+      invQ.limit(500),
+      projQ.limit(500),
     ]);
+    const invoiceIds = (invs ?? []).map((i) => i.id);
+    let payQ = supabase.from("payments").select("*").order("received_at", { ascending: false });
+    payQ = isClient ? payQ.in("invoice_id", invoiceIds.length ? invoiceIds : ["-"]) : payQ;
+    const { data: pays } = await payQ.limit(1000);
 
-    const invoices: Invoice[] = [];
-    const payments: Payment[] = [];
-
-    // 1. Process standard DB payments
-    for (const p of pays ?? []) {
-      payments.push({
-        id: p.id,
-        invoice_id: p.invoice_id,
-        amount: Number(p.amount),
-        currency: p.currency || "INR",
-        method: p.method || "manual",
-        reference: p.reference,
-        client_name: p.client_name,
-        received_at: parseSafeDate(p.received_at, p.created_at),
-      });
-    }
-
-    // 2. Process standard DB invoices
-    for (const i of invs ?? []) {
-      const invPays = payments.filter((p) => p.invoice_id === i.id);
-      const paid = invPays.reduce((sum, p) => sum + Number(p.amount), 0);
-      const base = Number(i.amount);
-      const tax = Number(i.tax_amount || 0);
-      const total = base + tax;
-      const pending = Math.max(0, total - paid);
-
-      let status: Invoice["status"] = i.status as Invoice["status"];
-      if (pending === 0 && total > 0) {
-        status = "paid";
-      } else if (status === "sent" && i.due_date && new Date(i.due_date).getTime() < now) {
-        status = "overdue";
-      }
-
-      invoices.push({
-        id: i.id,
-        number: i.number,
-        client_name: i.client_name,
-        amount: base,
-        tax_amount: tax,
-        total_amount: total,
-        paid_amount: paid,
-        pending_amount: pending,
-        currency: i.currency || "INR",
-        status,
-        due_date: i.due_date,
-        issued_at: i.issued_at,
-        paid_at: i.paid_at,
-        notes: i.notes,
-      });
-    }
-
-    // 3. Integrate Project contracts, budgets, and payment splits
-    for (const proj of projects ?? []) {
-      let notesData: any = null;
-      if (proj.notes) {
-        try {
-          notesData = typeof proj.notes === "string" ? JSON.parse(proj.notes) : proj.notes;
-        } catch {
-          notesData = null;
-        }
-      }
-
-      const budget = Number(proj.budget_inr || 0);
-      const splits = notesData?.payments?.splits || [];
-      const taxPct = Number(notesData?.payments?.tax_pct ?? notesData?.gst_rate ?? 0);
-      const gstType =
-        notesData?.payments?.gst_type || notesData?.gst_type || (taxPct > 0 ? "exclusive" : "none");
-
-      const taxAmount =
-        gstType === "none" || taxPct <= 0
-          ? 0
-          : gstType === "inclusive"
-            ? Math.round((budget - budget / (1 + taxPct / 100)) * 100) / 100
-            : Math.round(budget * (taxPct / 100) * 100) / 100;
-      const baseAmount =
-        gstType === "inclusive" ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100 : budget;
-      const totalAmount = baseAmount + taxAmount;
-
-      // Extract received splits as payments
-      const receivedSplits = splits.filter((s: any) => s.status === "Received");
-      const totalPaid = receivedSplits.reduce(
-        (sum: number, s: any) => sum + Number(s.amount || 0),
-        0,
-      );
-      const pendingAmount = Math.max(0, totalAmount - totalPaid);
-
-      for (let idx = 0; idx < receivedSplits.length; idx++) {
-        const split = receivedSplits[idx];
-        const splitAmount = Number(split.amount || 0);
-        if (splitAmount <= 0) continue;
-
-        payments.push({
-          id: `pay_proj_${proj.id}_${idx}`,
-          invoice_id: proj.id,
-          amount: splitAmount,
-          currency: "INR",
-          method: split.mode || "UPI",
-          reference: `PROJ-${proj.name.replace(/\s+/g, "").slice(0, 6).toUpperCase()}-M${idx + 1}`,
-          client_name: proj.name,
-          received_at: parseSafeDate(split.due_date, proj.created_at),
-        });
-      }
-
-      // Determine project invoice status
-      const isOverdue = proj.event_date && new Date(proj.event_date).getTime() < now;
-      const status: Invoice["status"] =
-        totalPaid >= totalAmount && totalAmount > 0 ? "paid" : isOverdue ? "overdue" : "sent";
-
-      invoices.push({
-        id: proj.id,
-        number: `INV-${proj.name.replace(/\s+/g, "").slice(0, 6).toUpperCase()}-01`,
-        client_name: proj.name,
-        amount: baseAmount,
-        tax_amount: taxAmount,
-        total_amount: totalAmount,
-        paid_amount: totalPaid,
-        pending_amount: pendingAmount,
-        currency: "INR",
-        status,
-        due_date: proj.event_date,
-        issued_at: proj.created_at,
-        paid_at: status === "paid" ? proj.updated_at : null,
-        notes: `${proj.type || "Event"} contract for ${proj.name}`,
-      });
-    }
-
-    // Compute aggregated KPIs
-    const collected30d = payments
-      .filter((p) => {
-        const t = new Date(p.received_at).getTime();
-        return !isNaN(t) && now - t <= 30 * DAY;
-      })
-      .reduce((a, p) => a + Number(p.amount), 0);
-
-    const outstandingList = invoices.filter((i) => i.pending_amount > 0);
-    const outstanding = outstandingList.reduce((a, i) => a + Number(i.pending_amount), 0);
-
-    const overdueList = invoices.filter((i) => i.status === "overdue" && i.pending_amount > 0);
-    const overdue = overdueList.reduce((a, i) => a + Number(i.pending_amount), 0);
-
-    const paidWithDates = invoices.filter((i) => i.paid_at && i.status === "paid");
-    const avgDaysToPay = paidWithDates.length
-      ? paidWithDates.reduce(
-          (a, i) => a + (new Date(i.paid_at!).getTime() - new Date(i.issued_at).getTime()) / DAY,
-          0,
-        ) / paidWithDates.length
-      : 0;
-
-    const output = invoices.reduce((a, i) => a + Number(i.tax_amount || 0), 0);
-    const input = 0;
-    const nextQuarterEnd = new Date(
-      new Date().getFullYear(),
-      Math.floor(new Date().getMonth() / 3) * 3 + 3,
-      20,
-    );
-
-    return {
-      collected30d,
-      outstanding,
-      overdue,
-      overdueCount: overdueList.length,
-      outstandingCount: outstandingList.length,
-      avgDaysToPay: Number(avgDaysToPay.toFixed(1)),
-      gst: {
-        output,
-        input,
-        net: output - input,
-        dueLabel: nextQuarterEnd.toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+    const ledger = buildLedger(
+      {
+        invoices: (invs ?? []) as any,
+        payments: (pays ?? []) as any,
+        projects: (projects ?? []) as any,
       },
-      invoices,
-      payments,
+      now,
+    );
+    return {
+      ...summarizeLedger(ledger, now),
+      invoices: ledger.invoices,
+      payments: ledger.payments,
+      projects: isClient ? [] : (projects ?? []).map((p) => ({ id: p.id, name: p.name })),
     } satisfies FinanceOverview;
   });
 
@@ -263,18 +127,34 @@ export const createInvoice = createServerFn({ method: "POST" })
       due_date?: string;
       notes?: string;
       lead_id?: string;
+      project_id?: string;
     }) => d,
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { assertNotClientRole } = await import("./staff-guard.server");
     await assertNotClientRole(userId);
-    const { count } = await supabase
+    const { nextInvoiceNumber } = await import("./finance-ledger");
+
+    if (data.project_id) {
+      // RLS scopes this to the caller's organization, so a foreign project id is rejected.
+      const { data: proj } = await supabase
+        .from("projects")
+        .select("id")
+        .eq("id", data.project_id)
+        .maybeSingle();
+      if (!proj) throw new Error("Project not found in this studio.");
+    }
+
+    const year = new Date().getFullYear();
+    const { data: existing } = await supabase
       .from("invoices")
-      .select("id", { count: "exact", head: true })
-      .eq("owner_id", userId);
-    const seq = (count ?? 0) + 1;
-    const number = `INV-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`;
+      .select("number")
+      .like("number", `INV-${year}-%`);
+    const number = nextInvoiceNumber(
+      (existing ?? []).map((r) => r.number),
+      year,
+    );
     const tax = data.tax_amount ?? Math.round(data.amount * 0.18 * 100) / 100;
     const { data: inserted, error } = await supabase
       .from("invoices")
@@ -288,6 +168,7 @@ export const createInvoice = createServerFn({ method: "POST" })
         notes: data.notes ?? null,
         status: "sent",
         lead_id: data.lead_id ?? null,
+        project_id: data.project_id ?? null,
       })
       .select("*")
       .single();
@@ -297,7 +178,34 @@ export const createInvoice = createServerFn({ method: "POST" })
       total_amount: Number(inserted.amount) + Number(inserted.tax_amount),
       paid_amount: 0,
       pending_amount: Number(inserted.amount) + Number(inserted.tax_amount),
+      source: "invoice",
+      project_id: inserted.project_id ?? null,
     } as Invoice;
+  });
+
+/** Attach an existing invoice to a project (or detach with null), so totals stop double-counting. */
+export const linkInvoiceProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z.object({ invoiceId: z.string().uuid(), projectId: z.string().uuid().nullable() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(context.userId);
+    if (data.projectId) {
+      const { data: proj } = await context.supabase
+        .from("projects")
+        .select("id")
+        .eq("id", data.projectId)
+        .maybeSingle();
+      if (!proj) throw new Error("Project not found in this studio.");
+    }
+    const { error } = await context.supabase
+      .from("invoices")
+      .update({ project_id: data.projectId })
+      .eq("id", data.invoiceId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
 
 export const updateInvoiceStatus = createServerFn({ method: "POST" })
@@ -310,11 +218,7 @@ export const updateInvoiceStatus = createServerFn({ method: "POST" })
       data.status === "paid"
         ? { status: data.status, paid_at: new Date().toISOString() }
         : { status: data.status };
-    const { error } = await context.supabase
-      .from("invoices")
-      .update(patch)
-      .eq("id", data.id)
-      .eq("owner_id", context.userId);
+    const { error } = await context.supabase.from("invoices").update(patch).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -371,8 +275,7 @@ export const recordPayment = createServerFn({ method: "POST" })
         await supabase
           .from("invoices")
           .update({ status, paid_at: paidAt })
-          .eq("id", data.invoice_id)
-          .eq("owner_id", userId);
+          .eq("id", data.invoice_id);
       }
     }
     return inserted as Payment;
