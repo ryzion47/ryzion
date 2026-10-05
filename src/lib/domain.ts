@@ -230,7 +230,12 @@ export function isRedirectAllowed(url: string): boolean {
 /**
  * Centrally manages role-based redirects after login, signup, or password reset.
  */
-export async function performRoleBasedRedirect(uid: string, navigate: any) {
+export async function performRoleBasedRedirect(
+  uid: string,
+  navigate: any,
+  /** Signup intent (plan/billing/storage/studio) to carry when it isn't in the current URL. */
+  carry?: Partial<Record<"plan" | "billing" | "storage" | "studio", string>>,
+) {
   const { supabase } = await import("../integrations/supabase/client");
 
   // 1. Check for custom redirectTo parameter first
@@ -287,8 +292,8 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
 
   // Carry the signup intent across the hop.
   //
-  // Google signup stashes the chosen plan in sessionStorage, but this function then sends
-  // the user to a DIFFERENT ORIGIN (login.<domain> -> app.<domain>), and sessionStorage is
+  // Google signup stashes the chosen plan in sessionStorage (and passes it as `carry`), but
+  // this function then sends the user to a DIFFERENT ORIGIN (login.<domain> -> app.<domain>), and sessionStorage is
   // per-origin, so the plan was silently lost and a paid signup landed on FREE without ever
   // being charged. welcome.tsx already prefers ?plan= over sessionStorage; it was simply
   // never populated. Only these four keys travel, and only onto our own generated hosts.
@@ -296,8 +301,8 @@ export async function performRoleBasedRedirect(uid: string, navigate: any) {
     if (typeof window === "undefined") return "";
     const src = new URLSearchParams(window.location.search);
     const out = new URLSearchParams();
-    for (const key of ["plan", "billing", "storage", "studio"]) {
-      const v = src.get(key);
+    for (const key of ["plan", "billing", "storage", "studio"] as const) {
+      const v = carry?.[key] || src.get(key);
       if (v) out.set(key, v);
     }
     const s = out.toString();

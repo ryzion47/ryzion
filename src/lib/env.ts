@@ -148,24 +148,32 @@ export function getContactEmail(): string {
 /**
  * Whether to offer "Sign in with Google" on the auth screens.
  *
- * Off by default, and deliberately so. The OAuth consent screen currently reads
- * "to continue to <project-ref>.supabase.co", because that is the redirect host
- * and Google will only show a branded name for a domain you can prove you own.
- * Asking someone to hand over their Google account to a string of random
- * characters is a worse first impression than not offering the button at all.
+ * The button uses Google Identity Services + signInWithIdToken (see
+ * google-sign-in-button.tsx), so Google's popup runs on our own origin and shows
+ * "Ryzion OS" — never the <project-ref>.supabase.co host the old redirect flow exposed.
  *
- * This hides the button only. The provider stays enabled and `signInWithGoogle`
- * stays wired, so flipping this back on is a one-line env change with no code to
- * re-add. Email + password and phone OTP are unaffected.
- *
- * Turn on with VITE_ENABLE_GOOGLE_AUTH="true" once either the Supabase custom
- * domain is in place or the ID-token flow lands. Accounts will not fork when it
- * comes back: Supabase links a Google identity to the existing user when the
- * email matches AND that email is already confirmed — so keep "Confirm email"
- * enabled in Supabase Auth, or linking is refused for unverified addresses.
+ * Turn on per environment with VITE_ENABLE_GOOGLE_AUTH="true". Prerequisites: the
+ * environment's origin is an Authorized JavaScript origin on the Google OAuth client,
+ * and that Supabase project lists the client ID under Auth → Providers → Google →
+ * Authorized Client IDs. Accounts don't fork: Supabase links a Google identity to the
+ * existing user when the email matches AND that email is already confirmed — so keep
+ * "Confirm email" enabled in Supabase Auth.
  */
 export function isGoogleAuthEnabled(): boolean {
   return readViteVar("VITE_ENABLE_GOOGLE_AUTH")?.toLowerCase() === "true";
+}
+
+/**
+ * Google OAuth web client ID for the Sign in with Google button. Public by design (it is in
+ * every page that renders the button). One client ("Ryzion OS - Production", GCP project
+ * ryzion-crm) serves every environment; VITE_GOOGLE_CLIENT_ID overrides it if an env ever
+ * gets its own client.
+ */
+const DEFAULT_GOOGLE_CLIENT_ID =
+  "428439823638-b21uvu203rgm50frk3ffn8keal3ir4es.apps.googleusercontent.com";
+
+export function getGoogleClientId(): string {
+  return readViteVar("VITE_GOOGLE_CLIENT_ID") || DEFAULT_GOOGLE_CLIENT_ID;
 }
 
 /**
