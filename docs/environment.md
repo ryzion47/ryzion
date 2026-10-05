@@ -41,8 +41,9 @@ lives in git.
 | `BACKBLAZE_APPLICATION_KEY`     | B2         | yes*             | yes         | bucket-scoped secret                                         |
 | `BACKBLAZE_PUBLIC_URL`          | B2         | no               | no          | Cloudflare-fronted origin                                    |
 | `OPENROUTER_API_KEY`            | OpenRouter | yes              | yes         | AI Gateway                                                   |
-| `RESEND_API_KEY`                | Resend     | yes              | yes         | transactional email                                          |
-| `RESEND_FROM_EMAIL`             | app        | yes              | yes         | verified sender                                              |
+| `ZEPTOMAIL_API_KEY`             | ZeptoMail  | yes              | yes         | transactional email; one Mail Agent key per env              |
+| `EMAIL_FROM`                    | app        | no               | no          | defaults to `Ryzion OS <noreply@ryzionos.com>`               |
+| `RESEND_API_KEY`                | Resend     | no               | yes         | fallback only when `ZEPTOMAIL_API_KEY` is unset; to remove   |
 | `RAZORPAY_KEY_ID`               | Razorpay   | yes              | yes         | live in prod, test in dev/staging                            |
 | `RAZORPAY_KEY_SECRET`           | Razorpay   | yes              | yes         | payments-guard blocks live in non-prod                       |
 | `RAZORPAY_WEBHOOK_SECRET`       | Razorpay   | yes              | yes         | HMAC verify webhooks                                         |
@@ -60,4 +61,4 @@ lives in git.
 | Backblaze keys                  | 90 days      | any employee off-boarding                     |
 | Supabase service role           | 90 days      | any employee off-boarding, using the Cloud UI |
 | Razorpay                        | on request   | Razorpay policy                               |
-| Resend                          | 90 days      | employee off-boarding                         |
+| ZeptoMail agent keys            | 90 days      | employee off-boarding                         |

@@ -1,40 +1,113 @@
 import { getContactEmail, getRootDomain } from "./env";
 
 /**
- * Server-side transactional email via Resend (https://resend.com), over its REST API so we pull in
- * no SDK. Everything here is best-effort: if RESEND_API_KEY is unset (dev, or before the domain is
- * verified) or a send fails, we log and return { ok:false } — we never throw, so a caller can fire
- * a confirmation without risking the primary action (a stored waitlist row, a created account).
+ * Server-side transactional email over plain REST (no SDK). Two transports, picked by env:
+ *
+ *   - ZeptoMail (Zoho CPaaS) when ZEPTOMAIL_API_KEY is set — the primary, paid from Zoho credits.
+ *   - Resend when only RESEND_API_KEY is set — kept as a fallback while the ZeptoMail keys roll
+ *     out per environment; remove once every env sends via ZeptoMail.
+ *
+ * Everything here is best-effort: if neither key is set (local dev) or a send fails, we log and
+ * return { ok:false } — we never throw, so a caller can fire a confirmation without risking the
+ * primary action (a stored waitlist row, a created account).
  *
  * Setup (one-time, done by the operator, not in code):
- *   1. Create a Resend account, verify the sending domain (ryzionos.com) — add the SPF/DKIM DNS
- *      records Resend shows you.
- *   2. Set RESEND_API_KEY on the Vercel project(s). Optionally set EMAIL_FROM to override the
- *      default `Ryzion OS <hello@ryzionos.com>`.
+ *   1. In Zoho CPaaS → Email, verify ryzionos.com and create one Mail Agent per environment
+ *      (ryzion-prod / ryzion-test / ryzion-dev), each allowed to send as noreply@ryzionos.com.
+ *   2. Set ZEPTOMAIL_API_KEY on each Vercel environment to that agent's API key (with or without
+ *      the `Zoho-enczapikey ` prefix). Optionally set EMAIL_FROM (`Name <addr>`) to override the
+ *      default `Ryzion OS <noreply@ryzionos.com>`; the address must be an allowed sender address.
+ *
+ * Supabase auth mail (OTP, reset) does NOT go through here — it uses each Supabase project's
+ * custom SMTP setting (smtp.zeptomail.com:587, user `emailapikey`, the agent's SMTP password).
  */
 
+const ZEPTOMAIL_ENDPOINT = process.env.ZEPTOMAIL_API_URL || "https://cpaas.zoho.com/v1.1/email";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
-export async function sendEmail(opts: {
-  to: string;
-  subject: string;
-  html: string;
-  replyTo?: string;
-}): Promise<{ ok: boolean }> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    console.warn(`[email] RESEND_API_KEY unset — not sending "${opts.subject}" to ${opts.to}`);
+type SendOpts = { to: string; subject: string; html: string; replyTo?: string };
+
+/** `Ryzion OS <noreply@x.com>` → { name, address }; a bare address has no name. */
+export function parseMailbox(value: string): { address: string; name?: string } {
+  const m = value.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (!m) return { address: value.trim() };
+  const name = m[1].replace(/^"|"$/g, "").trim();
+  return name ? { address: m[2].trim(), name } : { address: m[2].trim() };
+}
+
+/** Accepts the key as copied from the dashboard (`Zoho-enczapikey xxx`) or just the bare key. */
+export function zeptoAuthHeader(key: string): string {
+  const k = key.trim();
+  return /^Zoho-enczapikey\s/i.test(k) ? k : `Zoho-enczapikey ${k}`;
+}
+
+export async function sendEmail(opts: SendOpts): Promise<{ ok: boolean }> {
+  // From is send-only (noreply); humans reach us via reply-to = hello@ (the one real mailbox).
+  const from = process.env.EMAIL_FROM || `Ryzion OS <noreply@${getRootDomain()}>`;
+  const replyTo = opts.replyTo || getContactEmail();
+
+  const zeptoKey = process.env.ZEPTOMAIL_API_KEY;
+  if (zeptoKey) return sendViaZeptoMail(zeptoKey, from, replyTo, opts);
+
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) return sendViaResend(resendKey, from, replyTo, opts);
+
+  console.warn(
+    `[email] no ZEPTOMAIL_API_KEY / RESEND_API_KEY — not sending "${opts.subject}" to ${opts.to}`,
+  );
+  return { ok: false };
+}
+
+async function sendViaZeptoMail(
+  key: string,
+  from: string,
+  replyTo: string,
+  opts: SendOpts,
+): Promise<{ ok: boolean }> {
+  try {
+    const res = await fetch(ZEPTOMAIL_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: zeptoAuthHeader(key),
+      },
+      body: JSON.stringify({
+        from: parseMailbox(from),
+        to: [{ email_address: { address: opts.to } }],
+        reply_to: [parseMailbox(replyTo)],
+        subject: opts.subject,
+        htmlbody: opts.html,
+        // Transactional mail: no open/click tracking (rewritten links hurt deliverability).
+        track_opens: false,
+        track_clicks: false,
+      }),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      console.error(
+        `[email] ZeptoMail ${res.status} sending to ${opts.to}: ${detail.slice(0, 300)}`,
+      );
+      return { ok: false };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error(`[email] ZeptoMail threw sending to ${opts.to}:`, err);
     return { ok: false };
   }
-  // From is send-only (noreply); humans reach us via reply_to = hello@ (the one real mailbox).
-  // On an env whose verified sending domain is a subdomain (e.g. test.ryzionos.com), EMAIL_FROM
-  // must be set to a from on THAT domain, since Resend only sends from a verified domain.
-  const from = process.env.EMAIL_FROM || `Ryzion OS <noreply@${getRootDomain()}>`;
+}
+
+async function sendViaResend(
+  key: string,
+  from: string,
+  replyTo: string,
+  opts: SendOpts,
+): Promise<{ ok: boolean }> {
   try {
     const res = await fetch(RESEND_ENDPOINT, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -42,7 +115,7 @@ export async function sendEmail(opts: {
         to: opts.to,
         subject: opts.subject,
         html: opts.html,
-        reply_to: opts.replyTo || getContactEmail(),
+        reply_to: replyTo,
       }),
     });
     if (!res.ok) {

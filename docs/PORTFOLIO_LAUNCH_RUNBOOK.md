@@ -167,35 +167,37 @@ subdomains are unaffected).
 > ⚠️ Order matters: set the flag (and apply the migration) **before** merging to `main`, or
 > `ryzionos.com` would briefly expose the full app to the public.
 
-## B. Transactional email — Resend
+## B. Transactional email — ZeptoMail (Zoho CPaaS)
 
-Two independent email paths, both through **Resend**:
+Two independent email paths, both through **ZeptoMail** (paid from Zoho Wallet credits; 1 credit =
+10,000 emails, credits expire after 6 months). Transactional mail only — waitlist-wide marketing
+blasts belong in a marketing tool (Zoho Campaigns), not ZeptoMail.
 
-**B1. Waitlist confirmation** (app-level, `src/lib/email.server.ts`, gated on `RESEND_API_KEY`):
+**Address convention:** send from **`noreply@ryzionos.com`** (send-only) on every environment, and
+keep **`hello@ryzionos.com`** as the human inbox. The code sets **`reply_to = hello@ryzionos.com`**
+automatically, so replies land in your one real mailbox.
 
-**Address convention:** send from **`noreply@ryzionos.com`** (send-only), and keep
-**`hello@ryzionos.com`** as the human inbox for support / feedback / any real communication. The
-code sets **`reply_to = hello@ryzionos.com`** automatically, so a reply to any transactional email
-(or "write to hello@" in the body) lands in your one real mailbox.
+**One-time Zoho setup** (done): `ryzionos.com` verified in Zoho CPaaS → Email (DKIM TXT + bounce
+CNAME in Cloudflare, **DNS only**). One Mail Agent per env — `ryzion-prod`, `ryzion-test`,
+`ryzion-dev` — each associated with the domain and allowed to send as `noreply@ryzionos.com`
+(Sender Address Restriction is on). Open/click tracking off. Never create an agent in sandbox mode
+for an env that needs real mail — sandbox can't be turned off.
 
-1. In **Resend**, verify the **apex `ryzionos.com`** domain — add the SPF/DKIM DNS it shows you in
-   **Cloudflare**. (Test used `test.ryzionos.com`; prod should use the apex.)
-2. Create a Resend **API key** (`re_…`, Sending access).
-3. On the **prod Vercel project**, set:
-   - `RESEND_API_KEY` = `re_…` (secret)
-   - `EMAIL_FROM` — optional on prod: the code **defaults to `Ryzion OS <noreply@ryzionos.com>`**
-     once the apex is verified, so you can leave it unset. (On **test** you must set it to
-     `Ryzion OS <noreply@test.ryzionos.com>` because only that subdomain is verified there.)
-4. Redeploy. A new signup now gets the branded "You're on the list" email from `noreply@`; replies
-   route to `hello@ryzionos.com`. Missing key = signup still works, just no email.
+**B1. App email** (`src/lib/email.server.ts`, gated on `ZEPTOMAIL_API_KEY`):
 
-**B2. Auth emails** (password reset, verification — Supabase sends these, _not_ the app). Fixes the
-"forgot password → no mail" gap. In the **prod** Supabase project → **Authentication → SMTP
-Settings** → Enable custom SMTP:
+1. Agent → **SMTP/API** → copy the **API key** (`Zoho-enczapikey …`).
+2. On each Vercel env, set `ZEPTOMAIL_API_KEY` to that env's agent key. `EMAIL_FROM` is optional
+   (defaults to `Ryzion OS <noreply@ryzionos.com>`).
+3. Redeploy. Missing key = signup still works, just no email. While `ZEPTOMAIL_API_KEY` is unset,
+   an existing `RESEND_API_KEY` is used as a fallback.
 
-- Host `smtp.resend.com`, Port `587`, Username `resend`, Password = your Resend API key
-- Sender `noreply@ryzionos.com` (on the verified domain), Sender name `Ryzion OS`
-- Not required for the coming-soon page; do it before real users onboard.
+**B2. Auth emails** (OTP, password reset — Supabase sends these, _not_ the app). In **each**
+Supabase project → **Authentication → SMTP Settings** → custom SMTP:
+
+- Host `smtp.zeptomail.com`, Port `587`, Username `emailapikey`, Password = that agent's
+  **SMTP password** (not the API key)
+- Sender `noreply@ryzionos.com`, Sender name `Ryzion OS`
+- Then do a real signup OTP + password reset on that env. Signup breaks if the OTP never arrives.
 
 ## C. Analytics — Vercel Web Analytics
 
