@@ -67,27 +67,72 @@ const cleanup = async ({ request }: { request: Request }) => {
     if (albumErr) throw new Error(`album scan failed: ${albumErr.message}`);
     const albumIds = (albumRows ?? []).map((a: { id: string }) => a.id);
 
-    let q = supabaseAdmin
+    // A gallery photo is linked to its album by EITHER `album_id` (newer uploads) or, on older
+    // uploads, only by `entity_id` with `entity='album'` and `album_id` null. An asset is orphaned
+    // when that album no longer exists. Two simple, clearly-correct queries (mutually exclusive on
+    // album_id null/not-null) cover both, rather than one fragile combined filter.
+    const inList = albumIds.length > 0 ? `(${albumIds.join(",")})` : null;
+
+    let qAlbum = supabaseAdmin
       .from("storage_assets")
       .select("id, path, derivatives, bytes")
       .not("album_id", "is", null)
       .limit(limit);
-    // When no albums exist at all, every album_id-tagged asset is orphaned; the `in` filter would
-    // be invalid with an empty list, so only add it when there are albums to keep.
-    if (albumIds.length > 0) {
-      q = q.not("album_id", "in", `(${albumIds.join(",")})`);
-    }
-    const { data: orphans, error: orphanErr } = await q;
-    if (orphanErr) throw new Error(`orphan scan failed: ${orphanErr.message}`);
+    if (inList) qAlbum = qAlbum.not("album_id", "in", inList);
 
-    const batch = orphans ?? [];
+    let qEntity = supabaseAdmin
+      .from("storage_assets")
+      .select("id, path, derivatives, bytes")
+      .is("album_id", null)
+      .eq("entity", "album")
+      .not("entity_id", "is", null)
+      .limit(limit);
+    if (inList) qEntity = qEntity.not("entity_id", "in", inList);
+
+    const [albumOrphans, entityOrphans] = await Promise.all([qAlbum, qEntity]);
+    if (albumOrphans.error) throw new Error(`orphan scan failed: ${albumOrphans.error.message}`);
+    if (entityOrphans.error) throw new Error(`orphan scan failed: ${entityOrphans.error.message}`);
+
+    // Combine, dedupe by id (the two sets can't overlap, but be safe), and cap to `limit` so one
+    // call stays bounded. The loop picks up the rest on subsequent calls.
+    const byId = new Map<
+      string,
+      { id: string; path: string | null; derivatives: unknown; bytes: number | null }
+    >();
+    for (const a of [...(albumOrphans.data ?? []), ...(entityOrphans.data ?? [])]) {
+      byId.set(a.id, a);
+    }
+    const batch = [...byId.values()].slice(0, limit);
     const freedBytesScan = batch.reduce((sum, a) => sum + Number(a.bytes || 0), 0);
 
     if (dryRun) {
+      // Breakdown so we can see WHERE the files are: how many gallery assets exist, how many carry
+      // an album_id vs none, and how many album-less ones point at a (possibly deleted) album via
+      // entity. This tells us whether leaked files are album_id-orphans (what we delete) or
+      // entity_id-linked / unfiled (which this scope deliberately skips).
+      const head = { count: "exact" as const, head: true };
+      const [totalGallery, withAlbumId, nullAlbumId, entityAlbumNoAlbumId] = await Promise.all([
+        supabaseAdmin.from("storage_assets").select("id", head).eq("module", "gallery"),
+        supabaseAdmin.from("storage_assets").select("id", head).not("album_id", "is", null),
+        supabaseAdmin.from("storage_assets").select("id", head).is("album_id", null),
+        supabaseAdmin
+          .from("storage_assets")
+          .select("id", head)
+          .is("album_id", null)
+          .not("entity_id", "is", null)
+          .eq("entity", "album"),
+      ]);
       return json({
         dryRun: true,
         wouldDelete: batch.length,
         freedBytes: freedBytesScan,
+        diagnostics: {
+          albums: albumIds.length,
+          totalGalleryAssets: totalGallery.count ?? null,
+          assetsWithAlbumId: withAlbumId.count ?? null,
+          assetsWithoutAlbumId: nullAlbumId.count ?? null,
+          albumLinkedViaEntityOnly: entityAlbumNoAlbumId.count ?? null,
+        },
         ms: Date.now() - started,
       });
     }
