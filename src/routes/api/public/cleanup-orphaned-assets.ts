@@ -45,9 +45,15 @@ const cleanup = async ({ request }: { request: Request }) => {
     return json({ error: "Unauthorized" }, 401);
   }
 
-  const requested = Number(new URL(request.url).searchParams.get("limit") ?? 100);
+  const url = new URL(request.url);
+  const requested = Number(url.searchParams.get("limit") ?? 100);
   // Bounded so one call cannot run past the function's execution limit.
   const limit = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), 500) : 100;
+  // ?dryRun=1 scans and reports what WOULD be deleted without touching anything — run this first
+  // on prod to confirm the count looks right before deleting for real.
+  const dryRun = ["1", "true", "yes"].includes(
+    (url.searchParams.get("dryRun") ?? "").toLowerCase(),
+  );
 
   try {
     const started = Date.now();
@@ -75,6 +81,17 @@ const cleanup = async ({ request }: { request: Request }) => {
     if (orphanErr) throw new Error(`orphan scan failed: ${orphanErr.message}`);
 
     const batch = orphans ?? [];
+    const freedBytesScan = batch.reduce((sum, a) => sum + Number(a.bytes || 0), 0);
+
+    if (dryRun) {
+      return json({
+        dryRun: true,
+        wouldDelete: batch.length,
+        freedBytes: freedBytesScan,
+        ms: Date.now() - started,
+      });
+    }
+
     if (batch.length === 0) {
       return json({ deleted: 0, freedBytes: 0, ms: Date.now() - started });
     }
@@ -89,7 +106,6 @@ const cleanup = async ({ request }: { request: Request }) => {
       ),
     );
 
-    const freedBytes = batch.reduce((sum, a) => sum + Number(a.bytes || 0), 0);
     const { error: delErr } = await supabaseAdmin
       .from("storage_assets")
       .delete()
@@ -99,7 +115,7 @@ const cleanup = async ({ request }: { request: Request }) => {
       );
     if (delErr) throw new Error(`row delete failed: ${delErr.message}`);
 
-    return json({ deleted: batch.length, freedBytes, ms: Date.now() - started });
+    return json({ deleted: batch.length, freedBytes: freedBytesScan, ms: Date.now() - started });
   } catch (e: unknown) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
   }
