@@ -265,7 +265,15 @@ export const signAssetUrls = createServerFn({ method: "POST" })
         const asset = byId.get(item.id);
         if (!asset) return;
         const objectPath = resolveVariantPath(asset.path, asset.derivatives, item.variant);
-        const signed = await provider.signGet(objectPath, data.ttl, { width: data.width });
+        // Only ask the CDN to resize (which bills a Cloudflare transformation) when we fell back
+        // to the full original — a real derivative is already downscaled, so resizing it again is
+        // wasted cost.
+        const hasDerivative = objectPath !== asset.path;
+        const signed = await provider.signGet(
+          objectPath,
+          data.ttl,
+          hasDerivative ? undefined : { width: data.width },
+        );
         if (signed.url) urls[item.id] = signed.url;
       }),
     );
