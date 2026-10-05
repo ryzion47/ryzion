@@ -43,7 +43,7 @@ import {
   signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
+import { useUpload, GALLERY_UPLOADED_EVENT } from "@/components/ryzion-app/upload-context";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
 import { createEvent, deleteEvent } from "@/lib/calendar.functions";
 // fflate instead of jszip: jszip pulls in the setimmediate polyfill, whose
@@ -62,9 +62,6 @@ const TINTS = [
   "from-fuchsia-300 via-pink-300 to-rose-400",
   "from-teal-300 via-sky-300 to-blue-400",
 ];
-
-type UploadState = "pending" | "uploading" | "done" | "failed";
-type UploadItem = { name: string; status: UploadState; error?: string };
 
 function parseProjectNotes(notesStr: string | null) {
   try {
@@ -113,9 +110,6 @@ export function ProjectDetailsPage() {
   const createEventFn = useServerFn(createEvent);
   const deleteEventFn = useServerFn(deleteEvent);
   const deleteAssetFn = useServerFn(deleteAsset);
-  const reqUploadUrlFn = useServerFn(requestUploadUrl);
-  const finalizeUploadFn = useServerFn(finalizeUpload);
-  const processDerivativesFn = useServerFn(processDerivativesNow);
 
   // Queries
   const { data, isLoading, refetch } = useQuery({
@@ -137,10 +131,11 @@ export function ProjectDetailsPage() {
   const [creatingAlbum, setCreatingAlbum] = useState(false);
   const [albumName, setAlbumName] = useState("");
   const [selectedTint, setSelectedTint] = useState(TINTS[0]);
-  const [uploading, setUploading] = useState(0);
-  const [uploadQueue, setUploadQueue] = useState<UploadItem[]>([]);
   const [zipping, setZipping] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // Uploads run app-wide (upload-context) so progress survives navigating away from this page.
+  const { startUpload, uploading } = useUpload();
 
   // State for sharing/PIN
   const [copied, setCopied] = useState(false);
@@ -292,6 +287,21 @@ export function ProjectDetailsPage() {
     }
   }, [activeAlbum]);
 
+  // Refresh the open album's grid when its uploads finish. Uploads run in the app-wide context
+  // (which fires this event), so the page may have been navigated away and back since they began.
+  useEffect(() => {
+    const onUploaded = (e: Event) => {
+      const albumId = (e as CustomEvent<{ albumId: string }>).detail?.albumId;
+      if (albumId && activeAlbumIdRef.current === albumId) {
+        loadAssets(albumId);
+        refetch();
+      }
+    };
+    window.addEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    return () => window.removeEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (isLoading || !data || !notesData) {
     return (
       <Layout activePath="/app/projects" breadcrumb={["Studio", "Projects", "Details"]}>
@@ -366,77 +376,13 @@ export function ProjectDetailsPage() {
     }
   };
 
-  const handleUpload = async (files: FileList | null) => {
+  const handleUpload = (files: FileList | null) => {
     if (!files || !files.length || !activeAlbum) return;
-    const queue = Array.from(files);
-    setUploading(queue.length);
-    // Per-file state for the progress popup. The old UI only knew how many files were in
-    // flight ("Uploading 5 files…") and went quiet for however long they took, with no way
-    // to tell which had landed or which had failed.
-    setUploadQueue(queue.map((f) => ({ name: f.name, status: "pending" as UploadState })));
-    try {
-      for (let i = 0; i < queue.length; i++) {
-        const file = queue[i];
-        setUploadQueue((prev) =>
-          prev.map((u, idx) => (idx === i ? { ...u, status: "uploading" } : u)),
-        );
-        try {
-          const uploadRes = await reqUploadUrlFn({
-            data: {
-              module: "gallery",
-              entity: "album",
-              entityId: activeAlbum.id,
-              filename: file.name,
-              contentType: file.type || "image/jpeg",
-              size: file.size,
-            },
-          });
-
-          // A rejected intent (402 for quota or a missing storage plan) does not reject this
-          // promise — it resolves without an assetId. Marching on meant finalizeUpload got
-          // `undefined` and the user was shown a zod complaint about `assetId` instead of the
-          // real reason, which is the one thing that would have told them what to do.
-          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
-            throw new Error(
-              (uploadRes as { message?: string })?.message ??
-                "The studio's storage plan rejected this upload. Check the storage limit in Settings → Billing.",
-            );
-          }
-
-          const putRes = await fetch(uploadRes.uploadUrl, {
-            method: "PUT",
-            headers: { "content-type": file.type || "image/jpeg" },
-            body: file,
-          });
-
-          if (!putRes.ok) throw new Error("Upload failed");
-
-          await finalizeUploadFn({ data: { assetId: uploadRes.assetId } });
-          setUploadQueue((prev) =>
-            prev.map((u, idx) => (idx === i ? { ...u, status: "done" } : u)),
-          );
-        } catch (err: any) {
-          setUploadQueue((prev) =>
-            prev.map((u, idx) => (idx === i ? { ...u, status: "failed", error: err.message } : u)),
-          );
-          toast.error(`Failed to upload ${file.name}: ${err.message}`);
-        }
-      }
-      // Derivatives are queued by finalizeUpload but nothing renders them until a worker runs.
-      // Kick a SMALL drain (limit 4 ≈ <40s of rendering) so it finishes well under Cloudflare's
-      // 100s limit — a larger batch took ~110s and returned 524. Fire-and-forget; the scheduled
-      // cron picks up whatever this batch didn't, and the grid shows CDN-downscaled originals
-      // meanwhile. A failure here costs nothing.
-      void processDerivativesFn({ data: { limit: 4 } })
-        .then(() => loadAssets(activeAlbum.id))
-        .catch(() => {});
-
-      loadAssets(activeAlbum.id);
-      refetch();
-    } finally {
-      setUploading(0);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+    // Hand off to the app-wide upload context: it runs the upload loop and shows progress even if
+    // the user navigates away. We don't await it — this page stays responsive. The grid refreshes
+    // when the GALLERY_UPLOADED_EVENT fires (listener defined above with the other effects).
+    void startUpload(Array.from(files), { albumId: activeAlbum.id });
+    if (fileRef.current) fileRef.current.value = "";
   };
 
   const handleDeleteAsset = async (assetId: string) => {
@@ -1511,62 +1457,8 @@ export function ProjectDetailsPage() {
         </div>
       )}
 
-      {/* Upload progress. Stays up after the last file so failures remain readable
-          instead of vanishing with the spinner. */}
-      {uploadQueue.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 w-80 overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/95 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <span className="text-xs font-semibold text-white/80">
-              {uploading > 0
-                ? `Uploading ${uploadQueue.filter((u) => u.status === "done").length}/${uploadQueue.length}`
-                : `${uploadQueue.filter((u) => u.status === "done").length} of ${uploadQueue.length} uploaded`}
-            </span>
-            {uploading === 0 && (
-              <button
-                onClick={() => setUploadQueue([])}
-                className="rounded-lg p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="h-1 w-full bg-white/5">
-            <div
-              className="h-full bg-emerald-400 transition-all duration-300"
-              style={{
-                width: `${(uploadQueue.filter((u) => u.status === "done").length / uploadQueue.length) * 100}%`,
-              }}
-            />
-          </div>
-
-          <div className="max-h-56 overflow-y-auto p-2">
-            {uploadQueue.map((item, i) => (
-              <div key={`${item.name}-${i}`} className="flex items-center gap-2.5 px-2 py-1.5">
-                <span className="shrink-0">
-                  {item.status === "done" ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  ) : item.status === "failed" ? (
-                    <X className="h-3.5 w-3.5 text-rose-400" />
-                  ) : item.status === "uploading" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-white/60" />
-                  ) : (
-                    <span className="block h-1.5 w-1.5 rounded-full bg-white/20" />
-                  )}
-                </span>
-                <span
-                  className={`flex-1 truncate text-[11px] ${
-                    item.status === "failed" ? "text-rose-300" : "text-white/60"
-                  }`}
-                  title={item.error || item.name}
-                >
-                  {item.name}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Upload progress lives in the app-wide UploadProvider (upload-context) so it stays visible
+          across navigation — no per-page popup here anymore. */}
 
       {/* Modals for Schedule, Deliverables, Payments */}
       {showScheduleModal && (

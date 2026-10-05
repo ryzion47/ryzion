@@ -1,0 +1,183 @@
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { Check, Loader2, X } from "lucide-react";
+import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
+
+/**
+ * App-wide photo upload state.
+ *
+ * Uploads used to live in the Project Photos page, so navigating to another module unmounted the
+ * page and the progress popup (and the in-flight uploads' UI) vanished. This provider is mounted
+ * once at the /app layout (app.tsx), above the per-page shells, so an upload keeps running and its
+ * progress stays visible no matter where the user navigates inside the app.
+ */
+
+export type UploadStatus = "pending" | "uploading" | "done" | "failed";
+export type UploadItem = { id: string; name: string; status: UploadStatus; error?: string };
+
+type UploadContextValue = {
+  queue: UploadItem[];
+  /** How many files are still pending or uploading. */
+  uploading: number;
+  /** Upload files into a gallery album; runs independently of any page. */
+  startUpload: (files: File[], opts: { albumId: string }) => Promise<void>;
+};
+
+const UploadContext = createContext<UploadContextValue | null>(null);
+
+export function useUpload(): UploadContextValue {
+  const ctx = useContext(UploadContext);
+  if (!ctx) throw new Error("useUpload must be used within <UploadProvider>");
+  return ctx;
+}
+
+/** Fired when an album's uploads finish, so an open gallery can refresh that album. */
+export const GALLERY_UPLOADED_EVENT = "ryzion:gallery-uploaded";
+
+let idSeq = 0;
+const nextId = () => `u${Date.now()}_${idSeq++}`;
+
+export function UploadProvider({ children }: { children: ReactNode }) {
+  const reqUploadUrlFn = useServerFn(requestUploadUrl);
+  const finalizeUploadFn = useServerFn(finalizeUpload);
+  const processDerivativesFn = useServerFn(processDerivativesNow);
+
+  const [queue, setQueue] = useState<UploadItem[]>([]);
+
+  const setStatus = useCallback((id: string, patch: Partial<UploadItem>) => {
+    setQueue((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
+  }, []);
+
+  const startUpload = useCallback(
+    async (files: File[], opts: { albumId: string }) => {
+      if (!files.length || !opts.albumId) return;
+      const items: UploadItem[] = files.map((f) => ({
+        id: nextId(),
+        name: f.name,
+        status: "pending",
+      }));
+      setQueue((prev) => [...prev, ...items]);
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const item = items[i];
+        setStatus(item.id, { status: "uploading" });
+        try {
+          const uploadRes = await reqUploadUrlFn({
+            data: {
+              module: "gallery",
+              entity: "album",
+              entityId: opts.albumId,
+              filename: file.name,
+              contentType: file.type || "image/jpeg",
+              size: file.size,
+            },
+          });
+          // A rejected intent (402 quota / missing storage plan) resolves without an assetId.
+          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
+            throw new Error(
+              (uploadRes as { message?: string })?.message ??
+                "The studio's storage plan rejected this upload. Check the storage limit in Settings → Billing.",
+            );
+          }
+          const putRes = await fetch(uploadRes.uploadUrl, {
+            method: "PUT",
+            headers: { "content-type": file.type || "image/jpeg" },
+            body: file,
+          });
+          if (!putRes.ok) throw new Error("Upload failed");
+          await finalizeUploadFn({ data: { assetId: uploadRes.assetId } });
+          setStatus(item.id, { status: "done" });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setStatus(item.id, { status: "failed", error: msg });
+          toast.error(`Failed to upload ${file.name}: ${msg}`);
+        }
+      }
+
+      // Small derivative kick (limit 4 ≈ <40s so it finishes under Cloudflare's 100s limit — bigger
+      // batches 524'd). Fire-and-forget; the scheduled cron picks up whatever this didn't.
+      void processDerivativesFn({ data: { limit: 4 } }).catch(() => {});
+
+      // Let an open gallery refresh this album.
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId: opts.albumId } }),
+        );
+      }
+    },
+    [reqUploadUrlFn, finalizeUploadFn, processDerivativesFn, setStatus],
+  );
+
+  const uploading = useMemo(
+    () => queue.filter((u) => u.status === "pending" || u.status === "uploading").length,
+    [queue],
+  );
+
+  const value = useMemo<UploadContextValue>(
+    () => ({ queue, uploading, startUpload }),
+    [queue, uploading, startUpload],
+  );
+
+  const doneCount = queue.filter((u) => u.status === "done").length;
+
+  return (
+    <UploadContext.Provider value={value}>
+      {children}
+      {/* App-wide progress popup — stays up after the last file so failures remain readable. */}
+      {queue.length > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 w-80 overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/95 shadow-2xl backdrop-blur-xl">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+            <span className="text-xs font-semibold text-white/80">
+              {uploading > 0
+                ? `Uploading ${doneCount}/${queue.length}`
+                : `${doneCount} of ${queue.length} uploaded`}
+            </span>
+            {uploading === 0 && (
+              <button
+                onClick={() => setQueue([])}
+                className="rounded-lg p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="h-1 w-full bg-white/5">
+            <div
+              className="h-full bg-emerald-400 transition-all duration-300"
+              style={{ width: `${(doneCount / queue.length) * 100}%` }}
+            />
+          </div>
+
+          <div className="max-h-56 overflow-y-auto p-2">
+            {queue.map((item) => (
+              <div key={item.id} className="flex items-center gap-2.5 px-2 py-1.5">
+                <span className="shrink-0">
+                  {item.status === "done" ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : item.status === "failed" ? (
+                    <X className="h-3.5 w-3.5 text-rose-400" />
+                  ) : item.status === "uploading" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-white/60" />
+                  ) : (
+                    <span className="block h-1.5 w-1.5 rounded-full bg-white/20" />
+                  )}
+                </span>
+                <span
+                  className={`flex-1 truncate text-[11px] ${
+                    item.status === "failed" ? "text-rose-300" : "text-white/60"
+                  }`}
+                  title={item.error || item.name}
+                >
+                  {item.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </UploadContext.Provider>
+  );
+}
