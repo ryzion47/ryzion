@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { getDomainUrl, shouldUseSubdomains } from "@/lib/domain";
+import { UploadProvider } from "@/components/ryzion-app/upload-context";
 
 /**
  * Auth boundary for every /app/* route.
@@ -74,5 +75,11 @@ function AppAuthBoundary() {
     );
   }
 
-  return <Outlet />;
+  // UploadProvider lives here (the persistent /app layout), above the per-page shells, so photo
+  // upload progress keeps running and stays visible when the user navigates between modules.
+  return (
+    <UploadProvider>
+      <Outlet />
+    </UploadProvider>
+  );
 }
