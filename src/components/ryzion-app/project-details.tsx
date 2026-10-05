@@ -359,21 +359,27 @@ export function ProjectDetailsPage() {
     if (
       !(await confirm({
         title: `Delete folder "${album.name}"?`,
-        description: "Photos inside will remain unfiled.",
+        description:
+          "This permanently deletes the folder and every photo inside it, and frees their storage. This can't be undone.",
         confirmLabel: "Delete",
         destructive: true,
       }))
     )
       return;
     try {
-      await deleteAlbumFn({ data: { id: album.id } });
-      toast.success("Folder deleted!");
+      const res = await deleteAlbumFn({ data: { id: album.id } });
+      toast.success(
+        res?.deletedAssets
+          ? `Folder deleted — ${res.deletedAssets} photo${res.deletedAssets === 1 ? "" : "s"} removed.`
+          : "Folder deleted!",
+      );
       if (activeAlbum?.id === album.id) {
         setActiveAlbum(null);
       }
       refetch();
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg);
     }
   };
 
