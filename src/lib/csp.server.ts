@@ -48,12 +48,12 @@ export function generateNonce(): string {
 export function buildCsp(nonce: string): string {
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' blob: https://*.supabase.co https://*.razorpay.com https://static.cloudflareinsights.com https://www.googletagmanager.com`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    `script-src 'self' 'nonce-${nonce}' blob: https://*.supabase.co https://*.razorpay.com https://static.cloudflareinsights.com https://www.googletagmanager.com https://accounts.google.com/gsi/client`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https://*.supabase.co https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://*.unsplash.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://openrouter.ai https://static.cloudflareinsights.com https://www.google-analytics.com",
-    "frame-src 'self' https://*.razorpay.com",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://openrouter.ai https://static.cloudflareinsights.com https://www.google-analytics.com https://accounts.google.com/gsi/",
+    "frame-src 'self' https://*.razorpay.com https://accounts.google.com/gsi/",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'self'",
