@@ -701,6 +701,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
       (assets ?? []).map(async (asset: any) => {
         let photoUrl = "";
         let thumbUrl = "";
+        let hasThumb = false;
         try {
           const signed = await provider.signGet(asset.path, 900);
           photoUrl = signed.url;
@@ -713,7 +714,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
           // CDN to resize — which bills a Cloudflare transformation — when there's no derivative
           // yet and we're falling back to the full original (e.g. photos uploaded before the
           // derivative pipeline). 400 must stay on the media proxy's ALLOWED_WIDTHS allowlist.
-          const hasThumb = thumbPath !== asset.path;
+          hasThumb = thumbPath !== asset.path;
           const signedThumb = await provider.signGet(
             thumbPath,
             900,
@@ -729,6 +730,9 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
           fileName: asset.original_name,
           photoUrl,
           thumbUrl: thumbUrl || photoUrl,
+          // Lets the client portal detect photos still missing a thumbnail and generate them in
+          // the background on open, so a client's gallery becomes fast with zero manual steps.
+          hasThumb,
           bytes: asset.bytes,
           isSelected: selectionMap.get(asset.path) ?? false,
         };
