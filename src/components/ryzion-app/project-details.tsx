@@ -250,6 +250,9 @@ export function ProjectDetailsPage() {
           data: {
             items: list.map((a: any) => ({ id: a.id, variant: "thumb" as const })),
             ttl: 900,
+            // Downscale grid tiles at the CDN too, so even assets whose thumb derivative isn't
+            // ready yet don't stream full-size originals into the grid.
+            width: 640,
           },
         });
         setUrls(signed ?? {});
@@ -1255,6 +1258,8 @@ export function ProjectDetailsPage() {
                           <img
                             src={urls[asset.id]}
                             alt={asset.original_name}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-cover"
                           />
                         ) : (

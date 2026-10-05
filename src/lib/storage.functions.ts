@@ -668,7 +668,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
       if (albumIds.length > 0) {
         const { data: scoped } = await supabaseAdmin
           .from("storage_assets")
-          .select("id, original_name, path, bytes")
+          .select("id, original_name, path, bytes, derivatives")
           .in("album_id", albumIds)
           .like("mime", "image/%");
         assets = scoped ?? [];
@@ -686,24 +686,40 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
       selectionMap.set(s.photo_url, s.is_selected);
     });
 
-    // 5. Sign URLs for rendering
+    // 5. Sign URLs for rendering.
+    // Two URLs per photo: a small, CDN-downscaled THUMB for the gallery grid, and the full
+    // ORIGINAL only for the lightbox / compare / download. The grid used to load every original
+    // at full resolution, so a large album (10–15 GB) made the client's browser download and
+    // decode gigabytes at once and froze their laptop. The thumb variant is a fraction of the
+    // size and falls back to the original automatically while a derivative is still queued;
+    // width= also tells the CDN media proxy to downscale even that fallback.
+    const { resolveVariantPath } = await import("../storage/provider");
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
 
     const photos = await Promise.all(
       (assets ?? []).map(async (asset: any) => {
-        let signedUrl = "";
+        let photoUrl = "";
+        let thumbUrl = "";
         try {
           const signed = await provider.signGet(asset.path, 900);
-          signedUrl = signed.url;
-        } catch (e) {
-          // Fallback or ignore
+          photoUrl = signed.url;
+        } catch {
+          // Fallback or ignore — the tile just renders empty.
+        }
+        try {
+          const thumbPath = resolveVariantPath(asset.path, asset.derivatives, "thumb");
+          const signedThumb = await provider.signGet(thumbPath, 900, { width: 640 });
+          thumbUrl = signedThumb.url;
+        } catch {
+          thumbUrl = photoUrl;
         }
         return {
           id: asset.id,
           path: asset.path,
           fileName: asset.original_name,
-          photoUrl: signedUrl,
+          photoUrl,
+          thumbUrl: thumbUrl || photoUrl,
           bytes: asset.bytes,
           isSelected: selectionMap.get(asset.path) ?? false,
         };

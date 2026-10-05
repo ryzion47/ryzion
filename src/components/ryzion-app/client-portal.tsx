@@ -910,8 +910,14 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                     className={`break-inside-avoid relative overflow-hidden rounded-2xl border transition-all cursor-pointer group bg-white/[0.02] ${isCompared ? "border-amber-400 ring-2 ring-amber-400/20" : p.isSelected ? "border-emerald-500/40" : "border-white/10 hover:border-white/20"}`}
                   >
                     <img
-                      src={p.photoUrl}
+                      // Grid shows the small thumb, not the full original, and loads lazily so
+                      // only tiles near the viewport are fetched/decoded. This is what keeps a
+                      // 10–15 GB album from freezing the client's laptop. The full-res original
+                      // (photoUrl) is loaded only when a photo is opened in the lightbox below.
+                      src={p.thumbUrl ?? p.photoUrl}
                       alt={p.fileName}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-auto object-cover max-h-[480px] group-hover:scale-[1.01] transition-transform duration-300"
                     />
 
