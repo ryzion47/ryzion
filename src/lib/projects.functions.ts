@@ -409,17 +409,39 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
     const albumIds = new Set(albums.map((a) => a.id));
     const assets = allAssets.filter((a) => a.album_id && albumIds.has(a.album_id));
 
+    const { resolveVariantPath } = await import("../storage/provider");
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
 
+    // Two URLs per photo: a small THUMB for the gallery grid and the full ORIGINAL (`url`) for the
+    // lightbox. The client gallery used to render the full original in every tile, so opening a
+    // large album downloaded gigabytes at once and the page loaded only halfway. The thumb variant
+    // is ~480px WebP; when a photo has no derivative yet we fall back to the original but ask the
+    // CDN to downscale it (width 400, on the media proxy's allowlist) so tiles stay light either way.
     const signedAssets = await Promise.all(
       assets.map(async (a: any) => {
+        let url: string | null = null;
+        let thumbUrl: string | null = null;
+        let hasThumb = false;
         try {
           const signed = await provider.signGet(a.path, 900);
-          return { ...a, url: signed.url };
+          url = signed.url;
         } catch {
-          return { ...a, url: null };
+          /* ignore — tile renders its placeholder */
         }
+        try {
+          const thumbPath = resolveVariantPath(a.path, a.derivatives, "thumb");
+          hasThumb = thumbPath !== a.path;
+          const signedThumb = await provider.signGet(
+            thumbPath,
+            900,
+            hasThumb ? undefined : { width: 400 },
+          );
+          thumbUrl = signedThumb.url;
+        } catch {
+          thumbUrl = url;
+        }
+        return { ...a, url, thumbUrl: thumbUrl ?? url, hasThumb };
       }),
     );
 

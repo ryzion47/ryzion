@@ -19,6 +19,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
+import { LazyImage } from "@/components/ui/lazy-image";
 
 export const Route = createFileRoute("/client/$projectId")({
   head: () => ({ meta: [{ title: "Client Portal · Ryzion OS" }] }),
@@ -324,17 +325,15 @@ function ClientProjectPortalPage() {
                           className="group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
                           onClick={() => setLightboxIndex(idx)}
                         >
-                          {asset.url ? (
-                            <img
-                              src={asset.url}
-                              alt={asset.original_name}
-                              className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-white/20">
-                              <ImageIcon className="h-6 w-6" />
-                            </div>
-                          )}
+                          {/* Grid shows the small thumb and loads lazily (shimmer → fade-in); the
+                              full original (asset.url) loads only in the lightbox on click. This is
+                              what keeps a large album from loading full-size originals into every
+                              tile and stalling the client's browser. */}
+                          <LazyImage
+                            src={asset.thumbUrl ?? asset.url}
+                            alt={asset.original_name}
+                            className="group-hover:scale-[1.03]"
+                          />
 
                           {/* Select toggle — always visible (previously a hover overlay sat
                               under a separate badge at the same corner, so clicking to DESELECT
