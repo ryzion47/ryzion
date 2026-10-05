@@ -27,7 +27,6 @@ import {
   CreditCard,
   Edit2,
   PlusCircle,
-  RefreshCw,
 } from "lucide-react";
 import {
   getProjectDetails,
@@ -141,7 +140,6 @@ export function ProjectDetailsPage() {
   const [uploading, setUploading] = useState(0);
   const [uploadQueue, setUploadQueue] = useState<UploadItem[]>([]);
   const [zipping, setZipping] = useState(false);
-  const [regenerating, setRegenerating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // State for sharing/PIN
@@ -231,8 +229,51 @@ export function ProjectDetailsPage() {
     }
   };
 
-  // Load assets when active album changes
+  // Keeps the latest opened folder id available inside async callbacks, so a background task that
+  // finishes after the user has navigated away doesn't overwrite the new folder's state.
+  const activeAlbumIdRef = useRef<string | null>(null);
+
+  // Only the fields the thumbnail helpers read off a gallery asset row.
+  type GalleryAssetRow = { id: string; thumb_status?: string | null };
+
+  // Sign a downscaled thumb URL for every asset in one batched request (vs. one round-trip per
+  // photo). Runs on folder open and again after a background thumbnail pass, so the grid swaps
+  // CDN-downscaled originals for real thumbnails once they exist.
+  const signThumbUrls = async (albumId: string, list: GalleryAssetRow[]) => {
+    if (list.length === 0) return;
+    const { urls: signed } = await signUrlsFn({
+      data: {
+        items: list.map((a) => ({ id: a.id, variant: "thumb" as const })),
+        ttl: 900,
+        // CDN-downscale the originals we fall back to while a thumb derivative isn't ready; 400
+        // must stay on the media proxy's ALLOWED_WIDTHS allowlist or the CDN serves the original.
+        width: 400,
+      },
+    });
+    if (activeAlbumIdRef.current === albumId) setUrls(signed ?? {});
+  };
+
+  // Generate any missing thumbnails in the background when a folder is opened, then re-sign so the
+  // grid upgrades from CDN-downscaled originals to real thumbnails. This replaces the manual
+  // "Regenerate thumbnails" button — opening the folder is the trigger. Best-effort and silent:
+  // the grid already renders fine meanwhile.
+  const autoGenerateThumbnails = async (albumId: string, list: GalleryAssetRow[]) => {
+    try {
+      // Each pass renders up to a dozen derivatives server-side; loop until the queue drains or the
+      // rate limiter asks us to back off. The cap is a safety stop, not an expected limit.
+      for (let i = 0; i < 100; i++) {
+        const res = await processDerivativesFn({ data: { limit: 12 } });
+        if (res.rateLimited || !res.claimed) break;
+      }
+      if (activeAlbumIdRef.current === albumId) await signThumbUrls(albumId, list);
+    } catch {
+      // Ignore: the grid still renders (CDN-downscaled originals); this is only an upgrade pass.
+    }
+  };
+
+  // Load assets when the active album changes — i.e. on folder open.
   const loadAssets = async (albumId: string | null) => {
+    activeAlbumIdRef.current = albumId;
     if (!albumId) {
       setAssets([]);
       setUrls({});
@@ -245,32 +286,20 @@ export function ProjectDetailsPage() {
     setUrls({});
     try {
       const list = await listAssetsFn({ data: { albumId, limit: 100 } });
+      if (activeAlbumIdRef.current !== albumId) return; // user switched folders mid-load
       setAssets(list);
-      // One batched request for every thumb instead of one server-fn round-trip per photo.
-      // The old per-asset loop meant up to 100 HTTP calls (each re-running auth + its own DB
-      // query) that the grid awaited together, so it stayed blank until the slowest returned —
-      // that was the "Photos tab takes too long to load" report. signAssetUrls signs the whole
-      // page from a single `.in(...)` query. Still asks for the thumb variant, which falls back
-      // to the original automatically while a derivative is still queued.
-      if (list.length > 0) {
-        const { urls: signed } = await signUrlsFn({
-          data: {
-            items: list.map((a: any) => ({ id: a.id, variant: "thumb" as const })),
-            ttl: 900,
-            // Downscale grid tiles at the CDN too, so even assets whose thumb derivative isn't
-            // ready yet don't stream full-size originals into the grid. 400 must stay on the
-            // media proxy's ALLOWED_WIDTHS allowlist or the CDN ignores it and serves the original.
-            width: 400,
-          },
-        });
-        setUrls(signed ?? {});
-      } else {
-        setUrls({});
-      }
-    } catch (err: any) {
-      toast.error("Failed to load images: " + err.message);
+      await signThumbUrls(albumId, list);
+      // If any photo still lacks a thumbnail, generate them in the background and refresh. This is
+      // the old "Regenerate thumbnails" button's job, now triggered automatically on folder open.
+      const needsThumbs = list.some(
+        (a) => a.thumb_status && a.thumb_status !== "ready" && a.thumb_status !== "skipped",
+      );
+      if (needsThumbs) void autoGenerateThumbnails(albumId, list);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Failed to load images: " + msg);
     } finally {
-      setAssetsLoading(false);
+      if (activeAlbumIdRef.current === albumId) setAssetsLoading(false);
     }
   };
 
@@ -279,43 +308,6 @@ export function ProjectDetailsPage() {
       loadAssets(activeAlbum.id);
     }
   }, [activeAlbum]);
-
-  // Generate missing thumbnails on demand. Photos get a thumbnail job queued on upload, but the
-  // background drain can lag (its cron is infrequent), so a folder can show full-size originals
-  // until it catches up. This drains that queue in batches now, then reloads the grid so the
-  // freshly-made thumbnails show. Self-service version of the process-derivatives endpoint.
-  const handleRegenerateThumbnails = async () => {
-    if (regenerating) return;
-    setRegenerating(true);
-    const toastId = toast.loading("Generating thumbnails…");
-    try {
-      let totalReady = 0;
-      // Each pass renders up to a dozen derivatives server-side; loop until the queue is empty or
-      // the rate limiter asks us to back off. The cap is a safety stop, not an expected limit.
-      for (let i = 0; i < 100; i++) {
-        const res = await processDerivativesFn({ data: { limit: 12 } });
-        if (res.rateLimited) {
-          toast.message("Server is busy — try again in a minute to finish the rest.", {
-            id: toastId,
-          });
-          break;
-        }
-        totalReady += res.ready ?? 0;
-        if (!res.claimed) break; // queue drained
-        toast.loading(`Generating thumbnails… (${totalReady} done)`, { id: toastId });
-      }
-      toast.success(
-        totalReady ? `Thumbnails ready (${totalReady} generated).` : "Thumbnails are up to date.",
-        { id: toastId },
-      );
-      if (activeAlbum) await loadAssets(activeAlbum.id);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error("Couldn't finish generating thumbnails: " + msg, { id: toastId });
-    } finally {
-      setRegenerating(false);
-    }
-  };
 
   if (isLoading || !data || !notesData) {
     return (
@@ -1203,8 +1195,12 @@ export function ProjectDetailsPage() {
                         onClick={() => setActiveAlbum(album)}
                         className="group relative cursor-pointer overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-5 hover:border-white/20 hover:bg-white/[0.04]"
                       >
+                        {/* pointer-events-none is essential: this decorative glow is absolutely
+                            positioned over the top-right corner where the delete button sits, and
+                            being positioned it paints above the button — without this it swallowed
+                            the click, so pressing delete just opened the folder instead. */}
                         <div
-                          className={`absolute -top-16 -right-16 h-36 w-36 rounded-full bg-gradient-to-br ${album.cover_tint} opacity-15 blur-2xl group-hover:opacity-25`}
+                          className={`pointer-events-none absolute -top-16 -right-16 h-36 w-36 rounded-full bg-gradient-to-br ${album.cover_tint} opacity-15 blur-2xl group-hover:opacity-25`}
                         />
                         <div className="flex justify-between items-start">
                           <div>
@@ -1243,19 +1239,6 @@ export function ProjectDetailsPage() {
                     <ArrowLeft className="h-3.5 w-3.5" /> Back to Folders
                   </button>
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleRegenerateThumbnails}
-                      disabled={regenerating}
-                      title="Generate thumbnails so photos load faster"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
-                    >
-                      {regenerating ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      )}
-                      Regenerate thumbnails
-                    </button>
                     <button
                       onClick={handleDownloadSelected}
                       disabled={zipping}
