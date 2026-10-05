@@ -331,6 +331,7 @@ function ClientProjectPortalPage() {
                               tile and stalling the client's browser. */}
                           <LazyImage
                             src={asset.thumbUrl ?? asset.url}
+                            fallbackSrc={asset.url}
                             alt={asset.original_name}
                             className="group-hover:scale-[1.03]"
                           />

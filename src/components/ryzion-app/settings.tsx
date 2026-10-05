@@ -194,6 +194,7 @@ export function SettingsPage() {
   const initialTab = search?.tab === "billing" ? 3 : search?.tab === "refer" ? 10 : 0;
   const [active, setActive] = useState(initialTab);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
@@ -326,8 +327,9 @@ export function SettingsPage() {
     return sub;
   };
 
-  useEffect(() => {
-    (async () => {
+  const loadProfile = async () => {
+    setLoadError(false);
+    try {
       const p = (await load()) as unknown as Profile | null;
       setProfile(p);
       const sub = await refreshSubscription();
@@ -341,7 +343,17 @@ export function SettingsPage() {
       if (search?.billing !== "monthly" && search?.billing !== "yearly" && sub.billingPeriod) {
         setBillingPeriod(sub.billingPeriod);
       }
-    })();
+    } catch (err) {
+      // Without this, a failed/timed-out load left `profile` null forever and the panel spun
+      // endlessly (the blank Settings panel). Surface an error with a retry instead.
+      console.error("Failed to load settings:", err);
+      setLoadError(true);
+    }
+  };
+
+  useEffect(() => {
+    void loadProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function commitStudio(patch: Partial<Profile>) {
@@ -428,7 +440,17 @@ export function SettingsPage() {
         </nav>
 
         <div className="space-y-6">
-          {profile === null ? (
+          {profile === null && loadError ? (
+            <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] text-center">
+              <p className="text-sm text-white/60">Couldn&apos;t load your settings.</p>
+              <button
+                onClick={() => void loadProfile()}
+                className="rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-4 py-2 text-xs font-medium text-white/80 hover:bg-white/10"
+              >
+                Retry
+              </button>
+            </div>
+          ) : profile === null ? (
             <div className="flex h-64 items-center justify-center rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03]">
               <Loader2 className="h-5 w-5 animate-spin text-white/40" />
             </div>

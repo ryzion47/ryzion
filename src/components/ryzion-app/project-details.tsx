@@ -253,23 +253,12 @@ export function ProjectDetailsPage() {
     if (activeAlbumIdRef.current === albumId) setUrls(signed ?? {});
   };
 
-  // Generate any missing thumbnails in the background when a folder is opened, then re-sign so the
-  // grid upgrades from CDN-downscaled originals to real thumbnails. This replaces the manual
-  // "Regenerate thumbnails" button — opening the folder is the trigger. Best-effort and silent:
-  // the grid already renders fine meanwhile.
-  const autoGenerateThumbnails = async (albumId: string, list: GalleryAssetRow[]) => {
-    try {
-      // Each pass renders up to a dozen derivatives server-side; loop until the queue drains or the
-      // rate limiter asks us to back off. The cap is a safety stop, not an expected limit.
-      for (let i = 0; i < 100; i++) {
-        const res = await processDerivativesFn({ data: { limit: 12 } });
-        if (res.rateLimited || !res.claimed) break;
-      }
-      if (activeAlbumIdRef.current === albumId) await signThumbUrls(albumId, list);
-    } catch {
-      // Ignore: the grid still renders (CDN-downscaled originals); this is only an upgrade pass.
-    }
-  };
+  // NOTE: thumbnails are NOT generated from the browser on folder open. Draining the derivative
+  // queue renders images with Sharp and takes ~110s per batch, which exceeds Cloudflare's 100s
+  // limit (→ 524) and, under load, starved the sign-URLs call so galleries went blank on prod.
+  // The grid instead shows CDN-downscaled originals immediately (via width=400) and real thumbnails
+  // are produced by the per-upload trigger and the scheduled cron. LazyImage falls back to the
+  // original if a thumb 404s, so nothing stays blank.
 
   // Load assets when the active album changes — i.e. on folder open.
   const loadAssets = async (albumId: string | null) => {
@@ -289,12 +278,6 @@ export function ProjectDetailsPage() {
       if (activeAlbumIdRef.current !== albumId) return; // user switched folders mid-load
       setAssets(list);
       await signThumbUrls(albumId, list);
-      // If any photo still lacks a thumbnail, generate them in the background and refresh. This is
-      // the old "Regenerate thumbnails" button's job, now triggered automatically on folder open.
-      const needsThumbs = list.some(
-        (a) => a.thumb_status && a.thumb_status !== "ready" && a.thumb_status !== "skipped",
-      );
-      if (needsThumbs) void autoGenerateThumbnails(albumId, list);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       toast.error("Failed to load images: " + msg);
@@ -439,11 +422,12 @@ export function ProjectDetailsPage() {
           toast.error(`Failed to upload ${file.name}: ${err.message}`);
         }
       }
-      // Derivatives are queued by finalizeUpload but nothing renders them until a worker
-      // runs. The cron cannot be the only trigger: Vercel Hobby caps it at once a day, so
-      // the studio would stare at full-size originals until tomorrow. Fire-and-forget --
-      // a failure here costs nothing, the scheduled drain picks the jobs up either way.
-      void processDerivativesFn({ data: { limit: 9 } })
+      // Derivatives are queued by finalizeUpload but nothing renders them until a worker runs.
+      // Kick a SMALL drain (limit 4 ≈ <40s of rendering) so it finishes well under Cloudflare's
+      // 100s limit — a larger batch took ~110s and returned 524. Fire-and-forget; the scheduled
+      // cron picks up whatever this batch didn't, and the grid shows CDN-downscaled originals
+      // meanwhile. A failure here costs nothing.
+      void processDerivativesFn({ data: { limit: 4 } })
         .then(() => loadAssets(activeAlbum.id))
         .catch(() => {});
 
