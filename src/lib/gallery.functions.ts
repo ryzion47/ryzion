@@ -2,6 +2,21 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
+/**
+ * Every storage object an asset owns: the original plus each generated derivative
+ * (thumb / webp / avif). Deleting an asset used to remove only the original, so the derivatives
+ * were orphaned in the bucket and kept counting against the studio's storage.
+ */
+function assetStoragePaths(asset: { path?: string | null; derivatives?: unknown }): string[] {
+  const paths: string[] = [];
+  if (asset.path) paths.push(asset.path);
+  const derivs = (asset.derivatives ?? {}) as Record<string, { path?: string } | null>;
+  for (const d of Object.values(derivs)) {
+    if (d?.path) paths.push(d.path);
+  }
+  return paths;
+}
+
 export const listAlbums = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -63,9 +78,38 @@ export const deleteAlbum = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this album");
-    const { error } = await context.supabase.from("gallery_albums").delete().eq("id", data.id);
+    const { supabase } = context;
+
+    // Cascade: remove the album's photos (DB rows + their storage objects, including derivatives)
+    // before the album row itself. Deleting only the album left every file in the bucket and still
+    // counted against the studio's storage quota — the orphaned-storage bug.
+    const { data: assets } = await supabase
+      .from("storage_assets")
+      .select("id, path, derivatives")
+      .or(`album_id.eq.${data.id},entity_id.eq.${data.id}`);
+
+    if (assets && assets.length > 0) {
+      const { getStorageProvider } = await import("../storage/storage.service");
+      const provider = await getStorageProvider();
+      const paths = assets.flatMap((a) => assetStoragePaths(a));
+      await Promise.all(
+        paths.map((p) =>
+          provider.delete(p).catch((err) => console.warn("[gallery] storage delete warning:", err)),
+        ),
+      );
+      const { error: delAssetsErr } = await supabase
+        .from("storage_assets")
+        .delete()
+        .in(
+          "id",
+          assets.map((a) => a.id),
+        );
+      if (delAssetsErr) throw new Error(delAssetsErr.message);
+    }
+
+    const { error } = await supabase.from("gallery_albums").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
-    return { ok: true };
+    return { ok: true, deletedAssets: assets?.length ?? 0 };
   });
 
 export const listGalleryAssets = createServerFn({ method: "GET" })
@@ -289,14 +333,21 @@ export const deleteAsset = createServerFn({ method: "POST" })
     await assertStaffCanMutate(context.userId, "delete this photo");
     const { data: asset } = await supabase
       .from("storage_assets")
-      .select("path,bucket_id")
+      .select("path,bucket_id,derivatives")
       .eq("id", data.id)
       .maybeSingle();
     if (asset?.path) {
       try {
         const { getStorageProvider } = await import("../storage/storage.service");
         const provider = await getStorageProvider();
-        await provider.delete(asset.path);
+        // Original + every derivative, so nothing is left orphaned in the bucket.
+        await Promise.all(
+          assetStoragePaths(asset).map((p) =>
+            provider
+              .delete(p)
+              .catch((err) => console.warn("[gallery] storage delete warning:", err)),
+          ),
+        );
       } catch (err) {
         console.warn("[gallery] storage delete warning:", err);
       }
