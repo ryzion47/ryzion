@@ -1,0 +1,17 @@
+{
+  "name": "ryzion-derivative-cron",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cloudflare Cron Worker that drains Ryzion's image-derivative queue in the background (free).",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --env=\"\"",
+    "deploy:prod": "wrangler deploy --env production",
+    "tail": "wrangler tail",
+    "tail:prod": "wrangler tail --env production"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260801.1",
+    "wrangler": "^4.0.0"
+  }
+}
