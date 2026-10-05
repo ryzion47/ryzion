@@ -22,6 +22,8 @@ import {
 import { StaffPunchCard } from "@/components/ryzion-app/staff-punch-card";
 
 import { useServerFn } from "@tanstack/react-start";
+import { useQuery } from "@tanstack/react-query";
+import { listProjects } from "@/lib/projects.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
 import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
@@ -1151,7 +1153,10 @@ function Sidebar({ activePath }: { activePath: string }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Filter modules…"
-            className="flex-1 bg-transparent text-[12.5px] text-white/85 placeholder:text-white/35 outline-none"
+            // Theme tokens, not text-white: the global light-mode remap rewrites `text-white`
+            // but not `::placeholder`, so placeholder:text-white/35 stayed near-white and
+            // vanished on the light sidebar. --op-fg / --op-fg-subtle flip with the theme.
+            className="flex-1 bg-transparent text-[12.5px] text-[var(--op-fg)] placeholder:text-[var(--op-fg-subtle)] outline-none"
           />
         </div>
       </div>
@@ -2396,7 +2401,19 @@ function StatusPill({
 /* ---------- Command Palette ---------- */
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
-  const items = useMemo(
+  const listProjectsFn = useServerFn(listProjects);
+
+  // Projects are searched live so typing a project name actually finds it. The palette used to
+  // match only the six static commands below, so "search clients, projects, invoices…" never
+  // returned a project — the reported bug. Only fetched while the palette is open; shares the
+  // ["projects"] cache with the Projects page.
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => listProjectsFn(),
+    enabled: open,
+  });
+
+  const commands = useMemo(
     () => [
       { icon: Plus, label: "New lead", to: "/app/crm", keywords: "crm client contact add" },
       {
@@ -2426,11 +2443,43 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
-  const results = useMemo(() => {
+  const runCommand = (to: string) => {
+    onClose();
+    navigate({ to });
+  };
+  const openProject = (id: string) => {
+    onClose();
+    navigate({ to: "/app/projects/$projectId", params: { projectId: id } });
+  };
+
+  type Result = { key: string; icon: typeof Plus; label: string; hint?: string; go: () => void };
+
+  const results = useMemo<Result[]>(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((it) => it.label.toLowerCase().includes(q) || it.keywords.includes(q));
-  }, [query, items]);
+    const cmds: Result[] = (
+      q
+        ? commands.filter((it) => it.label.toLowerCase().includes(q) || it.keywords.includes(q))
+        : commands
+    ).map((it) => ({
+      key: `cmd:${it.label}`,
+      icon: it.icon,
+      label: it.label,
+      go: () => runCommand(it.to),
+    }));
+    if (!q) return cmds;
+    const projs: Result[] = projects
+      .filter((p) => p.name.toLowerCase().includes(q))
+      .slice(0, 6)
+      .map((p) => ({
+        key: `proj:${p.id}`,
+        icon: Briefcase,
+        label: p.name,
+        hint: "Project",
+        go: () => openProject(p.id),
+      }));
+    return [...cmds, ...projs];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, commands, projects]);
 
   // Reset query + selection whenever the palette opens; keep the highlight in
   // range as typing shrinks the result list.
@@ -2444,11 +2493,6 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
     setActive((a) => Math.min(a, Math.max(0, results.length - 1)));
   }, [results.length]);
 
-  const run = (to: string) => {
-    onClose();
-    navigate({ to });
-  };
-
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -2459,7 +2503,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
     } else if (e.key === "Enter") {
       e.preventDefault();
       const sel = results[active];
-      if (sel) run(sel.to);
+      if (sel) sel.go();
     }
     // Escape is handled by the global window keydown listener in AppShell.
   };
@@ -2502,13 +2546,13 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
               </div>
               {results.length === 0 ? (
                 <div className="px-3 py-6 text-center text-[12.5px] text-white/40">
-                  No commands match “{query.trim()}”.
+                  Nothing matches “{query.trim()}”.
                 </div>
               ) : (
-                results.map((it, idx) => (
+                results.map((r, idx) => (
                   <button
-                    key={it.label}
-                    onClick={() => run(it.to)}
+                    key={r.key}
+                    onClick={() => r.go()}
                     onMouseEnter={() => setActive(idx)}
                     className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition ${
                       idx === active
@@ -2516,13 +2560,20 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
                         : "text-white/80 hover:bg-white/[0.06]"
                     }`}
                   >
-                    <it.icon className="h-4 w-4 text-white/50" />
-                    <span>{it.label}</span>
-                    {idx === active && (
-                      <kbd className="ml-auto text-[10px] text-white/40 border border-[var(--op-line-strong)] rounded px-1.5 py-0.5">
-                        ↵
-                      </kbd>
-                    )}
+                    <r.icon className="h-4 w-4 text-white/50" />
+                    <span className="truncate">{r.label}</span>
+                    <span className="ml-auto flex items-center gap-2">
+                      {r.hint && (
+                        <span className="text-[10px] uppercase tracking-widest text-white/30">
+                          {r.hint}
+                        </span>
+                      )}
+                      {idx === active && (
+                        <kbd className="text-[10px] text-white/40 border border-[var(--op-line-strong)] rounded px-1.5 py-0.5">
+                          ↵
+                        </kbd>
+                      )}
+                    </span>
                   </button>
                 ))
               )}

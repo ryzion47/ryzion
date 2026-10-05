@@ -74,7 +74,21 @@ export function TasksPage() {
   });
   const moveMut = useMutation({
     mutationFn: (v: { id: string; status: TaskStatus; position: number }) => moveFn({ data: v }),
-    onSuccess: invalidate,
+    // Optimistically move the card in the cache so it jumps columns instantly instead of
+    // waiting for the server round-trip + refetch — that lag was the "drag-and-drop is slow"
+    // report. The refetch in onSettled reconciles the authoritative order afterwards.
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const prev = qc.getQueryData<Task[]>(["tasks"]);
+      qc.setQueryData<Task[]>(["tasks"], (old = []) =>
+        old.map((t) => (t.id === v.id ? { ...t, status: v.status } : t)),
+      );
+      return { prev };
+    },
+    onError: (_err, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["tasks"], ctx.prev);
+    },
+    onSettled: invalidate,
   });
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteFn({ data: { id } }),
@@ -166,12 +180,12 @@ export function TasksPage() {
                 </button>
               </div>
               <div className="min-h-[8px] space-y-2">
-                {items.map((t, i) => (
+                {items.map((t) => (
                   <motion.div
                     key={t.id}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.02 * i }}
+                    transition={{ duration: 0.12 }}
                     draggable
                     onDragStart={() => setDragId(t.id)}
                     className="group cursor-grab rounded-xl border border-[var(--op-line-strong)] bg-black/20 p-3 backdrop-blur transition hover:border-white/20 active:cursor-grabbing"
@@ -313,9 +327,15 @@ function NewTaskModal({
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
                 className="mt-1.5 w-full h-9 rounded-lg bg-white/[0.03] border border-[var(--op-line-strong)] text-[13px] px-2.5 outline-none focus:border-white/25"
               >
-                <option value="low">Low</option>
-                <option value="med">Medium</option>
-                <option value="high">High</option>
+                <option value="low" className="bg-neutral-900">
+                  Low
+                </option>
+                <option value="med" className="bg-neutral-900">
+                  Medium
+                </option>
+                <option value="high" className="bg-neutral-900">
+                  High
+                </option>
               </select>
             </Field>
             <Field label="Status">
@@ -325,7 +345,7 @@ function NewTaskModal({
                 className="mt-1.5 w-full h-9 rounded-lg bg-white/[0.03] border border-[var(--op-line-strong)] text-[13px] px-2.5 outline-none focus:border-white/25"
               >
                 {COLUMNS.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <option key={c.id} value={c.id} className="bg-neutral-900">
                     {c.name}
                   </option>
                 ))}

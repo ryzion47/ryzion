@@ -563,7 +563,10 @@ function NewProjectModal({
               <input
                 type="number"
                 min={0}
-                step={5000}
+                // step="any" — a budget is any rupee amount, not a multiple of 5000. The old
+                // step={5000} made values like 2000 "invalid" and surfaced the browser's cryptic
+                // native "nearest valid values are 0 and 5000" popup instead of accepting them.
+                step="any"
                 value={budget}
                 onChange={(e) => setBudget(Number(e.target.value))}
                 className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
