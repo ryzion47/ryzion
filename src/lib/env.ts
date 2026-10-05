@@ -63,9 +63,14 @@ export function isDevSeedingEnabled(): boolean {
 
 /** Reads a VITE_* var on either side of the SSR boundary. */
 function readViteVar(name: string): string | undefined {
-  const raw =
-    (typeof import.meta !== "undefined" && (import.meta as any).env?.[name]) ??
-    (typeof process !== "undefined" && process.env?.[name]);
+  // Ternaries, not `&&`: in the browser `process` is undefined, and the old
+  // `typeof process !== "undefined" && …` short-circuited to `false`, which String()
+  // turned into "false" — so every UNSET var read as the string "false" on the client
+  // (e.g. the Google button sent client_id=false).
+  const fromMeta =
+    typeof import.meta !== "undefined" ? (import.meta as any).env?.[name] : undefined;
+  const fromProcess = typeof process !== "undefined" ? process.env?.[name] : undefined;
+  const raw = fromMeta ?? fromProcess;
   if (raw === undefined || raw === null || raw === "") return undefined;
   return String(raw);
 }
