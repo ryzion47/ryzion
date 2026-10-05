@@ -44,6 +44,17 @@ function clampTtl(ttlSeconds: number | undefined): number {
   return Math.min(Math.max(60, t), MAX_SIGNED_URL_TTL);
 }
 
+/** Decode the handful of XML entities S3 list responses escape keys/version ids with. */
+function xmlDecode(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'");
+}
+
 export class BackblazeStorageProvider implements StorageProvider {
   readonly id = "b2" as const;
 
@@ -171,6 +182,30 @@ export class BackblazeStorageProvider implements StorageProvider {
   }
 
   async delete(objectKey: string): Promise<void> {
+    // On a VERSIONED bucket (B2's default "Keep all versions"), a plain S3 DeleteObject only adds a
+    // hide/delete marker and keeps the bytes — so space is not freed until a lifecycle rule runs.
+    // To free it immediately we list every version of this exact key and delete each by versionId
+    // (this also works on a non-versioned bucket). If version listing isn't available for any
+    // reason, we fall back to a plain delete so the deletion flow never breaks — lifecycle then
+    // reclaims the bytes as a backstop.
+    try {
+      const versions = await this.listVersions(objectKey);
+      if (versions.length > 0) {
+        for (const versionId of versions) {
+          const url = `${this.objectUrl(objectKey)}?versionId=${encodeURIComponent(versionId)}`;
+          const res = await this.client.fetch(url, { method: "DELETE" });
+          if (!res.ok && res.status !== 404) {
+            const body = await res.text().catch(() => "");
+            throw new Error(`B2 version delete failed [${res.status}]: ${body.slice(0, 200)}`);
+          }
+        }
+        return;
+      }
+      // No versions returned — fall through to a plain delete (object already gone, or no history).
+    } catch (err) {
+      console.warn("[b2] version-aware delete fell back to plain delete:", err);
+    }
+
     // Server-to-B2, never through the CDN: no caching value, and a proxy in the path would
     // only be another thing that can fail or serve a stale 200.
     const res = await this.client.fetch(this.objectUrl(objectKey), { method: "DELETE" });
@@ -178,6 +213,33 @@ export class BackblazeStorageProvider implements StorageProvider {
       const body = await res.text().catch(() => "");
       throw new Error(`B2 delete failed [${res.status}]: ${body.slice(0, 200)}`);
     }
+  }
+
+  /**
+   * Every versionId (live versions and delete markers) for this EXACT object key, via the S3
+   * ListObjectVersions API (`GET /<bucket>?versions&prefix=<key>`), which B2 supports. The prefix
+   * can match sibling keys, so we keep only rows whose <Key> equals objectKey. One page (up to
+   * 1000) is plenty for a single object; a truncated result (effectively never) is left to the
+   * lifecycle backstop.
+   */
+  private async listVersions(objectKey: string): Promise<string[]> {
+    const url = `${this.cfg.endpoint}/${this.cfg.bucket}?versions&prefix=${encodeURIComponent(objectKey)}`;
+    const res = await this.client.fetch(url, { method: "GET" });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`B2 list-versions failed [${res.status}]: ${body.slice(0, 200)}`);
+    }
+    const xml = await res.text();
+    const ids: string[] = [];
+    const blockRe = /<(?:Version|DeleteMarker)\b[^>]*>([\s\S]*?)<\/(?:Version|DeleteMarker)>/g;
+    let m: RegExpExecArray | null;
+    while ((m = blockRe.exec(xml))) {
+      const block = m[1];
+      const key = xmlDecode((block.match(/<Key>([\s\S]*?)<\/Key>/)?.[1] ?? "").trim());
+      const vid = xmlDecode((block.match(/<VersionId>([\s\S]*?)<\/VersionId>/)?.[1] ?? "").trim());
+      if (key === objectKey && vid) ids.push(vid);
+    }
+    return ids;
   }
 
   async head(objectKey: string): Promise<ObjectHead | null> {
