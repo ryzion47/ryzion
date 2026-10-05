@@ -7,7 +7,10 @@ import { z } from "zod";
  * (thumb / webp / avif). Deleting an asset used to remove only the original, so the derivatives
  * were orphaned in the bucket and kept counting against the studio's storage.
  */
-function assetStoragePaths(asset: { path?: string | null; derivatives?: unknown }): string[] {
+export function assetStoragePaths(asset: {
+  path?: string | null;
+  derivatives?: unknown;
+}): string[] {
   const paths: string[] = [];
   if (asset.path) paths.push(asset.path);
   const derivs = (asset.derivatives ?? {}) as Record<string, { path?: string } | null>;

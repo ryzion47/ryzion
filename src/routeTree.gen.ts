@@ -69,6 +69,7 @@ import { Route as InvitationsTemplatesRouteImport } from './routes/invitations.t
 import { Route as PSlugRouteImport } from './routes/p.$slug'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as Studio_slugProposalPublic_tokenRouteImport } from './routes/$studio_slug.proposal.$public_token'
+import { Route as ApiPublicCleanupOrphanedAssetsRouteImport } from './routes/api/public/cleanup-orphaned-assets'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
 import { Route as ApiPublicProcessDerivativesRouteImport } from './routes/api/public/process-derivatives'
@@ -383,6 +384,12 @@ const Studio_slugProposalPublic_tokenRoute =
     path: '/$studio_slug/proposal/$public_token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicCleanupOrphanedAssetsRoute =
+  ApiPublicCleanupOrphanedAssetsRouteImport.update({
+    id: '/api/public/cleanup-orphaned-assets',
+    path: '/api/public/cleanup-orphaned-assets',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
   id: '/api/public/health',
   path: '/api/public/health',
@@ -508,6 +515,7 @@ export interface FileRoutesByFullPath {
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
+  '/api/public/cleanup-orphaned-assets': typeof ApiPublicCleanupOrphanedAssetsRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
@@ -578,6 +586,7 @@ export interface FileRoutesByTo {
   '/app': typeof AppIndexRoute
   '/invitations': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
+  '/api/public/cleanup-orphaned-assets': typeof ApiPublicCleanupOrphanedAssetsRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
@@ -653,6 +662,7 @@ export interface FileRoutesById {
   '/app/': typeof AppIndexRoute
   '/invitations/': typeof InvitationsIndexRoute
   '/$studio_slug/proposal/$public_token': typeof Studio_slugProposalPublic_tokenRoute
+  '/api/public/cleanup-orphaned-assets': typeof ApiPublicCleanupOrphanedAssetsRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
@@ -729,6 +739,7 @@ export interface FileRouteTypes {
     | '/app/'
     | '/invitations/'
     | '/$studio_slug/proposal/$public_token'
+    | '/api/public/cleanup-orphaned-assets'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/process-derivatives'
@@ -799,6 +810,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/invitations'
     | '/$studio_slug/proposal/$public_token'
+    | '/api/public/cleanup-orphaned-assets'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/process-derivatives'
@@ -873,6 +885,7 @@ export interface FileRouteTypes {
     | '/app/'
     | '/invitations/'
     | '/$studio_slug/proposal/$public_token'
+    | '/api/public/cleanup-orphaned-assets'
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/process-derivatives'
@@ -916,6 +929,7 @@ export interface RootRouteChildren {
   PSlugRoute: typeof PSlugRoute
   RCodeRoute: typeof RCodeRoute
   Studio_slugProposalPublic_tokenRoute: typeof Studio_slugProposalPublic_tokenRoute
+  ApiPublicCleanupOrphanedAssetsRoute: typeof ApiPublicCleanupOrphanedAssetsRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
   ApiPublicProcessDerivativesRoute: typeof ApiPublicProcessDerivativesRoute
@@ -1347,6 +1361,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Studio_slugProposalPublic_tokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/cleanup-orphaned-assets': {
+      id: '/api/public/cleanup-orphaned-assets'
+      path: '/api/public/cleanup-orphaned-assets'
+      fullPath: '/api/public/cleanup-orphaned-assets'
+      preLoaderRoute: typeof ApiPublicCleanupOrphanedAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/health': {
       id: '/api/public/health'
       path: '/api/public/health'
@@ -1585,6 +1606,7 @@ const rootRouteChildren: RootRouteChildren = {
   PSlugRoute: PSlugRoute,
   RCodeRoute: RCodeRoute,
   Studio_slugProposalPublic_tokenRoute: Studio_slugProposalPublic_tokenRoute,
+  ApiPublicCleanupOrphanedAssetsRoute: ApiPublicCleanupOrphanedAssetsRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,
   ApiPublicProcessDerivativesRoute: ApiPublicProcessDerivativesRoute,
