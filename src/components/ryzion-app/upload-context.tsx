@@ -59,6 +59,15 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       }));
       setQueue((prev) => [...prev, ...items]);
 
+      const notifyGallery = () => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId: opts.albumId } }),
+          );
+        }
+      };
+
+      let completed = 0;
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         const item = items[i];
@@ -89,6 +98,10 @@ export function UploadProvider({ children }: { children: ReactNode }) {
           if (!putRes.ok) throw new Error("Upload failed");
           await finalizeUploadFn({ data: { assetId: uploadRes.assetId } });
           setStatus(item.id, { status: "done" });
+          completed++;
+          // Refresh the open gallery every few files so new photos appear progressively (like
+          // Google Drive), instead of all at once when the whole batch finishes.
+          if (completed % 5 === 0) notifyGallery();
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           setStatus(item.id, { status: "failed", error: msg });
@@ -100,12 +113,8 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       // batches 524'd). Fire-and-forget; the scheduled cron picks up whatever this didn't.
       void processDerivativesFn({ data: { limit: 4 } }).catch(() => {});
 
-      // Let an open gallery refresh this album.
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId: opts.albumId } }),
-        );
-      }
+      // Final refresh so the last (< 5) files land too.
+      notifyGallery();
     },
     [reqUploadUrlFn, finalizeUploadFn, processDerivativesFn, setStatus],
   );
