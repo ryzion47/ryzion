@@ -66,6 +66,7 @@ import {
 import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 import { getClientTasks, CLIENT_TASK_COLUMNS, type ClientTask } from "@/lib/tasks.functions";
 import { getStudioBranding } from "@/lib/branding.functions";
+import { LazyImage } from "@/components/ui/lazy-image";
 
 function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -900,25 +901,24 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               No photos have been uploaded by the studio for your event yet.
             </div>
           ) : (
-            <div className="columns-1 sm:columns-2 md:columns-3 lg:columns-4 gap-6 space-y-6">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {photosList.map((p) => {
                 const isCompared = comparePaths.includes(p.path);
                 return (
                   <div
                     key={p.id}
                     onClick={() => handlePhotoClick(p)}
-                    className={`break-inside-avoid relative overflow-hidden rounded-2xl border transition-all cursor-pointer group bg-white/[0.02] ${isCompared ? "border-amber-400 ring-2 ring-amber-400/20" : p.isSelected ? "border-emerald-500/40" : "border-white/10 hover:border-white/20"}`}
+                    className={`relative aspect-[4/3] overflow-hidden rounded-2xl border transition-all cursor-pointer group bg-white/[0.02] ${isCompared ? "border-amber-400 ring-2 ring-amber-400/20" : p.isSelected ? "border-emerald-500/40" : "border-white/10 hover:border-white/20"}`}
                   >
-                    <img
-                      // Grid shows the small thumb, not the full original, and loads lazily so
-                      // only tiles near the viewport are fetched/decoded. This is what keeps a
-                      // 10–15 GB album from freezing the client's laptop. The full-res original
-                      // (photoUrl) is loaded only when a photo is opened in the lightbox below.
+                    {/* Uniform grid tiles that load like Google Drive: a shimmer shows instantly,
+                        the small thumb (not the full original) lazy-loads only near the viewport,
+                        then fades in. The full-res original (photoUrl) is fetched only when a photo
+                        is opened in the lightbox below — that is what keeps a 10–15 GB album from
+                        freezing the client's laptop. */}
+                    <LazyImage
                       src={p.thumbUrl ?? p.photoUrl}
                       alt={p.fileName}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-auto object-cover max-h-[480px] group-hover:scale-[1.01] transition-transform duration-300"
+                      className="group-hover:scale-[1.02]"
                     />
 
                     {/* Checkbox overlay */}
