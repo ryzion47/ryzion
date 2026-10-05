@@ -1195,8 +1195,12 @@ export function ProjectDetailsPage() {
                         onClick={() => setActiveAlbum(album)}
                         className="group relative cursor-pointer overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.02] p-5 hover:border-white/20 hover:bg-white/[0.04]"
                       >
+                        {/* pointer-events-none is essential: this decorative glow is absolutely
+                            positioned over the top-right corner where the delete button sits, and
+                            being positioned it paints above the button — without this it swallowed
+                            the click, so pressing delete just opened the folder instead. */}
                         <div
-                          className={`absolute -top-16 -right-16 h-36 w-36 rounded-full bg-gradient-to-br ${album.cover_tint} opacity-15 blur-2xl group-hover:opacity-25`}
+                          className={`pointer-events-none absolute -top-16 -right-16 h-36 w-36 rounded-full bg-gradient-to-br ${album.cover_tint} opacity-15 blur-2xl group-hover:opacity-25`}
                         />
                         <div className="flex justify-between items-start">
                           <div>
