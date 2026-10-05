@@ -27,6 +27,7 @@ import {
   CreditCard,
   Edit2,
   PlusCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
   getProjectDetails,
@@ -52,6 +53,7 @@ import { createEvent, deleteEvent } from "@/lib/calendar.functions";
 import { zip as zipAsync } from "fflate";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
+import { LazyImage } from "@/components/ui/lazy-image";
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -139,6 +141,7 @@ export function ProjectDetailsPage() {
   const [uploading, setUploading] = useState(0);
   const [uploadQueue, setUploadQueue] = useState<UploadItem[]>([]);
   const [zipping, setZipping] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // State for sharing/PIN
@@ -236,6 +239,10 @@ export function ProjectDetailsPage() {
       return;
     }
     setAssetsLoading(true);
+    // Clear the previous folder's tiles so switching folders shows the skeleton grid for the new
+    // one instead of briefly flashing the old folder's photos.
+    setAssets([]);
+    setUrls({});
     try {
       const list = await listAssetsFn({ data: { albumId, limit: 100 } });
       setAssets(list);
@@ -250,6 +257,10 @@ export function ProjectDetailsPage() {
           data: {
             items: list.map((a: any) => ({ id: a.id, variant: "thumb" as const })),
             ttl: 900,
+            // Downscale grid tiles at the CDN too, so even assets whose thumb derivative isn't
+            // ready yet don't stream full-size originals into the grid. 400 must stay on the
+            // media proxy's ALLOWED_WIDTHS allowlist or the CDN ignores it and serves the original.
+            width: 400,
           },
         });
         setUrls(signed ?? {});
@@ -268,6 +279,43 @@ export function ProjectDetailsPage() {
       loadAssets(activeAlbum.id);
     }
   }, [activeAlbum]);
+
+  // Generate missing thumbnails on demand. Photos get a thumbnail job queued on upload, but the
+  // background drain can lag (its cron is infrequent), so a folder can show full-size originals
+  // until it catches up. This drains that queue in batches now, then reloads the grid so the
+  // freshly-made thumbnails show. Self-service version of the process-derivatives endpoint.
+  const handleRegenerateThumbnails = async () => {
+    if (regenerating) return;
+    setRegenerating(true);
+    const toastId = toast.loading("Generating thumbnails…");
+    try {
+      let totalReady = 0;
+      // Each pass renders up to a dozen derivatives server-side; loop until the queue is empty or
+      // the rate limiter asks us to back off. The cap is a safety stop, not an expected limit.
+      for (let i = 0; i < 100; i++) {
+        const res = await processDerivativesFn({ data: { limit: 12 } });
+        if (res.rateLimited) {
+          toast.message("Server is busy — try again in a minute to finish the rest.", {
+            id: toastId,
+          });
+          break;
+        }
+        totalReady += res.ready ?? 0;
+        if (!res.claimed) break; // queue drained
+        toast.loading(`Generating thumbnails… (${totalReady} done)`, { id: toastId });
+      }
+      toast.success(
+        totalReady ? `Thumbnails ready (${totalReady} generated).` : "Thumbnails are up to date.",
+        { id: toastId },
+      );
+      if (activeAlbum) await loadAssets(activeAlbum.id);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error("Couldn't finish generating thumbnails: " + msg, { id: toastId });
+    } finally {
+      setRegenerating(false);
+    }
+  };
 
   if (isLoading || !data || !notesData) {
     return (
@@ -1196,6 +1244,19 @@ export function ProjectDetailsPage() {
                   </button>
                   <div className="flex items-center gap-2">
                     <button
+                      onClick={handleRegenerateThumbnails}
+                      disabled={regenerating}
+                      title="Generate thumbnails so photos load faster"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
+                    >
+                      {regenerating ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      Regenerate thumbnails
+                    </button>
+                    <button
                       onClick={handleDownloadSelected}
                       disabled={zipping}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
@@ -1235,7 +1296,7 @@ export function ProjectDetailsPage() {
                   {uploading > 0 && <span>Uploading {uploading} files...</span>}
                 </div>
 
-                {assetsLoading ? (
+                {assetsLoading && assets.length === 0 ? (
                   <div className="flex h-[30vh] items-center justify-center text-white/50">
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
@@ -1251,17 +1312,7 @@ export function ProjectDetailsPage() {
                         key={asset.id}
                         className="group relative aspect-square overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
                       >
-                        {urls[asset.id] ? (
-                          <img
-                            src={urls[asset.id]}
-                            alt={asset.original_name}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-white/20">
-                            <ImageIcon className="h-6 w-6" />
-                          </div>
-                        )}
+                        <LazyImage src={urls[asset.id]} alt={asset.original_name} />
 
                         {/* The selection (star) belongs to the CLIENT — it is how they pick
                             their photos in the client portal. The studio VIEWS it to know what
