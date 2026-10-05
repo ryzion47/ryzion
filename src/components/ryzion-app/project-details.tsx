@@ -40,10 +40,12 @@ import {
   deleteAlbum,
   listGalleryAssets,
   signAssetUrl,
+  signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
+import { createEvent, deleteEvent } from "@/lib/calendar.functions";
 // fflate instead of jszip: jszip pulls in the setimmediate polyfill, whose
 // `new Function("" + cb)` forced 'unsafe-eval' into the site CSP. fflate is eval-free
 // (and smaller/faster), so the zip download no longer depends on that CSP relaxation.
@@ -106,6 +108,9 @@ export function ProjectDetailsPage() {
   const deleteAlbumFn = useServerFn(deleteAlbum);
   const listAssetsFn = useServerFn(listGalleryAssets);
   const signUrlFn = useServerFn(signAssetUrl);
+  const signUrlsFn = useServerFn(signAssetUrls);
+  const createEventFn = useServerFn(createEvent);
+  const deleteEventFn = useServerFn(deleteEvent);
   const deleteAssetFn = useServerFn(deleteAsset);
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
   const finalizeUploadFn = useServerFn(finalizeUpload);
@@ -234,17 +239,23 @@ export function ProjectDetailsPage() {
     try {
       const list = await listAssetsFn({ data: { albumId, limit: 100 } });
       setAssets(list);
-      const entries = await Promise.all(
-        list.map(async (a: any) => {
-          // The grid asks for the thumb, which is the whole point of the derivative
-          // pipeline: this request fires once per photo per page load, and a thumb is a
-          // fraction of the original. Falls back to the original automatically while a
-          // derivative is still queued, so this is safe before the worker has caught up.
-          const s = await signUrlFn({ data: { id: a.id, ttl: 900, variant: "thumb" } });
-          return [a.id, s.url ?? ""] as const;
-        }),
-      );
-      setUrls(Object.fromEntries(entries.filter(([, u]) => u)));
+      // One batched request for every thumb instead of one server-fn round-trip per photo.
+      // The old per-asset loop meant up to 100 HTTP calls (each re-running auth + its own DB
+      // query) that the grid awaited together, so it stayed blank until the slowest returned —
+      // that was the "Photos tab takes too long to load" report. signAssetUrls signs the whole
+      // page from a single `.in(...)` query. Still asks for the thumb variant, which falls back
+      // to the original automatically while a derivative is still queued.
+      if (list.length > 0) {
+        const { urls: signed } = await signUrlsFn({
+          data: {
+            items: list.map((a: any) => ({ id: a.id, variant: "thumb" as const })),
+            ttl: 900,
+          },
+        });
+        setUrls(signed ?? {});
+      } else {
+        setUrls({});
+      }
     } catch (err: any) {
       toast.error("Failed to load images: " + err.message);
     } finally {
@@ -495,7 +506,7 @@ export function ProjectDetailsPage() {
   const isAllocated = (memberId: string) => team.some((t: any) => t.id === memberId);
 
   // Add / Edit elements helper
-  const addScheduleEntry = (e: React.FormEvent) => {
+  const addScheduleEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!schedName.trim()) return;
 
@@ -522,6 +533,37 @@ export function ProjectDetailsPage() {
       timeFormatted = schedEndTime ? `${schedStartTime} - ${schedEndTime}` : schedStartTime;
     }
 
+    // Write-through to the calendar: a dated schedule entry also becomes a calendar_events row
+    // linked to this project, so it shows up on /app/calendar. (The schedule tab used to write
+    // only to the project's notes JSON, which the calendar never reads — the "schedule events
+    // don't appear in the calendar" report.) We keep the returned event id on the entry so the
+    // delete below can remove its calendar twin. Undated entries have no day to place and are
+    // skipped; a calendar failure (plan event limit, staff role) never blocks the schedule save.
+    let calendarEventId: string | null = null;
+    if (schedDate) {
+      const startsAt = schedStartTime
+        ? new Date(`${schedDate}T${schedStartTime}`)
+        : new Date(`${schedDate}T00:00`);
+      if (!isNaN(startsAt.getTime())) {
+        try {
+          const row = await createEventFn({
+            data: {
+              title: schedName.trim(),
+              event_type: "other",
+              starts_at: startsAt.toISOString(),
+              all_day: !schedStartTime,
+              description: schedDetails || null,
+              project_id: project.id,
+            },
+          });
+          calendarEventId = row.id;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          toast.error("Added to schedule, but couldn't sync to calendar: " + msg);
+        }
+      }
+    }
+
     const updated = {
       ...notesData,
       schedule: [
@@ -533,6 +575,7 @@ export function ProjectDetailsPage() {
           start_time: schedStartTime || null,
           end_time: schedEndTime || null,
           details: schedDetails,
+          calendar_event_id: calendarEventId,
         },
       ],
     };
@@ -821,7 +864,17 @@ export function ProjectDetailsPage() {
                     <p className="text-sm text-white/60 mt-3">{event.details}</p>
                   </div>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
+                      // Remove the calendar twin created on add, if any. Wrapped so a calendar
+                      // failure (e.g. staff role can't delete events) never blocks removing the
+                      // schedule entry itself.
+                      if (event.calendar_event_id) {
+                        try {
+                          await deleteEventFn({ data: { id: event.calendar_event_id } });
+                        } catch {
+                          /* calendar twin already gone or not permitted — ignore */
+                        }
+                      }
                       const updated = notesData.schedule.filter((_: any, i: number) => i !== idx);
                       saveNotesData({ ...notesData, schedule: updated });
                     }}
