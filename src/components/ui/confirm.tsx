@@ -22,6 +22,8 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
   AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 
@@ -85,14 +87,17 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             )}
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
-            <button
+            {/* Radix AlertDialogCancel/Action instead of bare <button>s: they live inside the
+                dialog's focus scope and are wired as the dialog's cancel/confirm controls, so the
+                click always lands and dismisses. Plain buttons could be left outside that scope
+                (the "Cancel can't be clicked" report). */}
+            <AlertDialogCancel
               onClick={() => settle(false)}
-              className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
+              className="mt-0 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
             >
               {opts?.cancelLabel ?? "Cancel"}
-            </button>
-            <button
-              autoFocus
+            </AlertDialogCancel>
+            <AlertDialogAction
               onClick={() => settle(true)}
               className={cn(
                 "rounded-xl px-4 py-2 text-xs font-semibold transition",
@@ -102,7 +107,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               )}
             >
               {opts?.confirmLabel ?? "Confirm"}
-            </button>
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
