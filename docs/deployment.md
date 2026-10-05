@@ -16,7 +16,7 @@ Full checklist in `docs/vercel.md`. Summary:
 3. Set env vars for Production and Preview (see `docs/environment.md`).
 4. Deploy.
 5. Add custom domain, point DNS via Cloudflare (orange cloud).
-6. Add DNS for Resend (SPF + DKIM) — see Resend dashboard.
+6. Add DNS for ZeptoMail (DKIM + bounce CNAME, DNS-only) — see Zoho CPaaS → Email → Domains.
 
 ## Pre-launch checklist
 
@@ -28,7 +28,7 @@ Full checklist in `docs/vercel.md`. Summary:
 - [ ] Sign-up / sign-in / password reset roundtrip works on production URL.
 - [ ] Upload a real photo end-to-end → row appears in `storage_assets`, event in `storage_audit_events`.
 - [ ] Razorpay live keys present; webhook secret set; webhook URL configured in Razorpay dashboard.
-- [ ] Resend sender verified; a real send lands in the inbox.
+- [ ] ZeptoMail domain verified, account approved; a real send (app + Supabase OTP) lands in the inbox.
 - [ ] Cloudflare zone active with orange cloud on app + cdn hosts.
 - [ ] Sentry DSN wired (optional but strongly recommended).
 - [ ] Backup: Supabase PITR enabled, B2 file versioning on.
