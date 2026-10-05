@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -62,7 +62,6 @@ import {
   getAlbumPhotos,
   togglePhotoSelection,
   submitAlbumSelection,
-  processDerivativesNow,
 } from "@/lib/storage.functions";
 import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 import { getClientTasks, CLIENT_TASK_COLUMNS, type ClientTask } from "@/lib/tasks.functions";
@@ -153,7 +152,6 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const unlockFn = useServerFn(unlockClientFeatures);
 
   const photosFn = useServerFn(getAlbumPhotos);
-  const processDerivativesFn = useServerFn(processDerivativesNow);
   const clientTasksFn = useServerFn(getClientTasks);
   const brandingFn = useServerFn(getStudioBranding);
   const togglePhotoSelectionFn = useServerFn(togglePhotoSelection);
@@ -192,29 +190,11 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
     enabled: !!sessionUser.current_organization_id,
   });
 
-  // Zero-manual-steps thumbnails: if the client's gallery contains photos that don't have a
-  // thumbnail yet, generate them in the background on open (the grid meanwhile shows CDN-downscaled
-  // originals), then refetch so it swaps in the real thumbnails. Same mechanism the studio Photos
-  // tab uses; runs at most once per load. Silent and best-effort — failures never block viewing.
-  const thumbGenStartedRef = useRef(false);
-  useEffect(() => {
-    const photos = albumData?.photos ?? [];
-    if (photos.length === 0 || thumbGenStartedRef.current) return;
-    const needsThumbs = photos.some((p) => p.hasThumb === false);
-    if (!needsThumbs) return;
-    thumbGenStartedRef.current = true;
-    (async () => {
-      try {
-        for (let i = 0; i < 100; i++) {
-          const res = await processDerivativesFn({ data: { limit: 12 } });
-          if (res.rateLimited || !res.claimed) break;
-        }
-        refetchPhotos();
-      } catch {
-        // Ignore: the grid still renders; this is only a background upgrade to real thumbnails.
-      }
-    })();
-  }, [albumData, processDerivativesFn, refetchPhotos]);
+  // Thumbnails are generated server-side (per-upload trigger + scheduled cron), not from the
+  // client's browser: draining the derivative queue renders images and takes ~110s, which blew past
+  // Cloudflare's 100s limit (524) and starved other requests. The grid shows CDN-downscaled
+  // originals immediately and LazyImage falls back to the original if a thumb 404s, so the gallery
+  // is never blank.
 
   const { data: clientTasks = [] } = useQuery({
     queryKey: ["client-tasks"],
@@ -943,6 +923,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                         freezing the client's laptop. */}
                     <LazyImage
                       src={p.thumbUrl ?? p.photoUrl}
+                      fallbackSrc={p.photoUrl}
                       alt={p.fileName}
                       className="group-hover:scale-[1.02]"
                     />
