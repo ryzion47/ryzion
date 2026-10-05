@@ -1573,6 +1573,11 @@ function UserChip() {
 function DashboardContent() {
   const { user } = useSessionUser();
   const { active: activeOrg } = useOrganizations();
+  // Use the SAME source as the Projects page (RLS-scoped listProjects serverFn) so the dashboard
+  // can't show a project the Projects page doesn't — the "Test 11 appears on the dashboard but
+  // Projects is empty" phantom came from the dashboard reading projects by activeOrg.id, which
+  // could diverge from the identity/RLS scope the Projects page uses.
+  const listProjectsFn = useServerFn(listProjects);
   // Plan-aware gating: only surface CTAs for modules this plan is entitled to,
   // so a trial dashboard never links to a "Feature Locked" paywall dead-end.
   const { availableModules } = useModuleRegistry();
@@ -1632,14 +1637,9 @@ function DashboardContent() {
         .select("id", { count: "exact", head: true })
         .eq("organization_id", activeOrg.id),
 
-      // 4. Projects count & rows
-      supabase
-        .from("projects")
-        .select(
-          "id, name, type, event_date, team_size, status, budget_inr, notes, created_at, updated_at",
-        )
-        .eq("organization_id", activeOrg.id)
-        .order("event_date", { ascending: true }),
+      // 4. Projects — via the same RLS-scoped serverFn the Projects page uses, so the two always
+      //    agree (returns rows directly, not a { data } envelope).
+      listProjectsFn(),
 
       // 5. Storage used bytes
       supabase.from("storage_assets").select("bytes").eq("organization_id", activeOrg.id),
@@ -1663,7 +1663,8 @@ function DashboardContent() {
 
         const evts = events.data ?? [];
         const invs = invoices.data ?? [];
-        const projs = projects.data ?? [];
+        // listProjectsFn returns the rows directly, not a { data } envelope.
+        const projs = projects ?? [];
         const strg = storage.data ?? [];
         const lds: any[] = leads.data ?? [];
         const stgs = stages.data ?? [];
