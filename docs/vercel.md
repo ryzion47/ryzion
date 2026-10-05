@@ -36,7 +36,7 @@ Required for production:
 | `SESSION_SECRET`                               | 32+ char random                 | app-issued            |
 | `STORAGE_PROVIDER`                             | `b2`                            |                       |
 | `BACKBLAZE_*`                                  | see `docs/backblaze-storage.md` | five variables        |
-| `RESEND_API_KEY`                               | Resend server API key           |                       |
+| `ZEPTOMAIL_API_KEY`                            | ZeptoMail agent API key         | per env (prod agent)  |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`      | Razorpay live keys              |                       |
 | `RAZORPAY_WEBHOOK_SECRET`                      | webhook signing secret          | HMAC verification     |
 | `OPENROUTER_API_KEY`                           | AI Gateway                      |                       |
