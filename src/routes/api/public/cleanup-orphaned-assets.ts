@@ -84,10 +84,33 @@ const cleanup = async ({ request }: { request: Request }) => {
     const freedBytesScan = batch.reduce((sum, a) => sum + Number(a.bytes || 0), 0);
 
     if (dryRun) {
+      // Breakdown so we can see WHERE the files are: how many gallery assets exist, how many carry
+      // an album_id vs none, and how many album-less ones point at a (possibly deleted) album via
+      // entity. This tells us whether leaked files are album_id-orphans (what we delete) or
+      // entity_id-linked / unfiled (which this scope deliberately skips).
+      const head = { count: "exact" as const, head: true };
+      const [totalGallery, withAlbumId, nullAlbumId, entityAlbumNoAlbumId] = await Promise.all([
+        supabaseAdmin.from("storage_assets").select("id", head).eq("module", "gallery"),
+        supabaseAdmin.from("storage_assets").select("id", head).not("album_id", "is", null),
+        supabaseAdmin.from("storage_assets").select("id", head).is("album_id", null),
+        supabaseAdmin
+          .from("storage_assets")
+          .select("id", head)
+          .is("album_id", null)
+          .not("entity_id", "is", null)
+          .eq("entity", "album"),
+      ]);
       return json({
         dryRun: true,
         wouldDelete: batch.length,
         freedBytes: freedBytesScan,
+        diagnostics: {
+          albums: albumIds.length,
+          totalGalleryAssets: totalGallery.count ?? null,
+          assetsWithAlbumId: withAlbumId.count ?? null,
+          assetsWithoutAlbumId: nullAlbumId.count ?? null,
+          albumLinkedViaEntityOnly: entityAlbumNoAlbumId.count ?? null,
+        },
         ms: Date.now() - started,
       });
     }
