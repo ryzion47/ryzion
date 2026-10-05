@@ -124,6 +124,11 @@ export function GoogleSignInButton({
           ux_mode: "popup",
           itp_support: true,
           use_fedcm_for_prompt: true,
+          // Chrome: use the browser's own FedCM dialog for the button instead of a popup
+          // window. The popup hands the token back via window.opener, and anything that
+          // severs that link (some extensions, popups opened as tabs) leaves it stuck on a
+          // blank accounts.google.com/gsi/transform page. Other browsers fall back to popup.
+          use_fedcm_for_button: true,
           cancel_on_tap_outside: true,
           callback: async (res: GsiCredentialResponse) => {
             const h = handlers.current;
