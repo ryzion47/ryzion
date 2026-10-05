@@ -251,8 +251,9 @@ export function ProjectDetailsPage() {
             items: list.map((a: any) => ({ id: a.id, variant: "thumb" as const })),
             ttl: 900,
             // Downscale grid tiles at the CDN too, so even assets whose thumb derivative isn't
-            // ready yet don't stream full-size originals into the grid.
-            width: 640,
+            // ready yet don't stream full-size originals into the grid. 400 must stay on the
+            // media proxy's ALLOWED_WIDTHS allowlist or the CDN ignores it and serves the original.
+            width: 400,
           },
         });
         setUrls(signed ?? {});

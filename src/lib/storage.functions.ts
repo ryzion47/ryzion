@@ -709,7 +709,9 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
         }
         try {
           const thumbPath = resolveVariantPath(asset.path, asset.derivatives, "thumb");
-          const signedThumb = await provider.signGet(thumbPath, 900, { width: 640 });
+          // 400 is the media proxy's gallery-grid tile width; it must be on the Worker's
+          // ALLOWED_WIDTHS allowlist or the CDN ignores it and serves the full original.
+          const signedThumb = await provider.signGet(thumbPath, 900, { width: 400 });
           thumbUrl = signedThumb.url;
         } catch {
           thumbUrl = photoUrl;
