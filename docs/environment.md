@@ -43,7 +43,6 @@ lives in git.
 | `OPENROUTER_API_KEY`            | OpenRouter | yes              | yes         | AI Gateway                                                   |
 | `ZEPTOMAIL_API_KEY`             | ZeptoMail  | yes              | yes         | transactional email; one Mail Agent key per env              |
 | `EMAIL_FROM`                    | app        | no               | no          | defaults to `Ryzion OS <noreply@ryzionos.com>`               |
-| `RESEND_API_KEY`                | Resend     | no               | yes         | fallback only when `ZEPTOMAIL_API_KEY` is unset; to remove   |
 | `RAZORPAY_KEY_ID`               | Razorpay   | yes              | yes         | live in prod, test in dev/staging                            |
 | `RAZORPAY_KEY_SECRET`           | Razorpay   | yes              | yes         | payments-guard blocks live in non-prod                       |
 | `RAZORPAY_WEBHOOK_SECRET`       | Razorpay   | yes              | yes         | HMAC verify webhooks                                         |

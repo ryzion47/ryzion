@@ -54,7 +54,7 @@ export const joinWaitlist = createServerFn({ method: "POST" })
         throw new Error(error.message);
       }
       // New signup → confirmation email, best-effort. Never fail the signup on email trouble: the
-      // address is already stored, and email is gated on ZEPTOMAIL_API_KEY (or the RESEND_API_KEY fallback) being configured.
+      // address is already stored, and email is gated on ZEPTOMAIL_API_KEY being configured.
       try {
         const { sendWaitlistConfirmation } = await import("./email.server");
         await sendWaitlistConfirmation(email);

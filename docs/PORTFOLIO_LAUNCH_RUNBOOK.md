@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-18 (updated 2026-08-24)
 **Audience:** you (the operator). The full go-live checklist — portfolio sites, the pre-launch
-coming-soon **waitlist**, transactional **email** (Resend), and **analytics**.
+coming-soon **waitlist**, transactional **email** (ZeptoMail), and **analytics**.
 
 The **code is already shipped** on `develop`/`testing`. Almost nothing here is a code change — it's
 DNS, TLS, environment config, prod DB migrations, and third-party dashboards. Do these in order.
@@ -188,8 +188,7 @@ for an env that needs real mail — sandbox can't be turned off.
 1. Agent → **SMTP/API** → copy the **API key** (`Zoho-enczapikey …`).
 2. On each Vercel env, set `ZEPTOMAIL_API_KEY` to that env's agent key. `EMAIL_FROM` is optional
    (defaults to `Ryzion OS <noreply@ryzionos.com>`).
-3. Redeploy. Missing key = signup still works, just no email. While `ZEPTOMAIL_API_KEY` is unset,
-   an existing `RESEND_API_KEY` is used as a fallback.
+3. Redeploy. Missing key = signup still works, just no email.
 
 **B2. Auth emails** (OTP, password reset — Supabase sends these, _not_ the app). In **each**
 Supabase project → **Authentication → SMTP Settings** → custom SMTP:

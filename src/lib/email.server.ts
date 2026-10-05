@@ -1,13 +1,10 @@
 import { getContactEmail, getRootDomain } from "./env";
 
 /**
- * Server-side transactional email over plain REST (no SDK). Two transports, picked by env:
+ * Server-side transactional email via ZeptoMail (Zoho CPaaS, paid from Zoho credits), over its
+ * REST API so we pull in no SDK.
  *
- *   - ZeptoMail (Zoho CPaaS) when ZEPTOMAIL_API_KEY is set — the primary, paid from Zoho credits.
- *   - Resend when only RESEND_API_KEY is set — kept as a fallback while the ZeptoMail keys roll
- *     out per environment; remove once every env sends via ZeptoMail.
- *
- * Everything here is best-effort: if neither key is set (local dev) or a send fails, we log and
+ * Everything here is best-effort: if ZEPTOMAIL_API_KEY is unset (local dev) or a send fails, we log and
  * return { ok:false } — we never throw, so a caller can fire a confirmation without risking the
  * primary action (a stored waitlist row, a created account).
  *
@@ -23,7 +20,6 @@ import { getContactEmail, getRootDomain } from "./env";
  */
 
 const ZEPTOMAIL_ENDPOINT = process.env.ZEPTOMAIL_API_URL || "https://cpaas.zoho.com/v1.1/email";
-const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
 type SendOpts = { to: string; subject: string; html: string; replyTo?: string };
 
@@ -49,12 +45,7 @@ export async function sendEmail(opts: SendOpts): Promise<{ ok: boolean }> {
   const zeptoKey = process.env.ZEPTOMAIL_API_KEY;
   if (zeptoKey) return sendViaZeptoMail(zeptoKey, from, replyTo, opts);
 
-  const resendKey = process.env.RESEND_API_KEY;
-  if (resendKey) return sendViaResend(resendKey, from, replyTo, opts);
-
-  console.warn(
-    `[email] no ZEPTOMAIL_API_KEY / RESEND_API_KEY — not sending "${opts.subject}" to ${opts.to}`,
-  );
+  console.warn(`[email] ZEPTOMAIL_API_KEY unset — not sending "${opts.subject}" to ${opts.to}`);
   return { ok: false };
 }
 
@@ -93,39 +84,6 @@ async function sendViaZeptoMail(
     return { ok: true };
   } catch (err) {
     console.error(`[email] ZeptoMail threw sending to ${opts.to}:`, err);
-    return { ok: false };
-  }
-}
-
-async function sendViaResend(
-  key: string,
-  from: string,
-  replyTo: string,
-  opts: SendOpts,
-): Promise<{ ok: boolean }> {
-  try {
-    const res = await fetch(RESEND_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: opts.to,
-        subject: opts.subject,
-        html: opts.html,
-        reply_to: replyTo,
-      }),
-    });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      console.error(`[email] Resend ${res.status} sending to ${opts.to}: ${detail.slice(0, 300)}`);
-      return { ok: false };
-    }
-    return { ok: true };
-  } catch (err) {
-    console.error(`[email] Resend threw sending to ${opts.to}:`, err);
     return { ok: false };
   }
 }
