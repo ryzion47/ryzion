@@ -135,6 +135,22 @@ function ClientProjectPortalPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lightboxIndex, filteredAssets.length]);
 
+  // Preload the neighbouring previews so left/right navigation is instant.
+  useEffect(() => {
+    if (lightboxIndex === null || filteredAssets.length === 0) return;
+    const neighbours = [
+      filteredAssets[(lightboxIndex + 1) % filteredAssets.length],
+      filteredAssets[(lightboxIndex - 1 + filteredAssets.length) % filteredAssets.length],
+    ];
+    for (const a of neighbours) {
+      const href = a?.previewUrl ?? a?.url;
+      if (href) {
+        const img = new Image();
+        img.src = href;
+      }
+    }
+  }, [lightboxIndex, filteredAssets]);
+
   if (!unlocked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-neutral-950 text-white p-4">
@@ -526,12 +542,13 @@ function ClientProjectPortalPage() {
           )}
 
           <div className="flex max-h-[90vh] max-w-[92vw] flex-col items-center gap-4">
-            {lightboxAsset.url ? (
-              <img
-                src={lightboxAsset.url}
+            {lightboxAsset.previewUrl || lightboxAsset.url ? (
+              <LightboxImage
+                // Remount per photo so the placeholder/loaded state resets cleanly.
+                key={lightboxAsset.id}
+                thumb={lightboxAsset.thumbUrl}
+                full={lightboxAsset.previewUrl ?? lightboxAsset.url}
                 alt={lightboxAsset.original_name}
-                onClick={(e) => e.stopPropagation()}
-                className="max-h-[80vh] max-w-[92vw] rounded-xl object-contain shadow-2xl"
               />
             ) : (
               <div
@@ -576,6 +593,39 @@ function ClientProjectPortalPage() {
             </button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Lightbox image with a progressive load: the already-cached thumbnail shows instantly (blurred)
+ * while the screen-sized preview loads, then the preview fades in sharp. Avoids staring at a blank
+ * while a large image downloads. Remount via `key` per photo to reset state.
+ */
+function LightboxImage({ thumb, full, alt }: { thumb?: string; full?: string; alt: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+      {thumb && (
+        <img
+          src={thumb}
+          alt=""
+          aria-hidden="true"
+          className={`max-h-[80vh] max-w-[92vw] rounded-xl object-contain shadow-2xl ${
+            loaded ? "invisible" : "blur-md"
+          }`}
+        />
+      )}
+      {full && (
+        <img
+          src={full}
+          alt={alt}
+          onLoad={() => setLoaded(true)}
+          className={`absolute inset-0 h-full w-full rounded-xl object-contain shadow-2xl transition-opacity duration-300 ${
+            loaded ? "opacity-100" : "opacity-0"
+          }`}
+        />
       )}
     </div>
   );
