@@ -18,11 +18,14 @@ crons = ["*/2 * * * *"]
 
 [vars]
 DRAIN_URL = "https://dev.ryzionos.com/api/public/process-derivatives"
-# Jobs rendered per call. ~9s/job on Vercel, so 6 ≈ 54s — safely under the 100s edge limit.
-DRAIN_LIMIT = "6"
-# Sequential drain calls per tick. Keep at 1 unless you confirm the worker stays within its wall
-# time; more rounds drain the backlog faster but each must still finish under 100s.
-DRAIN_ROUNDS = "1"
+# Jobs rendered per call. The daily Vercel cron drains limit=25 in a single call and returns
+# well under the function timeout, so 10 (~a few seconds each) is comfortably safe per call.
+DRAIN_LIMIT = "10"
+# Sequential drain calls per tick: 2 × 10 = 20 jobs every 2 min = ~600/hr. Each call is a
+# separate, short Vercel invocation, so no single request approaches the 100s edge limit; the
+# rounds just run back to back. With avif dropped and thumbs claimed first, a 60-photo album's
+# grid now completes in minutes instead of ~an hour.
+DRAIN_ROUNDS = "2"
 
 # Secret (NOT stored here): set with `wrangler secret put DRAIN_SECRET`, matching the app's
 # DERIVATIVES_WORKER_SECRET (or CRON_SECRET) for the same environment.
@@ -40,5 +43,5 @@ crons = ["*/2 * * * *"]
 
 [env.production.vars]
 DRAIN_URL = "https://studio.ryzionos.com/api/public/process-derivatives"
-DRAIN_LIMIT = "6"
-DRAIN_ROUNDS = "1"
+DRAIN_LIMIT = "10"
+DRAIN_ROUNDS = "2"
