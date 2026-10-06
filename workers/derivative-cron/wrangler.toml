@@ -1,0 +1,44 @@
+name = "ryzion-derivative-cron"
+main = "src/index.ts"
+compatibility_date = "2026-10-06"
+
+# Free background thumbnail pipeline.
+#
+# Cloudflare Cron Triggers are available on the FREE Workers plan, so this needs no paid add-on
+# (unlike Queues). On each tick it POSTs to the app's existing /api/public/process-derivatives
+# endpoint, which renders a small batch of derivatives with Sharp on Vercel — rendering stays on
+# Vercel (free compute, no per-image Cloudflare transformation cost). DRAIN_LIMIT is kept small so
+# each call finishes under Cloudflare's ~100s edge limit (bigger batches returned 524).
+#
+# Deploy (dev):  cd workers/derivative-cron && npx wrangler deploy
+#   then set the shared secret (same value as DERIVATIVES_WORKER_SECRET / CRON_SECRET on the app):
+#        npx wrangler secret put DRAIN_SECRET
+[triggers]
+crons = ["*/2 * * * *"]
+
+[vars]
+DRAIN_URL = "https://dev.ryzionos.com/api/public/process-derivatives"
+# Jobs rendered per call. ~9s/job on Vercel, so 6 ≈ 54s — safely under the 100s edge limit.
+DRAIN_LIMIT = "6"
+# Sequential drain calls per tick. Keep at 1 unless you confirm the worker stays within its wall
+# time; more rounds drain the backlog faster but each must still finish under 100s.
+DRAIN_ROUNDS = "1"
+
+# Secret (NOT stored here): set with `wrangler secret put DRAIN_SECRET`, matching the app's
+# DERIVATIVES_WORKER_SECRET (or CRON_SECRET) for the same environment.
+
+# ---------------------------------------------------------------------------
+# Production — a separate Worker pointed at the prod app. Deploy with:
+#   npx wrangler deploy --env production
+#   npx wrangler secret put DRAIN_SECRET --env production   (the PROD app secret)
+# ---------------------------------------------------------------------------
+[env.production]
+name = "ryzion-derivative-cron-prod"
+
+[env.production.triggers]
+crons = ["*/2 * * * *"]
+
+[env.production.vars]
+DRAIN_URL = "https://studio.ryzionos.com/api/public/process-derivatives"
+DRAIN_LIMIT = "6"
+DRAIN_ROUNDS = "1"
