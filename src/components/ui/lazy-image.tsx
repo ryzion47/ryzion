@@ -1,16 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
- * A gallery thumbnail that loads like Google Drive: a shimmer placeholder shows immediately,
- * the image lazy-loads only when it scrolls near the viewport, and it fades in once decoded.
+ * A gallery thumbnail that loads like Google Drive: it starts fetching ~a screen *before* it scrolls
+ * into view (via IntersectionObserver with a large rootMargin), so by the time you reach it the
+ * image is already there — no blank-then-pop while scrolling. A shimmer placeholder shows until the
+ * image is decoded, then it fades in; once loaded it stays loaded.
  *
- * The parent must be a `relative` box with a defined size (e.g. `aspect-square`) — the image and
- * the skeleton both fill it with `absolute inset-0`, so there is no layout shift as tiles load.
- *
- * Resilient by design: if the thumbnail fails to load (404, expired token, derivative not generated
- * yet) it falls back to `fallbackSrc` (the full original) once, and if that also fails it shows a
- * muted placeholder — it NEVER leaves an endless shimmer, which was why tiles went permanently
- * blank after a refresh when a thumb URL 404'd.
+ * The parent must be a `relative` box with a defined size (e.g. `aspect-square`). Resilient: if the
+ * thumbnail fails (404 / expired / not generated yet) it falls back to `fallbackSrc` (the full
+ * original), then to a muted placeholder — never an endless shimmer.
  */
 export function LazyImage({
   src,
@@ -25,21 +23,45 @@ export function LazyImage({
   /** Full-size original to try if the thumbnail fails to load. */
   fallbackSrc?: string;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [inRange, setInRange] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [currentSrc, setCurrentSrc] = useState<string | undefined>(src);
 
-  // A tile is reused across folders/pages as its src changes; reset so the shimmer shows again
-  // for the new image instead of flashing the previous one.
+  // A tile is reused across folders/pages as its src changes; reset so the shimmer shows for the new
+  // image instead of flashing the previous one.
   useEffect(() => {
     setLoaded(false);
     setFailed(false);
     setCurrentSrc(src);
   }, [src]);
 
+  // Start loading ~800px before the tile enters the viewport so scrolling never reveals a blank
+  // tile. Once it's in range we stop observing (and keep it loaded).
+  useEffect(() => {
+    if (inRange) return;
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setInRange(true); // SSR / very old browsers: just load.
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInRange(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "800px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [inRange]);
+
   const handleError = () => {
-    // Thumb failed — try the full original once, then give up to a placeholder rather than an
-    // endless shimmer.
+    // Thumb failed — try the full original once, then give up to a placeholder.
     if (fallbackSrc && currentSrc !== fallbackSrc) {
       setCurrentSrc(fallbackSrc);
       setLoaded(false);
@@ -49,7 +71,7 @@ export function LazyImage({
   };
 
   return (
-    <>
+    <div ref={ref} className="absolute inset-0">
       {!loaded && !failed && (
         <div className="absolute inset-0 animate-pulse bg-white/[0.06]" aria-hidden="true" />
       )}
@@ -70,11 +92,10 @@ export function LazyImage({
           </svg>
         </div>
       )}
-      {currentSrc && !failed && (
+      {inRange && currentSrc && !failed && (
         <img
           src={currentSrc}
           alt={alt}
-          loading="lazy"
           decoding="async"
           onLoad={() => setLoaded(true)}
           onError={handleError}
@@ -83,6 +104,6 @@ export function LazyImage({
           } ${className ?? ""}`}
         />
       )}
-    </>
+    </div>
   );
 }

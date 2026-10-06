@@ -422,6 +422,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       assets.map(async (a: any) => {
         let url: string | null = null;
         let thumbUrl: string | null = null;
+        let previewUrl: string | null = null;
         let hasThumb = false;
         try {
           const signed = await provider.signGet(a.path, 900);
@@ -441,7 +442,23 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
         } catch {
           thumbUrl = url;
         }
-        return { ...a, url, thumbUrl: thumbUrl ?? url, hasThumb };
+        try {
+          // Screen-sized preview for the lightbox. Prefer the PRE-GENERATED `webp` derivative
+          // (1800px, made by the pipeline) — it's served directly, so there's no slow cold CDN
+          // transform and no transformation cost. Only if it isn't ready yet do we fall back to a
+          // CDN-downscaled 1600px copy of the original. The full `url` is kept for downloads.
+          const webpPath = resolveVariantPath(a.path, a.derivatives, "webp");
+          const hasWebp = webpPath !== a.path;
+          const signedPreview = await provider.signGet(
+            webpPath,
+            900,
+            hasWebp ? undefined : { width: 1600 },
+          );
+          previewUrl = signedPreview.url;
+        } catch {
+          previewUrl = url;
+        }
+        return { ...a, url, thumbUrl: thumbUrl ?? url, previewUrl: previewUrl ?? url, hasThumb };
       }),
     );
 
