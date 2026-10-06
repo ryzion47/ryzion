@@ -422,6 +422,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       assets.map(async (a: any) => {
         let url: string | null = null;
         let thumbUrl: string | null = null;
+        let previewUrl: string | null = null;
         let hasThumb = false;
         try {
           const signed = await provider.signGet(a.path, 900);
@@ -441,7 +442,17 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
         } catch {
           thumbUrl = url;
         }
-        return { ...a, url, thumbUrl: thumbUrl ?? url, hasThumb };
+        try {
+          // Screen-sized preview for the lightbox: a CDN-downscaled ~1600px copy of the original
+          // (1600 is on the media proxy's allowlist). Opening a photo used to download the full
+          // multi-MB original; this is a fraction of the size and looks identical on screen. The
+          // full `url` is kept for downloads.
+          const signedPreview = await provider.signGet(a.path, 900, { width: 1600 });
+          previewUrl = signedPreview.url;
+        } catch {
+          previewUrl = url;
+        }
+        return { ...a, url, thumbUrl: thumbUrl ?? url, previewUrl: previewUrl ?? url, hasThumb };
       }),
     );
 
