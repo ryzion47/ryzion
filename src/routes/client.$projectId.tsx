@@ -135,6 +135,22 @@ function ClientProjectPortalPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lightboxIndex, filteredAssets.length]);
 
+  // Preload the neighbouring previews so left/right navigation is instant.
+  useEffect(() => {
+    if (lightboxIndex === null || filteredAssets.length === 0) return;
+    const neighbours = [
+      filteredAssets[(lightboxIndex + 1) % filteredAssets.length],
+      filteredAssets[(lightboxIndex - 1 + filteredAssets.length) % filteredAssets.length],
+    ];
+    for (const a of neighbours) {
+      const href = a?.previewUrl ?? a?.url;
+      if (href) {
+        const img = new Image();
+        img.src = href;
+      }
+    }
+  }, [lightboxIndex, filteredAssets]);
+
   if (!unlocked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-neutral-950 text-white p-4">

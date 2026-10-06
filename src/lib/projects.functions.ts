@@ -443,11 +443,17 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
           thumbUrl = url;
         }
         try {
-          // Screen-sized preview for the lightbox: a CDN-downscaled ~1600px copy of the original
-          // (1600 is on the media proxy's allowlist). Opening a photo used to download the full
-          // multi-MB original; this is a fraction of the size and looks identical on screen. The
-          // full `url` is kept for downloads.
-          const signedPreview = await provider.signGet(a.path, 900, { width: 1600 });
+          // Screen-sized preview for the lightbox. Prefer the PRE-GENERATED `webp` derivative
+          // (1800px, made by the pipeline) — it's served directly, so there's no slow cold CDN
+          // transform and no transformation cost. Only if it isn't ready yet do we fall back to a
+          // CDN-downscaled 1600px copy of the original. The full `url` is kept for downloads.
+          const webpPath = resolveVariantPath(a.path, a.derivatives, "webp");
+          const hasWebp = webpPath !== a.path;
+          const signedPreview = await provider.signGet(
+            webpPath,
+            900,
+            hasWebp ? undefined : { width: 1600 },
+          );
           previewUrl = signedPreview.url;
         } catch {
           previewUrl = url;
