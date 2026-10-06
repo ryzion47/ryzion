@@ -281,19 +281,34 @@ export function ProjectDetailsPage() {
     }
   };
 
+  // Re-list and re-sign WITHOUT clearing the grid first — used while an upload is in progress so
+  // new photos appear in place (Google-Drive style) instead of the grid flashing to empty on each
+  // incremental refresh.
+  const refreshAssetsQuiet = async (albumId: string) => {
+    try {
+      const list = await listAssetsFn({ data: { albumId, limit: 100 } });
+      if (activeAlbumIdRef.current !== albumId) return;
+      setAssets(list);
+      await signThumbUrls(albumId, list);
+    } catch {
+      // Keep showing whatever is already on screen.
+    }
+  };
+
   useEffect(() => {
     if (activeAlbum) {
       loadAssets(activeAlbum.id);
     }
   }, [activeAlbum]);
 
-  // Refresh the open album's grid when its uploads finish. Uploads run in the app-wide context
-  // (which fires this event), so the page may have been navigated away and back since they began.
+  // Refresh the open album's grid as its uploads land. Uploads run in the app-wide context (which
+  // fires this event every few files), so photos appear progressively; the page may also have been
+  // navigated away and back since the upload began.
   useEffect(() => {
     const onUploaded = (e: Event) => {
       const albumId = (e as CustomEvent<{ albumId: string }>).detail?.albumId;
       if (albumId && activeAlbumIdRef.current === albumId) {
-        loadAssets(albumId);
+        void refreshAssetsQuiet(albumId);
         refetch();
       }
     };
