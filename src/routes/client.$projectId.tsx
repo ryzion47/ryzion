@@ -1,8 +1,12 @@
 import { createFileRoute, useParams } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getClientProjectDetails, toggleClientPhotoStar } from "@/lib/projects.functions";
+import {
+  getClientProjectDetails,
+  getClientAlbumPhotos,
+  toggleClientPhotoStar,
+} from "@/lib/projects.functions";
 import { computePaymentBreakdown } from "@/lib/gst";
 import {
   Heart,
@@ -25,6 +29,17 @@ export const Route = createFileRoute("/client/$projectId")({
   head: () => ({ meta: [{ title: "Client Portal · Ryzion OS" }] }),
   component: ClientProjectPortalPage,
 });
+
+/** How many photos we sign + reveal per scroll step (Pixieset fetches 8; 24 fits our 5-col grid). */
+const PAGE_SIZE = 24;
+
+/** Signed URLs for one photo, fetched a page at a time as the viewer scrolls. */
+type SignedPhoto = {
+  url: string | null;
+  thumbUrl: string | null;
+  previewUrl: string | null;
+  hasThumb: boolean;
+};
 
 function parseProjectNotes(notesStr: string | null) {
   try {
@@ -53,7 +68,39 @@ function ClientProjectPortalPage() {
   >("photos");
 
   const getDetails = useServerFn(getClientProjectDetails);
+  const getAlbumPhotos = useServerFn(getClientAlbumPhotos);
   const toggleStarFn = useServerFn(toggleClientPhotoStar);
+
+  // Signed URLs arrive a page at a time, keyed by asset id. The initial load (getClientProjectDetails)
+  // returns only lightweight metadata, so a thousand-photo album paints instantly; we sign + reveal
+  // PAGE_SIZE photos at a time as the viewer scrolls, the way Pixieset streams its grid.
+  const [signed, setSigned] = useState<Record<string, SignedPhoto>>({});
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const requestedPages = useRef<Set<string>>(new Set());
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const loadAlbumPage = useCallback(
+    async (albumId: string, page: number) => {
+      if (page < 0) return;
+      const key = `${albumId}:${page}`;
+      if (requestedPages.current.has(key)) return;
+      requestedPages.current.add(key);
+      try {
+        const res = await getAlbumPhotos({
+          data: { projectId, pin, albumId, offset: page * PAGE_SIZE, limit: PAGE_SIZE },
+        });
+        setSigned((prev) => {
+          const next = { ...prev };
+          for (const p of res.photos) next[p.id] = p;
+          return next;
+        });
+      } catch {
+        // Let the next scroll retry this page rather than leaving a permanent gap.
+        requestedPages.current.delete(key);
+      }
+    },
+    [getAlbumPhotos, projectId, pin],
+  );
 
   const unlockMutation = useMutation({
     mutationFn: async () => {
@@ -114,7 +161,53 @@ function ClientProjectPortalPage() {
     : null;
 
   const filteredAssets = assets.filter((a) => a.album_id === activeAlbum?.id);
-  const lightboxAsset = lightboxIndex === null ? null : (filteredAssets[lightboxIndex] ?? null);
+  const lightboxMeta = lightboxIndex === null ? null : (filteredAssets[lightboxIndex] ?? null);
+  // Metadata (name, star, order) is already loaded; the signed URLs are merged in from whichever
+  // page has been fetched. A photo whose page hasn't loaded yet shows the lightbox's own spinner.
+  const lightboxAsset = lightboxMeta
+    ? { ...lightboxMeta, ...(signed[lightboxMeta.id] ?? {}) }
+    : null;
+
+  // Opening an album: clear the previous album's signed URLs, reset the scroll window, and fetch
+  // the first page so the top of the grid fills immediately.
+  useEffect(() => {
+    if (!activeAlbum) return;
+    setSigned({});
+    requestedPages.current = new Set();
+    setVisibleCount(PAGE_SIZE);
+    loadAlbumPage(activeAlbum.id, 0);
+  }, [activeAlbum, loadAlbumPage]);
+
+  // Infinite scroll: when the sentinel nears the viewport, reveal and sign the next page.
+  useEffect(() => {
+    if (!activeAlbum) return;
+    const el = loadMoreRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        setVisibleCount((c) => {
+          if (c >= filteredAssets.length) return c;
+          const next = Math.min(c + PAGE_SIZE, filteredAssets.length);
+          loadAlbumPage(activeAlbum.id, Math.floor((next - 1) / PAGE_SIZE));
+          return next;
+        });
+      },
+      { rootMargin: "600px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [activeAlbum, filteredAssets.length, loadAlbumPage]);
+
+  // Make sure the open photo's page (and its neighbours, for ←/→) are signed even if the viewer
+  // jumped straight into the lightbox before scrolling that far.
+  useEffect(() => {
+    if (lightboxIndex === null || !activeAlbum) return;
+    const page = Math.floor(lightboxIndex / PAGE_SIZE);
+    loadAlbumPage(activeAlbum.id, page);
+    loadAlbumPage(activeAlbum.id, page + 1);
+    loadAlbumPage(activeAlbum.id, page - 1);
+  }, [lightboxIndex, activeAlbum, loadAlbumPage]);
   const showNext = () =>
     setLightboxIndex((i) => (i === null ? i : (i + 1) % filteredAssets.length));
   const showPrev = () =>
@@ -143,13 +236,15 @@ function ClientProjectPortalPage() {
       filteredAssets[(lightboxIndex - 1 + filteredAssets.length) % filteredAssets.length],
     ];
     for (const a of neighbours) {
-      const href = a?.previewUrl ?? a?.url;
+      // Preload only the generated preview — never the full original, which for a camera RAW can be
+      // 100 MB and would be fetched silently just by hovering near it in the lightbox.
+      const href = a ? signed[a.id]?.previewUrl : null;
       if (href) {
         const img = new Image();
         img.src = href;
       }
     }
-  }, [lightboxIndex, filteredAssets]);
+  }, [lightboxIndex, filteredAssets, signed]);
 
   if (!unlocked) {
     return (
@@ -335,45 +430,70 @@ function ClientProjectPortalPage() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                      {filteredAssets.map((asset, idx) => (
-                        <div
-                          key={asset.id}
-                          className="group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
-                          onClick={() => setLightboxIndex(idx)}
-                        >
-                          {/* Grid shows the small thumb and loads lazily (shimmer → fade-in); the
-                              full original (asset.url) loads only in the lightbox on click. This is
-                              what keeps a large album from loading full-size originals into every
-                              tile and stalling the client's browser. */}
-                          <LazyImage
-                            src={asset.thumbUrl ?? asset.url}
-                            fallbackSrc={asset.url}
-                            alt={asset.original_name}
-                            className="group-hover:scale-[1.03]"
-                          />
-
-                          {/* Select toggle — always visible (previously a hover overlay sat
-                              under a separate badge at the same corner, so clicking to DESELECT
-                              hit the badge and did nothing). One button now, stops propagation
-                              so tapping the star selects without opening the lightbox. */}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleStarToggle(asset);
-                            }}
-                            title={asset.starred ? "Deselect this photo" : "Select for your album"}
-                            className={`absolute top-3 left-3 rounded-lg p-1.5 shadow-md transition ${
-                              asset.starred
-                                ? "bg-amber-400/20 text-amber-400"
-                                : "bg-neutral-900/80 text-white hover:bg-neutral-800"
-                            }`}
+                      {filteredAssets.slice(0, visibleCount).map((asset, idx) => {
+                        // Three tile states: a thumbnail is signed and ready; the photo's page is
+                        // still being fetched (shimmer); or a derivative genuinely doesn't exist yet
+                        // — a big file or camera RAW the pipeline hasn't processed — which shows
+                        // "Processing". We never load the full original into the grid.
+                        const s = signed[asset.id];
+                        return (
+                          <div
+                            key={asset.id}
+                            className="group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
+                            onClick={() => setLightboxIndex(idx)}
                           >
-                            <Star
-                              className={`h-4 w-4 ${asset.starred ? "fill-amber-400 text-amber-400" : ""}`}
-                            />
-                          </button>
-                        </div>
-                      ))}
+                            {s?.thumbUrl ? (
+                              <LazyImage
+                                src={s.thumbUrl}
+                                alt={asset.original_name ?? ""}
+                                className="group-hover:scale-[1.03]"
+                              />
+                            ) : !s ? (
+                              <div className="absolute inset-0 animate-pulse bg-white/[0.06]" />
+                            ) : (
+                              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/[0.03] text-white/30">
+                                <Loader2 className="h-5 w-5 animate-spin" />
+                                <span className="text-[10px] font-medium tracking-wide uppercase">
+                                  Processing
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Select toggle — always visible (previously a hover overlay sat
+                                under a separate badge at the same corner, so clicking to DESELECT
+                                hit the badge and did nothing). One button now, stops propagation
+                                so tapping the star selects without opening the lightbox. */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStarToggle(asset);
+                              }}
+                              title={
+                                asset.starred ? "Deselect this photo" : "Select for your album"
+                              }
+                              className={`absolute top-3 left-3 rounded-lg p-1.5 shadow-md transition ${
+                                asset.starred
+                                  ? "bg-amber-400/20 text-amber-400"
+                                  : "bg-neutral-900/80 text-white hover:bg-neutral-800"
+                              }`}
+                            >
+                              <Star
+                                className={`h-4 w-4 ${asset.starred ? "fill-amber-400 text-amber-400" : ""}`}
+                              />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Sentinel: as it nears the viewport the next page is signed and revealed. */}
+                  {visibleCount < filteredAssets.length && (
+                    <div
+                      ref={loadMoreRef}
+                      className="flex items-center justify-center py-10 text-white/30"
+                    >
+                      <Loader2 className="h-5 w-5 animate-spin" />
                     </div>
                   )}
                 </div>
@@ -542,20 +662,33 @@ function ClientProjectPortalPage() {
           )}
 
           <div className="flex max-h-[90vh] max-w-[92vw] flex-col items-center gap-4">
-            {lightboxAsset.previewUrl || lightboxAsset.url ? (
+            {lightboxAsset.previewUrl ? (
               <LightboxImage
                 // Remount per photo so the placeholder/loaded state resets cleanly.
                 key={lightboxAsset.id}
-                thumb={lightboxAsset.thumbUrl}
-                full={lightboxAsset.previewUrl ?? lightboxAsset.url}
+                thumb={lightboxAsset.thumbUrl ?? undefined}
+                full={lightboxAsset.previewUrl}
                 alt={lightboxAsset.original_name}
               />
             ) : (
+              // No web preview yet (camera RAW or a very large file still being processed). We do
+              // NOT load the original into an <img> — a 100 MB RAW can't be displayed by the browser
+              // and would just freeze it. Offer the original as a download instead.
               <div
-                className="flex h-64 w-64 items-center justify-center rounded-xl bg-white/5 text-white/30"
+                className="flex h-64 w-80 max-w-[90vw] flex-col items-center justify-center gap-3 rounded-xl bg-white/5 px-6 text-center text-white/50"
                 onClick={(e) => e.stopPropagation()}
               >
-                <ImageIcon className="h-10 w-10" />
+                <Loader2 className="h-7 w-7 animate-spin text-white/40" />
+                <p className="text-sm">A web preview for this photo is still being generated.</p>
+                {lightboxAsset.url && (
+                  <a
+                    href={lightboxAsset.url}
+                    download={lightboxAsset.original_name}
+                    className="rounded-lg bg-white/10 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                  >
+                    Download original
+                  </a>
+                )}
               </div>
             )}
             <div

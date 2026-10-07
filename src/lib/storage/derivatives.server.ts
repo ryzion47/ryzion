@@ -100,7 +100,11 @@ export async function renderDerivative(
   const sharp = (await import("sharp")).default;
 
   const output = await encode(
-    sharp(input, { failOn: "none" })
+    // `unlimited: true` lifts libvips/libheif's input safety limits. iPhone HEICs routinely trip
+    // libheif's "Security limit exceeded" guard (many items/tiles) and would otherwise fail to
+    // decode, leaving every iPhone photo without a thumbnail. `failOn: "none"` keeps a slightly
+    // corrupt JPEG from aborting the whole render.
+    sharp(input, { failOn: "none", unlimited: true })
       // `withoutEnlargement` keeps a 300px source from being blown up to 1800px and
       // becoming larger than the original it was supposed to shrink.
       .rotate() // honour EXIF orientation before resizing, or portraits come out sideways
