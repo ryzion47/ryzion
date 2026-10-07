@@ -124,3 +124,36 @@ export function resolveVariantPath(
   if (typeof entry === "string") return entry || originalPath;
   return entry?.path || originalPath;
 }
+
+/**
+ * Largest ORIGINAL a gallery grid may pull straight from the bucket (through an on-the-fly CDN
+ * resize) when no thumbnail derivative exists yet. Above this, surfaces show a "Processing…" tile
+ * instead of downloading the original — a 100 MB camera RAW rendered into an <img> freezes the tab.
+ * Ordinary camera JPEGs are a few MB, well under this, so they keep their fast on-the-fly path.
+ */
+export const MAX_INLINE_ORIGINAL_BYTES = 12 * 1024 * 1024;
+
+/**
+ * Whether it is safe to show an asset's ORIGINAL in a grid tile via an on-the-fly CDN resize.
+ * True only when the format is one Cloudflare Image Resizing can actually decode (JPEG/PNG/WebP/
+ * GIF/AVIF — NOT camera RAW or TIFF, which the proxy would just serve back untouched) AND the file
+ * is small enough not to stall the browser. When false, the caller should omit the URL so the tile
+ * shows a placeholder until a real thumbnail derivative is generated.
+ */
+export function canInlineOriginal(mime?: string | null, bytes?: number | null): boolean {
+  const b = Number(bytes ?? 0);
+  return canCdnResize(mime) && b > 0 && b <= MAX_INLINE_ORIGINAL_BYTES;
+}
+
+/**
+ * Whether Cloudflare Image Resizing can downscale this format at all (JPEG/PNG/WebP/GIF/AVIF — NOT
+ * camera RAW/TIFF/HEIC, which the proxy would serve back untouched). Unlike {@link canInlineOriginal}
+ * this does NOT cap on byte size: a `width=`-resized URL only ever hands the browser the small
+ * downscaled image (the CDN fetches the big original once, server-side, and caches it), so a 20–40 MB
+ * wedding JPEG is fine to resize even though it's too big to hand to an <img> whole. The studio grid
+ * resizes originals this way with no size cap; the client portal must match it, or large JPEGs that
+ * have no derivative yet show as blank "Processing" tiles only in the client portal.
+ */
+export function canCdnResize(mime?: string | null): boolean {
+  return /^image\/(jpeg|jpg|png|webp|gif|avif)$/.test((mime ?? "").toLowerCase());
+}
