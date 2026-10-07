@@ -356,23 +356,15 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
  * client-portal surface has exactly one gate.
  */
 async function assertClientPin(supabaseAdmin: any, projectId: string, pin: string | undefined) {
-  const { enforce } = await import("./rate-limit.server");
-  const hit = await enforce("public_form", `client-pin:${projectId}`);
-  if (!hit.allowed) {
-    throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
-  }
-
   const { data: proj, error } = await supabaseAdmin
     .from("projects")
     .select("*")
     .eq("id", projectId)
     .maybeSingle();
 
-  if (error || !proj) throw new Error("Project not found");
-
   let expectedPin: string | null = null;
   try {
-    if (proj.notes) {
+    if (proj?.notes) {
       const parsed = JSON.parse(proj.notes);
       if (parsed && typeof parsed === "object" && parsed.client_pin) {
         expectedPin = String(parsed.client_pin);
@@ -382,12 +374,21 @@ async function assertClientPin(supabaseAdmin: any, projectId: string, pin: strin
     /* notes is not JSON — treated as no PIN configured */
   }
 
-  if (!expectedPin) throw new Error("PIN_NOT_SET");
-  // Constant-time: a plain `pin !== expectedPin` short-circuits on the first wrong digit,
-  // leaking through timing how many leading digits matched.
-  if (!pin || !pinsEqual(pin, expectedPin)) throw new Error("INVALID_PIN");
+  // Constant-time compare so a wrong PIN doesn't leak, through timing, how many leading digits matched.
+  const ok = !!proj && !!expectedPin && !!pin && pinsEqual(pin, expectedPin);
+  if (ok) return proj;
 
-  return proj;
+  // Only FAILED/missing attempts consume the brute-force budget. The client portal is paginated —
+  // a valid viewer makes many authenticated reads (one per scrolled page, plus lightbox prefetch) —
+  // and those must never be throttled. Rate-limiting every read (not just guesses) made a large
+  // gallery go blank after ~20 fetches because the signed-URL pages started being rejected.
+  const { enforce } = await import("./rate-limit.server");
+  const hit = await enforce("public_form", `client-pin:${projectId}`);
+  if (!hit.allowed) throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
+
+  if (error || !proj) throw new Error("Project not found");
+  if (!expectedPin) throw new Error("PIN_NOT_SET");
+  throw new Error("INVALID_PIN");
 }
 
 /** Lightweight photo metadata for the grid — no signed URLs (those come per page, on scroll). */
