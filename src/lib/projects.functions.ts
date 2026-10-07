@@ -466,7 +466,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
  * the whole album is never signed at once. Shared by nothing else; kept beside the page fn below.
  */
 async function signClientPhotos(rows: SignableAsset[]) {
-  const { resolveVariantPath, canInlineOriginal } = await import("../storage/provider");
+  const { resolveVariantPath, canCdnResize } = await import("../storage/provider");
   const { getStorageProvider } = await import("../storage/storage.service");
   const provider = await getStorageProvider();
 
@@ -481,10 +481,13 @@ async function signClientPhotos(rows: SignableAsset[]) {
       } catch {
         /* ignore — tile renders its placeholder */
       }
-      // Whether the original may be pulled on the fly (CDN downscale) when no derivative exists yet.
-      // Camera RAW and 100 MB files fail this, so their tiles stay a "Processing…" placeholder until
-      // the pipeline extracts a real preview — never the raw original in an <img>, which freezes the tab.
-      const inlineable = canInlineOriginal(a.mime, a.bytes);
+      // Whether the original may be pulled on the fly via a CDN downscale when no derivative exists
+      // yet. Gated on FORMAT only (not byte size) to match the studio grid: a `width=`-resized URL
+      // only ever hands the browser the small image, so a 20–40 MB wedding JPEG resizes fine. Camera
+      // RAW/TIFF/HEIC aren't CDN-resizable, so they stay a "Processing…" placeholder — never the raw
+      // original in an <img>. A 12 MB cap here is what made large JPEGs blank in the client portal
+      // while the studio showed them.
+      const inlineable = canCdnResize(a.mime);
       try {
         const thumbPath = resolveVariantPath(a.path, a.derivatives, "thumb");
         hasThumb = thumbPath !== a.path;
