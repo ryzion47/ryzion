@@ -390,6 +390,27 @@ async function assertClientPin(supabaseAdmin: any, projectId: string, pin: strin
   return proj;
 }
 
+/** Lightweight photo metadata for the grid — no signed URLs (those come per page, on scroll). */
+type ClientPhotoMeta = {
+  id: string;
+  album_id: string | null;
+  starred: boolean | null;
+  original_name: string | null;
+  mime: string | null;
+  width: number | null;
+  height: number | null;
+  created_at: string | null;
+};
+
+/** The columns signClientPhotos needs to produce a photo's thumb/preview/original URLs. */
+type SignableAsset = {
+  id: string;
+  path: string;
+  mime: string | null;
+  bytes: number | null;
+  derivatives: unknown;
+};
+
 export const getClientProjectDetails = createServerFn({ method: "POST" })
   .validator((i: { projectId: string; pin?: string }) =>
     z.object({ projectId: z.string().uuid(), pin: z.string().optional() }).parse(i),
@@ -399,68 +420,28 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
 
     const proj = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
 
-    const [albumsRes, assetsRes] = await Promise.all([
-      supabaseAdmin.from("gallery_albums").select("*").eq("project_id", data.projectId),
-      supabaseAdmin.from("storage_assets").select("*").eq("owner_id", proj.owner_id),
-    ]);
-
+    // Albums first, then only THIS project's photos, scoped by album — not the studio's whole
+    // library. We return lightweight metadata (no signed URLs): a big wedding has thousands of
+    // photos and signing every URL up front is exactly what made the gallery load slowly and only
+    // half-fill. The grid fetches signed URLs a page at a time, on scroll, via getClientAlbumPhotos
+    // (Pixieset-style). Ordering here MUST match that endpoint so page indices line up.
+    const albumsRes = await supabaseAdmin
+      .from("gallery_albums")
+      .select("*")
+      .eq("project_id", data.projectId);
     const albums = albumsRes.data ?? [];
-    const allAssets = assetsRes.data ?? [];
-    const albumIds = new Set(albums.map((a) => a.id));
-    const assets = allAssets.filter((a) => a.album_id && albumIds.has(a.album_id));
+    const albumIds = albums.map((a) => a.id);
 
-    const { resolveVariantPath } = await import("../storage/provider");
-    const { getStorageProvider } = await import("../storage/storage.service");
-    const provider = await getStorageProvider();
-
-    // Two URLs per photo: a small THUMB for the gallery grid and the full ORIGINAL (`url`) for the
-    // lightbox. The client gallery used to render the full original in every tile, so opening a
-    // large album downloaded gigabytes at once and the page loaded only halfway. The thumb variant
-    // is ~480px WebP; when a photo has no derivative yet we fall back to the original but ask the
-    // CDN to downscale it (width 400, on the media proxy's allowlist) so tiles stay light either way.
-    const signedAssets = await Promise.all(
-      assets.map(async (a: any) => {
-        let url: string | null = null;
-        let thumbUrl: string | null = null;
-        let previewUrl: string | null = null;
-        let hasThumb = false;
-        try {
-          const signed = await provider.signGet(a.path, 900);
-          url = signed.url;
-        } catch {
-          /* ignore — tile renders its placeholder */
-        }
-        try {
-          const thumbPath = resolveVariantPath(a.path, a.derivatives, "thumb");
-          hasThumb = thumbPath !== a.path;
-          const signedThumb = await provider.signGet(
-            thumbPath,
-            900,
-            hasThumb ? undefined : { width: 400 },
-          );
-          thumbUrl = signedThumb.url;
-        } catch {
-          thumbUrl = url;
-        }
-        try {
-          // Screen-sized preview for the lightbox. Prefer the PRE-GENERATED `webp` derivative
-          // (1800px, made by the pipeline) — it's served directly, so there's no slow cold CDN
-          // transform and no transformation cost. Only if it isn't ready yet do we fall back to a
-          // CDN-downscaled 1600px copy of the original. The full `url` is kept for downloads.
-          const webpPath = resolveVariantPath(a.path, a.derivatives, "webp");
-          const hasWebp = webpPath !== a.path;
-          const signedPreview = await provider.signGet(
-            webpPath,
-            900,
-            hasWebp ? undefined : { width: 1600 },
-          );
-          previewUrl = signedPreview.url;
-        } catch {
-          previewUrl = url;
-        }
-        return { ...a, url, thumbUrl: thumbUrl ?? url, previewUrl: previewUrl ?? url, hasThumb };
-      }),
-    );
+    let assets: ClientPhotoMeta[] = [];
+    if (albumIds.length > 0) {
+      const assetsRes = await supabaseAdmin
+        .from("storage_assets")
+        .select("id,album_id,starred,original_name,mime,width,height,created_at")
+        .in("album_id", albumIds)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+      assets = (assetsRes.data ?? []) as ClientPhotoMeta[];
+    }
 
     // Whose studio this is. The client reached this page through the studio's own link and
     // PIN, so the studio's name and logo are exactly what they should see at the top —
@@ -472,9 +453,109 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
     return {
       project: proj,
       albums,
-      assets: signedAssets,
+      assets,
       studio,
     };
+  });
+
+/**
+ * Sign a page of gallery photos for the client portal. Each photo gets a small THUMB (grid), a
+ * screen-sized PREVIEW (lightbox) and the full ORIGINAL `url` (download only). Signing only the
+ * photos actually scrolled into view is what keeps a thousand-photo wedding loading instantly —
+ * the whole album is never signed at once. Shared by nothing else; kept beside the page fn below.
+ */
+async function signClientPhotos(rows: SignableAsset[]) {
+  const { resolveVariantPath, canInlineOriginal } = await import("../storage/provider");
+  const { getStorageProvider } = await import("../storage/storage.service");
+  const provider = await getStorageProvider();
+
+  return Promise.all(
+    rows.map(async (a) => {
+      let url: string | null = null;
+      let thumbUrl: string | null = null;
+      let previewUrl: string | null = null;
+      let hasThumb = false;
+      try {
+        url = (await provider.signGet(a.path, 900)).url;
+      } catch {
+        /* ignore — tile renders its placeholder */
+      }
+      // Whether the original may be pulled on the fly (CDN downscale) when no derivative exists yet.
+      // Camera RAW and 100 MB files fail this, so their tiles stay a "Processing…" placeholder until
+      // the pipeline extracts a real preview — never the raw original in an <img>, which freezes the tab.
+      const inlineable = canInlineOriginal(a.mime, a.bytes);
+      try {
+        const thumbPath = resolveVariantPath(a.path, a.derivatives, "thumb");
+        hasThumb = thumbPath !== a.path;
+        if (hasThumb) {
+          thumbUrl = (await provider.signGet(thumbPath, 900)).url;
+        } else if (inlineable) {
+          thumbUrl = (await provider.signGet(a.path, 900, { width: 400 })).url;
+        }
+      } catch {
+        thumbUrl = null;
+      }
+      try {
+        // Prefer the PRE-GENERATED 1800px webp derivative (served directly: no cold CDN transform,
+        // no transformation cost). Fall back to a CDN-downscaled original only when safe to inline.
+        const webpPath = resolveVariantPath(a.path, a.derivatives, "webp");
+        const hasWebp = webpPath !== a.path;
+        if (hasWebp) {
+          previewUrl = (await provider.signGet(webpPath, 900)).url;
+        } else if (inlineable) {
+          previewUrl = (await provider.signGet(a.path, 900, { width: 1600 })).url;
+        }
+      } catch {
+        previewUrl = null;
+      }
+      return { id: a.id, url, thumbUrl, previewUrl, hasThumb };
+    }),
+  );
+}
+
+/**
+ * One page of signed photo URLs for an album in the client portal. The grid calls this as the
+ * viewer scrolls (offset/limit), so only the photos on screen are ever signed — the whole album is
+ * never loaded up front. Re-proves the PIN (anonymous endpoint) and confirms the album belongs to
+ * the project before signing anything.
+ */
+export const getClientAlbumPhotos = createServerFn({ method: "POST" })
+  .validator(
+    (i: { projectId: string; pin?: string; albumId: string; offset?: number; limit?: number }) =>
+      z
+        .object({
+          projectId: z.string().uuid(),
+          pin: z.string().optional(),
+          albumId: z.string().uuid(),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(60).default(24),
+        })
+        .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+
+    // The album must belong to the project the PIN just unlocked — never trust a bare albumId.
+    const { data: album } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("id")
+      .eq("id", data.albumId)
+      .eq("project_id", data.projectId)
+      .maybeSingle();
+    if (!album) throw new Error("Album not found");
+
+    const { data: rows, count } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id,path,mime,bytes,derivatives", { count: "exact" })
+      .eq("album_id", data.albumId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(data.offset, data.offset + data.limit - 1);
+
+    const photos = await signClientPhotos((rows ?? []) as SignableAsset[]);
+    return { photos, total: count ?? 0, offset: data.offset };
   });
 
 export const toggleClientPhotoStar = createServerFn({ method: "POST" })
