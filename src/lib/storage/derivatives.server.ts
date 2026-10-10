@@ -40,8 +40,12 @@ export const DERIVATIVE_SPECS: Record<DerivativeKind, DerivativeSpec> = {
   avif: { maxEdge: 1800, contentType: "image/avif", extension: "avif", quality: 50 },
 };
 
-/** Anything larger is left alone rather than pulled into a serverless function's memory. */
-export const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
+/**
+ * Anything larger is left alone rather than pulled into a serverless function's memory. Raised to
+ * admit ~100 MB camera RAW: for RAW/HEIC we only decode a small embedded/derived JPEG, not the full
+ * sensor data, so memory stays bounded well under the function limit.
+ */
+export const MAX_SOURCE_BYTES = 120 * 1024 * 1024;
 
 export type DerivativeRecord = {
   path: string;
@@ -72,6 +76,82 @@ function encode(pipeline: Sharp, kind: DerivativeKind) {
     : pipeline.webp({ quality, effort: 4 });
 }
 
+// Formats Sharp/libvips cannot decode as shipped here: HEIC/HEIF (its prebuilt libheif has no HEVC
+// decoder plugin) and proprietary camera RAW. Detected by filename extension OR mime, since a
+// browser often uploads RAW with an empty or vendor-specific mime.
+const HEIC_EXT = /\.(heic|heif)$/i;
+const RAW_EXT =
+  /\.(cr2|cr3|nef|nrw|arw|sr2|srf|raf|orf|rw2|pef|dng|srw|x3f|raw|3fr|dcr|k25|kdc|mrw|erf|mef|iiq)$/i;
+const HEIC_MIME = /^image\/(heic|heif)/i;
+const RAW_MIME = /^image\/(x-|x-adobe-dng)/i;
+
+function isFormat(
+  name: string | null | undefined,
+  mime: string | null | undefined,
+  ext: RegExp,
+  mimeRe: RegExp,
+) {
+  return (name ? ext.test(name) : false) || (mime ? mimeRe.test(mime) : false);
+}
+
+/**
+ * Scan for the LARGEST embedded baseline JPEG (`FF D8` … `FF D9`). Camera RAW files
+ * (CR2/CR3/NEF/ARW/DNG…) embed one or more JPEG previews — usually a tiny thumbnail plus a
+ * near-full-resolution preview — and the largest is the one worth deriving from. This is
+ * format-agnostic and dependency-free, so it needs no native RAW decoder (which couldn't run on
+ * the Vercel/Workers split anyway). It reads only the bytes, never demosaics the sensor data, so
+ * memory stays small even for a 100 MB RAW.
+ */
+export function extractLargestEmbeddedJpeg(buf: Buffer): Buffer | null {
+  let best: Buffer | null = null;
+  let bestLen = 0;
+  let i = 0;
+  const n = buf.length;
+  while (i < n - 1) {
+    if (buf[i] === 0xff && buf[i + 1] === 0xd8) {
+      let j = i + 2;
+      while (j < n - 1 && !(buf[j] === 0xff && buf[j + 1] === 0xd9)) j++;
+      if (j < n - 1) {
+        const len = j + 2 - i;
+        if (len > bestLen) {
+          bestLen = len;
+          best = buf.subarray(i, j + 2);
+        }
+        i = j + 2;
+        continue;
+      }
+    }
+    i++;
+  }
+  // A usable preview is at least a few KB; anything smaller isn't a real image.
+  return best && bestLen > 2048 ? best : null;
+}
+
+/**
+ * Turn an uploaded original into a buffer Sharp can actually decode.
+ *
+ * - HEIC/HEIF → decoded to JPEG by heic-convert (WASM libheif; works on Vercel with no native dep).
+ * - Camera RAW → its largest embedded JPEG preview is extracted.
+ * - Everything else (JPEG/PNG/WebP/TIFF/GIF) → handed to Sharp unchanged.
+ */
+async function decodeToSharpInput(
+  input: Buffer,
+  name: string | null | undefined,
+  mime: string | null | undefined,
+): Promise<Buffer> {
+  if (isFormat(name, mime, HEIC_EXT, HEIC_MIME)) {
+    const heicConvert = (await import("heic-convert")).default;
+    const jpeg = await heicConvert({ buffer: input, format: "JPEG", quality: 0.92 });
+    return Buffer.from(jpeg);
+  }
+  if (isFormat(name, mime, RAW_EXT, RAW_MIME)) {
+    const jpeg = extractLargestEmbeddedJpeg(input);
+    if (!jpeg) throw new Error(`no embedded JPEG preview in RAW: ${name ?? "(unknown)"}`);
+    return jpeg;
+  }
+  return input;
+}
+
 /**
  * Render one derivative and store it. Returns what to record in `storage_assets.derivatives`.
  *
@@ -82,6 +162,7 @@ export async function renderDerivative(
   originalPath: string,
   assetId: string,
   kind: DerivativeKind,
+  source?: { name?: string | null; mime?: string | null },
 ): Promise<DerivativeRecord> {
   const provider = await getStorageProvider();
   const spec = DERIVATIVE_SPECS[kind];
@@ -97,14 +178,17 @@ export async function renderDerivative(
   if (!res.ok) throw new Error(`source fetch failed: ${res.status} ${res.statusText}`);
   const input = Buffer.from(await res.arrayBuffer());
 
+  // HEIC and camera RAW can't go straight to Sharp — decode/extract a JPEG first (see
+  // decodeToSharpInput). JPEG/PNG/WebP/TIFF pass through untouched.
+  const decoded = await decodeToSharpInput(input, source?.name, source?.mime);
+
   const sharp = (await import("sharp")).default;
 
   const output = await encode(
-    // `unlimited: true` lifts libvips/libheif's input safety limits. iPhone HEICs routinely trip
-    // libheif's "Security limit exceeded" guard (many items/tiles) and would otherwise fail to
-    // decode, leaving every iPhone photo without a thumbnail. `failOn: "none"` keeps a slightly
-    // corrupt JPEG from aborting the whole render.
-    sharp(input, { failOn: "none", unlimited: true })
+    // `unlimited: true` lifts libvips's input safety limits (large images / many items) so a very
+    // high-resolution preview still renders. `failOn: "none"` keeps a slightly corrupt JPEG from
+    // aborting the whole render.
+    sharp(decoded, { failOn: "none", unlimited: true })
       // `withoutEnlargement` keeps a 300px source from being blown up to 1800px and
       // becoming larger than the original it was supposed to shrink.
       .rotate() // honour EXIF orientation before resizing, or portraits come out sideways
@@ -177,15 +261,24 @@ export async function drainDerivativeQueue(limit = 5): Promise<DrainResult> {
     try {
       const { data: asset } = await admin
         .from("storage_assets")
-        .select("id, path, mime, derivatives")
+        .select("id, path, mime, original_name, derivatives")
         .eq("id", job.asset_id)
         .maybeSingle();
 
       if (!asset?.path) throw new Error("asset row or path missing");
 
-      // Non-images are marked skipped rather than failed. A PDF has no thumbnail and never
-      // will, so retrying it three times is pure waste.
-      if (asset.mime && !String(asset.mime).startsWith("image/")) {
+      // Decide renderability by mime AND filename, because a browser often uploads camera RAW with
+      // an empty or `application/octet-stream` mime — judging on mime alone would wrongly skip it.
+      const name: string | null = asset.original_name ?? null;
+      const renderable =
+        (asset.mime ? String(asset.mime).startsWith("image/") : false) ||
+        isFormat(name, asset.mime, HEIC_EXT, HEIC_MIME) ||
+        isFormat(name, asset.mime, RAW_EXT, RAW_MIME) ||
+        /\.(jpe?g|png|webp|gif|tiff?|bmp)$/i.test(name ?? "");
+
+      // Non-images are marked skipped rather than failed. A PDF has no thumbnail and never will,
+      // so retrying it three times is pure waste.
+      if (!renderable) {
         await admin
           .from("storage_pipeline_jobs")
           .update({ status: "ready", error: null })
@@ -198,7 +291,10 @@ export async function drainDerivativeQueue(limit = 5): Promise<DrainResult> {
         continue;
       }
 
-      const record = await renderDerivative(asset.path, asset.id, job.kind);
+      const record = await renderDerivative(asset.path, asset.id, job.kind, {
+        name,
+        mime: asset.mime,
+      });
 
       // Merge, never replace: the three kinds complete independently and in any order, so
       // writing the whole object would let whichever finished last erase the other two.
