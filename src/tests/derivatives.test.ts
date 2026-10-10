@@ -1,6 +1,19 @@
 import { describe, it, expect } from "vitest";
 import { resolveVariantPath } from "../storage/provider";
-import { DERIVATIVE_SPECS, derivativeKey } from "../lib/storage/derivatives.server";
+import {
+  DERIVATIVE_SPECS,
+  derivativeKey,
+  extractLargestEmbeddedJpeg,
+} from "../lib/storage/derivatives.server";
+
+/** A minimal, valid-enough JPEG byte run (SOI … EOI) of a given payload length. */
+function fakeJpeg(payload: number): Buffer {
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    Buffer.alloc(payload, 0x7f),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
 
 const ORIGINAL = "tenant/t1/gallery/album/a1/photo.jpg";
 const ASSET = "11111111-2222-3333-4444-555555555555";
@@ -63,6 +76,32 @@ describe("variant resolution", () => {
     // An object rather than a path would previously have been handed straight to signGet.
     expect(resolveVariantPath(ORIGINAL, { thumb: "" }, "thumb")).toBe(ORIGINAL);
     expect(resolveVariantPath(ORIGINAL, { thumb: { bytes: 1 } }, "thumb")).toBe(ORIGINAL);
+  });
+});
+
+describe("RAW embedded-JPEG extraction", () => {
+  it("pulls the LARGEST embedded JPEG (the full-res preview), not the tiny thumbnail", () => {
+    // A RAW layout: header, a small embedded thumbnail, fake sensor payload, then the big preview.
+    const header = Buffer.from("II*\u0000padding-padding");
+    const tinyThumb = fakeJpeg(4_000);
+    const sensor = Buffer.alloc(100_000, 0x2a);
+    const bigPreview = fakeJpeg(80_000);
+    const raw = Buffer.concat([header, tinyThumb, sensor, bigPreview, Buffer.alloc(500, 0)]);
+
+    const got = extractLargestEmbeddedJpeg(raw);
+    expect(got).not.toBeNull();
+    expect(got!.length).toBe(bigPreview.length);
+    expect(got![0]).toBe(0xff);
+    expect(got![1]).toBe(0xd8);
+    expect(got![got!.length - 1]).toBe(0xd9);
+  });
+
+  it("returns null when there is no embedded JPEG (so the job fails cleanly, not silently)", () => {
+    expect(extractLargestEmbeddedJpeg(Buffer.alloc(10_000, 0x11))).toBeNull();
+  });
+
+  it("ignores a sub-2KB match that could only be junk, not a real preview", () => {
+    expect(extractLargestEmbeddedJpeg(fakeJpeg(100))).toBeNull();
   });
 });
 

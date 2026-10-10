@@ -38,6 +38,28 @@ export const GALLERY_UPLOADED_EVENT = "ryzion:gallery-uploaded";
 let idSeq = 0;
 const nextId = () => `u${Date.now()}_${idSeq++}`;
 
+/**
+ * Convert an iPhone HEIC/HEIF to JPEG in the browser before upload. HEIC can't be decoded in the
+ * server (Vercel) derivative pipeline — the only dependency-free decoder is libheif WASM, which
+ * won't bundle there — so we handle it at the source, where the browser already has a decoder.
+ * heic2any is loaded lazily so its WASM never weighs down the main bundle. If conversion fails we
+ * fall back to the original file (it just won't get a thumbnail) rather than block the upload.
+ */
+async function maybeConvertHeicToJpeg(file: File): Promise<File> {
+  const looksHeic = /\.(heic|heif)$/i.test(file.name) || /^image\/(heic|heif)/i.test(file.type);
+  if (!looksHeic) return file;
+  try {
+    const heic2any = (await import("heic2any")).default;
+    const result = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 });
+    const blob = Array.isArray(result) ? result[0] : result;
+    const name = file.name.replace(/\.(heic|heif)$/i, ".jpg");
+    return new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified });
+  } catch (err) {
+    console.warn("[upload] HEIC→JPEG conversion failed; uploading original", err);
+    return file;
+  }
+}
+
 export function UploadProvider({ children }: { children: ReactNode }) {
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
   const finalizeUploadFn = useServerFn(finalizeUpload);
@@ -69,10 +91,13 @@ export function UploadProvider({ children }: { children: ReactNode }) {
 
       let completed = 0;
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
         const item = items[i];
         setStatus(item.id, { status: "uploading" });
         try {
+          // iPhone HEIC can't be decoded server-side (no bundleable decoder on Vercel), so convert
+          // it to JPEG here in the browser before upload. Everything downstream — storage, the
+          // derivative pipeline, the galleries — then deals only with JPEG.
+          const file = await maybeConvertHeicToJpeg(files[i]);
           const uploadRes = await reqUploadUrlFn({
             data: {
               module: "gallery",
@@ -105,7 +130,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           setStatus(item.id, { status: "failed", error: msg });
-          toast.error(`Failed to upload ${file.name}: ${msg}`);
+          toast.error(`Failed to upload ${files[i].name}: ${msg}`);
         }
       }
 
