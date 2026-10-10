@@ -1246,7 +1246,20 @@ export function ProjectDetailsPage() {
                         key={asset.id}
                         className="group relative aspect-square overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
                       >
-                        <LazyImage src={urls[asset.id]} alt={asset.original_name} />
+                        {urls[asset.id] ? (
+                          <LazyImage src={urls[asset.id]} alt={asset.original_name} />
+                        ) : (
+                          // No thumbnail yet (big file or camera RAW still being processed). We
+                          // deliberately do NOT load the original here — a 100 MB RAW in an <img>
+                          // freezes the tab. Show a quiet "Processing" tile until the generator
+                          // produces a real thumbnail, then a gallery refresh swaps it in.
+                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/[0.03] text-white/30">
+                            <Loader2 className="h-5 w-5 animate-spin" />
+                            <span className="text-[10px] font-medium tracking-wide uppercase">
+                              Processing
+                            </span>
+                          </div>
+                        )}
 
                         {/* The selection (star) belongs to the CLIENT — it is how they pick
                             their photos in the client portal. The studio VIEWS it to know what

@@ -44,7 +44,8 @@ const SB = {
   apikey: env.SUPABASE_SERVICE_ROLE_KEY,
   authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
 };
-const sbGet = async (p) => (await fetch(`${env.SUPABASE_URL}/rest/v1/${p}`, { headers: SB })).json();
+const sbGet = async (p) =>
+  (await fetch(`${env.SUPABASE_URL}/rest/v1/${p}`, { headers: SB })).json();
 const sbPatch = (p, body) =>
   fetch(`${env.SUPABASE_URL}/rest/v1/${p}`, {
     method: "PATCH",
@@ -55,7 +56,9 @@ const sbPatch = (p, body) =>
 // Must match DERIVATIVE_SPECS + derivativeKey in src/lib/storage/derivatives.server.ts.
 const SPECS = { thumb: { maxEdge: 480, quality: 72 }, webp: { maxEdge: 1800, quality: 80 } };
 const derivativeKey = (originalPath, assetId, kind) => {
-  const dir = originalPath.includes("/") ? originalPath.slice(0, originalPath.lastIndexOf("/")) : "";
+  const dir = originalPath.includes("/")
+    ? originalPath.slice(0, originalPath.lastIndexOf("/"))
+    : "";
   return `${dir ? dir + "/" : ""}derivatives/${assetId}/${kind}.webp`;
 };
 
