@@ -95,7 +95,7 @@ export function Pricing() {
               </span>
               <h3 className="mt-4 text-2xl font-semibold">Personal & Event Plans</h3>
               <p className="mt-3 text-black/60 text-sm leading-relaxed">
-                Best for single events, photography portfolios, or wedding websites. Simple
+                Best for single events, photography portfolios, or event websites. Simple
                 pay-per-event pricing with no monthly subscription.
               </p>
               <div className="mt-6 flex items-baseline gap-2">
@@ -386,7 +386,7 @@ export function FinalCTA() {
           Ready to transform
           <br />
           <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
-            your wedding business?
+            your event business?
           </span>
         </motion.h2>
 
@@ -397,7 +397,7 @@ export function FinalCTA() {
           transition={{ delay: 0.2 }}
           className="mt-8 text-white/60 text-lg max-w-xl mx-auto"
         >
-          Join the wedding businesses building the future — on Ryzion OS.
+          Join the event businesses building the future — on Ryzion OS.
         </motion.p>
 
         <motion.div
@@ -545,7 +545,7 @@ export function Footer() {
           <div className="md:col-span-2">
             <RyzionLogo size={42} tone="dark" className="text-white" />
             <p className="mt-5 text-[14px] text-white/50 max-w-xs leading-relaxed">
-              The Operating System for the Wedding Industry.
+              The Operating System for the Event Industry.
             </p>
 
             <form className="mt-6 flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-1.5 py-1.5 max-w-sm">
