@@ -127,44 +127,20 @@ export function extractLargestEmbeddedJpeg(buf: Buffer): Buffer | null {
   return best && bestLen > 2048 ? best : null;
 }
 
-type HeicOpts = { buffer: Buffer | Uint8Array; format: "JPEG"; quality?: number };
-
 /**
- * Decode a HEIC/HEIF buffer to a JPEG buffer.
- *
- * heic-convert is old CommonJS (`module.exports = one; module.exports.all = all`). `await import`
- * gets it BUNDLED (createRequire couldn't find it at runtime in the traced function), but the
- * CJS→ESM interop for the reassigned `module.exports` is bundler-dependent: the single-image
- * default `one` sometimes doesn't land on `.default` (Vercel saw "not a function"). So we try the
- * default across the shapes interop can produce, then fall back to the reliably-named `all` export
- * (a named property always survives) and take the primary image. Its decoder is
- * libheif-js/wasm-bundle — self-contained WASM, so it bundles with no native dependency.
+ * Whether this is a HEIC/HEIF source. HEIC is NOT decoded in this (Vercel) pipeline: the only
+ * dependency-free decoder is libheif-js (WASM), which can't be bundled into the serverless runtime
+ * (needs __dirname / real CommonJS). HEIC is instead converted to JPEG in the browser at upload
+ * time, and any pre-existing HEICs are backfilled offline (scripts/backfill-heic). So the drain
+ * marks a stray HEIC "skipped" rather than failing it forever.
  */
-async function decodeHeicToJpeg(input: Buffer): Promise<Buffer> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mod: any = await import("heic-convert");
-  const one =
-    (typeof mod === "function" && mod) ||
-    (typeof mod?.default === "function" && mod.default) ||
-    (typeof mod?.default?.default === "function" && mod.default.default) ||
-    null;
-  if (one) {
-    return Buffer.from(await one({ buffer: input, format: "JPEG", quality: 0.92 } as HeicOpts));
-  }
-  const all = mod?.all ?? mod?.default?.all;
-  if (typeof all === "function") {
-    const images = await all({ buffer: input, format: "JPEG", quality: 0.92 } as HeicOpts);
-    if (images?.length) return Buffer.from(await images[0].convert());
-  }
-  throw new Error(
-    `heic-convert not usable (defaultType=${typeof mod?.default}, hasAll=${typeof (mod?.all ?? mod?.default?.all)})`,
-  );
+function isHeic(name: string | null | undefined, mime: string | null | undefined) {
+  return isFormat(name, mime, HEIC_EXT, HEIC_MIME);
 }
 
 /**
  * Turn an uploaded original into a buffer Sharp can actually decode.
  *
- * - HEIC/HEIF → decoded to JPEG by heic-convert (WASM libheif; works on Vercel with no native dep).
  * - Camera RAW → its largest embedded JPEG preview is extracted.
  * - Everything else (JPEG/PNG/WebP/TIFF/GIF) → handed to Sharp unchanged.
  */
@@ -173,9 +149,6 @@ async function decodeToSharpInput(
   name: string | null | undefined,
   mime: string | null | undefined,
 ): Promise<Buffer> {
-  if (isFormat(name, mime, HEIC_EXT, HEIC_MIME)) {
-    return decodeHeicToJpeg(input);
-  }
   if (isFormat(name, mime, RAW_EXT, RAW_MIME)) {
     const jpeg = extractLargestEmbeddedJpeg(input);
     if (!jpeg) throw new Error(`no embedded JPEG preview in RAW: ${name ?? "(unknown)"}`);
@@ -301,15 +274,17 @@ export async function drainDerivativeQueue(limit = 5): Promise<DrainResult> {
 
       // Decide renderability by mime AND filename, because a browser often uploads camera RAW with
       // an empty or `application/octet-stream` mime — judging on mime alone would wrongly skip it.
+      // HEIC is excluded on purpose (see isHeic): it can't be decoded in this runtime, so it's
+      // skipped here and handled client-side + by the offline backfill instead.
       const name: string | null = asset.original_name ?? null;
       const renderable =
-        (asset.mime ? String(asset.mime).startsWith("image/") : false) ||
-        isFormat(name, asset.mime, HEIC_EXT, HEIC_MIME) ||
-        isFormat(name, asset.mime, RAW_EXT, RAW_MIME) ||
-        /\.(jpe?g|png|webp|gif|tiff?|bmp)$/i.test(name ?? "");
+        !isHeic(name, asset.mime) &&
+        ((asset.mime ? String(asset.mime).startsWith("image/") : false) ||
+          isFormat(name, asset.mime, RAW_EXT, RAW_MIME) ||
+          /\.(jpe?g|png|webp|gif|tiff?|bmp)$/i.test(name ?? ""));
 
-      // Non-images are marked skipped rather than failed. A PDF has no thumbnail and never will,
-      // so retrying it three times is pure waste.
+      // Non-renderable sources are marked skipped rather than failed. A PDF has no thumbnail and
+      // never will, so retrying it three times is pure waste.
       if (!renderable) {
         await admin
           .from("storage_pipeline_jobs")
