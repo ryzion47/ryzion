@@ -1084,6 +1084,44 @@ function isClaimedProfile(
 }
 
 /**
+ * Google sign-in on the LOGIN page: does this person actually have a Ryzion OS account?
+ *
+ * signInWithIdToken creates an auth user (and, via handle_new_user, a bare profiles row) for
+ * any Google address it hasn't seen — but the login page shows no consent notice. So when the
+ * account isn't a real one, the login page signs the person out and sends them to /signup,
+ * where Google signup asks for consent first.
+ *
+ * "Real" = claimed (see isClaimedProfile), in an organization, or holding any non-Google
+ * identity (an unfinished email/password signup that just linked Google). Read-only.
+ * AllowExpired: an existing customer whose trial lapsed must still be recognised here.
+ */
+export const resolveGoogleLogin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuthAllowExpired])
+  .handler(async ({ context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const [{ data: profile }, { count: memberships }, { data: authUser }] = await Promise.all([
+      supabaseAdmin
+        .from("profiles")
+        .select("user_type, onboarded_at, current_organization_id")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("organization_members")
+        .select("user_id", { count: "exact", head: true })
+        .eq("user_id", userId),
+      supabaseAdmin.auth.admin.getUserById(userId),
+    ]);
+
+    if (isClaimedProfile(profile) || (memberships ?? 0) > 0) return { hasAccount: true };
+
+    const providers = (authUser?.user?.identities ?? []).map((i) => i.provider);
+    const googleOnly = providers.length > 0 && providers.every((p) => p === "google");
+    return { hasAccount: !googleOnly };
+  });
+
+/**
  * Pre-flight for the /signup email verification step: may we send a code to
  * this address, or does it already belong to somebody?
  *
@@ -1608,10 +1646,21 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
     // had already paid.
     const billingPeriod = signupData.billing;
 
-    let totalStorageGb = 500;
+    // Included storage is per-plan and DB-driven (plans.storage_included_gb, admin-editable),
+    // falling back to INCLUDED_STORAGE_GB if the plan row is missing. Add-ons stack on top.
+    const { INCLUDED_STORAGE_GB, resolveSelfServeStorage } = await import("./pricing.config");
+    const { data: planRow } = await supabaseAdmin
+      .from("plans")
+      .select("storage_included_gb")
+      .eq("code", signupData.plan.toUpperCase())
+      .maybeSingle();
+    const includedFromDb = Number(planRow?.storage_included_gb);
+    let totalStorageGb =
+      includedFromDb > 0
+        ? includedFromDb
+        : (INCLUDED_STORAGE_GB[signupData.plan.toLowerCase()] ?? 100);
     let storagePrice = 0;
     if (signupData.storage) {
-      const { resolveSelfServeStorage } = await import("./pricing.config");
       const resolved = resolveSelfServeStorage(signupData.storage, billingPeriod);
       totalStorageGb += resolved.addedGb;
       storagePrice = resolved.price;
@@ -2066,11 +2115,20 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       role: "admin" as any,
     });
 
-    // 7. Resolve storage size
-    let totalStorageGb = 500;
+    // 7. Resolve storage size — per-plan included (DB-driven), add-ons on top.
+    const { INCLUDED_STORAGE_GB, resolveSelfServeStorage } = await import("./pricing.config");
+    const { data: planRow } = await supabaseAdmin
+      .from("plans")
+      .select("storage_included_gb")
+      .eq("code", onboardingData.plan.toUpperCase())
+      .maybeSingle();
+    const includedFromDb = Number(planRow?.storage_included_gb);
+    let totalStorageGb =
+      includedFromDb > 0
+        ? includedFromDb
+        : (INCLUDED_STORAGE_GB[onboardingData.plan.toLowerCase()] ?? 100);
     let storagePrice = 0;
     if (onboardingData.storage) {
-      const { resolveSelfServeStorage } = await import("./pricing.config");
       const resolved = resolveSelfServeStorage(onboardingData.storage, onboardingData.billing);
       totalStorageGb += resolved.addedGb;
       storagePrice = resolved.price;

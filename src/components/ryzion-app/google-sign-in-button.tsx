@@ -22,6 +22,9 @@ import { getGoogleClientId } from "@/lib/env";
 
 const GSI_SRC = "https://accounts.google.com/gsi/client";
 
+/** sessionStorage flag: the login page sent someone with no account to /signup. */
+export const GOOGLE_NO_ACCOUNT_KEY = "ryzion.google_no_account";
+
 type GsiButtonText = "signin_with" | "signup_with" | "continue_with";
 
 type GsiCredentialResponse = { credential?: string };

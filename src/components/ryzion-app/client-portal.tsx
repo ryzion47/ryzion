@@ -864,11 +864,18 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                       key={p.id}
                       className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 group aspect-[4/3]"
                     >
-                      <img
-                        src={p.photoUrl}
-                        alt={p.fileName}
-                        className="w-full h-full object-contain"
-                      />
+                      {p.previewUrl ? (
+                        <img
+                          src={p.previewUrl}
+                          alt={p.fileName}
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/30">
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                          <span className="text-[10px] uppercase tracking-wide">Processing</span>
+                        </div>
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent flex flex-end p-4 items-end justify-between">
                         <span className="text-[11px] font-mono text-white/60 truncate max-w-[70%]">
                           {p.fileName}
@@ -916,17 +923,24 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                     onClick={() => handlePhotoClick(p)}
                     className={`relative aspect-[4/3] overflow-hidden rounded-2xl border transition-all cursor-pointer group bg-white/[0.02] ${isCompared ? "border-amber-400 ring-2 ring-amber-400/20" : p.isSelected ? "border-emerald-500/40" : "border-white/10 hover:border-white/20"}`}
                   >
-                    {/* Uniform grid tiles that load like Google Drive: a shimmer shows instantly,
-                        the small thumb (not the full original) lazy-loads only near the viewport,
-                        then fades in. The full-res original (photoUrl) is fetched only when a photo
-                        is opened in the lightbox below — that is what keeps a 10–15 GB album from
-                        freezing the client's laptop. */}
-                    <LazyImage
-                      src={p.thumbUrl ?? p.photoUrl}
-                      fallbackSrc={p.photoUrl}
-                      alt={p.fileName}
-                      className="group-hover:scale-[1.02]"
-                    />
+                    {/* Uniform grid tiles that load like Google Drive. The small thumb lazy-loads
+                        near the viewport and fades in. When there's no thumbnail yet (a big file or
+                        camera RAW still processing) thumbUrl is null — show a "Processing" tile, and
+                        never the full original: a 100 MB RAW in an <img> freezes the laptop. */}
+                    {p.thumbUrl ? (
+                      <LazyImage
+                        src={p.thumbUrl}
+                        alt={p.fileName}
+                        className="group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/[0.03] text-white/30">
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                        <span className="text-[10px] font-medium tracking-wide uppercase">
+                          Processing
+                        </span>
+                      </div>
+                    )}
 
                     {/* Checkbox overlay */}
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3.5 pointer-events-none">
@@ -996,11 +1010,27 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
             onClick={(e) => e.stopPropagation()}
             className="relative max-w-5xl max-h-[80vh] flex flex-col items-center"
           >
-            <img
-              src={previewPhoto.photoUrl}
-              alt={previewPhoto.fileName}
-              className="max-w-full max-h-[75vh] object-contain rounded-lg"
-            />
+            {previewPhoto.previewUrl ? (
+              <img
+                src={previewPhoto.previewUrl}
+                alt={previewPhoto.fileName}
+                className="max-w-full max-h-[75vh] object-contain rounded-lg"
+              />
+            ) : (
+              <div className="flex h-64 w-80 max-w-[90vw] flex-col items-center justify-center gap-3 rounded-lg bg-white/5 px-6 text-center text-white/50">
+                <Loader2 className="h-7 w-7 animate-spin text-white/40" />
+                <p className="text-sm">A web preview for this photo is still being generated.</p>
+                {previewPhoto.photoUrl && (
+                  <a
+                    href={previewPhoto.photoUrl}
+                    download={previewPhoto.fileName}
+                    className="rounded-lg bg-white/10 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                  >
+                    Download original
+                  </a>
+                )}
+              </div>
+            )}
             <div className="mt-4 flex items-center justify-between w-full text-xs text-white/60">
               <span className="font-mono">{previewPhoto.fileName}</span>
               <button

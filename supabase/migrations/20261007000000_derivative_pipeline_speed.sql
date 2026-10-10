@@ -15,6 +15,8 @@
 -- Fix: enqueue only thumb + webp, mark avif 'skipped' so nothing waits on it, and claim
 -- thumbs before webp so the whole grid completes before any lightbox preview is rendered.
 
+begin;
+
 -- 1. Enqueue only the derivatives the UI serves. avif is marked 'skipped' (not 'queued') so
 --    status rollups treat it as intentionally absent rather than perpetually pending.
 CREATE OR REPLACE FUNCTION public.enqueue_derivative_jobs(_asset UUID)
@@ -81,3 +83,5 @@ DELETE FROM public.storage_pipeline_jobs WHERE kind = 'avif' AND status <> 'read
 UPDATE public.storage_assets
    SET avif_status = 'skipped'
  WHERE avif_status IN ('pending', 'queued', 'failed');
+
+commit;

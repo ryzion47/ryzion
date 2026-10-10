@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isGoogleAuthEnabled } from "@/lib/env";
-import { GoogleSignInButton } from "./google-sign-in-button";
+import { GoogleSignInButton, GOOGLE_NO_ACCOUNT_KEY } from "./google-sign-in-button";
 import { performRoleBasedRedirect } from "@/lib/domain";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { RyzionLogo } from "@/components/brand/logo";
@@ -206,6 +206,19 @@ export function SignUpPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const navigate = useNavigate();
+
+  // Sent here from /login by a Google sign-in with no account behind it (see
+  // resolveGoogleLogin). Say why, once.
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(GOOGLE_NO_ACCOUNT_KEY)) {
+        window.sessionStorage.removeItem(GOOGLE_NO_ACCOUNT_KEY);
+        toast.info("No Ryzion OS account for that Google address yet. Create one below.");
+      }
+    } catch {
+      /* storage blocked: no notice, nothing else changes */
+    }
+  }, []);
 
   // Resend cooldown countdown, same 60s budget the phone OTP on /login uses.
   useEffect(() => {
