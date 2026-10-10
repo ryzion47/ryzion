@@ -75,7 +75,17 @@ export function getPermissionsForPlan(planName: string): UserPermissions {
             : 1;
   const maxClients = plan === "CREATOR" ? 100 : 99999;
   const maxEvents = plan === "CREATOR" ? 25 : 99999;
-  const maxStorageMb = plan === "ENTERPRISE" ? 99999 * 1024 : 500 * 1024; // 500 GB default
+  // Per-plan included storage (fallback cap; the authoritative allowance is studios.storage_gb
+  // via resolveStorageAllowanceMb, and the DB plans.max_storage_mb). FREE is overridden to 5 GB
+  // further down. Keep in sync with INCLUDED_STORAGE_GB / the plans table.
+  const maxStorageMb =
+    plan === "ENTERPRISE"
+      ? 99999 * 1024
+      : plan === "GROWTH"
+        ? 500 * 1024
+        : plan === "STUDIO"
+          ? 250 * 1024
+          : 100 * 1024; // CREATOR + default
   const maxInvitations = plan === "STARTER" ? 1 : 99999;
   const maxAutomationRuns = plan === "GROWTH" ? 1000 : plan === "ENTERPRISE" ? 99999 : 0;
   const maxApiRequests = plan === "GROWTH" ? 10000 : plan === "ENTERPRISE" ? 99999 : 0;

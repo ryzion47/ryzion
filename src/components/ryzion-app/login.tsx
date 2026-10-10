@@ -15,12 +15,14 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { RyzionLogo } from "@/components/brand/logo";
 import { isGoogleAuthEnabled } from "@/lib/env";
-import { GoogleSignInButton } from "./google-sign-in-button";
+import { GoogleSignInButton, GOOGLE_NO_ACCOUNT_KEY } from "./google-sign-in-button";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { preflightAuthRateLimit } from "@/lib/rate-limit.functions";
 import { performRoleBasedRedirect, getDomainUrl } from "../../lib/domain";
 import { authErrorMessage } from "@/lib/auth-error";
+import { useServerFn } from "@tanstack/react-start";
+import { resolveGoogleLogin } from "@/lib/auth.functions";
 
 const COUNTRIES = [
   { code: "IN", dialCode: "+91", name: "India" },
@@ -30,6 +32,7 @@ const COUNTRIES = [
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const checkGoogleLogin = useServerFn(resolveGoogleLogin);
 
   // Auth Modes: 'password' | 'phone' | 'forgot'
   const [mode, setMode] = useState<"password" | "phone" | "forgot">("password");
@@ -64,6 +67,28 @@ export function LoginPage() {
   // the time this runs; route exactly like a password sign in.
   async function onGoogleSignedIn(user: SupabaseUser) {
     setError(null);
+
+    // No Ryzion OS account behind this Google address: Google just created a bare one, and
+    // the login page asks no consent. Sign out and send them to /signup, which does.
+    let hasAccount = false;
+    try {
+      ({ hasAccount } = await checkGoogleLogin());
+    } catch {
+      await supabase.auth.signOut({ scope: "local" });
+      setError("We couldn't check your account. Please try again.");
+      return;
+    }
+    if (!hasAccount) {
+      await supabase.auth.signOut({ scope: "local" });
+      try {
+        window.sessionStorage.setItem(GOOGLE_NO_ACCOUNT_KEY, "1");
+      } catch {
+        /* the notice is a nicety; the redirect still happens */
+      }
+      navigate({ to: "/signup" });
+      return;
+    }
+
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("ryzion.impersonating_user");
       window.dispatchEvent(new Event("ryzion:impersonation_changed"));

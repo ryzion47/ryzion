@@ -84,3 +84,6 @@ supabase/.temp/
 /ryzion_prod_backup_*.sql
 /videos/
 /_git_stale_locks_to_delete/
+
+# /brag skill generated video output
+brag-output-*/

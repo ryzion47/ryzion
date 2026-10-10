@@ -41,6 +41,10 @@ const ALLOWED = new Set([
   // the read that decides whether to show the admin panel at all.
   "adminCheckAccess",
   "adminExitImpersonation",
+  // Login-page Google sign-in: a read-only "is this a real account?" check run right after
+  // sign-in. Locking it would sign an expired-trial customer straight back out instead of
+  // letting them reach the plan page to pay. Returns a boolean, no workspace data.
+  "resolveGoogleLogin",
 ]);
 
 type Fn = { file: string; name: string; permissive: boolean };

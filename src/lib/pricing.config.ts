@@ -113,8 +113,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       teamLimit: 1,
       eventsLimit: 25,
     },
-    storageDesc: "500 GB Included",
-    storageGb: 500,
+    storageDesc: "100 GB Included",
+    storageGb: 100,
     cta: "Start Creator",
     features: [
       "1 Organization Workspace",
@@ -142,8 +142,8 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
       teamLimit: 10,
       eventsLimit: 99999,
     },
-    storageDesc: "500 GB Included",
-    storageGb: 500,
+    storageDesc: "250 GB Included",
+    storageGb: 250,
     cta: "Start Studio",
     highlighted: true,
     features: [
@@ -229,6 +229,19 @@ export const STORAGE_TIERS: StorageTierConfig[] = [
   { id: "2tb", size: "2 TB", sizeGb: 2000, priceMonthly: 2800 },
   { id: "5tb", size: "5 TB", sizeGb: 5000, priceMonthly: -1 },
 ];
+
+/**
+ * Included storage per business plan, in GB. The authoritative source is the DB
+ * (`plans.storage_included_gb`, admin-editable); this is the fallback used at provisioning
+ * when a plan row is missing, and the static value the pricing-page fallback renders. Keep in
+ * sync with the migration that seeds the plans table.
+ */
+export const INCLUDED_STORAGE_GB: Record<string, number> = {
+  creator: 100,
+  studio: 250,
+  growth: 500,
+  enterprise: 99999,
+};
 
 /**
  * Resolve a self-serve extra-storage selection into the GB to grant and the

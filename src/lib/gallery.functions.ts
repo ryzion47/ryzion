@@ -298,11 +298,11 @@ export const signAssetUrls = createServerFn({ method: "POST" })
 
     const { data: rows } = await supabase
       .from("storage_assets")
-      .select("id,path,bucket_id,derivatives")
+      .select("id,path,bucket_id,derivatives,bytes,mime")
       .in("id", ids);
     const byId = new Map((rows ?? []).map((r) => [r.id, r]));
 
-    const { resolveVariantPath } = await import("../storage/provider");
+    const { resolveVariantPath, canInlineOriginal } = await import("../storage/provider");
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
 
@@ -312,15 +312,28 @@ export const signAssetUrls = createServerFn({ method: "POST" })
         const asset = byId.get(item.id);
         if (!asset) return;
         const objectPath = resolveVariantPath(asset.path, asset.derivatives, item.variant);
-        // Only ask the CDN to resize (which bills a Cloudflare transformation) when we fell back
-        // to the full original — a real derivative is already downscaled, so resizing it again is
-        // wasted cost.
+        // A real derivative is already downscaled: serve it directly, no CDN resize (which would
+        // bill a transformation and is pointless on an already-small file).
         const hasDerivative = objectPath !== asset.path;
-        const signed = await provider.signGet(
-          objectPath,
-          data.ttl,
-          hasDerivative ? undefined : { width: data.width },
-        );
+        if (hasDerivative) {
+          const signed = await provider.signGet(objectPath, data.ttl);
+          if (signed.url) urls[item.id] = signed.url;
+          return;
+        }
+
+        // No derivative yet, so we'd fall back to the ORIGINAL. Only let the CDN resize it on the
+        // fly when that is actually safe and cheap:
+        //   - the format is one Cloudflare Image Resizing can decode (JPEG/PNG/WebP/GIF/AVIF) —
+        //     camera RAW (CR2/CR3/NEF/ARW/DNG) and TIFF are NOT, so a resize request just serves
+        //     the untouched original back, and
+        //   - the file is small enough that downloading it into an <img> won't stall the browser.
+        // A 100 MB RAW fails BOTH tests. Handing that to the grid is exactly what froze the tab, so
+        // we return no URL for it: the gallery shows a "Processing…" tile until the generator (which
+        // can extract a RAW's embedded preview) produces a real thumbnail. This keeps normal JPEG
+        // galleries fast while big/RAW files never download their original into the grid.
+        if (!data.width || !canInlineOriginal(asset.mime, asset.bytes)) return; // → "Processing…"
+
+        const signed = await provider.signGet(objectPath, data.ttl, { width: data.width });
         if (signed.url) urls[item.id] = signed.url;
       }),
     );

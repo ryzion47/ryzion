@@ -668,7 +668,7 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
       if (albumIds.length > 0) {
         const { data: scoped } = await supabaseAdmin
           .from("storage_assets")
-          .select("id, original_name, path, bytes, derivatives")
+          .select("id, original_name, path, bytes, mime, derivatives")
           .in("album_id", albumIds)
           .like("mime", "image/%");
         assets = scoped ?? [];
@@ -693,15 +693,17 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
     // decode gigabytes at once and froze their laptop. The thumb variant is a fraction of the
     // size and falls back to the original automatically while a derivative is still queued;
     // width= also tells the CDN media proxy to downscale even that fallback.
-    const { resolveVariantPath } = await import("../storage/provider");
+    const { resolveVariantPath, canInlineOriginal } = await import("../storage/provider");
     const { getStorageProvider } = await import("../storage/storage.service");
     const provider = await getStorageProvider();
 
     const photos = await Promise.all(
       (assets ?? []).map(async (asset: any) => {
         let photoUrl = "";
-        let thumbUrl = "";
+        let thumbUrl: string | null = null;
+        let previewUrl: string | null = null;
         let hasThumb = false;
+        const inlineable = canInlineOriginal(asset.mime, asset.bytes);
         try {
           const signed = await provider.signGet(asset.path, 900);
           photoUrl = signed.url;
@@ -710,26 +712,41 @@ export const getAlbumPhotos = createServerFn({ method: "GET" })
         }
         try {
           const thumbPath = resolveVariantPath(asset.path, asset.derivatives, "thumb");
-          // A real thumb derivative is already ~480px WebP, so serve it untouched. Only ask the
-          // CDN to resize — which bills a Cloudflare transformation — when there's no derivative
-          // yet and we're falling back to the full original (e.g. photos uploaded before the
-          // derivative pipeline). 400 must stay on the media proxy's ALLOWED_WIDTHS allowlist.
           hasThumb = thumbPath !== asset.path;
-          const signedThumb = await provider.signGet(
-            thumbPath,
-            900,
-            hasThumb ? undefined : { width: 400 },
-          );
-          thumbUrl = signedThumb.url;
+          if (hasThumb) {
+            // A real thumb derivative is already ~480px WebP — serve it untouched.
+            thumbUrl = (await provider.signGet(thumbPath, 900)).url;
+          } else if (inlineable) {
+            // No derivative yet, but a small, resizable JPEG/PNG is safe to downscale on the fly.
+            // 400 must stay on the media proxy's ALLOWED_WIDTHS allowlist.
+            thumbUrl = (await provider.signGet(asset.path, 900, { width: 400 })).url;
+          }
+          // Otherwise leave thumbUrl null (big file or camera RAW): the UI shows a "Processing"
+          // tile rather than downloading the full original, which is what froze the gallery.
         } catch {
-          thumbUrl = photoUrl;
+          thumbUrl = null;
+        }
+        try {
+          // Screen-sized preview for the lightbox / compare view. Prefer the pre-generated webp
+          // derivative; else a safe on-the-fly downscale; else null (never the raw original).
+          const webpPath = resolveVariantPath(asset.path, asset.derivatives, "webp");
+          if (webpPath !== asset.path) {
+            previewUrl = (await provider.signGet(webpPath, 900)).url;
+          } else if (inlineable) {
+            previewUrl = (await provider.signGet(asset.path, 900, { width: 1600 })).url;
+          }
+        } catch {
+          previewUrl = null;
         }
         return {
           id: asset.id,
           path: asset.path,
           fileName: asset.original_name,
           photoUrl,
-          thumbUrl: thumbUrl || photoUrl,
+          // null = no safe thumbnail yet; the portal renders a placeholder instead of the original.
+          thumbUrl,
+          // Screen-sized preview for lightbox/compare; null when only a raw original exists.
+          previewUrl,
           // Lets the client portal detect photos still missing a thumbnail and generate them in
           // the background on open, so a client's gallery becomes fast with zero manual steps.
           hasThumb,
