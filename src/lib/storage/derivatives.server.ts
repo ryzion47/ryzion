@@ -127,6 +127,29 @@ export function extractLargestEmbeddedJpeg(buf: Buffer): Buffer | null {
   return best && bestLen > 2048 ? best : null;
 }
 
+type HeicConvert = (opts: {
+  buffer: Buffer | Uint8Array;
+  format: "JPEG" | "PNG";
+  quality?: number;
+}) => Promise<ArrayBuffer>;
+
+/**
+ * Load heic-convert reliably. It's an old CommonJS module (`module.exports = fn`), and the bundler's
+ * ESM interop does NOT put that function on `.default` here — `(await import(...)).default` came back
+ * as a non-function on Vercel ("heicConvert is not a function"). createRequire does a real CJS
+ * require and returns the function directly, regardless of interop. This branch only ever runs on
+ * Vercel (derivatives never render on the Workers path), so node:module is always available.
+ */
+async function loadHeicConvert(): Promise<HeicConvert> {
+  const { createRequire } = await import("node:module");
+  const req = createRequire(import.meta.url);
+  const fn = req("heic-convert");
+  if (typeof fn !== "function") {
+    throw new Error(`heic-convert did not resolve to a function (got ${typeof fn})`);
+  }
+  return fn as HeicConvert;
+}
+
 /**
  * Turn an uploaded original into a buffer Sharp can actually decode.
  *
@@ -140,7 +163,7 @@ async function decodeToSharpInput(
   mime: string | null | undefined,
 ): Promise<Buffer> {
   if (isFormat(name, mime, HEIC_EXT, HEIC_MIME)) {
-    const heicConvert = (await import("heic-convert")).default;
+    const heicConvert = await loadHeicConvert();
     const jpeg = await heicConvert({ buffer: input, format: "JPEG", quality: 0.92 });
     return Buffer.from(jpeg);
   }
