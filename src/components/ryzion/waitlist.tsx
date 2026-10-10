@@ -297,7 +297,7 @@ export function Waitlist() {
         <section>
           <div className="kicker">The problem</div>
           <h2>
-            One wedding shouldn’t take <em>a dozen apps.</em>
+            One event shouldn’t take <em>a dozen apps.</em>
           </h2>
           <div className="vs">
             <div className="card bad">
