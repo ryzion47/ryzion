@@ -127,27 +127,38 @@ export function extractLargestEmbeddedJpeg(buf: Buffer): Buffer | null {
   return best && bestLen > 2048 ? best : null;
 }
 
-type HeicConvert = (opts: {
-  buffer: Buffer | Uint8Array;
-  format: "JPEG" | "PNG";
-  quality?: number;
-}) => Promise<ArrayBuffer>;
+type HeicOpts = { buffer: Buffer | Uint8Array; format: "JPEG"; quality?: number };
 
 /**
- * Load heic-convert reliably. It's an old CommonJS module (`module.exports = fn`), and the bundler's
- * ESM interop does NOT put that function on `.default` here — `(await import(...)).default` came back
- * as a non-function on Vercel ("heicConvert is not a function"). createRequire does a real CJS
- * require and returns the function directly, regardless of interop. This branch only ever runs on
- * Vercel (derivatives never render on the Workers path), so node:module is always available.
+ * Decode a HEIC/HEIF buffer to a JPEG buffer.
+ *
+ * heic-convert is old CommonJS (`module.exports = one; module.exports.all = all`). `await import`
+ * gets it BUNDLED (createRequire couldn't find it at runtime in the traced function), but the
+ * CJS→ESM interop for the reassigned `module.exports` is bundler-dependent: the single-image
+ * default `one` sometimes doesn't land on `.default` (Vercel saw "not a function"). So we try the
+ * default across the shapes interop can produce, then fall back to the reliably-named `all` export
+ * (a named property always survives) and take the primary image. Its decoder is
+ * libheif-js/wasm-bundle — self-contained WASM, so it bundles with no native dependency.
  */
-async function loadHeicConvert(): Promise<HeicConvert> {
-  const { createRequire } = await import("node:module");
-  const req = createRequire(import.meta.url);
-  const fn = req("heic-convert");
-  if (typeof fn !== "function") {
-    throw new Error(`heic-convert did not resolve to a function (got ${typeof fn})`);
+async function decodeHeicToJpeg(input: Buffer): Promise<Buffer> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mod: any = await import("heic-convert");
+  const one =
+    (typeof mod === "function" && mod) ||
+    (typeof mod?.default === "function" && mod.default) ||
+    (typeof mod?.default?.default === "function" && mod.default.default) ||
+    null;
+  if (one) {
+    return Buffer.from(await one({ buffer: input, format: "JPEG", quality: 0.92 } as HeicOpts));
   }
-  return fn as HeicConvert;
+  const all = mod?.all ?? mod?.default?.all;
+  if (typeof all === "function") {
+    const images = await all({ buffer: input, format: "JPEG", quality: 0.92 } as HeicOpts);
+    if (images?.length) return Buffer.from(await images[0].convert());
+  }
+  throw new Error(
+    `heic-convert not usable (defaultType=${typeof mod?.default}, hasAll=${typeof (mod?.all ?? mod?.default?.all)})`,
+  );
 }
 
 /**
@@ -163,9 +174,7 @@ async function decodeToSharpInput(
   mime: string | null | undefined,
 ): Promise<Buffer> {
   if (isFormat(name, mime, HEIC_EXT, HEIC_MIME)) {
-    const heicConvert = await loadHeicConvert();
-    const jpeg = await heicConvert({ buffer: input, format: "JPEG", quality: 0.92 });
-    return Buffer.from(jpeg);
+    return decodeHeicToJpeg(input);
   }
   if (isFormat(name, mime, RAW_EXT, RAW_MIME)) {
     const jpeg = extractLargestEmbeddedJpeg(input);
