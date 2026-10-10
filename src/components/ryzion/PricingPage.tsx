@@ -692,8 +692,7 @@ export function PricingPage() {
             Individuals & Couples (Invitation & Invitation Pro)
           </h2>
           <p className={`mt-2 text-sm max-w-xl ${isDark ? "text-white/50" : "text-black/50"}`}>
-            Perfect for hosting single milestones, portfolios, or wedding websites. No recurring
-            fees.
+            Perfect for hosting single milestones, portfolios, or event websites. No recurring fees.
           </p>
         </div>
 

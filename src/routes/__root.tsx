@@ -148,7 +148,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     } else if (domainContext === "invitation") {
       title = "Invitation Builder · Ryzion OS";
       description =
-        "Design, build, and publish your custom digital event invitations and wedding websites.";
+        "Design, build, and publish your custom digital event invitations and event websites.";
     } else if (domainContext === "docs") {
       title = "Documentation · Ryzion OS";
       description = "Read guide docs and developer API references for Ryzion OS.";

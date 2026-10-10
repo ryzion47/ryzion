@@ -55,7 +55,7 @@ export function Trusted() {
     <section className="py-20 border-y border-black/5 bg-white">
       <div className="mx-auto max-w-7xl px-6">
         <p className="text-center text-[11px] uppercase tracking-[0.28em] text-black/40">
-          Trusted by the entire wedding ecosystem
+          Built for the entire event ecosystem
         </p>
         <div className="mt-8 relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
           <div className="flex gap-10 marquee w-max">
@@ -188,7 +188,7 @@ export function PlatformOverview() {
     ["AI", Brain],
     ["Gallery", Images],
     ["Invoices", FileText],
-    ["Website", LayoutTemplate],
+    ["Invitations", Mail],
     ["Guests", Users2],
     ["Payments", ShieldCheck],
     ["Analytics", BarChart3],
@@ -304,7 +304,7 @@ export function Industries() {
     ["Catering & Cake", "Menus, headcounts, allergens, and margins.", CakeSlice],
     ["Transportation", "Fleet, routes, drivers and guest logistics.", Car],
     ["Florist", "Design boards, sourcing, and delivery orchestration.", Flower2],
-    ["Creative Agency", "Multiple weddings, one clear P&L.", SparklesIcon],
+    ["Creative Agency", "Multiple events, one clear P&L.", SparklesIcon],
     ["Freelancer", "Look enterprise-grade from day one.", UserRound],
   ] as const;
   return (
@@ -350,7 +350,7 @@ const featureSections = [
     id: "crm",
     tag: "CRM",
     title: "Every lead. Every project. Every rupee.",
-    desc: "A CRM designed for the way wedding businesses actually work. Pipelines, projects, contracts, invoices, calendar, tasks, attendance and payroll — all in one workspace.",
+    desc: "A CRM designed for the way event businesses actually work. Pipelines, projects, contracts, invoices, calendar, tasks, attendance and payroll — all in one workspace.",
     bullets: [
       "Lead Pipeline",
       "Projects",
@@ -367,10 +367,10 @@ const featureSections = [
   {
     id: "invitation",
     tag: "Digital Invitations",
-    title: "A wedding website the whole family will share.",
-    desc: "Launch a stunning digital invitation in minutes — separate bride & groom sites, premium themes, live RSVP, guest lists and your own custom link. No designer, no printing, no wait.",
+    title: "An event site everyone will share.",
+    desc: "Launch a stunning event website or digital invitation in minutes — premium themes, live RSVP, guest lists and your own custom link. Weddings, parties, corporate events. No designer, no printing, no wait.",
     bullets: [
-      "Bride & Groom Sites",
+      "Event & Invite Sites",
       "Premium Themes",
       "Live RSVP",
       "Guest Management",
@@ -383,8 +383,8 @@ const featureSections = [
   {
     id: "ai",
     tag: "AI",
-    title: "An AI teammate for every wedding.",
-    desc: "Generate captions, contracts, invoices, albums, timelines, budgets, hashtags, vendor picks, seating charts, speeches and invitations — trained on the wedding industry.",
+    title: "An AI teammate for every event.",
+    desc: "Generate captions, contracts, invoices, albums, timelines, budgets, hashtags, vendor picks, seating charts, speeches and invitations — trained on the event industry.",
     bullets: [
       "Captions",
       "Contracts",
@@ -397,22 +397,6 @@ const featureSections = [
     ],
     tint: "from-[#7F45DA]/12 to-transparent",
     Icon: Brain,
-  },
-  {
-    id: "website",
-    tag: "Website Builder",
-    title: "Ship a stunning website in an afternoon.",
-    desc: "Drag-and-drop builder tuned for wedding websites, photography portfolios, venue microsites and business landing pages. Fast. Beautiful. On-brand.",
-    bullets: [
-      "Wedding Websites",
-      "Portfolios",
-      "Venue Sites",
-      "Landing Pages",
-      "Custom Domain",
-      "SEO Ready",
-    ],
-    tint: "from-[#4A5BE0]/12 to-transparent",
-    Icon: LayoutTemplate,
   },
   {
     id: "gallery",
@@ -433,8 +417,8 @@ const featureSections = [
   {
     id: "portal",
     tag: "Client Portal",
-    title: "The wedding, in the palm of their hand.",
-    desc: "A luxurious client portal with countdown, timeline, payments, contracts, messages, guests, RSVP, gallery, invoices and their wedding website.",
+    title: "The whole event, in the palm of their hand.",
+    desc: "A luxurious client portal with countdown, timeline, payments, contracts, messages, guests, RSVP, gallery, invoices and their event website.",
     bullets: ["Countdown", "Timeline", "RSVP", "Payments", "Messages", "Guests", "Gallery"],
     tint: "from-[#4A5BE0]/12 to-transparent",
     Icon: Sparkle,
@@ -451,7 +435,7 @@ const featureSections = [
   {
     id: "marketplace",
     tag: "Marketplace",
-    title: "The world's wedding network. Wired.",
+    title: "The world's event network. Wired.",
     desc: "Discover and collaborate with venues, decorators, freelancers, bands, DJs, makeup artists, transportation and caterers — all inside Ryzion OS.",
     bullets: [
       "Venues",
@@ -697,43 +681,11 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
       </div>
     );
   }
-  if (id === "website") {
-    return (
-      <div className="absolute inset-0 rounded-2xl border border-black/10 bg-white overflow-hidden">
-        <div className="flex items-center gap-1 border-b border-black/5 px-3 py-2">
-          <span className="h-2 w-2 rounded-full bg-black/15" />
-          <span className="h-2 w-2 rounded-full bg-black/15" />
-          <span className="h-2 w-2 rounded-full bg-black/15" />
-          <span className="ml-3 text-[10px] font-mono text-black/40">priya-rohan.love</span>
-        </div>
-        <div className="p-6">
-          <div className="text-center">
-            <div className="text-[10px] tracking-[0.3em] text-black/40 uppercase">
-              Save the date
-            </div>
-            <div className="mt-2 font-serif italic text-3xl">Priya &amp; Rohan</div>
-            <div className="mt-1 text-[12px] text-black/50">14 Feb 2026 · Udaipur</div>
-          </div>
-          <div className="mt-5 grid grid-cols-3 gap-1.5">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="aspect-[3/4] rounded-md bg-gradient-to-br from-neutral-200 to-neutral-400"
-              />
-            ))}
-          </div>
-          <div className="mt-4 mx-auto w-fit rounded-full bg-black text-white text-[11px] px-4 py-1.5">
-            RSVP
-          </div>
-        </div>
-      </div>
-    );
-  }
   if (id === "portal") {
     return (
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="w-full max-w-sm rounded-[28px] bg-gradient-to-br from-black to-neutral-800 text-white p-6 shadow-2xl">
-          <div className="text-[11px] text-white/50">Your wedding · Priya &amp; Rohan</div>
+          <div className="text-[11px] text-white/50">Your event · Priya &amp; Rohan</div>
           <div className="mt-2 text-[56px] font-semibold leading-none tracking-tight">
             72<span className="text-2xl text-white/50 ml-2">days</span>
           </div>

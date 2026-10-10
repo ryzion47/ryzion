@@ -66,7 +66,7 @@ export function Hero() {
 
         <h1 className="mt-8 text-center font-display tracking-[-0.045em] text-[44px] sm:text-[72px] lg:text-[104px] leading-[0.95] font-semibold">
           <RevealLine delay={0.05}>One Platform.</RevealLine>
-          <RevealLine delay={0.15}>Every Wedding Business.</RevealLine>
+          <RevealLine delay={0.15}>Every Event Business.</RevealLine>
           <RevealLine delay={0.25}>
             <span className="text-gradient-accent italic font-serif font-normal">
               Infinite Possibilities.
@@ -257,7 +257,7 @@ function DashboardMockup() {
               </div>
               <div className="mt-3 text-[13px] leading-relaxed">
                 Draft an <span className="text-[#9BA5F4]">invoice</span> for Arjun & Kavya's Udaipur
-                wedding — 5-day package.
+                event — 5-day package.
               </div>
               <div className="mt-3 flex gap-1.5">
                 {["Contract", "Timeline", "Caption", "Seating"].map((t) => (
