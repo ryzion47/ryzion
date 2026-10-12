@@ -55,7 +55,10 @@ import {
   Gift,
   Copy,
   Check,
+  LifeBuoy,
 } from "lucide-react";
+
+import { SupportCard } from "./support-card";
 
 type Preferences = {
   two_factor: boolean;
@@ -128,6 +131,9 @@ const groups: {
   // (active === N), so inserting mid-list would silently shift every section after it by one.
   // Available on every plan — anyone can share a code; the reward rules decide who earns.
   { icon: Gift, label: "Refer & earn", desc: "Your code, link and rewards" },
+  // Appended last for the same INDEX-switch reason as above. Reachable on every plan (and even on
+  // an expired trial, via requireSupabaseAuthAllowExpired on createSupportTicket).
+  { icon: LifeBuoy, label: "Help & support", desc: "Contact support, open a ticket" },
 ];
 
 // Preferences mixes plans inside one section, so the rows carry their own marks rather than
@@ -968,6 +974,7 @@ export function SettingsPage() {
                 />
               )}
               {active === 10 && <ReferralCard />}
+              {active === 11 && <SupportCard />}
 
               {active === 0 && (
                 <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
