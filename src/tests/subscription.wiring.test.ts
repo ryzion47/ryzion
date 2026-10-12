@@ -45,6 +45,9 @@ const ALLOWED = new Set([
   // sign-in. Locking it would sign an expired-trial customer straight back out instead of
   // letting them reach the plan page to pay. Returns a boolean, no workspace data.
   "resolveGoogleLogin",
+  // Support ticket form: a locked-out (expired-trial) customer is exactly who needs to reach
+  // support to get unblocked or pay. Writes only to Zoho Desk, never to workspace data.
+  "createSupportTicket",
 ]);
 
 type Fn = { file: string; name: string; permissive: boolean };
