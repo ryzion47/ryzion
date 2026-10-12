@@ -11,9 +11,12 @@
  * { ok:false } — never throw. A caller can sync a contact without risking the primary action.
  *
  * Setup (one-time, done by the operator, not in code):
- *   1. Zoho API console (https://api-console.zoho.com — the global/.com DC, same as Desk/ZeptoMail)
- *      → Self Client → scope `ZohoCampaigns.contact.ALL` → generate a refresh token.
- *      (A SEPARATE self-client from Desk's, so re-minting one never disturbs the other.)
+ *   1. Zoho API console (https://api-console.zoho.com — the global/.com DC, same as Desk/ZeptoMail).
+ *      Zoho allows only ONE self-client per account, so reuse the existing (Desk) self-client:
+ *      Generate Code with scope `ZohoCampaigns.contact.ALL` → refresh token. The CLIENT_ID and
+ *      CLIENT_SECRET below are therefore the SAME values as the Desk ones; only this refresh token
+ *      (Campaigns-scoped) and the list key differ. One self-client holds multiple refresh tokens, so
+ *      this does not disturb Desk's token.
  *   2. Campaigns → Contacts → Mailing Lists → create a "Customers" list → copy its List Key.
  *      Set the list to SINGLE opt-in so it does not send its own confirmation email (we already
  *      send a welcome via ZeptoMail).
