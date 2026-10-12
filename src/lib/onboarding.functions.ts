@@ -188,5 +188,19 @@ export const completeOnboarding = createServerFn({ method: "POST" })
       await supabase.from("crm_stages").insert(stages);
     }
 
+    // 4. Sync the new customer into the Zoho Campaigns marketing list (onboarding drips &
+    // announcements send from there, off ZeptoMail). Best-effort and gated on ZOHO_CAMPAIGNS_*
+    // being configured — a sync failure must never fail onboarding.
+    try {
+      const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
+      const email = authUser?.user?.email as string | undefined;
+      if (email) {
+        const { addContactToList } = await import("./zoho-campaigns.server");
+        await addContactToList(email, data.full_name || orgName);
+      }
+    } catch (syncErr) {
+      console.error("[onboarding] Zoho Campaigns sync failed:", syncErr);
+    }
+
     return { ok: true, pipelineId };
   });
