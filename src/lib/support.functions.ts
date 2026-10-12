@@ -1,31 +1,66 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuthAllowExpired } from "@/integrations/supabase/auth-middleware";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, validateAttachment } from "./support-attachments";
 
 /**
- * In-app support ticket capture → Zoho Desk.
+ * In-app support ticket capture → Zoho Desk, with optional screenshot/file attachments.
  *
  * Auth-gated but reachable AFTER a trial expires (requireSupabaseAuthAllowExpired): a locked-out
- * customer is exactly who needs to reach support. Rate-limited per user to stop a jammed form or
- * abuse flooding the Desk queue. The requester's email/name/plan are resolved server-side (never
- * trusted from the client) and attached so an agent has context. Desk failures degrade to a clear
- * "email us" fallback rather than erroring.
+ * customer is exactly who needs to reach support. Rate-limited per user. The requester's
+ * email/name/plan are resolved server-side (never trusted from the client) and attached so an agent
+ * has context. Files arrive as multipart FormData, are re-validated here (type/size/count), and are
+ * uploaded to the ticket best-effort — a failed attachment never loses the ticket. Desk failures
+ * degrade to a clear "email us" fallback rather than erroring.
  */
+
+type ParsedInput = { subject: string; message: string; files: File[] };
+
+function parseInput(raw: unknown): ParsedInput {
+  if (!(raw instanceof FormData)) {
+    // Allow a plain object too (no attachments), so the fn works either way.
+    const obj = z.object({ subject: z.string(), message: z.string() }).parse(raw);
+    return {
+      subject: textField(obj.subject, "subject"),
+      message: textField(obj.message, "message", 10, 5000),
+      files: [],
+    };
+  }
+  const subject = textField(String(raw.get("subject") ?? ""), "subject");
+  const message = textField(String(raw.get("message") ?? ""), "message", 10, 5000);
+  const files = raw.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > MAX_ATTACHMENTS) {
+    throw new Error(`Too many files (max ${MAX_ATTACHMENTS}).`);
+  }
+  for (const f of files) {
+    const err = validateAttachment({ type: f.type, size: f.size, name: f.name });
+    if (err) throw new Error(err);
+    if (f.size > MAX_ATTACHMENT_BYTES) throw new Error(`${f.name}: too large.`);
+  }
+  return { subject, message, files };
+}
+
+function textField(v: string, label: string, min = 3, max = 200): string {
+  const t = v.trim();
+  if (t.length < min) throw new Error(`${label} is too short.`);
+  if (t.length > max) throw new Error(`${label} is too long.`);
+  return t;
+}
+
 export const createSupportTicket = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuthAllowExpired])
-  .validator((raw: unknown) =>
-    z
-      .object({
-        subject: z.string().trim().min(3).max(200),
-        message: z.string().trim().min(10).max(5000),
-      })
-      .parse(raw),
-  )
+  .validator(parseInput)
   .handler(
     async ({
       data,
       context,
-    }): Promise<{ ok: boolean; ticketNumber?: string; message?: string }> => {
+    }): Promise<{
+      ok: boolean;
+      ticketNumber?: string;
+      attachmentsUploaded?: number;
+      attachmentsFailed?: number;
+      message?: string;
+    }> => {
       const { userId } = context;
 
       const { enforce, logSecurityEvent } = await import("./rate-limit.server");
@@ -69,7 +104,7 @@ export const createSupportTicket = createServerFn({ method: "POST" })
           /* leave plan as "unknown" */
         }
 
-        const { createTicket } = await import("./zoho-desk.server");
+        const { createTicket, addAttachment } = await import("./zoho-desk.server");
         const result = await createTicket({
           subject: data.subject,
           description: data.message,
@@ -85,7 +120,35 @@ export const createSupportTicket = createServerFn({ method: "POST" })
             message: "We couldn't open a ticket just now. Please email hello@ryzionos.com.",
           };
         }
-        return { ok: true, ticketNumber: result.ticketNumber };
+
+        // Upload attachments best-effort. The ticket already exists; a failed file must not fail
+        // the whole request — we just report how many made it so the UI can nudge if needed.
+        let uploaded = 0;
+        let failed = 0;
+        if (result.ticketId && data.files.length) {
+          for (const f of data.files) {
+            try {
+              const bytes = new Uint8Array(await f.arrayBuffer());
+              const r = await addAttachment(result.ticketId, {
+                name: f.name,
+                type: f.type,
+                bytes,
+              });
+              if (r.ok) uploaded++;
+              else failed++;
+            } catch (e) {
+              console.error("[support] attachment read/upload failed:", e);
+              failed++;
+            }
+          }
+        }
+
+        return {
+          ok: true,
+          ticketNumber: result.ticketNumber,
+          attachmentsUploaded: uploaded,
+          attachmentsFailed: failed,
+        };
       } catch (err) {
         console.error("[support] ticket capture failed:", err);
         return { ok: false, message: "Something went wrong. Please email hello@ryzionos.com." };
