@@ -56,11 +56,11 @@ For creative agencies, planners, and studios managing multi-project workspaces, 
 
 Storage is completely independent and purchased separately. Est. Monthly Rate:
 
-- **100 GB**: ₹199 / month
-- **250 GB**: ₹399 / month
-- **500 GB**: ₹799 / month
-- **1 TB**: ₹1,500 / month
-- **2 TB**: ₹2,800 / month
+- **100 GB**: ₹179 / month
+- **250 GB**: ₹349 / month
+- **500 GB**: ₹649 / month
+- **1 TB**: ₹1,199 / month
+- **2 TB**: ₹2,199 / month
 - **5 TB**: Contact Sales
 
 ---

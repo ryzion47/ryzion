@@ -102,7 +102,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
     id: "creator",
     dbKey: "CREATOR",
     name: "Creator",
-    priceMonthly: 1098,
+    priceMonthly: 599,
     type: "subscription",
     description: "Perfect for Freelancers and Solo Event Planners.",
     limits: {
@@ -222,11 +222,11 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
 ];
 
 export const STORAGE_TIERS: StorageTierConfig[] = [
-  { id: "100gb", size: "100 GB", sizeGb: 100, priceMonthly: 199 },
-  { id: "250gb", size: "250 GB", sizeGb: 250, priceMonthly: 399 },
-  { id: "500gb", size: "500 GB", sizeGb: 500, priceMonthly: 799 },
-  { id: "1tb", size: "1 TB", sizeGb: 1000, priceMonthly: 1500 },
-  { id: "2tb", size: "2 TB", sizeGb: 2000, priceMonthly: 2800 },
+  { id: "100gb", size: "100 GB", sizeGb: 100, priceMonthly: 179 },
+  { id: "250gb", size: "250 GB", sizeGb: 250, priceMonthly: 349 },
+  { id: "500gb", size: "500 GB", sizeGb: 500, priceMonthly: 649 },
+  { id: "1tb", size: "1 TB", sizeGb: 1000, priceMonthly: 1199 },
+  { id: "2tb", size: "2 TB", sizeGb: 2000, priceMonthly: 2199 },
   { id: "5tb", size: "5 TB", sizeGb: 5000, priceMonthly: -1 },
 ];
 
@@ -244,12 +244,36 @@ export const INCLUDED_STORAGE_GB: Record<string, number> = {
 };
 
 /**
+ * Annual discount on storage add-ons: 25% off twelve months, so yearly storage is "3 months
+ * free" — a deliberately stronger pull toward annual prepay than the 20% plan discount, which
+ * the fat margin on storage easily affords (yearly 1 TB = ₹1,125/mo = ₹13,500/yr, ~1.9× over
+ * cost). One constant feeds display and charge everywhere, so the /mo shown and the yearly total
+ * billed can never drift apart.
+ */
+export const STORAGE_ANNUAL_MULTIPLIER = 0.75;
+
+/** The per-month price of a storage tier for a billing cycle (yearly applies the annual
+ *  discount). This is the number shown on the pricing page and the signup label. */
+export function storageMonthlyShown(priceMonthly: number, billing: "monthly" | "yearly"): number {
+  return billing === "yearly" ? Math.round(priceMonthly * STORAGE_ANNUAL_MULTIPLIER) : priceMonthly;
+}
+
+/**
+ * The amount actually charged for a storage add-on on a billing cycle. Defined as exactly twelve
+ * times the per-month rate shown (storageMonthlyShown), so the displayed /mo and the yearly
+ * charge can never disagree by rounding — and it matches how the pricing page totals the year.
+ */
+export function storageChargePrice(priceMonthly: number, billing: "monthly" | "yearly"): number {
+  return billing === "yearly" ? storageMonthlyShown(priceMonthly, "yearly") * 12 : priceMonthly;
+}
+
+/**
  * Resolve a self-serve extra-storage selection into the GB to grant and the
  * price to charge. Quote-only tiers (priceMonthly <= 0, e.g. the 5 TB tier at
  * -1) have no checkout price and are NOT self-serve: they grant no GB and cost
  * nothing here, so they can never be provisioned for free through signup —
  * they must be arranged through sales. An unknown or empty id is a no-op too.
- * Yearly applies the standard 25% storage discount.
+ * Yearly applies the standard storage annual discount (STORAGE_ANNUAL_MULTIPLIER).
  */
 export function resolveSelfServeStorage(
   tierId: string | null | undefined,
@@ -258,9 +282,7 @@ export function resolveSelfServeStorage(
   if (!tierId) return { addedGb: 0, price: 0 };
   const tier = STORAGE_TIERS.find((s) => s.id === tierId.toLowerCase());
   if (!tier || tier.priceMonthly <= 0) return { addedGb: 0, price: 0 };
-  const price =
-    billing === "yearly" ? Math.round(tier.priceMonthly * 12 * 0.75) : tier.priceMonthly;
-  return { addedGb: tier.sizeGb, price };
+  return { addedGb: tier.sizeGb, price: storageChargePrice(tier.priceMonthly, billing) };
 }
 
 export const ADDONS: AddonConfig[] = [

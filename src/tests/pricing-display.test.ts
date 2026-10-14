@@ -98,7 +98,7 @@ describe("the Settings compare-plans card", () => {
   };
 
   it("quotes the founder price against the list price", () => {
-    expect(card("creator")).toEqual({ price: 998, struck: 1098, perYear: 8982, save: 25 });
+    expect(card("creator")).toEqual({ price: 499, struck: 599, perYear: 4491, save: 25 });
     expect(card("studio")).toEqual({ price: 1498, struck: 1798, perYear: 13482, save: 25 });
   });
 

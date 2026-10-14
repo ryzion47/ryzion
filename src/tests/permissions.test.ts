@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { getPermissionsForPlan, resolveStorageAllowanceMb } from "../lib/permissions";
+import {
+  getPermissionsForPlan,
+  resolveStorageAllowanceMb,
+  isStorageAddonActive,
+  computeStorageExpiresAt,
+} from "../lib/permissions";
 
 describe("Ryzion Centralized Permission System (V3)", () => {
   it("should return correct capabilities for Creator plan", () => {
@@ -96,5 +101,60 @@ describe("storage allowance", () => {
   it("falls back to the base allowance when the plans table has no row", () => {
     expect(resolveStorageAllowanceMb(0, null, BASE_MB)).toBe(BASE_MB);
     expect(resolveStorageAllowanceMb(0, undefined, BASE_MB)).toBe(BASE_MB);
+  });
+
+  // Storage add-ons are cycle-bound: a lapsed add-on must revert to the plan's included GB.
+  const now = Date.UTC(2026, 9, 14);
+  const future = new Date(now + 5 * 86400000).toISOString();
+  const past = new Date(now - 5 * 86400000).toISOString();
+
+  it("honours an add-on whose cycle has not lapsed", () => {
+    expect(resolveStorageAllowanceMb(1000, CREATOR_PLAN_MB, BASE_MB, future, now)).toBe(
+      1000 * 1024,
+    );
+  });
+
+  it("reverts to the plan allowance once the add-on has lapsed", () => {
+    expect(resolveStorageAllowanceMb(1000, CREATOR_PLAN_MB, BASE_MB, past, now)).toBe(
+      CREATOR_PLAN_MB,
+    );
+  });
+
+  it("treats a null/undefined expiry as never-expiring (grandfathered)", () => {
+    expect(resolveStorageAllowanceMb(1000, CREATOR_PLAN_MB, BASE_MB, null, now)).toBe(1000 * 1024);
+    expect(resolveStorageAllowanceMb(1000, CREATOR_PLAN_MB, BASE_MB, undefined, now)).toBe(
+      1000 * 1024,
+    );
+  });
+});
+
+describe("storage add-on activity + expiry math", () => {
+  const now = Date.UTC(2026, 9, 14);
+
+  it("is inactive without an add-on regardless of expiry", () => {
+    expect(isStorageAddonActive(0, null, now)).toBe(false);
+    expect(isStorageAddonActive(0, new Date(now + 86400000).toISOString(), now)).toBe(false);
+  });
+
+  it("is active when gb>0 and expiry is null (grandfathered) or in the future", () => {
+    expect(isStorageAddonActive(1000, null, now)).toBe(true);
+    expect(isStorageAddonActive(1000, new Date(now + 86400000).toISOString(), now)).toBe(true);
+  });
+
+  it("is inactive when the expiry is in the past", () => {
+    expect(isStorageAddonActive(1000, new Date(now - 1).toISOString(), now)).toBe(false);
+  });
+
+  it("fails open on an unparseable expiry (never silently strips paid storage)", () => {
+    expect(isStorageAddonActive(1000, "not-a-date", now)).toBe(true);
+  });
+
+  it("computes a 30-day monthly and 365-day yearly cycle", () => {
+    expect(computeStorageExpiresAt("monthly", now)).toBe(
+      new Date(now + 30 * 86400000).toISOString(),
+    );
+    expect(computeStorageExpiresAt("yearly", now)).toBe(
+      new Date(now + 365 * 86400000).toISOString(),
+    );
   });
 });
