@@ -5,6 +5,7 @@ import {
   type RazorpayOrder,
 } from "../lib/payments-guard.server";
 import { deriveBillingPeriod } from "../lib/settings.functions";
+import { computeStorageGrant } from "../lib/permissions";
 
 /**
  * The storage add-on is a second thing money can buy, so it needs the same guard the plan
@@ -120,5 +121,61 @@ describe("deriveBillingPeriod", () => {
     expect(deriveBillingPeriod(null, "2026-02-01T00:00:00Z")).toBeNull();
     // An expired subscription whose renewal is already behind its purchase date.
     expect(span(-10)).toBeNull();
+  });
+});
+
+describe("computeStorageGrant (renewal vs top-up)", () => {
+  const now = Date.UTC(2026, 9, 14);
+  // Creator (100 GB included) that already bought a 1 TB pack → 1100 GB total.
+  const currentGb = 1100;
+
+  it("a top-up ADDS the pack's GB and starts a fresh cycle from now", () => {
+    const g = computeStorageGrant({
+      currentGb,
+      packGb: 1000,
+      isRenewal: false,
+      billing: "monthly",
+      currentExpiresAt: new Date(now + 10 * 86400000).toISOString(),
+      now,
+    });
+    expect(g.newTotalGb).toBe(2100);
+    expect(g.newExpiresAt).toBe(new Date(now + 30 * 86400000).toISOString());
+  });
+
+  it("a renewal does NOT stack GB — the allocation is unchanged", () => {
+    const g = computeStorageGrant({
+      currentGb,
+      packGb: 1000,
+      isRenewal: true,
+      billing: "monthly",
+      currentExpiresAt: new Date(now + 10 * 86400000).toISOString(),
+      now,
+    });
+    expect(g.newTotalGb).toBe(1100);
+  });
+
+  it("an early renewal extends from the existing expiry, not from now (no lost days)", () => {
+    const currentExpiry = new Date(now + 10 * 86400000).toISOString();
+    const g = computeStorageGrant({
+      currentGb,
+      packGb: 1000,
+      isRenewal: true,
+      billing: "yearly",
+      currentExpiresAt: currentExpiry,
+      now,
+    });
+    expect(g.newExpiresAt).toBe(new Date(now + 10 * 86400000 + 365 * 86400000).toISOString());
+  });
+
+  it("a renewal after lapse extends from now", () => {
+    const g = computeStorageGrant({
+      currentGb,
+      packGb: 1000,
+      isRenewal: true,
+      billing: "monthly",
+      currentExpiresAt: new Date(now - 5 * 86400000).toISOString(),
+      now,
+    });
+    expect(g.newExpiresAt).toBe(new Date(now + 30 * 86400000).toISOString());
   });
 });

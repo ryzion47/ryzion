@@ -108,6 +108,7 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
       founderStatus: false,
       storageGb: null as number | null,
       includedStorageGb: null as number | null,
+      storageExpiresAt: null as string | null,
     };
 
     const { data: profile, error: pErr } = await supabase
@@ -144,7 +145,11 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
     // has — see resolveStorageAllowanceMb. The plan's own included GB is read alongside it
     // so the UI can show what a top-up would be adding to.
     const [{ data: studio }, { data: planRow }] = await Promise.all([
-      supabaseAdmin.from("studios").select("storage_gb").eq("id", orgId).maybeSingle(),
+      supabaseAdmin
+        .from("studios")
+        .select("storage_gb, storage_expires_at")
+        .eq("id", orgId)
+        .maybeSingle(),
       supabaseAdmin
         .from("plans")
         .select("storage_included_gb")
@@ -154,6 +159,13 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
 
     const renewsAt = sub?.renews_at ?? null;
     const msRemaining = renewsAt ? new Date(renewsAt).getTime() - Date.now() : null;
+
+    // A lapsed add-on is no longer the studio's allowance — the upload path reverts it to the
+    // plan's included GB (resolveUserPermissions), so the page must show the same number rather
+    // than the storage_gb they no longer have. storageExpiresAt is returned so the UI can show
+    // the renewal date and prompt a renewal.
+    const { isStorageAddonActive } = await import("./permissions");
+    const storageActive = isStorageAddonActive(studio?.storage_gb, studio?.storage_expires_at);
 
     return {
       plan,
@@ -165,8 +177,9 @@ export const getSubscriptionDetails = createServerFn({ method: "GET" })
         msRemaining === null ? null : Math.max(0, Math.ceil(msRemaining / (24 * 60 * 60 * 1000))),
       amount: sub?.amount ?? null,
       founderStatus: sub?.founder_status ?? false,
-      storageGb: typeof studio?.storage_gb === "number" ? studio.storage_gb : null,
+      storageGb: storageActive ? (studio!.storage_gb as number) : null,
       includedStorageGb: planRow?.storage_included_gb ?? null,
+      storageExpiresAt: studio?.storage_expires_at ?? null,
     };
   });
 
@@ -499,6 +512,10 @@ export const confirmStorageAddonPurchase = createServerFn({ method: "POST" })
         orderId: z.string(),
         razorpayPaymentId: z.string(),
         razorpaySignature: z.string(),
+        // A renewal extends the current add-on's cycle without adding more GB; a top-up (the
+        // default) adds the pack's GB on top. Keeping them distinct is what stops a renewal
+        // silently stacking another 1 TB onto the allocation.
+        renew: z.boolean().optional(),
       })
       .parse(d),
   )
@@ -558,7 +575,7 @@ export const confirmStorageAddonPurchase = createServerFn({ method: "POST" })
 
     const { data: studio } = await supabaseAdmin
       .from("studios")
-      .select("storage_gb, plan")
+      .select("storage_gb, plan, storage_expires_at")
       .eq("id", orgId)
       .maybeSingle();
 
@@ -575,11 +592,22 @@ export const confirmStorageAddonPurchase = createServerFn({ method: "POST" })
         .maybeSingle();
       currentGb = planRow?.storage_included_gb || 0;
     }
-    const newTotalGb = currentGb + pack.sizeGb;
+
+    // Add-ons are cycle-bound (migration 20261014000000). computeStorageGrant decides whether
+    // this adds GB (top-up) or just extends the clock (renewal), and when the new cycle starts.
+    const { computeStorageGrant } = await import("./permissions");
+    const isRenewal = data.renew === true;
+    const { newTotalGb, newExpiresAt } = computeStorageGrant({
+      currentGb,
+      packGb: pack.sizeGb,
+      isRenewal,
+      billing,
+      currentExpiresAt: studio?.storage_expires_at,
+    });
 
     const { error: upErr } = await supabaseAdmin
       .from("studios")
-      .update({ storage_gb: newTotalGb })
+      .update({ storage_gb: newTotalGb, storage_expires_at: newExpiresAt })
       .eq("id", orgId);
     if (upErr) {
       // The money is taken and the grant failed: this must be loud and must not be
@@ -607,7 +635,9 @@ export const confirmStorageAddonPurchase = createServerFn({ method: "POST" })
         studio_id: orgId,
         amount: pack.price,
         type: "debit",
-        description: `Storage add-on: ${pack.sizeGb} GB (${billing})`,
+        description: isRenewal
+          ? `Storage renewal: ${pack.sizeGb} GB (${billing})`
+          : `Storage add-on: ${pack.sizeGb} GB (${billing})`,
       }),
     );
 
@@ -615,7 +645,7 @@ export const confirmStorageAddonPurchase = createServerFn({ method: "POST" })
       "audit_events",
       supabaseAdmin.from("audit_events").insert({
         user_id: userId,
-        event_type: "storage_addon_purchase",
+        event_type: isRenewal ? "storage_addon_renewal" : "storage_addon_purchase",
         details: {
           pack: packId,
           size_gb: pack.sizeGb,
@@ -623,9 +653,18 @@ export const confirmStorageAddonPurchase = createServerFn({ method: "POST" })
           amount: pack.price,
           previous_gb: currentGb,
           new_total_gb: newTotalGb,
+          renew: isRenewal,
+          expires_at: newExpiresAt,
         },
       }),
     );
 
-    return { ok: true, addedGb: pack.sizeGb, totalGb: newTotalGb, amount: pack.price };
+    return {
+      ok: true,
+      addedGb: isRenewal ? 0 : pack.sizeGb,
+      totalGb: newTotalGb,
+      amount: pack.price,
+      expiresAt: newExpiresAt,
+      renewed: isRenewal,
+    };
   });

@@ -156,8 +156,9 @@ type ConfirmStorageFn = (args: {
     orderId: string;
     razorpayPaymentId: string;
     razorpaySignature: string;
+    renew?: boolean;
   };
-}) => Promise<{ addedGb: number; totalGb: number }>;
+}) => Promise<{ addedGb: number; totalGb: number; expiresAt?: string; renewed?: boolean }>;
 
 /**
  * Opens Razorpay for a storage add-on and settles it server-side.
@@ -169,14 +170,17 @@ type ConfirmStorageFn = (args: {
  */
 export async function startStorageCheckout(args: {
   pack: string;
+  /** Extend the current add-on's cycle instead of adding more GB on top. */
+  renew?: boolean;
   createOrder: CreateStorageOrderFn;
   confirmPurchase: ConfirmStorageFn;
   prefill?: { name?: string; email?: string; contact?: string };
-  onSuccess: (result: { addedGb: number; totalGb: number }) => void;
+  onSuccess: (result: { addedGb: number; totalGb: number; renewed?: boolean }) => void;
   onError: (message: string) => void;
   onFinally?: () => void;
 }): Promise<void> {
-  const { pack, createOrder, confirmPurchase, prefill, onSuccess, onError, onFinally } = args;
+  const { pack, renew, createOrder, confirmPurchase, prefill, onSuccess, onError, onFinally } =
+    args;
 
   try {
     if (!(await loadRazorpayScript())) {
@@ -204,6 +208,7 @@ export async function startStorageCheckout(args: {
               orderId: order.razorpayOrderId,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
+              renew: renew === true,
             },
           });
           onSuccess(result);

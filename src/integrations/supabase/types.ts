@@ -3109,6 +3109,7 @@ export type Database = {
           plan: string;
           status: string;
           storage_gb: number;
+          storage_expires_at: string | null;
           updated_at: string;
           users_count: number;
         };
@@ -3122,6 +3123,7 @@ export type Database = {
           plan?: string;
           status?: string;
           storage_gb?: number;
+          storage_expires_at?: string | null;
           updated_at?: string;
           users_count?: number;
         };
@@ -3135,6 +3137,7 @@ export type Database = {
           plan?: string;
           status?: string;
           storage_gb?: number;
+          storage_expires_at?: string | null;
           updated_at?: string;
           users_count?: number;
         };

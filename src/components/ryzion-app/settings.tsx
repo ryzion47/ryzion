@@ -81,6 +81,7 @@ type SubscriptionDetails = {
   founderStatus: boolean;
   storageGb: number | null;
   includedStorageGb: number | null;
+  storageExpiresAt: string | null;
 };
 
 const fmtDate = (iso: string | null | undefined) =>
@@ -277,6 +278,19 @@ export function SettingsPage() {
       ? subscription.storageGb
       : (subscription?.includedStorageGb ?? 0);
 
+  // The active add-on (if any), so the UI can show its renewal date and offer a Renew that
+  // extends the same pack rather than stacking another one. getSubscriptionDetails only returns
+  // storageGb while the add-on is still in force, so storageExpiresAt here is a live add-on.
+  const activeAddonGb =
+    subscription?.storageGb && subscription.includedStorageGb
+      ? subscription.storageGb - subscription.includedStorageGb
+      : 0;
+  const activeAddonPack =
+    activeAddonGb > 0
+      ? STORAGE_TIERS.find((t) => t.sizeGb === activeAddonGb && t.priceMonthly > 0)
+      : undefined;
+  const storageExpiresAt = subscription?.storageExpiresAt ?? null;
+
   // Shared with the trial-expired paywall in shell.tsx. This was two near-identical
   // 70-line handlers inline in the plan cards before the paywall needed a third copy.
   const beginUpgrade = (plan: PlanCode) => {
@@ -320,6 +334,29 @@ export function SettingsPage() {
       onSuccess: ({ totalGb }) => {
         void refreshSubscription();
         toast.success(`${sizeLabel} added. Your studio now has ${totalGb} GB.`);
+      },
+      onError: (message) => toast.error(message),
+      onFinally: () => setPurchasingPack(null),
+    });
+  };
+
+  // Renew the active add-on: extends its cycle without adding more GB (server-enforced via the
+  // `renew` flag), so the studio keeps the same allocation for another month/year.
+  const renewStorage = (packId: string, sizeLabel: string) => {
+    setPurchasingPack(packId);
+    void startStorageCheckout({
+      pack: packId,
+      renew: true,
+      createOrder: createStorageOrder,
+      confirmPurchase: confirmStorage,
+      prefill: {
+        name: profile?.full_name || "",
+        email: profile?.email || "",
+        contact: profile?.phone || "",
+      },
+      onSuccess: () => {
+        void refreshSubscription();
+        toast.success(`${sizeLabel} renewed.`);
       },
       onError: (message) => toast.error(message),
       onFinally: () => setPurchasingPack(null),
@@ -905,6 +942,29 @@ export function SettingsPage() {
                           </div>
                         </div>
                       </div>
+
+                      {activeAddonPack && storageExpiresAt && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/5 bg-white/[0.02] px-4 py-3">
+                          <div className="text-xs text-white/60">
+                            {activeAddonPack.size} add-on renews on{" "}
+                            <span className="font-semibold text-white/85">
+                              {fmtDate(storageExpiresAt)}
+                            </span>
+                            . It reverts to your plan's included storage if not renewed.
+                          </div>
+                          <button
+                            onClick={() => renewStorage(activeAddonPack.id, activeAddonPack.size)}
+                            disabled={purchasingPack !== null}
+                            className={`rounded-xl border px-4 py-2 text-[11px] font-semibold uppercase tracking-wider transition ${
+                              purchasingPack === activeAddonPack.id
+                                ? "border-purple-500/50 bg-purple-500/10 text-purple-200"
+                                : "border-white/15 text-white/80 hover:border-white/30 hover:bg-white/[0.04]"
+                            } ${purchasingPack !== null && purchasingPack !== activeAddonPack.id ? "opacity-40" : ""}`}
+                          >
+                            {purchasingPack === activeAddonPack.id ? "Opening…" : "Renew now"}
+                          </button>
+                        </div>
+                      )}
 
                       <div className="mt-5 grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
                         {storagePacks.map((pack: any) => {

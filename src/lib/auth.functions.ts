@@ -1660,11 +1660,18 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
         ? includedFromDb
         : (INCLUDED_STORAGE_GB[signupData.plan.toLowerCase()] ?? 100);
     let storagePrice = 0;
+    let storageAddonGb = 0;
     if (signupData.storage) {
       const resolved = resolveSelfServeStorage(signupData.storage, billingPeriod);
       totalStorageGb += resolved.addedGb;
       storagePrice = resolved.price;
+      storageAddonGb = resolved.addedGb;
     }
+    // Add-ons are cycle-bound (migration 20261014000000): expire one cycle out so the extra GB
+    // has to be renewed. When no add-on was bought, leave it NULL — the plan's included GB never
+    // expires.
+    const { computeStorageExpiresAt } = await import("./permissions");
+    const storageExpiresAt = storageAddonGb > 0 ? computeStorageExpiresAt(billingPeriod) : null;
 
     // 8. Populate public.studios
     // upsert, not insert: migration 20260808000000 added a trigger that creates a
@@ -1677,6 +1684,7 @@ export const completeStudioSignup = createServerFn({ method: "POST" })
       plan: signupData.plan.toUpperCase(),
       status: "active",
       storage_gb: totalStorageGb,
+      storage_expires_at: storageExpiresAt,
     });
 
     // 9. Resolve pricing to create subscriptions entry.
@@ -2128,11 +2136,19 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
         ? includedFromDb
         : (INCLUDED_STORAGE_GB[onboardingData.plan.toLowerCase()] ?? 100);
     let storagePrice = 0;
+    let storageAddonGb = 0;
     if (onboardingData.storage) {
       const resolved = resolveSelfServeStorage(onboardingData.storage, onboardingData.billing);
       totalStorageGb += resolved.addedGb;
       storagePrice = resolved.price;
+      storageAddonGb = resolved.addedGb;
     }
+    // Add-ons are cycle-bound (migration 20261014000000): expire one cycle out so the extra GB
+    // has to be renewed. When no add-on was bought, leave it NULL — the plan's included GB never
+    // expires.
+    const { computeStorageExpiresAt } = await import("./permissions");
+    const storageExpiresAt =
+      storageAddonGb > 0 ? computeStorageExpiresAt(onboardingData.billing) : null;
 
     // 8. Populate public.studios
     // upsert, not insert: migration 20260808000000 added a trigger that creates a
@@ -2145,6 +2161,7 @@ export const completeGoogleStudioOnboarding = createServerFn({ method: "POST" })
       plan: onboardingData.plan.toUpperCase(),
       status: "active",
       storage_gb: totalStorageGb,
+      storage_expires_at: storageExpiresAt,
     });
 
     // 9. Resolve pricing to create subscriptions entry
