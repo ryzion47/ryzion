@@ -1314,14 +1314,10 @@ export const createStudioSignupOrder = createServerFn({ method: "POST" })
 
     // Resolve extra storage price
     if (data.storage) {
-      const { STORAGE_TIERS } = await import("./pricing.config");
+      const { STORAGE_TIERS, storageChargePrice } = await import("./pricing.config");
       const storageOpt = STORAGE_TIERS.find((s) => s.id === data.storage);
       if (storageOpt && storageOpt.priceMonthly > 0) {
-        if (billingPeriod === "yearly") {
-          amount += Math.round(storageOpt.priceMonthly * 12 * 0.75);
-        } else {
-          amount += storageOpt.priceMonthly;
-        }
+        amount += storageChargePrice(storageOpt.priceMonthly, billingPeriod);
       }
     }
 
@@ -1894,14 +1890,10 @@ export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST"
 
     // Resolve extra storage price
     if (data.storage) {
-      const { STORAGE_TIERS } = await import("./pricing.config");
+      const { STORAGE_TIERS, storageChargePrice } = await import("./pricing.config");
       const storageOpt = STORAGE_TIERS.find((s) => s.id === data.storage);
       if (storageOpt && storageOpt.priceMonthly > 0) {
-        if (billingPeriod === "yearly") {
-          amount += Math.round(storageOpt.priceMonthly * 12 * 0.75);
-        } else {
-          amount += storageOpt.priceMonthly;
-        }
+        amount += storageChargePrice(storageOpt.priceMonthly, billingPeriod);
       }
     }
 

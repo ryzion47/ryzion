@@ -22,7 +22,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
-import { STORAGE_TIERS, BUSINESS_PLANS } from "@/lib/pricing.config";
+import {
+  STORAGE_TIERS,
+  BUSINESS_PLANS,
+  storageChargePrice,
+  storageMonthlyShown,
+} from "@/lib/pricing.config";
 import { isStudioAvailable } from "@/lib/launch";
 import type { Promotion } from "@/lib/promotion";
 import {
@@ -247,11 +252,7 @@ export function SignUpPage() {
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
   let storagePrice = 0;
   if (!isFree && !isOneTime && storageOpt && storageOpt.priceMonthly > 0) {
-    if (billing === "yearly") {
-      storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
-    } else {
-      storagePrice = storageOpt.priceMonthly;
-    }
+    storagePrice = storageChargePrice(storageOpt.priceMonthly, billing);
   }
 
   // The plan price the server last quoted for the typed code, else the undiscounted one.
@@ -829,7 +830,7 @@ export function SignUpPage() {
                     <option value="">Plan default (no add-on)</option>
                     {STORAGE_TIERS.filter((t) => t.priceMonthly > 0).map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.size} — ₹{t.priceMonthly}/mo
+                        {t.size} — ₹{storageMonthlyShown(t.priceMonthly, billing)}/mo
                       </option>
                     ))}
                   </select>

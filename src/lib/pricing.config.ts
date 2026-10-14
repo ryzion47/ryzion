@@ -244,12 +244,36 @@ export const INCLUDED_STORAGE_GB: Record<string, number> = {
 };
 
 /**
+ * Standard annual discount on storage add-ons: 20% off twelve months, the same rate plans use
+ * and the rate the pricing page displays (so yearly 1 TB reads ₹1,200/mo = ₹14,400/yr). Storage
+ * previously hardcoded 25% (0.75) — the founder-only rate — in several places, which under-
+ * charged everyone and disagreed with the ₹1,200/mo the pricing page shows. One constant now,
+ * so display and charge cannot drift apart again.
+ */
+export const STORAGE_ANNUAL_MULTIPLIER = 0.8;
+
+/** The per-month price of a storage tier for a billing cycle (yearly applies the annual
+ *  discount). This is the number shown on the pricing page and the signup label. */
+export function storageMonthlyShown(priceMonthly: number, billing: "monthly" | "yearly"): number {
+  return billing === "yearly" ? Math.round(priceMonthly * STORAGE_ANNUAL_MULTIPLIER) : priceMonthly;
+}
+
+/**
+ * The amount actually charged for a storage add-on on a billing cycle. Defined as exactly twelve
+ * times the per-month rate shown (storageMonthlyShown), so the displayed /mo and the yearly
+ * charge can never disagree by rounding — and it matches how the pricing page totals the year.
+ */
+export function storageChargePrice(priceMonthly: number, billing: "monthly" | "yearly"): number {
+  return billing === "yearly" ? storageMonthlyShown(priceMonthly, "yearly") * 12 : priceMonthly;
+}
+
+/**
  * Resolve a self-serve extra-storage selection into the GB to grant and the
  * price to charge. Quote-only tiers (priceMonthly <= 0, e.g. the 5 TB tier at
  * -1) have no checkout price and are NOT self-serve: they grant no GB and cost
  * nothing here, so they can never be provisioned for free through signup —
  * they must be arranged through sales. An unknown or empty id is a no-op too.
- * Yearly applies the standard 25% storage discount.
+ * Yearly applies the standard storage annual discount (STORAGE_ANNUAL_MULTIPLIER).
  */
 export function resolveSelfServeStorage(
   tierId: string | null | undefined,
@@ -258,9 +282,7 @@ export function resolveSelfServeStorage(
   if (!tierId) return { addedGb: 0, price: 0 };
   const tier = STORAGE_TIERS.find((s) => s.id === tierId.toLowerCase());
   if (!tier || tier.priceMonthly <= 0) return { addedGb: 0, price: 0 };
-  const price =
-    billing === "yearly" ? Math.round(tier.priceMonthly * 12 * 0.75) : tier.priceMonthly;
-  return { addedGb: tier.sizeGb, price };
+  return { addedGb: tier.sizeGb, price: storageChargePrice(tier.priceMonthly, billing) };
 }
 
 export const ADDONS: AddonConfig[] = [

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { startPlanCheckout, startStorageCheckout, type PlanCode } from "@/lib/checkout";
-import { planMeetsMinimum, STORAGE_TIERS } from "@/lib/pricing.config";
+import { planMeetsMinimum, STORAGE_TIERS, storageChargePrice } from "@/lib/pricing.config";
 import { mergeBusinessPlans } from "@/lib/pricing-display";
 import { resolvePromotion } from "@/lib/promotion";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
@@ -257,7 +257,7 @@ export function SettingsPage() {
   // charges when the packs table has no yearly column seeded: twelve months less 25%.
   const storagePrice = (pack: { priceMonthly: number; priceYearly?: number }) =>
     (subscription?.billingPeriod ?? "monthly") === "yearly"
-      ? (pack.priceYearly ?? Math.round(pack.priceMonthly * 12 * 0.75))
+      ? (pack.priceYearly ?? storageChargePrice(pack.priceMonthly, "yearly"))
       : pack.priceMonthly;
 
   const planUpper = currentPlan.toUpperCase();

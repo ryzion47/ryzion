@@ -398,14 +398,12 @@ async function resolveStoragePack(packId: string, billing: "monthly" | "yearly")
     return { sizeGb: row.size_gb as number, price: price as number };
   }
 
-  const { STORAGE_TIERS } = await import("./pricing.config");
+  const { STORAGE_TIERS, storageChargePrice } = await import("./pricing.config");
   const tier = STORAGE_TIERS.find((s) => s.id === packId.toLowerCase());
   if (!tier) return null;
-  // Matches how signup prices a yearly add-on: twelve months less the 25% annual discount.
+  // Matches how signup prices a yearly add-on: twelve months less the standard annual discount.
   const price =
-    billing === "yearly" && tier.priceMonthly > 0
-      ? Math.round(tier.priceMonthly * 12 * 0.75)
-      : tier.priceMonthly;
+    tier.priceMonthly > 0 ? storageChargePrice(tier.priceMonthly, billing) : tier.priceMonthly;
   return { sizeGb: tier.sizeGb, price };
 }
 

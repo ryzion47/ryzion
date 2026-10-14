@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { resolveSelfServeStorage, STORAGE_TIERS } from "../lib/pricing.config";
+import {
+  resolveSelfServeStorage,
+  STORAGE_TIERS,
+  storageChargePrice,
+  storageMonthlyShown,
+} from "../lib/pricing.config";
 
 /**
  * Regression for the "free 5 TB" bug: the 5 TB tier is priced -1 (quote-only /
@@ -14,9 +19,10 @@ describe("resolveSelfServeStorage", () => {
     expect(resolveSelfServeStorage("250gb", "monthly")).toEqual({ addedGb: 250, price: 399 });
   });
 
-  it("applies the 25% yearly discount to a paid tier", () => {
-    // 799 * 12 * 0.75 = 7191
-    expect(resolveSelfServeStorage("500gb", "yearly")).toEqual({ addedGb: 500, price: 7191 });
+  it("applies the standard 20% yearly discount to a paid tier", () => {
+    // round(799 * 0.8) * 12 = 639 * 12 = 7668 (was 25% / 7191 before the storage discount was
+    // aligned). Charged as shown-per-month × 12, so the /mo label and the yearly total agree.
+    expect(resolveSelfServeStorage("500gb", "yearly")).toEqual({ addedGb: 500, price: 7668 });
   });
 
   it("is case-insensitive about the tier id", () => {
@@ -47,6 +53,27 @@ describe("resolveSelfServeStorage", () => {
         expect(addedGb).toBe(tier.sizeGb);
         expect(price).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe("storage yearly pricing (20% annual discount)", () => {
+  it("storageChargePrice: yearly is 12 months less 20%, monthly is the list price", () => {
+    // 1 TB: 1500/mo -> 1500*12*0.8 = 14400/yr
+    expect(storageChargePrice(1500, "yearly")).toBe(14400);
+    expect(storageChargePrice(1500, "monthly")).toBe(1500);
+  });
+
+  it("storageMonthlyShown: yearly shows the discounted per-month rate (₹1,200/mo for 1 TB)", () => {
+    expect(storageMonthlyShown(1500, "yearly")).toBe(1200);
+    expect(storageMonthlyShown(1500, "monthly")).toBe(1500);
+  });
+
+  it("the signup label and the yearly charge are consistent (shown × 12 === charged)", () => {
+    for (const tier of STORAGE_TIERS.filter((t) => t.priceMonthly > 0)) {
+      expect(storageMonthlyShown(tier.priceMonthly, "yearly") * 12).toBe(
+        storageChargePrice(tier.priceMonthly, "yearly"),
+      );
     }
   });
 });
