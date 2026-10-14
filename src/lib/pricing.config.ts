@@ -244,13 +244,13 @@ export const INCLUDED_STORAGE_GB: Record<string, number> = {
 };
 
 /**
- * Standard annual discount on storage add-ons: 20% off twelve months, the same rate plans use
- * and the rate the pricing page displays (so yearly 1 TB reads ₹1,200/mo = ₹14,400/yr). Storage
- * previously hardcoded 25% (0.75) — the founder-only rate — in several places, which under-
- * charged everyone and disagreed with the ₹1,200/mo the pricing page shows. One constant now,
- * so display and charge cannot drift apart again.
+ * Annual discount on storage add-ons: 25% off twelve months, so yearly storage is "3 months
+ * free" — a deliberately stronger pull toward annual prepay than the 20% plan discount, which
+ * the fat margin on storage easily affords (yearly 1 TB = ₹1,125/mo = ₹13,500/yr, ~1.9× over
+ * cost). One constant feeds display and charge everywhere, so the /mo shown and the yearly total
+ * billed can never drift apart.
  */
-export const STORAGE_ANNUAL_MULTIPLIER = 0.8;
+export const STORAGE_ANNUAL_MULTIPLIER = 0.75;
 
 /** The per-month price of a storage tier for a billing cycle (yearly applies the annual
  *  discount). This is the number shown on the pricing page and the signup label. */
