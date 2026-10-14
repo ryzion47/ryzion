@@ -33,11 +33,11 @@ Designed for planners, decorator studios, creative agencies, and videography col
 
 Unlike competitors who bundle storage (which leads to margin dilution or high entry barriers), Ryzion decouples storage entirely. Subscriptions represent operating seats and system workflow capability. Storage capacity is rented independently in high-density blocks:
 
-- **100 GB**: ₹199/mo
-- **250 GB**: ₹399/mo
-- **500 GB**: ₹799/mo
-- **1 TB**: ₹1,500/mo
-- **2 TB**: ₹2,800/mo
+- **100 GB**: ₹179/mo
+- **250 GB**: ₹349/mo
+- **500 GB**: ₹649/mo
+- **1 TB**: ₹1,199/mo
+- **2 TB**: ₹2,199/mo
 
 ---
 

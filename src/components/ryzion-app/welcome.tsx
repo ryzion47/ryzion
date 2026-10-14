@@ -23,7 +23,7 @@ import {
   createGoogleInvitationOnboardingOrder,
 } from "@/lib/auth.functions";
 import { resolvePromotion } from "@/lib/promotion";
-import { STORAGE_TIERS } from "@/lib/pricing.config";
+import { STORAGE_TIERS, storageChargePrice } from "@/lib/pricing.config";
 import { checkSlugAvailability } from "@/lib/invitation.functions";
 import { toast } from "sonner";
 
@@ -144,11 +144,7 @@ export function WelcomeSelectionPage() {
   const storageOpt = STORAGE_TIERS.find((s) => s.id === pendingStorage);
   let storagePrice = 0;
   if (storageOpt && storageOpt.priceMonthly > 0) {
-    if (pendingBilling === "yearly") {
-      storagePrice = Math.round(storageOpt.priceMonthly * 12 * 0.75); // 25% annual discount
-    } else {
-      storagePrice = storageOpt.priceMonthly;
-    }
+    storagePrice = storageChargePrice(storageOpt.priceMonthly, pendingBilling);
   }
   const amount = pricing.finalPrice + storagePrice;
 

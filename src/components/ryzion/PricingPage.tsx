@@ -28,6 +28,7 @@ import {
   PERSONAL_PLANS,
   STORAGE_TIERS,
   ADDONS as CONFIG_ADDONS,
+  storageMonthlyShown,
   type PersonalPlanConfig as PersonalPlan,
   type StorageTierConfig as StorageTier,
 } from "@/lib/pricing.config";
@@ -309,7 +310,12 @@ export function PricingPage() {
       const storageOpt = storageTiersCms.find((s: any) => s.id === extraStorageId);
       if (storageOpt) {
         if (storageOpt.priceMonthly > 0) {
-          const storagePrice = Math.round(storageOpt.priceMonthly * discountMultiplier);
+          // Storage uses its own fixed annual discount, not the (possibly promo-boosted) plan
+          // multiplier, so the /mo shown here matches what the server actually charges.
+          const storagePrice = storageMonthlyShown(
+            storageOpt.priceMonthly,
+            isYearly ? "yearly" : "monthly",
+          );
           subtotal += storagePrice;
           annualTotal += storagePrice * 12;
           details.push({
@@ -486,8 +492,8 @@ export function PricingPage() {
           </span>
           <span className="font-semibold">
             {/* The fallback names the annual discount specifically. Written as a flat
-                "25% off", it overstated the monthly founder saving, which is 9% on
-                Creator (₹1,098 → ₹998), 17% on Studio and 20% on Growth. */}
+                "25% off", it overstated the monthly founder saving, which is ~17% on
+                Creator (₹599 → ₹499), 17% on Studio and 20% on Growth. */}
             {dbPricing?.offer?.banner_text ||
               "Claim locked founding pricing, 25% off annual billing, and the Founder Badge."}
           </span>
@@ -1077,7 +1083,9 @@ export function PricingPage() {
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                   {storageTiersCms.map((tier: any) => {
                     const hasPrice = tier.priceMonthly > 0;
-                    const price = hasPrice ? Math.round(tier.priceMonthly * discountMultiplier) : 0;
+                    const price = hasPrice
+                      ? storageMonthlyShown(tier.priceMonthly, isYearly ? "yearly" : "monthly")
+                      : 0;
                     const disabled =
                       personalPlansCms.some((p: any) => p.id === selectedPlanId) ||
                       selectedPlanId === "enterprise";

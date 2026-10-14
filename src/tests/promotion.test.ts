@@ -17,10 +17,10 @@ describe("Ryzion Centralized Promotion Engine (V3)", () => {
   });
 
   it("should calculate correct Founding Member launch prices for monthly SaaS plans", () => {
-    // Creator: ₹998 (Original ₹1098)
+    // Creator: ₹499 (Original ₹599)
     const creatorPricing = resolvePromotion("creator", "monthly");
-    expect(creatorPricing.finalPrice).toBe(998);
-    expect(creatorPricing.originalPrice).toBe(1098);
+    expect(creatorPricing.finalPrice).toBe(499);
+    expect(creatorPricing.originalPrice).toBe(599);
     expect(creatorPricing.founderStatus).toBe(true);
 
     // Studio: ₹1498 (Original ₹1798)
@@ -37,10 +37,10 @@ describe("Ryzion Centralized Promotion Engine (V3)", () => {
   });
 
   it("should calculate correct Founding Member launch prices with 25% annual discount", () => {
-    // Creator: monthly is ₹998. Yearly: (998 * 12) * 0.75 = 8982
+    // Creator: monthly is ₹499. Yearly: (499 * 12) * 0.75 = 4491
     const creatorPricing = resolvePromotion("creator", "yearly");
-    expect(creatorPricing.finalPrice).toBe(8982);
-    expect(creatorPricing.originalPrice).toBe(1098 * 12);
+    expect(creatorPricing.finalPrice).toBe(4491);
+    expect(creatorPricing.originalPrice).toBe(599 * 12);
     expect(creatorPricing.annualDiscountApplied).toBe(25);
 
     // Studio: monthly is ₹1498. Yearly: (1498 * 12) * 0.75 = 13482
@@ -62,7 +62,7 @@ describe("Ryzion Centralized Promotion Engine (V3)", () => {
     const creatorYearly = resolvePromotion("creator", "yearly", {}, false);
     const creatorMonthly = resolvePromotion("creator", "monthly", {}, false);
     expect(creatorYearly.annualDiscountApplied).toBe(20);
-    expect(creatorYearly.finalPrice).toBe(Math.round(1098 * 12 * 0.8)); // 10541
+    expect(creatorYearly.finalPrice).toBe(Math.round(599 * 12 * 0.8)); // 5750
     expect(creatorYearly.finalPrice / 12).toBeLessThan(creatorMonthly.finalPrice);
   });
 

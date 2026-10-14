@@ -13,8 +13,8 @@ const USER = "9a2f218c-58dd-4e82-abbb-7f7da1b68d1a";
 const OTHER_USER = "00000000-0000-4000-8000-000000000000";
 const ORDER_ID = "order_TN51K0PQKCCVkc";
 
-const creatorYearly = resolvePromotion("creator", "yearly").finalPrice; // 8982
-const creatorMonthly = resolvePromotion("creator", "monthly").finalPrice; // 998
+const creatorYearly = resolvePromotion("creator", "yearly").finalPrice; // 4491
+const creatorMonthly = resolvePromotion("creator", "monthly").finalPrice; // 499
 const studioYearly = resolvePromotion("studio", "yearly").finalPrice; // 13482
 
 /** A genuine, fully-paid CREATOR/yearly order as Razorpay would return it. */

@@ -132,11 +132,75 @@ export function resolveStorageAllowanceMb(
   studioStorageGb: number | null | undefined,
   dbPlanMaxStorageMb: number | null | undefined,
   baseMaxStorageMb: number,
+  storageExpiresAt?: string | null,
+  now: number = Date.now(),
 ): number {
-  if (typeof studioStorageGb === "number" && studioStorageGb > 0) {
-    return studioStorageGb * 1024;
+  if (isStorageAddonActive(studioStorageGb, storageExpiresAt, now)) {
+    return (studioStorageGb as number) * 1024;
   }
   return dbPlanMaxStorageMb ?? baseMaxStorageMb;
+}
+
+/**
+ * Whether a purchased storage add-on is currently in force.
+ *
+ * Storage used to be a one-time purchase that lasted forever; it is now cycle-bound via
+ * `studios.storage_expires_at` (migration 20261014000000). An add-on counts only when there is
+ * one (`storageGb > 0`) AND it has not lapsed.
+ *
+ * `storageExpiresAt` NULL/undefined means "never expires": every row that predates the column
+ * is grandfathered on the allocation it already paid for, and callers that don't track expiry
+ * (keeping the old three-arg behaviour) still resolve as before. An unparseable timestamp fails
+ * open — a bad date must never silently strip storage a customer paid for.
+ */
+export function isStorageAddonActive(
+  studioStorageGb: number | null | undefined,
+  storageExpiresAt?: string | null,
+  now: number = Date.now(),
+): boolean {
+  if (!(typeof studioStorageGb === "number" && studioStorageGb > 0)) return false;
+  if (storageExpiresAt === null || storageExpiresAt === undefined) return true;
+  const expiresMs = new Date(storageExpiresAt).getTime();
+  if (Number.isNaN(expiresMs)) return true;
+  return expiresMs > now;
+}
+
+/**
+ * The ISO instant one billing cycle from `fromMs` — what a storage purchase or renewal sets as
+ * the new `storage_expires_at`. Mirrors the 30/365-day cycle the plan path uses
+ * (subscription-grant.server.ts).
+ */
+export function computeStorageExpiresAt(
+  billing: "monthly" | "yearly",
+  fromMs: number = Date.now(),
+): string {
+  return new Date(fromMs + (billing === "yearly" ? 365 : 30) * 86400000).toISOString();
+}
+
+/**
+ * The new `storage_gb` and `storage_expires_at` a storage payment should write.
+ *
+ * A **renewal** extends the current add-on's clock and adds no GB — the cycle runs from the
+ * later of now and the existing expiry, so renewing early never forfeits paid days. A **top-up**
+ * (the default) adds the pack's GB and starts a fresh cycle from now. Keeping the two distinct
+ * is what stops a renewal silently stacking another pack onto the allocation.
+ */
+export function computeStorageGrant(args: {
+  currentGb: number;
+  packGb: number;
+  isRenewal: boolean;
+  billing: "monthly" | "yearly";
+  currentExpiresAt?: string | null;
+  now?: number;
+}): { newTotalGb: number; newExpiresAt: string } {
+  const now = args.now ?? Date.now();
+  const newTotalGb = args.isRenewal ? args.currentGb : args.currentGb + args.packGb;
+  const currentExpiryMs = args.currentExpiresAt ? new Date(args.currentExpiresAt).getTime() : 0;
+  const fromMs =
+    args.isRenewal && Number.isFinite(currentExpiryMs) && currentExpiryMs > now
+      ? currentExpiryMs
+      : now;
+  return { newTotalGb, newExpiresAt: computeStorageExpiresAt(args.billing, fromMs) };
 }
 
 export async function resolveUserPermissions(userId: string): Promise<UserPermissions> {
@@ -168,19 +232,17 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
 
       const { data: studio } = await admin
         .from("studios")
-        .select("storage_gb")
+        .select("storage_gb, storage_expires_at")
         .eq("id", profile.current_organization_id)
         .maybeSingle();
 
-      // `> 0`, not `typeof === "number"`. studios.storage_gb is NOT NULL DEFAULT 0 and the
-      // trigger from 20260808000000 creates a row for every organization, so the common case
-      // is 0 meaning "no storage add-on purchased" — not "this studio is entitled to zero
-      // bytes". The old check accepted 0 as a custom limit, and because `??` only falls
-      // through on null/undefined, `customStorageMb ?? dbPlan.max_storage_mb` then resolved
-      // to 0 rather than the plan's allowance. Any paid organization without an add-on got
-      // maxStorageMb 0 and a 402 NO_STORAGE_PLAN on every upload; trial organizations were
-      // spared only because the trial branch below overwrites the value with 5 GB.
-      if (studio && typeof studio.storage_gb === "number" && studio.storage_gb > 0) {
+      // An add-on counts only when there is one AND it has not lapsed — see
+      // isStorageAddonActive. storages.storage_gb is NOT NULL DEFAULT 0 and the trigger from
+      // 20260808000000 creates a row for every organization, so 0 is the ordinary "no add-on"
+      // state, not "entitled to zero bytes" (the old `0 ?? planMb` bug that 402'd every upload).
+      // storage_expires_at NULL = grandfathered / never expires; in the past = reverted to the
+      // plan's included GB, which the `customStorageMb === null` fallthrough below delivers.
+      if (isStorageAddonActive(studio?.storage_gb, studio?.storage_expires_at)) {
         customStorageMb = studio.storage_gb * 1024;
       }
 
