@@ -188,18 +188,31 @@ export const completeOnboarding = createServerFn({ method: "POST" })
       await supabase.from("crm_stages").insert(stages);
     }
 
-    // 4. Sync the new customer into the Zoho Campaigns marketing list (onboarding drips &
-    // announcements send from there, off ZeptoMail). Best-effort and gated on ZOHO_CAMPAIGNS_*
-    // being configured — a sync failure must never fail onboarding.
+    // 4. Welcome the new customer + sync them to the marketing audience. The welcome is
+    // transactional (they just signed up and expect it) so it goes via ZeptoMail — immediate and
+    // free, no Zoho Campaigns paid plan needed (Campaigns automation/triggers require Standard+).
+    // The Campaigns sync still runs so the contact is in the Customers list for future broadcasts.
+    // Both best-effort and independent — neither may ever fail onboarding.
     try {
       const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
       const email = authUser?.user?.email as string | undefined;
       if (email) {
-        const { addContactToList } = await import("./zoho-campaigns.server");
-        await addContactToList(email, data.full_name || orgName);
+        const name = data.full_name || orgName;
+        try {
+          const { sendWelcomeEmail } = await import("./email.server");
+          await sendWelcomeEmail(email, name);
+        } catch (mailErr) {
+          console.error("[onboarding] welcome email failed:", mailErr);
+        }
+        try {
+          const { addContactToList } = await import("./zoho-campaigns.server");
+          await addContactToList(email, name);
+        } catch (syncErr) {
+          console.error("[onboarding] Zoho Campaigns sync failed:", syncErr);
+        }
       }
-    } catch (syncErr) {
-      console.error("[onboarding] Zoho Campaigns sync failed:", syncErr);
+    } catch (lookupErr) {
+      console.error("[onboarding] welcome/sync user lookup failed:", lookupErr);
     }
 
     return { ok: true, pipelineId };
