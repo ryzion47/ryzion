@@ -492,8 +492,8 @@ export function PricingPage() {
           </span>
           <span className="font-semibold">
             {/* The fallback names the annual discount specifically. Written as a flat
-                "25% off", it overstated the monthly founder saving, which is 9% on
-                Creator (₹1,098 → ₹998), 17% on Studio and 20% on Growth. */}
+                "25% off", it overstated the monthly founder saving, which is ~17% on
+                Creator (₹599 → ₹499), 17% on Studio and 20% on Growth. */}
             {dbPricing?.offer?.banner_text ||
               "Claim locked founding pricing, 25% off annual billing, and the Founder Badge."}
           </span>

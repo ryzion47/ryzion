@@ -37,39 +37,39 @@ const price = (couponCode: string | undefined, promos: Promotion[]) =>
 describe("signup discount codes", () => {
   it("applies a matching, active coupon", () => {
     const p = price("WELCOME20", [coupon()]);
-    // Creator base ₹1098, 20% off → ₹878.
-    expect(p.finalPrice).toBe(878);
+    // Creator base ₹599, 20% off → ₹479.
+    expect(p.finalPrice).toBe(479);
     expect(p.promotionApplied?.type).toBe("coupon");
   });
 
   it("is case-sensitive to the exact code (no accidental match)", () => {
     // resolvePromotion matches couponCode === slug exactly; a different code applies nothing.
-    expect(price("welcome20", [coupon()]).finalPrice).toBe(1098);
-    expect(price("WRONGCODE", [coupon()]).finalPrice).toBe(1098);
+    expect(price("welcome20", [coupon()]).finalPrice).toBe(599);
+    expect(price("WRONGCODE", [coupon()]).finalPrice).toBe(599);
   });
 
   it("does not discount when no code is supplied", () => {
     const p = price(undefined, [coupon()]);
-    expect(p.finalPrice).toBe(1098);
+    expect(p.finalPrice).toBe(599);
     expect(p.promotionApplied).toBeNull();
   });
 
   it("ignores a coupon that is outside its active window", () => {
     const expired = coupon({ end_date: "2020-01-01T00:00:00Z" });
-    expect(price("WELCOME20", [expired]).finalPrice).toBe(1098);
+    expect(price("WELCOME20", [expired]).finalPrice).toBe(599);
     const future = coupon({ start_date: "2999-01-01T00:00:00Z" });
-    expect(price("WELCOME20", [future]).finalPrice).toBe(1098);
+    expect(price("WELCOME20", [future]).finalPrice).toBe(599);
   });
 
   it("only discounts the plans the coupon applies to", () => {
     const growthOnly = coupon({ applies_to: ["growth"] });
     // Code matches but Creator is not in applies_to → no discount.
-    expect(price("WELCOME20", [growthOnly]).finalPrice).toBe(1098);
+    expect(price("WELCOME20", [growthOnly]).finalPrice).toBe(599);
   });
 
   it("supports a flat-amount coupon too", () => {
     const flat = coupon({ discount_type: "flat", discount_value: 100 });
-    expect(price("WELCOME20", [flat]).finalPrice).toBe(998); // 1098 − 100
+    expect(price("WELCOME20", [flat]).finalPrice).toBe(499); // 599 − 100
   });
 
   it("a coupon never applies without its code even when it is the only promo", () => {

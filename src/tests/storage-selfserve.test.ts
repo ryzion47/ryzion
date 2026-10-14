@@ -16,17 +16,17 @@ import {
  */
 describe("resolveSelfServeStorage", () => {
   it("prices a paid monthly tier and grants its GB", () => {
-    expect(resolveSelfServeStorage("250gb", "monthly")).toEqual({ addedGb: 250, price: 399 });
+    expect(resolveSelfServeStorage("250gb", "monthly")).toEqual({ addedGb: 250, price: 349 });
   });
 
   it("applies the 25% yearly discount to a paid tier", () => {
-    // round(799 * 0.75) * 12 = 599 * 12 = 7188. Charged as shown-per-month × 12, so the /mo
-    // label and the yearly total agree (vs the old 7191 that rounded the year as a whole).
-    expect(resolveSelfServeStorage("500gb", "yearly")).toEqual({ addedGb: 500, price: 7188 });
+    // round(649 * 0.75) * 12 = 487 * 12 = 5844. Charged as shown-per-month × 12, so the /mo
+    // label and the yearly total agree.
+    expect(resolveSelfServeStorage("500gb", "yearly")).toEqual({ addedGb: 500, price: 5844 });
   });
 
   it("is case-insensitive about the tier id", () => {
-    expect(resolveSelfServeStorage("1TB", "monthly")).toEqual({ addedGb: 1000, price: 1500 });
+    expect(resolveSelfServeStorage("1TB", "monthly")).toEqual({ addedGb: 1000, price: 1199 });
   });
 
   it("grants nothing and charges nothing for the quote-only 5 TB tier", () => {
@@ -59,14 +59,14 @@ describe("resolveSelfServeStorage", () => {
 
 describe("storage yearly pricing (25% annual discount)", () => {
   it("storageChargePrice: yearly is the discounted per-month rate × 12, monthly is list", () => {
-    // 1 TB: round(1500 * 0.75) * 12 = 1125 * 12 = 13500/yr
-    expect(storageChargePrice(1500, "yearly")).toBe(13500);
-    expect(storageChargePrice(1500, "monthly")).toBe(1500);
+    // 1 TB: round(1199 * 0.75) * 12 = 899 * 12 = 10788/yr
+    expect(storageChargePrice(1199, "yearly")).toBe(10788);
+    expect(storageChargePrice(1199, "monthly")).toBe(1199);
   });
 
-  it("storageMonthlyShown: yearly shows the discounted per-month rate (₹1,125/mo for 1 TB)", () => {
-    expect(storageMonthlyShown(1500, "yearly")).toBe(1125);
-    expect(storageMonthlyShown(1500, "monthly")).toBe(1500);
+  it("storageMonthlyShown: yearly shows the discounted per-month rate (₹899/mo for 1 TB)", () => {
+    expect(storageMonthlyShown(1199, "yearly")).toBe(899);
+    expect(storageMonthlyShown(1199, "monthly")).toBe(1199);
   });
 
   it("the signup label and the yearly charge are consistent (shown × 12 === charged)", () => {

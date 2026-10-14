@@ -102,7 +102,7 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
     id: "creator",
     dbKey: "CREATOR",
     name: "Creator",
-    priceMonthly: 1098,
+    priceMonthly: 599,
     type: "subscription",
     description: "Perfect for Freelancers and Solo Event Planners.",
     limits: {
@@ -222,11 +222,11 @@ export const BUSINESS_PLANS: BusinessPlanConfig[] = [
 ];
 
 export const STORAGE_TIERS: StorageTierConfig[] = [
-  { id: "100gb", size: "100 GB", sizeGb: 100, priceMonthly: 199 },
-  { id: "250gb", size: "250 GB", sizeGb: 250, priceMonthly: 399 },
-  { id: "500gb", size: "500 GB", sizeGb: 500, priceMonthly: 799 },
-  { id: "1tb", size: "1 TB", sizeGb: 1000, priceMonthly: 1500 },
-  { id: "2tb", size: "2 TB", sizeGb: 2000, priceMonthly: 2800 },
+  { id: "100gb", size: "100 GB", sizeGb: 100, priceMonthly: 179 },
+  { id: "250gb", size: "250 GB", sizeGb: 250, priceMonthly: 349 },
+  { id: "500gb", size: "500 GB", sizeGb: 500, priceMonthly: 649 },
+  { id: "1tb", size: "1 TB", sizeGb: 1000, priceMonthly: 1199 },
+  { id: "2tb", size: "2 TB", sizeGb: 2000, priceMonthly: 2199 },
   { id: "5tb", size: "5 TB", sizeGb: 5000, priceMonthly: -1 },
 ];
 
