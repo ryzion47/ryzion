@@ -188,10 +188,12 @@ export function SignUpPage() {
   // The founder offer's live state is the SERVER's call — a countdown that has run out, or an
   // offer switched off, means standard pricing. The page used to assume the offer was always
   // live (resolvePromotion defaults offerActive=true), so it quoted the founder price while the
-  // server charged standard — a visitor saw ₹8,982 and was billed ₹10,541. Fetch the real
-  // state (and the DB promotions the server prices from) and compute with THEM, so the quote
-  // always matches the charge. Defaults to "live" before the fetch, matching the server's own
-  // fail-open fallback, so the common (offer-live) case never flickers.
+  // server charged standard — a visitor saw ₹8,982 and was billed ₹10,541. Fetch the real state
+  // (and the DB promotions the server prices from) and compute with THEM, so the quote always
+  // matches the charge. Before the fetch resolves we assume the offer is OFF (standard pricing):
+  // SSR then renders the ordinary price, which is correct whenever the offer is not running, so
+  // the number never visibly corrects itself. When the offer IS live the price only drops once
+  // the fetch confirms it — a quieter change than the founder→standard jump the live default gave.
   const [offerState, setOfferState] = useState<{ live: boolean; promotions: Promotion[] } | null>(
     null,
   );
@@ -203,7 +205,7 @@ export function SignUpPage() {
           setOfferState({ live: res?.offerLive !== false, promotions: res?.promotions ?? [] });
       })
       .catch(() => {
-        /* keep the fail-open default */
+        /* keep the standard-pricing default until (if ever) the offer is confirmed live */
       });
     return () => {
       alive = false;
@@ -242,7 +244,7 @@ export function SignUpPage() {
         isOneTime ? "one-time" : billing,
         {},
         // The server's live state and promotions, so the client price == the charged price.
-        offerState?.live ?? true,
+        offerState?.live ?? false,
         offerState?.promotions && offerState.promotions.length > 0
           ? offerState.promotions
           : undefined,
@@ -258,7 +260,7 @@ export function SignUpPage() {
           planIdForPromo,
           "yearly",
           {},
-          offerState?.live ?? true,
+          offerState?.live ?? false,
           offerState?.promotions && offerState.promotions.length > 0
             ? offerState.promotions
             : undefined,

@@ -151,12 +151,15 @@ export function PricingPage() {
   //
   // Must match what the server charges. The billing paths derive the same value from
   // pricing_offers via fetchPricingContext(), so this reads the server's own verdict
-  // (`offerLive`) rather than recomputing it, and only falls back to the local
-  // countdown while the payload is still in flight.
-  const isOfferLive =
-    dbPricing?.offerLive !== undefined
+  // (`offerLive`) rather than recomputing it. Until the payload lands we assume the offer
+  // is OFF (standard pricing), so the cards and the "Save %" text render the ordinary price
+  // first — correct whenever the offer is not running, and no visible correction afterwards.
+  // When the offer IS live the price only drops once the payload confirms it.
+  const isOfferLive = dbPricing
+    ? dbPricing.offerLive !== undefined
       ? dbPricing.offerLive && !offerExpired
-      : dbPricing?.offer?.active !== false && !offerExpired;
+      : dbPricing.offer?.active !== false && !offerExpired
+    : false;
 
   // Campaigns as the server sees them. Undefined until the payload lands, in which
   // case resolvePromotion falls back to its compiled-in list.
