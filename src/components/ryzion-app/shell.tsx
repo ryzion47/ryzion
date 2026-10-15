@@ -431,8 +431,8 @@ export function Layout({
   const verifyUpgrade = useServerFn(updateSubscriptionPlan);
   // The real yearly saving for the paywall toggle badge: 25% while the founder offer is live,
   // 20% once it lapses. Fetched from the server (the same state the checkout prices from) so the
-  // badge can never claim a discount the charge won't apply. Defaults live before the fetch,
-  // matching the server's fail-open fallback, so the common offer-live case doesn't flicker.
+  // badge can never claim a discount the charge won't apply. Before the fetch lands it assumes
+  // the offer is off (shows 20%), so the badge doesn't drop from an optimistic 25% a moment later.
   const fetchShellPricing = useServerFn(getPublicPricingData);
   const [paywallOffer, setPaywallOffer] = useState<{
     live: boolean;
@@ -457,7 +457,7 @@ export function Layout({
     "creator",
     "yearly",
     {},
-    paywallOffer?.live ?? true,
+    paywallOffer?.live ?? false,
     paywallOffer?.promotions && paywallOffer.promotions.length > 0
       ? paywallOffer.promotions
       : undefined,
