@@ -484,8 +484,11 @@ export function PricingPage() {
         isDark ? "dark bg-[#050505] text-white" : "bg-[#fafafa] text-black"
       }`}
     >
-      {/* Founding Member Launch Banner — only show when offer is live (enabled + not expired) */}
-      {isOfferLive && (
+      {/* Founding Member Launch Banner — only once the offer state has loaded AND is live.
+          isOfferLive defaults to true before the fetch resolves (to keep prices from flickering),
+          so gating on dbPricing stops the banner flashing in and then vanishing when the offer is
+          actually off. */}
+      {dbPricing && isOfferLive && (
         <div className="relative z-30 w-full overflow-hidden bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 border-b border-purple-500/20 py-2.5 px-4 text-center text-white shadow-lg shadow-purple-500/5 flex items-center justify-center flex-wrap gap-2 text-xs">
           <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
             <Sparkles className="h-3 w-3" /> {dbPricing?.offer?.badge_label || "Founder Launch"}
