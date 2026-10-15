@@ -52,3 +52,40 @@ To incentivize early adoption during the product launch, Ryzion enforces a launc
 - **Locked Rates**: Customers who subscribe during this period lock their rates for **12 months** from the date of signup.
 - **Enhanced Annual Discount**: 25% discount for annual billing instead of the standard 20%.
 - **Founder Badge**: Displayed as a premium credential badge across portals and profiles.
+
+---
+
+## 4. Infrastructure Cost & Upgrade Thresholds
+
+Per-customer cost is small, so plan margins run ~80–90%. Media is stored on Backblaze B2
+(~₹0.50/GB·mo, free egress via Cloudflare), so the app database and app bandwidth stay small and
+the free tiers last far longer than a media-heavy app's would.
+
+### Per-customer variable cost (monthly, estimated)
+
+| Driver | Notes |
+| --- | --- |
+| Included storage | included GB × ~₹0.50/GB·mo × ~1.2 (thumbnail/derivative overhead) |
+| Payment processing | Razorpay ~2% + 18% GST ≈ 2.36% of the charge |
+| Email + compute | small per-customer serverless + transactional mail cost (~₹30) |
+
+Indicative at current prices: Creator ~₹114/mo cost (~₹885 profit), Studio ~₹215 (~₹1,283),
+Growth ~₹377 (~₹1,622).
+
+### Fixed platform cost — pay-as-you-grow
+
+Today the platform runs almost entirely on free tiers, so fixed overhead is **~₹100/mo** (domain
+only). The paid tiers below are a **future cost brought on by scale, not a launch cost** — each is
+easily covered by the revenue that triggers it. Numbers are estimates; confirm against live
+invoices.
+
+| Service | Free tier holds until | Upgrade when | Cost |
+| --- | --- | --- | --- |
+| **Supabase Pro** | DB under 500 MB; **no backups on free** | ~5–10 paying customers — the driver is **daily backups / data-loss protection**, not DB size (text-only rows reach 500 MB only after ~100+ studios) | ~₹2,100/mo |
+| **Vercel Pro** | 100 GB app bandwidth/mo | ~15–20 customers / steady revenue — mainly a ToS point (Hobby is non-commercial); bandwidth is light because media is off-platform | ~₹1,700/mo |
+| **Cloudflare Workers Paid** | 100,000 requests/**day** (media proxy) | Scales with **gallery viewers, not studio count** — roughly 30–50 active studios with busy galleries | ~₹400/mo |
+
+**Order of adoption:** manual Supabase backups from day one → Supabase Pro (~10 customers) →
+Vercel Pro (~20 customers / steady income) → Cloudflare Workers Paid (when the daily request cap
+is approached). Fully loaded ≈ **₹4,200/mo**, covered by ~11 Creator clients — so each cost
+arrives alongside the revenue to pay for it.

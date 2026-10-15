@@ -26,6 +26,8 @@ import { useQuery } from "@tanstack/react-query";
 import { listProjects } from "@/lib/projects.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
+import { resolvePromotion, type Promotion } from "@/lib/promotion";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
 import { startPlanCheckout, type PlanCode } from "@/lib/checkout";
 import { getContactEmail } from "@/lib/env";
 import { useOrganizations } from "@/lib/org";
@@ -427,6 +429,39 @@ export function Layout({
   const [checkoutBilling, setCheckoutBilling] = useState<"monthly" | "yearly">("yearly");
   const createUpgradeOrder = useServerFn(createSubscriptionUpgradeOrder);
   const verifyUpgrade = useServerFn(updateSubscriptionPlan);
+  // The real yearly saving for the paywall toggle badge: 25% while the founder offer is live,
+  // 20% once it lapses. Fetched from the server (the same state the checkout prices from) so the
+  // badge can never claim a discount the charge won't apply. Defaults live before the fetch,
+  // matching the server's fail-open fallback, so the common offer-live case doesn't flicker.
+  const fetchShellPricing = useServerFn(getPublicPricingData);
+  const [paywallOffer, setPaywallOffer] = useState<{
+    live: boolean;
+    promotions: Promotion[];
+  } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchShellPricing()
+      .then((res: any) => {
+        if (alive)
+          setPaywallOffer({ live: res?.offerLive !== false, promotions: res?.promotions ?? [] });
+      })
+      .catch(() => {
+        /* keep the fail-open default */
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const paywallYearlyDiscount = resolvePromotion(
+    "creator",
+    "yearly",
+    {},
+    paywallOffer?.live ?? true,
+    paywallOffer?.promotions && paywallOffer.promotions.length > 0
+      ? paywallOffer.promotions
+      : undefined,
+  ).annualDiscountApplied;
   useEffect(() => {
     const s = typeof window !== "undefined" ? window.localStorage.getItem("ryzion.op.theme") : null;
     if (s === "light") setDarkState(false);
@@ -687,7 +722,9 @@ export function Layout({
                             }`}
                           >
                             {period}
-                            {period === "yearly" ? " · save 20%" : ""}
+                            {period === "yearly" && paywallYearlyDiscount > 0
+                              ? ` · save ${paywallYearlyDiscount}%`
+                              : ""}
                           </button>
                         ))}
                       </div>
