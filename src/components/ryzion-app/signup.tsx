@@ -248,6 +248,22 @@ export function SignUpPage() {
           : undefined,
       );
 
+  // The actual yearly saving for the toggle badge: 25% while the founder offer is live, 20%
+  // once it lapses. Read from the same resolvePromotion the price uses, so the badge can never
+  // claim a discount the checkout won't apply. 0 for FREE/one-time, where there is no yearly.
+  const yearlyDiscountPct =
+    isFree || isOneTime
+      ? 0
+      : resolvePromotion(
+          planIdForPromo,
+          "yearly",
+          {},
+          offerState?.live ?? true,
+          offerState?.promotions && offerState.promotions.length > 0
+            ? offerState.promotions
+            : undefined,
+        ).annualDiscountApplied;
+
   // Resolve storage addon price
   const storageOpt = STORAGE_TIERS.find((s) => s.id === storageTierId);
   let storagePrice = 0;
@@ -807,7 +823,11 @@ export function SignUpPage() {
                               : "text-white/45 hover:text-white/70"
                           }`}
                         >
-                          {b === "yearly" ? "Yearly · save 25%" : "Monthly"}
+                          {b === "yearly"
+                            ? yearlyDiscountPct > 0
+                              ? `Yearly · save ${yearlyDiscountPct}%`
+                              : "Yearly"
+                            : "Monthly"}
                         </button>
                       ))}
                     </div>
