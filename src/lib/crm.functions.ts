@@ -29,6 +29,9 @@ function cleanWeddingDate(dateStr: string | null | undefined): string | null {
   return cleaned;
 }
 
+// Generic fallback stages, used only when a studio has no business vertical on file. A studio
+// WITH a vertical is seeded from that vertical's own pipeline (getBusinessPipeline), so its board
+// matches what onboarding advertised — a photographer gets the photography stages, not these.
 const DEFAULT_STAGES = [
   { name: "New Enquiry", color: "#4A5BE0", position: 0 },
   { name: "Qualified", color: "#8B5CF6", position: 1 },
@@ -37,6 +40,42 @@ const DEFAULT_STAGES = [
   { name: "Booked", color: "#10B981", position: 4, is_won: true },
   { name: "Lost", color: "#EF4444", position: 5, is_lost: true },
 ] as const;
+
+/**
+ * The stages to seed a brand-new pipeline with. A studio's business vertical (profiles.company_type)
+ * decides its board — the same source onboarding seeds from (getBusinessPipeline) — so the two paths
+ * can never disagree. Falls back to the generic stages when no vertical is on file.
+ */
+async function seedStagesForOrg(
+  supabaseAdmin: any,
+  userId: string,
+): Promise<Array<{ name: string; color: string; position: number; is_won: boolean; is_lost: boolean }>> {
+  const { data: profile } = await supabaseAdmin
+    .from("profiles")
+    .select("company_type")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const companyType = profile?.company_type as string | null | undefined;
+  if (companyType) {
+    const { getBusinessPipeline } = await import("./business-engine");
+    return getBusinessPipeline(companyType).map((s, i) => ({
+      name: s.name,
+      color: s.color,
+      position: i,
+      is_won: s.is_won ?? false,
+      is_lost: s.is_lost ?? false,
+    }));
+  }
+
+  return DEFAULT_STAGES.map((s) => ({
+    name: s.name,
+    color: s.color,
+    position: s.position,
+    is_won: (s as any).is_won ?? false,
+    is_lost: (s as any).is_lost ?? false,
+  }));
+}
 
 /**
  * Idempotent: guarantees the caller has a default pipeline AND that it has
@@ -88,14 +127,13 @@ async function ensurePipeline(supabaseAdmin: any, userId: string, orgId: string)
   if (cErr) throw new Error(`crm_stages count: ${cErr.message}`);
 
   if ((count ?? 0) === 0) {
+    const stages = await seedStagesForOrg(supabaseAdmin, userId);
     const { error: sErr } = await supabaseAdmin.from("crm_stages").insert(
-      DEFAULT_STAGES.map((s) => ({
+      stages.map((s) => ({
         ...s,
         pipeline_id: pipelineId,
         owner_id: userId,
         organization_id: orgId,
-        is_won: (s as any).is_won || false,
-        is_lost: (s as any).is_lost || false,
       })),
     );
     if (sErr) throw new Error(`crm_stages seed: ${sErr.message}`);

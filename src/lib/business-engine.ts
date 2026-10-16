@@ -48,12 +48,12 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#4A5BE0" },
-      { name: "Consultation", color: "#8B5CF6" },
-      { name: "Quotation Sent", color: "#EC4899" },
-      { name: "Deposit Paid", color: "#F59E0B" },
-      { name: "Shoot & Deliverables", color: "#10B981", is_won: true },
-      { name: "Completed", color: "#6B7280", is_won: true },
+      { name: "New Enquiry", color: "#4A5BE0" },
+      { name: "Shoot Discussed", color: "#8B5CF6" },
+      { name: "Quote Sent", color: "#EC4899" },
+      { name: "Advance Pending", color: "#F59E0B" },
+      { name: "Booked", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: [
       "crm",
@@ -310,4 +310,16 @@ export function getBusinessLabels(typeCode?: string | null) {
   const code = (typeCode?.toLowerCase() ?? "custom") as BusinessTypeCode;
   const meta = BUSINESS_TYPES[code] ?? BUSINESS_TYPES.custom;
   return meta.labels;
+}
+
+/**
+ * The default CRM pipeline stages for a business type code — the single source of truth every
+ * seeding path shares (onboarding, the runtime fallback in crm.functions.ts, and the demo seed)
+ * so a studio's board can never disagree with what its vertical advertises. Falls back to the
+ * generic `custom` pipeline for an unknown or missing code.
+ */
+export function getBusinessPipeline(typeCode?: string | null) {
+  const code = (typeCode?.toLowerCase() ?? "custom") as BusinessTypeCode;
+  const meta = BUSINESS_TYPES[code] ?? BUSINESS_TYPES.custom;
+  return meta.defaultPipeline;
 }
