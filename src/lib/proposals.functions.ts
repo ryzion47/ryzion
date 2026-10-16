@@ -2,6 +2,32 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
+/**
+ * The stage a lead sits in after a proposal is accepted but before the booking advance is paid —
+ * resolved generically so it works for every business vertical, not just the ones that happen to
+ * name a stage "Advance Pending". Prefers an explicit "Advance Pending" or "Negotiation" stage;
+ * otherwise falls back to the last active stage before the won one (the highest-position stage
+ * that is neither won nor lost). Returns null only for a degenerate pipeline with no such stage.
+ */
+async function resolvePreBookingStage(
+  supabaseAdmin: any,
+  pipelineId: string,
+): Promise<{ id: string } | null> {
+  const { data: stages } = await supabaseAdmin
+    .from("crm_stages")
+    .select("id, name, position, is_won, is_lost")
+    .eq("pipeline_id", pipelineId)
+    .order("position");
+  if (!stages || stages.length === 0) return null;
+
+  const named = stages.find((s: any) => /advance.*pending|negotiation/i.test(s.name));
+  if (named) return { id: named.id };
+
+  const active = stages.filter((s: any) => !s.is_won && !s.is_lost);
+  const last = active[active.length - 1];
+  return last ? { id: last.id } : null;
+}
+
 const proposalInput = z.object({
   id: z.string().uuid().optional(),
   lead_id: z.string().uuid(),
@@ -611,25 +637,12 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       });
     }
 
-    // 4. Update lead in CRM — link client, move to "Advance Pending"
-    //    (lead moves to "Booked" only when booking advance milestone is paid)
-    let { data: advPendingStage } = await supabaseAdmin
-      .from("crm_stages")
-      .select("id")
-      .eq("pipeline_id", lead.pipeline_id)
-      .ilike("name", "%advance%pending%")
-      .maybeSingle();
-
-    if (!advPendingStage) {
-      // Fallback: try "Negotiation" or any stage after Quote Sent
-      const { data: fallback } = await supabaseAdmin
-        .from("crm_stages")
-        .select("id, name")
-        .eq("pipeline_id", lead.pipeline_id)
-        .ilike("name", "%negotiation%")
-        .maybeSingle();
-      advPendingStage = fallback;
-    }
+    // 4. Update lead in CRM — link client, move to the pre-booking stage
+    //    (lead moves to the won stage only when the booking advance milestone is paid).
+    //    Each vertical names this stage differently, so resolve it generically: prefer an explicit
+    //    "Advance Pending"/"Negotiation" stage, else fall back to the last active stage before the
+    //    won one (the highest-position stage that is neither won nor lost). See resolvePreBookingStage.
+    const advPendingStage = await resolvePreBookingStage(supabaseAdmin, lead.pipeline_id);
 
     await supabaseAdmin
       .from("crm_leads")
@@ -968,8 +981,10 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
 
         if (stages && stages.length > 0) {
           if (bookingAdvance.paid) {
-            // Advance paid → move to "Booked"
-            const bookedStage = stages.find((s: any) => /booked/i.test(s.name));
+            // Advance paid → move to the won stage. Matched by the is_won flag, not the name
+            // "Booked", so this works for every vertical (whose won stage may be Confirmed,
+            // Execution, Completed, Master Delivered …), not just photography.
+            const bookedStage = stages.find((s: any) => s.is_won);
             if (bookedStage) {
               await supabaseAdmin
                 .from("crm_leads")
@@ -981,8 +996,9 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
                 .eq("id", data.leadId);
             }
           } else {
-            // Advance not paid → ensure in "Advance Pending"
-            const advPendingStage = stages.find((s: any) => /advance.*pending/i.test(s.name));
+            // Advance not paid → ensure in the pre-booking stage (vertical-agnostic — see
+            // resolvePreBookingStage; not every vertical names it "Advance Pending").
+            const advPendingStage = await resolvePreBookingStage(supabaseAdmin, lead.pipeline_id);
             if (advPendingStage) {
               await supabaseAdmin
                 .from("crm_leads")

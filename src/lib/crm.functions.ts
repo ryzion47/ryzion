@@ -614,13 +614,20 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
       }
     }
 
-    // 6. Find 'Booked' stage in pipeline (Booked = Converted)
-    const { data: bookedStage } = await supabaseAdmin
+    // 6. Find the won stage by its is_won flag, not by the name "Booked". Each business vertical
+    //    names its won stage differently (Confirmed, Execution, Completed, Master Delivered …), and
+    //    some pipelines carry two "booked"-ish names (venue has "Site Tour Booked" and "Booked"),
+    //    which made the old ilike("%booked%").maybeSingle() either miss the stage or throw on two
+    //    matches. The flag is unambiguous and set for every vertical. Lowest position wins if a
+    //    pipeline somehow has more than one.
+    const { data: wonStages } = await supabaseAdmin
       .from("crm_stages")
       .select("id")
       .eq("pipeline_id", lead.pipeline_id)
-      .ilike("name", "%booked%")
-      .maybeSingle();
+      .eq("is_won", true)
+      .order("position")
+      .limit(1);
+    const bookedStage = wonStages?.[0] ?? null;
 
     // 7. Update CRM Lead linkage
     const { error: updateErr } = await (supabaseAdmin as any)
