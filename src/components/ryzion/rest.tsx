@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { useState, useEffect, useMemo } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Plus, Minus, Star, ArrowRight } from "lucide-react";
+import { Check, Plus, Minus, ArrowRight } from "lucide-react";
 import { SectionEyebrow, SectionHeadline } from "./sections";
 import { RyzionLogo } from "@/components/brand/logo";
 import { getContactEmail } from "@/lib/env";
@@ -225,101 +225,6 @@ export function Pricing() {
   );
 }
 
-/* ---------- Testimonials ---------- */
-const tData = [
-  {
-    quote:
-      "Ryzion OS replaced seven tools in a weekend. Our studio ships faster, invoices sooner, and our clients think we're a billion-dollar brand.",
-    name: "Aditi Kapoor",
-    role: "Founder, Kapoor Studios",
-    avatar: "AK",
-    tint: "from-[#4A5BE0] to-[#7F45DA]",
-  },
-  {
-    quote:
-      "The AI drafts contracts in the tone of our brand, remembers every couple's story, and quietly runs the ops behind the scenes.",
-    name: "Vikram Sethi",
-    role: "Lead Planner, Ivory Weddings",
-    avatar: "VS",
-    tint: "from-black to-neutral-700",
-  },
-  {
-    quote:
-      "The client portal is my favorite thing. Brides text me screenshots of it — it looks that beautiful on their phone.",
-    name: "Neha R.",
-    role: "Creative Director, Bloom Decor",
-    avatar: "NR",
-    tint: "from-[#7F45DA] to-[#4A5BE0]",
-  },
-  {
-    quote: "We shot 42 weddings last season with the same team. Ryzion OS made it feel like 20.",
-    name: "Rohan Desai",
-    role: "Cinematographer",
-    avatar: "RD",
-    tint: "from-neutral-800 to-black",
-  },
-  {
-    quote:
-      "Our wedding website felt like Apple designed it. My guests still bring it up months later.",
-    name: "Priya Menon",
-    role: "Bride · Udaipur '25",
-    avatar: "PM",
-    tint: "from-[#4A5BE0] to-black",
-  },
-];
-
-export function Testimonials() {
-  return (
-    <section className="py-32 bg-[#f7f8fc] border-y border-black/5">
-      <div className="mx-auto max-w-7xl px-6">
-        <SectionEyebrow>Testimonials</SectionEyebrow>
-        <SectionHeadline>
-          Loved by the people who
-          <br />
-          <span className="italic font-serif font-normal">shape weddings.</span>
-        </SectionHeadline>
-
-        <div className="mt-16 grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {tData.map((t, i) => (
-            <motion.figure
-              key={t.name}
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ delay: (i % 3) * 0.08, duration: 0.6 }}
-              className={`rounded-3xl bg-white border border-black/10 p-7 flex flex-col ${
-                i === 0 ? "lg:col-span-2 lg:row-span-1" : ""
-              }`}
-            >
-              <div className="flex gap-0.5 text-[#4A5BE0]">
-                {[...Array(5)].map((_, s) => (
-                  <Star key={s} className="h-3.5 w-3.5 fill-current" />
-                ))}
-              </div>
-              <blockquote
-                className={`mt-4 leading-relaxed tracking-tight ${i === 0 ? "text-2xl sm:text-3xl" : "text-[16px]"} text-black/85`}
-              >
-                &ldquo;{t.quote}&rdquo;
-              </blockquote>
-              <figcaption className="mt-6 flex items-center gap-3">
-                <div
-                  className={`h-10 w-10 rounded-full bg-gradient-to-br ${t.tint} grid place-items-center text-white text-[12px] font-medium`}
-                >
-                  {t.avatar}
-                </div>
-                <div>
-                  <div className="text-[13.5px] font-medium">{t.name}</div>
-                  <div className="text-[12px] text-black/50">{t.role}</div>
-                </div>
-              </figcaption>
-            </motion.figure>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /* ---------- FAQ ---------- */
 const faqs = [
   {
@@ -425,7 +330,8 @@ export function FinalCTA() {
           transition={{ delay: 0.2 }}
           className="mt-8 text-white/60 text-lg max-w-xl mx-auto"
         >
-          Join the event businesses building the future — on Ryzion OS.
+          Leads, galleries, invoices, invitations and your team — without stitching five tools
+          together.
         </motion.p>
 
         <motion.div

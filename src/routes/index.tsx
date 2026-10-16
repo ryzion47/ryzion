@@ -13,7 +13,6 @@ import {
 import {
   Analytics,
   Pricing,
-  // Testimonials, // hidden until real testimonials exist (placeholder reviews removed from the landing page)
   FAQ,
   FinalCTA,
   AboutAndDataUse,
@@ -109,9 +108,6 @@ function RyzionLanding() {
         <Integrations />
         <Analytics />
         <Pricing />
-        {/* Testimonials hidden until real customer testimonials are available —
-            re-enable by uncommenting this and the import above. */}
-        {/* <Testimonials /> */}
         <FAQ />
         <FinalCTA />
         <AboutAndDataUse />
