@@ -36,6 +36,7 @@ export function Analytics() {
   return (
     <section className="py-32 bg-[#050505] text-white relative overflow-hidden">
       <div className="absolute inset-0 grid-lines-dark opacity-50 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]" />
+      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-[500px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.28),transparent)]" />
 
       <div className="relative mx-auto max-w-7xl px-6">
         <p className="text-center text-[11px] uppercase tracking-[0.28em] text-white/40">
@@ -49,7 +50,9 @@ export function Analytics() {
         >
           See the whole business
           <br />
-          at a glance.
+          <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
+            at a glance.
+          </span>
         </motion.h2>
         <p className="mt-5 text-center text-[13px] text-white/40">
           A sample workspace — figures are illustrative, not platform or customer totals.
@@ -117,7 +120,9 @@ export function Pricing() {
         <SectionHeadline>
           Start free.
           <br />
-          Pay for what you use.
+          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] bg-clip-text text-transparent">
+            Pay for what you use.
+          </span>
         </SectionHeadline>
         <p className="mt-6 text-center text-black/55 max-w-xl mx-auto">
           Start for free, configure your event website, or scale your corporate agency. Pay for what
@@ -267,7 +272,7 @@ export function FAQ() {
         <SectionHeadline>
           Questions,
           <br />
-          answered.
+          <span className="italic font-serif font-normal">answered.</span>
         </SectionHeadline>
 
         <div className="mt-16 rounded-3xl border border-black/10 divide-y divide-black/10 bg-white overflow-hidden">
@@ -310,6 +315,7 @@ export function FinalCTA() {
   return (
     <section className="relative py-40 bg-[#050505] text-white overflow-hidden">
       <div className="absolute inset-0 grid-lines-dark [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
+      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-[600px] w-[1000px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.3),transparent)]" />
 
       <div className="relative mx-auto max-w-5xl px-6 text-center">
         <motion.h2
@@ -320,7 +326,9 @@ export function FinalCTA() {
         >
           Run your event business
           <br />
-          in one place.
+          <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
+            in one place.
+          </span>
         </motion.h2>
 
         <motion.p

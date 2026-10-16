@@ -95,7 +95,7 @@ export function Problem() {
       <div className="mx-auto max-w-7xl px-6">
         <SectionEyebrow>The Problem</SectionEyebrow>
         <SectionHeadline>
-          Your business runs on twelve tools
+          Your business runs on <span className="italic font-serif font-normal">twelve tools</span>
           <br />
           that don&apos;t talk to each other.
         </SectionHeadline>
@@ -198,7 +198,9 @@ export function PlatformOverview() {
         <SectionHeadline>
           Ten modules.
           <br />
-          One connected system.
+          <span className="text-gradient-accent italic font-serif font-normal">
+            One connected system.
+          </span>
         </SectionHeadline>
 
         <div className="relative mt-20 mx-auto max-w-4xl aspect-square">
@@ -308,7 +310,7 @@ export function Industries() {
         <SectionHeadline>
           Whatever you run,
           <br />
-          Ryzion OS runs it.
+          <span className="italic font-serif font-normal">Ryzion OS runs it.</span>
         </SectionHeadline>
 
         <div className="mt-16 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -794,7 +796,7 @@ export function Integrations() {
         <SectionHeadline center>
           Works with the tools
           <br />
-          you already use.
+          <span className="italic font-serif font-normal">you already use.</span>
         </SectionHeadline>
         <div className="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-4xl mx-auto">
           {items.map((n, i) => (
