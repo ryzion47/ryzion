@@ -1684,12 +1684,8 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
-                </td>
-                <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
-                </td>
+                <td className="p-5 text-center text-[11px] opacity-60">Coming soon</td>
+                <td className="p-5 text-center text-[11px] opacity-60">Coming soon</td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">White Labeling</td>
@@ -1711,7 +1707,7 @@ export function PricingPage() {
                   Priority Email
                 </td>
                 <td className="p-5 text-center opacity-70">Priority Support</td>
-                <td className="p-5 text-center opacity-70">Dedicated 24/7 SLA</td>
+                <td className="p-5 text-center opacity-70">Dedicated 24/7 Support</td>
               </tr>
             </tbody>
           </table>

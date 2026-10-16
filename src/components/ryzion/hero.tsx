@@ -1,5 +1,5 @@
-import { motion, useScroll, useTransform, useMotionValue, useSpring } from "motion/react";
-import { useEffect, useRef } from "react";
+import { motion, useScroll, useTransform } from "motion/react";
+import { useRef } from "react";
 import { getContactEmail } from "@/lib/env";
 import {
   Calendar,
@@ -15,41 +15,15 @@ import {
 export function Hero() {
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const y = useTransform(scrollYProgress, [0, 1], [0, 200]);
-  const scale = useTransform(scrollYProgress, [0, 1], [1, 0.92]);
-  const opacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
-
-  // mouse parallax
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
-  const smx = useSpring(mx, { stiffness: 60, damping: 20 });
-  const smy = useSpring(my, { stiffness: 60, damping: 20 });
-
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
-      const ny = (e.clientY / window.innerHeight - 0.5) * 2;
-      mx.set(nx * 20);
-      my.set(ny * 20);
-    };
-    window.addEventListener("mousemove", onMove);
-    return () => window.removeEventListener("mousemove", onMove);
-  }, [mx, my]);
+  const y = useTransform(scrollYProgress, [0, 1], [0, 120]);
+  const opacity = useTransform(scrollYProgress, [0, 0.85], [1, 0]);
 
   return (
     <section id="top" ref={ref} className="relative pt-36 sm:pt-44 pb-24 overflow-hidden hero-glow">
-      {/* animated bg */}
-      <div className="absolute inset-0 grid-lines opacity-60 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
-      <motion.div
-        style={{ x: smx, y: smy }}
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-[600px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]"
-      />
-      <motion.div
-        style={{ x: useTransform(smx, (v) => -v), y: useTransform(smy, (v) => -v) }}
-        className="pointer-events-none absolute top-40 right-10 h-[400px] w-[400px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.25),transparent)]"
-      />
+      {/* A single, static grid wash — the mouse-parallax glow blobs are gone. */}
+      <div className="absolute inset-0 grid-lines opacity-50 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
 
-      <motion.div style={{ y, scale, opacity }} className="relative mx-auto max-w-7xl px-6">
+      <motion.div style={{ y, opacity }} className="relative mx-auto max-w-7xl px-6">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -57,19 +31,17 @@ export function Hero() {
           className="mx-auto flex w-fit items-center gap-2 rounded-full border border-black/10 bg-white/60 backdrop-blur-xl px-3.5 py-1.5 text-[12.5px] text-black/70"
         >
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inset-0 rounded-full bg-[#4A5BE0] animate-ping" />
             <span className="relative rounded-full h-1.5 w-1.5 bg-[#4A5BE0]" />
           </span>
-          Introducing Ryzion OS — Now in private beta
-          <span className="text-black/40">→</span>
+          Now in private beta
         </motion.div>
 
-        <h1 className="mt-8 text-center font-display tracking-[-0.045em] text-[44px] sm:text-[72px] lg:text-[104px] leading-[0.95] font-semibold">
-          <RevealLine delay={0.05}>One Platform.</RevealLine>
-          <RevealLine delay={0.15}>Every Event Business.</RevealLine>
+        <h1 className="mt-8 text-center font-display tracking-[-0.045em] text-[44px] sm:text-[72px] lg:text-[96px] leading-[0.98] font-semibold">
+          <RevealLine delay={0.05}>Everything your event</RevealLine>
+          <RevealLine delay={0.15}>business runs on —</RevealLine>
           <RevealLine delay={0.25}>
             <span className="text-gradient-accent italic font-serif font-normal">
-              Infinite Possibilities.
+              in one place.
             </span>
           </RevealLine>
         </h1>
@@ -90,25 +62,20 @@ export function Hero() {
           transition={{ duration: 0.7, delay: 0.65 }}
           className="mt-10 flex flex-wrap items-center justify-center gap-3"
         >
-          <MagneticButton href="/pricing" primary>
+          <CTAButton href="/pricing" primary>
             Start Free →
-          </MagneticButton>
-          {/* Was href="#demo" — an anchor that does not exist on this page, so the
-              secondary CTA sat beside "Start Free" doing nothing. A mailto is a real
-              destination today; swap it for a booking page when there is one. */}
-          <MagneticButton href={`mailto:${getContactEmail()}?subject=Demo%20request`}>
+          </CTAButton>
+          {/* A mailto is a real destination today; swap it for a booking page when there is one. */}
+          <CTAButton href={`mailto:${getContactEmail()}?subject=Demo%20request`}>
             Book a Demo
-          </MagneticButton>
-          {/* "Watch demo · 2 min" is gone rather than repointed: it promised a
-              two-minute video that does not exist. Put it back with the real URL. */}
+          </CTAButton>
         </motion.div>
 
         {/* Dashboard mockup */}
         <motion.div
-          initial={{ opacity: 0, y: 60 }}
+          initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1, delay: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          style={{ x: useTransform(smx, (v) => v * 0.3), y: useTransform(smy, (v) => v * 0.3) }}
+          transition={{ duration: 0.9, delay: 0.7, ease: [0.22, 1, 0.36, 1] }}
           className="relative mt-20"
         >
           <DashboardMockup />
@@ -147,10 +114,10 @@ function RevealLine({ children, delay = 0 }: { children: React.ReactNode; delay?
   );
 }
 
-// `href` is required: this renders an anchor, because a <button> with no onClick
-// left the hero's two primary CTAs inert — clicking "Start Free" on the landing
-// page did nothing at all.
-function MagneticButton({
+// Plain anchor CTA. The previous "magnetic" mouse-follow springs and the gradient-on-hover
+// wash were the AI-landing tell; a solid button with an honest hover state reads as a real
+// product. `href` is required so the hero's CTAs are never inert.
+function CTAButton({
   children,
   href,
   primary = false,
@@ -159,51 +126,24 @@ function MagneticButton({
   href: string;
   primary?: boolean;
 }) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const sx = useSpring(x, { stiffness: 200, damping: 15 });
-  const sy = useSpring(y, { stiffness: 200, damping: 15 });
-
-  const handleMove = (e: React.MouseEvent) => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    x.set((e.clientX - r.left - r.width / 2) * 0.35);
-    y.set((e.clientY - r.top - r.height / 2) * 0.35);
-  };
-  const reset = () => {
-    x.set(0);
-    y.set(0);
-  };
-
   return (
-    <motion.a
-      ref={ref}
+    <a
       href={href}
-      onMouseMove={handleMove}
-      onMouseLeave={reset}
-      style={{ x: sx, y: sy }}
       className={
         primary
-          ? "group relative inline-flex items-center overflow-hidden rounded-full bg-black px-6 py-3 text-[14px] font-medium text-white shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)]"
-          : "inline-flex items-center rounded-full border border-black/15 bg-white/70 backdrop-blur px-6 py-3 text-[14px] font-medium text-black hover:bg-white"
+          ? "inline-flex items-center rounded-full bg-black px-6 py-3 text-[14px] font-medium text-white shadow-sm transition-colors hover:bg-black/85"
+          : "inline-flex items-center rounded-full border border-black/15 bg-white/70 backdrop-blur px-6 py-3 text-[14px] font-medium text-black transition-colors hover:bg-white"
       }
     >
-      {primary && (
-        <span className="absolute inset-0 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] opacity-0 group-hover:opacity-100 transition-opacity" />
-      )}
-      <span className="relative">{children}</span>
-    </motion.a>
+      {children}
+    </a>
   );
 }
 
 function DashboardMockup() {
   return (
     <div className="relative mx-auto max-w-6xl">
-      {/* glow */}
-      <div className="absolute -inset-8 bg-gradient-to-tr from-[#4A5BE0]/30 via-transparent to-[#7F45DA]/30 blur-3xl rounded-[3rem]" />
-
-      <div className="relative rounded-[28px] border border-black/10 bg-white/70 backdrop-blur-2xl shadow-[0_50px_100px_-20px_rgba(0,0,0,0.25),0_20px_40px_-10px_rgba(74,91,224,0.15)] p-3 sm:p-4">
+      <div className="relative rounded-[28px] border border-black/10 bg-white/80 backdrop-blur-2xl shadow-[0_30px_70px_-30px_rgba(0,0,0,0.25)] p-3 sm:p-4">
         {/* topbar */}
         <div className="flex items-center gap-1.5 px-2 py-2">
           <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
@@ -212,7 +152,7 @@ function DashboardMockup() {
           <span className="ml-4 text-[11px] text-black/40 font-mono">ryzionos.com/dashboard</span>
         </div>
 
-        <div className="grid grid-cols-12 gap-3 rounded-2xl bg-gradient-to-br from-[#fafafa] to-[#f3f4f9] p-3 sm:p-4">
+        <div className="grid grid-cols-12 gap-3 rounded-2xl bg-[#f6f7fa] p-3 sm:p-4">
           {/* sidebar */}
           <div className="col-span-2 hidden sm:flex flex-col gap-1 rounded-xl bg-white/70 border border-black/5 p-2">
             {["Overview", "Leads", "Projects", "Gallery", "Invoices", "Staff", "AI"].map((s, i) => (
@@ -248,7 +188,9 @@ function DashboardMockup() {
               icon={<Users className="h-3.5 w-3.5" />}
             />
 
-            <FloatCard className="col-span-3 row-span-2 bg-black text-white">
+            {/* A dedicated dark card rather than FloatCard — FloatCard's base `bg-white/80`
+                wins over a passed `bg-black` in the cascade, so the AI panel rendered white. */}
+            <div className="col-span-3 row-span-2 rounded-xl border border-white/10 bg-black text-white p-3 shadow-[0_2px_8px_-2px_rgba(0,0,0,0.05)]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[11px] text-white/70">
                   <Sparkles className="h-3.5 w-3.5 text-[#9BA5F4]" /> Ryzion AI
@@ -268,12 +210,12 @@ function DashboardMockup() {
               </div>
               <div className="mt-3 h-1 rounded-full bg-white/10 overflow-hidden">
                 <motion.div
-                  className="h-full w-1/2 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA]"
+                  className="h-full w-1/2 bg-[#6B78E8]"
                   animate={{ x: ["-100%", "200%"] }}
                   transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }}
                 />
               </div>
-            </FloatCard>
+            </div>
 
             <FloatCard className="col-span-3">
               <div className="flex items-center gap-2 text-[11px] text-black/60">
@@ -299,10 +241,7 @@ function DashboardMockup() {
               </div>
               <div className="mt-2 grid grid-cols-3 gap-1">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="aspect-square rounded-md bg-gradient-to-br from-black/10 via-[#4A5BE0]/20 to-[#7F45DA]/20"
-                  />
+                  <div key={i} className="aspect-square rounded-md bg-black/[0.06]" />
                 ))}
               </div>
             </FloatCard>
@@ -334,12 +273,12 @@ function DashboardMockup() {
 
       {/* Phone */}
       <motion.div
-        initial={{ opacity: 0, x: 80, y: 20 }}
+        initial={{ opacity: 0, x: 40, y: 20 }}
         animate={{ opacity: 1, x: 0, y: 0 }}
         transition={{ delay: 1, duration: 0.9 }}
-        className="hidden md:block absolute -right-6 -bottom-14 w-[200px] rounded-[32px] border border-black/10 bg-white shadow-2xl p-2 rotate-6 float-y"
+        className="hidden md:block absolute -right-6 -bottom-14 w-[200px] rounded-[32px] border border-black/10 bg-white shadow-xl p-2 rotate-6"
       >
-        <div className="rounded-[24px] bg-gradient-to-br from-black to-neutral-800 p-3 text-white h-[380px] flex flex-col">
+        <div className="rounded-[24px] bg-neutral-900 p-3 text-white h-[380px] flex flex-col">
           <div className="flex items-center justify-between text-[10px] text-white/60">
             <span>Ryzion OS</span>
             <Heart className="h-3 w-3" />
@@ -355,7 +294,7 @@ function DashboardMockup() {
               <div key={i} className="aspect-square rounded-md bg-white/10" />
             ))}
           </div>
-          <div className="mt-auto rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] text-center text-[11px] py-1.5">
+          <div className="mt-auto rounded-full bg-[#4A5BE0] text-center text-[11px] py-1.5">
             RSVP
           </div>
         </div>
@@ -388,7 +327,7 @@ function StatCard({
         {[3, 5, 4, 6, 5, 7, 6, 8, 7, 9, 8, 10].map((h, i) => (
           <div
             key={i}
-            className="flex-1 rounded-sm bg-gradient-to-t from-black/10 to-[#4A5BE0]/60"
+            className="flex-1 rounded-sm bg-[#4A5BE0]/40"
             style={{ height: `${h * 8}%` }}
           />
         ))}

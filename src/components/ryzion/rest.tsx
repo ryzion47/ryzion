@@ -1,9 +1,20 @@
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { Check, Plus, Minus, Star, ArrowRight } from "lucide-react";
 import { SectionEyebrow, SectionHeadline } from "./sections";
 import { RyzionLogo } from "@/components/brand/logo";
 import { getContactEmail } from "@/lib/env";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
+import { resolvePromotion, type Promotion } from "@/lib/promotion";
+
+// Only the fields the teaser reads from the public pricing payload. The /pricing page
+// types the same response as `any`; the teaser needs just these to resolve the yearly %.
+type PublicPricing = {
+  offer?: { countdown_end_at?: string | null; active?: boolean };
+  offerLive?: boolean;
+  promotions?: Promotion[];
+};
 
 /* ---------- Analytics ---------- */
 export function Analytics() {
@@ -24,8 +35,7 @@ export function Analytics() {
 
   return (
     <section className="py-32 bg-[#050505] text-white relative overflow-hidden">
-      <div className="absolute inset-0 grid-lines-dark opacity-60 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]" />
-      <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[500px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.25),transparent)]" />
+      <div className="absolute inset-0 grid-lines-dark opacity-50 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]" />
 
       <div className="relative mx-auto max-w-7xl px-6">
         <p className="text-center text-[11px] uppercase tracking-[0.28em] text-white/40">
@@ -37,12 +47,13 @@ export function Analytics() {
           viewport={{ once: true }}
           className="mt-4 text-center font-display text-4xl sm:text-6xl lg:text-[80px] font-semibold tracking-[-0.04em] leading-[0.98]"
         >
-          The numbers behind
+          See the whole business
           <br />
-          <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
-            every decision.
-          </span>
+          at a glance.
         </motion.h2>
+        <p className="mt-5 text-center text-[13px] text-white/40">
+          A sample workspace — figures are illustrative, not platform or customer totals.
+        </p>
 
         <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-3">
           {stats.map(([l, v, d], i) => (
@@ -67,6 +78,36 @@ export function Analytics() {
 
 /* ---------- Pricing ---------- */
 export function Pricing() {
+  // The yearly discount the campaign actually applies — resolved from the same public
+  // pricing payload and resolvePromotion() that /pricing uses, so the teaser never quotes
+  // a different number. 20% standard; 25% while the founder campaign is live. Defaults to
+  // 20 until the payload lands (the conservative, in-the-customer's-favour direction).
+  const fetchPricingFn = useServerFn(getPublicPricingData);
+  const [dbPricing, setDbPricing] = useState<PublicPricing | null>(null);
+  useEffect(() => {
+    fetchPricingFn()
+      .then((d) => setDbPricing(d as unknown as PublicPricing))
+      .catch(() => {});
+  }, [fetchPricingFn]);
+
+  const annualDiscountPct = useMemo(() => {
+    const endAt = dbPricing?.offer?.countdown_end_at;
+    const offerExpired = endAt ? Date.now() > new Date(endAt).getTime() : false;
+    const isOfferLive = dbPricing
+      ? dbPricing.offerLive !== undefined
+        ? dbPricing.offerLive && !offerExpired
+        : dbPricing.offer?.active !== false && !offerExpired
+      : false;
+    const promos = dbPricing?.promotions?.length ? dbPricing.promotions : undefined;
+    try {
+      return (
+        resolvePromotion("studio", "yearly", {}, isOfferLive, promos).annualDiscountApplied || 20
+      );
+    } catch {
+      return 20;
+    }
+  }, [dbPricing]);
+
   return (
     <section id="pricing" className="py-32 bg-white relative overflow-hidden">
       {/* Background decoration */}
@@ -74,11 +115,9 @@ export function Pricing() {
       <div className="mx-auto max-w-7xl px-6 relative">
         <SectionEyebrow>Pricing</SectionEyebrow>
         <SectionHeadline>
-          Flexible options.
+          Start free.
           <br />
-          <span className="italic font-serif font-normal text-purple-600 bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] bg-clip-text text-transparent">
-            Transparent growth.
-          </span>
+          Pay for what you use.
         </SectionHeadline>
         <p className="mt-6 text-center text-black/55 max-w-xl mx-auto">
           Start for free, configure your event website, or scale your corporate agency. Pay for what
@@ -127,14 +166,15 @@ export function Pricing() {
           </div>
 
           {/* Business teaser */}
-          <div className="rounded-3xl border-2 border-[#7F45DA]/20 bg-black text-white p-8 md:p-10 flex flex-col justify-between relative overflow-hidden shadow-[0_30px_60px_-15px_rgba(74,91,224,0.15)]">
-            <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.15),transparent)] pointer-events-none" />
+          <div className="rounded-3xl border border-white/10 bg-black text-white p-8 md:p-10 flex flex-col justify-between relative overflow-hidden shadow-[0_24px_60px_-35px_rgba(0,0,0,0.5)]">
             <div>
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-3 py-1 text-xs font-semibold text-white">
                   For Businesses
                 </span>
-                <span className="text-xs font-medium text-purple-300">Save 20% Yearly</span>
+                <span className="text-xs font-medium text-purple-300">
+                  Save {annualDiscountPct}% Yearly
+                </span>
               </div>
               <h3 className="mt-4 text-2xl font-semibold">Creative & Agency Suite</h3>
               <p className="mt-3 text-white/70 text-sm leading-relaxed">
@@ -154,7 +194,7 @@ export function Pricing() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 text-[#9BA5F4] shrink-0" />
-                  <span>Client & Staff Portals with Uptime SLA</span>
+                  <span>Client & Staff Portals with Priority Support</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 text-[#9BA5F4] shrink-0" />
@@ -296,7 +336,7 @@ const faqs = [
   },
   {
     q: "Do I need to migrate my existing data?",
-    a: "No. Our concierge team will import your leads, projects, invoices and clients from Excel, WhatsApp, Notion or any CRM — for free.",
+    a: "You add your leads, projects and clients directly in Ryzion OS. A bulk import from spreadsheets or another CRM isn't available yet — it's on our roadmap.",
   },
   {
     q: "Is my data secure?",
@@ -309,7 +349,7 @@ const faqs = [
   },
   {
     q: "Can I white-label Ryzion OS?",
-    a: "Yes — the Enterprise plan includes full white-label, custom domain, and API access.",
+    a: "Yes — white-label branding and a custom domain are available on our higher plans. A developer API is on the roadmap.",
   },
 ];
 
@@ -320,9 +360,9 @@ export function FAQ() {
       <div className="mx-auto max-w-4xl px-6">
         <SectionEyebrow>FAQ</SectionEyebrow>
         <SectionHeadline>
-          Answers, before
+          Questions,
           <br />
-          <span className="italic font-serif font-normal">you ask.</span>
+          answered.
         </SectionHeadline>
 
         <div className="mt-16 rounded-3xl border border-black/10 divide-y divide-black/10 bg-white overflow-hidden">
@@ -365,16 +405,6 @@ export function FinalCTA() {
   return (
     <section className="relative py-40 bg-[#050505] text-white overflow-hidden">
       <div className="absolute inset-0 grid-lines-dark [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
-      <motion.div
-        className="absolute -top-40 left-1/2 -translate-x-1/2 h-[600px] w-[1000px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.35),transparent)]"
-        animate={{ scale: [1, 1.1, 1] }}
-        transition={{ duration: 8, repeat: Infinity }}
-      />
-      <motion.div
-        className="absolute -bottom-40 left-1/2 -translate-x-1/2 h-[400px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.3),transparent)]"
-        animate={{ scale: [1.1, 1, 1.1] }}
-        transition={{ duration: 8, repeat: Infinity }}
-      />
 
       <div className="relative mx-auto max-w-5xl px-6 text-center">
         <motion.h2
@@ -383,11 +413,9 @@ export function FinalCTA() {
           viewport={{ once: true }}
           className="font-display text-5xl sm:text-7xl lg:text-[104px] font-semibold tracking-[-0.045em] leading-[0.95]"
         >
-          Ready to transform
+          Run your event business
           <br />
-          <span className="italic font-serif font-normal bg-gradient-to-r from-[#9BA5F4] via-white to-[#d4b8ff] bg-clip-text text-transparent">
-            your event business?
-          </span>
+          in one place.
         </motion.h2>
 
         <motion.p
@@ -548,14 +576,29 @@ export function Footer() {
               The Operating System for the Event Industry.
             </p>
 
-            <form className="mt-6 flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-1.5 py-1.5 max-w-sm">
+            {/* Opens the visitor's mail client addressed to the team — a real action,
+                not a dead control. Wire it to a list backend when one exists. */}
+            <form
+              className="mt-6 flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-1.5 py-1.5 max-w-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const email = new FormData(e.currentTarget).get("email")?.toString().trim();
+                const body = email
+                  ? `&body=${encodeURIComponent(`Please add ${email} to your updates list.`)}`
+                  : "";
+                window.location.href = `mailto:${getContactEmail()}?subject=${encodeURIComponent(
+                  "Subscribe to Ryzion OS updates",
+                )}${body}`;
+              }}
+            >
               <input
                 type="email"
+                name="email"
                 placeholder="you@studio.com"
                 className="flex-1 bg-transparent px-3 py-1.5 text-[13.5px] placeholder:text-white/30 outline-none"
               />
               <button
-                type="button"
+                type="submit"
                 className="rounded-full bg-white text-black px-4 py-1.5 text-[13px] font-medium hover:bg-white/90 transition-colors"
               >
                 Subscribe
@@ -630,17 +673,5 @@ export function Footer() {
         </div>
       </div>
     </footer>
-  );
-}
-
-/* ---------- Scroll progress ---------- */
-export function ScrollProgress() {
-  return (
-    <motion.div
-      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#4A5BE0] via-[#7F45DA] to-[#4A5BE0] z-[60] origin-left"
-      style={{ scaleX: 0 }}
-      // set via useScroll below
-      id="scroll-progress"
-    />
   );
 }

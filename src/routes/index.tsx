@@ -89,7 +89,7 @@ function ScrollProgress() {
   return (
     <motion.div
       style={{ scaleX }}
-      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#4A5BE0] via-[#7F45DA] to-[#4A5BE0] z-[60] origin-left"
+      className="fixed top-0 left-0 right-0 h-[2px] bg-[#4A5BE0] z-[60] origin-left"
     />
   );
 }
