@@ -1,8 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
-// Server-only. The `import.meta.env.SSR` guard below is a compile-time constant, so this and its
-// `node:async_hooks` dependency are dead-code-eliminated from the client bundle.
+// Server-only. In a production build the `import.meta.env.SSR` guard below is a compile-time
+// constant, so this import and its `node:async_hooks` dependency are tree-shaken out of the client
+// bundle. Dev does not tree-shake, so this module IS loaded on the client there — csp.server keeps
+// its `node:async_hooks` access lazy so that client load stays inert (see the note in that file).
 import { getRequestNonce } from "./lib/csp.server";
 
 export const getRouter = () => {
