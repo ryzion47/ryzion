@@ -229,7 +229,9 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
         data: {
           albumId: targetId,
           selfieBase64: base64Data,
-          threshold: 0.4,
+          // No threshold: the server's default (0.5) is also its privacy floor. This used to
+          // send 0.4, which the server rejects outright, so every search failed with a
+          // validation error once the upload size issue was fixed.
         },
       });
 
