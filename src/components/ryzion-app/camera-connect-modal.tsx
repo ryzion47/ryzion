@@ -93,6 +93,9 @@ export function CameraConnectModal({
   const [validHours, setValidHours] = useState(48);
   // The plaintext of the token just created. Shown once; gone when the modal closes.
   const [fresh, setFresh] = useState<{ label: string; token: string } | null>(null);
+  // Camera Wi-Fi first: it's the cable-free setup that suits photographers moving around a
+  // live event. Tethering is the fallback for cameras without built-in FTP.
+  const [mode, setMode] = useState<"ftp" | "tether">("ftp");
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const endpoint = `${origin}/api/public/ingest`;
@@ -102,9 +105,109 @@ export function CameraConnectModal({
   // Windows paths are relative to the home folder rather than %USERPROFILE%, which only
   // Command Prompt expands — PowerShell (the default terminal now) would pass it literally.
   // Both open in the home folder, so the relative paths work in either.
-  const startCommand = isWindows
-    ? `node Downloads\\ryzion-camera-bridge.mjs --server ${origin} --folder Pictures\\Ryzion-Event`
-    : `node ~/Downloads/ryzion-camera-bridge.mjs --server ${origin} --folder ~/Pictures/Ryzion-Event`;
+  const bridgePath = isWindows
+    ? "Downloads\\ryzion-camera-bridge.mjs"
+    : "~/Downloads/ryzion-camera-bridge.mjs";
+  const startCommand =
+    mode === "ftp"
+      ? `node ${bridgePath} --server ${origin} --ftp`
+      : `node ${bridgePath} --server ${origin} --folder ${isWindows ? "Pictures\\Ryzion-Event" : "~/Pictures/Ryzion-Event"}`;
+  const terminalName = isWindows ? "PowerShell or Command Prompt" : "Terminal";
+
+  const commandBox = (
+    <>
+      <div className="mt-1.5 flex items-center gap-2">
+        <input
+          readOnly
+          value={startCommand}
+          className="w-full select-all rounded-xl border border-white/10 bg-black/40 px-3 py-2 font-mono text-[10.5px] text-white/90 focus:outline-none"
+        />
+        <CopyButton value={startCommand} />
+      </div>
+      {mode === "tether" && (
+        <span className="mt-1 block text-white/40">
+          Change the folder at the end if your camera saves somewhere else.
+        </span>
+      )}
+    </>
+  );
+
+  const steps: { title: string; body: ReactNode }[] = [
+    ...(mode === "tether"
+      ? [
+          {
+            title: "Tether the camera to a laptop",
+            body: (
+              <>
+                Use your camera’s app (Canon EOS Utility, Sony Imaging Edge, Nikon NX Tether) or
+                Lightroom / Capture One tethered capture, and set it to save every shot into one
+                folder, for example <code className="text-white/80">Pictures/Ryzion-Event</code>.
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      title: "Install Node.js on the laptop (one time)",
+      body: (
+        <>
+          Download the LTS version from{" "}
+          <a
+            href="https://nodejs.org"
+            target="_blank"
+            rel="noreferrer"
+            className="text-emerald-300 underline underline-offset-2"
+          >
+            nodejs.org
+          </a>{" "}
+          and install it.
+        </>
+      ),
+    },
+    {
+      title: "Download the Ryzion Camera Bridge",
+      body: (
+        <a
+          href="/downloads/ryzion-camera-bridge.mjs"
+          download="ryzion-camera-bridge.mjs"
+          className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-white/90"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Download bridge
+        </a>
+      ),
+    },
+    { title: `Open a new ${terminalName} window and run`, body: commandBox },
+    {
+      title: "Paste this camera’s token",
+      body:
+        mode === "ftp"
+          ? "When the bridge asks, paste the token you created above. It then prints the FTP settings to enter in the camera: this laptop’s address, port 2121, user name ryzion and a password."
+          : "When the bridge asks, paste the token you created above.",
+    },
+    ...(mode === "ftp"
+      ? [
+          {
+            title: "Enter those settings in the camera",
+            body: (
+              <>
+                In the camera’s network menu (Sony: <em>Network → FTP Transfer</em>; Nikon:{" "}
+                <em>Network → Connect to FTP server</em>; Canon: <em>Network → FTP transfer</em>
+                ), add a server with what the bridge printed. Set{" "}
+                <strong className="text-white/80">Passive mode ON</strong> and{" "}
+                <strong className="text-white/80">secure/FTPS OFF</strong>, then turn on automatic
+                transfer while shooting. The camera and laptop must be on the same Wi-Fi or phone
+                hotspot. If the laptop asks to allow incoming connections for “node”, click Allow.
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      title: "Shoot",
+      body: "Photos appear in this album within seconds, and the bridge shows how many are sent, waiting or retrying. If the internet drops it keeps retrying, and nothing is sent twice.",
+    },
+  ];
 
   const refresh = async () => {
     try {
@@ -292,62 +395,46 @@ export function CameraConnectModal({
         </div>
 
         <div className="mb-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-          <div className="mb-3 text-xs font-semibold text-white/90">
-            How to connect a camera at the event
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-white/90">
+              How to connect a camera at the event
+            </div>
+            <div className="inline-flex rounded-xl border border-white/10 bg-black/30 p-0.5 text-[11px]">
+              {(
+                [
+                  ["ftp", "Camera Wi-Fi (FTP)"],
+                  ["tether", "Tethered / camera app"],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    mode === m ? "bg-white text-black" : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
+          <p className="mb-3 text-[11px] leading-relaxed text-white/45">
+            {mode === "ftp"
+              ? "For cameras with built-in FTP transfer (Sony a7 IV / a1 / a9, Nikon Z8 / Z9, Canon R5 / R3 and similar). No cable: the camera sends each shot to the laptop over Wi-Fi."
+              : "Works with almost any camera: a cable or the camera maker’s app saves each shot into a folder on the laptop."}
+          </p>
           <ol className="space-y-3 text-[11px] leading-relaxed text-white/60">
-            <Step n={1} title="Tether the camera to a laptop">
-              Use your camera’s app (Canon EOS Utility, Sony Imaging Edge, Nikon NX Tether) or
-              Lightroom / Capture One tethered capture, and set it to save every shot into one
-              folder, for example <code className="text-white/80">Pictures/Ryzion-Event</code>.
-            </Step>
-            <Step n={2} title="Install Node.js (one time)">
-              Download the LTS version from{" "}
-              <a
-                href="https://nodejs.org"
-                target="_blank"
-                rel="noreferrer"
-                className="text-emerald-300 underline underline-offset-2"
-              >
-                nodejs.org
-              </a>{" "}
-              and install it.
-            </Step>
-            <Step n={3} title="Download the Ryzion Camera Bridge">
-              <a
-                href="/downloads/ryzion-camera-bridge.mjs"
-                download="ryzion-camera-bridge.mjs"
-                className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-white/90"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download bridge
-              </a>
-            </Step>
-            <Step
-              n={4}
-              title={`Open a new ${isWindows ? "PowerShell or Command Prompt" : "Terminal"} window and run`}
-            >
-              <div className="mt-1.5 flex items-center gap-2">
-                <input
-                  readOnly
-                  value={startCommand}
-                  className="w-full select-all rounded-xl border border-white/10 bg-black/40 px-3 py-2 font-mono text-[10.5px] text-white/90 focus:outline-none"
-                />
-                <CopyButton value={startCommand} />
-              </div>
-              <span className="mt-1 block text-white/40">
-                Change the folder at the end if your camera saves somewhere else.
-              </span>
-            </Step>
-            <Step n={5} title="Paste this camera’s token, then shoot">
-              When the bridge asks, paste the token you created above. Photos appear in this album
-              within seconds, and the bridge shows how many are sent, waiting or retrying. If the
-              internet drops it keeps retrying, and nothing is sent twice.
-            </Step>
+            {steps.map((s, i) => (
+              <Step key={s.title} n={i + 1} title={s.title}>
+                {s.body}
+              </Step>
+            ))}
           </ol>
           <p className="mt-3 border-t border-white/10 pt-3 text-[11px] text-white/40">
-            Two photographers? Give each their own laptop and token, both pointing at this album. A
-            phone hotspot is a good backup if the venue Wi-Fi is weak.
+            {mode === "ftp"
+              ? "Two photographers? Both cameras can send to the same laptop and token. "
+              : "Two photographers? Give each their own laptop and token, both pointing at this album. "}
+            A phone hotspot is a good backup if the venue Wi-Fi is weak.
           </p>
         </div>
 

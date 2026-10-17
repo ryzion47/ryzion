@@ -25,12 +25,14 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
+import net from "node:net";
 import { pathToFileURL } from "node:url";
 
 export const VERSION = "0.1.0";
 export const TOKEN_PREFIX = "ryz_ing_";
 const DEFAULT_SERVER = "https://app.ryzionos.com";
+const DEFAULT_FTP_FOLDER = "~/Pictures/Ryzion-Event";
 
 // Keep in step with IMAGE_EXT in src/lib/storage/ingest.server.ts — the server rejects anything
 // else. Camera RAW goes up as octet-stream; the server recognises it by extension.
@@ -378,19 +380,413 @@ export function createBridge(options) {
   return { runOnce, start, stop, verify, stats, stateFile };
 }
 
+// ─── Camera FTP ────────────────────────────────────────────────────────────────────────────
+//
+// Pro cameras (Sony a7 IV / a1 / a9, Nikon Z8 / Z9, Canon R5 / R3 and others) can send every
+// shot over Wi-Fi to an FTP server as you shoot. This is a small FTP server built on Node's
+// own `net` module (so the bridge stays one file with nothing to install) that only does what
+// a camera needs: log in, pick a folder, and upload files. Everything it receives is written
+// into the watched folder, where the uploader above sends it to the album.
+//
+// Deliberately limited:
+//   - uploads only — nothing can be downloaded, listed back, or deleted from the laptop;
+//   - every file lands flat in the watched folder, whatever directory the camera asks for, so
+//     a path in a file name can never escape the folder;
+//   - plain FTP on the local network with a random password per run (FTPS/SFTP are not
+//     supported; set the camera to plain FTP);
+//   - the data connection must come from the same device as the login.
+
+/** A camera's file name, made safe to write into the folder, or null if unusable. */
+export function safeFtpFileName(raw) {
+  const base = String(raw ?? "")
+    .replace(/\\/g, "/")
+    .split("/")
+    .pop()
+    // control characters and characters Windows/macOS file names can't hold
+    .replace(/[\u0000-\u001f<>:"|?*]/g, "")
+    .replace(/^\.+/, "") // never a hidden file (the uploader ignores those)
+    .trim()
+    .slice(0, 200);
+  return base && base !== "." && base !== ".." ? base : null;
+}
+
+const normaliseIp = (ip) => String(ip ?? "").replace(/^::ffff:/, "");
+
+async function sha1OfFile(file) {
+  return createHash("sha1")
+    .update(await fs.readFile(file))
+    .digest("hex");
+}
+
+/** This computer's local network addresses, for the camera's "server" setting. */
+export function localIpv4Addresses() {
+  return Object.values(os.networkInterfaces())
+    .flat()
+    .filter((i) => i && i.family === "IPv4" && !i.internal)
+    .map((i) => i.address);
+}
+
+/**
+ * Start the camera FTP server. Resolves to { port, close() } once listening.
+ *
+ *   root      folder received photos are written into (the bridge's watched folder)
+ *   user      login name (default "ryzion")
+ *   password  login password (required)
+ *   port      0 picks a free port (tests); the CLI uses 2121
+ */
+export function startFtpServer({
+  root,
+  user = "ryzion",
+  password,
+  port = 2121,
+  host = "0.0.0.0",
+  log = () => {},
+  dataTimeoutMs = 30_000,
+}) {
+  if (!password) throw new Error("startFtpServer needs a password");
+  const folder = path.resolve(expandHome(root));
+  const sockets = new Set();
+  const dataServers = new Set();
+
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+    handleSession(socket);
+  });
+
+  function handleSession(socket) {
+    let pendingUser = null;
+    let authed = false;
+    let failedLogins = 0;
+    let cwd = "/";
+    let renameFrom = null;
+    /** () => Promise<net.Socket> for the next transfer, set by PASV/EPSV/PORT/EPRT. */
+    let openData = null;
+    let passiveServer = null;
+    const clientIp = normaliseIp(socket.remoteAddress);
+
+    const reply = (code, text) => {
+      if (!socket.destroyed) socket.write(`${code} ${text}\r\n`);
+    };
+
+    const closePassive = () => {
+      if (passiveServer) {
+        passiveServer.close();
+        dataServers.delete(passiveServer);
+        passiveServer = null;
+      }
+    };
+
+    const withTimeout = (promise, what) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error(`${what} timed out`)), dataTimeoutMs),
+        ),
+      ]);
+
+    async function startPassive() {
+      closePassive();
+      const srv = net.createServer();
+      dataServers.add(srv);
+      let accept;
+      const conn = new Promise((resolve) => (accept = resolve));
+      srv.on("connection", (s) => {
+        // Only the device that logged in may open the data connection.
+        if (normaliseIp(s.remoteAddress) !== clientIp) return s.destroy();
+        accept(s);
+      });
+      await new Promise((resolve, reject) => {
+        srv.once("error", reject);
+        srv.listen(0, host, resolve);
+      });
+      passiveServer = srv;
+      openData = () => conn;
+      return srv.address().port;
+    }
+
+    function startActive(ip, dataPort) {
+      closePassive();
+      // Refuse to connect anywhere but the camera itself (no FTP "bounce" through the laptop).
+      if (normaliseIp(ip) !== clientIp || !(dataPort > 0 && dataPort < 65536)) return false;
+      openData = () =>
+        new Promise((resolve, reject) => {
+          const s = net.connect(dataPort, ip, () => resolve(s));
+          s.once("error", reject);
+        });
+      return true;
+    }
+
+    async function takeData() {
+      if (!openData) throw new Error("no data connection");
+      const open = openData;
+      openData = null;
+      const data = await withTimeout(open(), "data connection");
+      data.on("error", () => {});
+      return data;
+    }
+
+    async function receive(fileName) {
+      const target = path.join(folder, fileName);
+      const part = path.join(folder, `.${fileName}.${process.pid}.${Date.now()}.part`);
+      reply(150, "Ok to send data.");
+      try {
+        const data = await takeData();
+        const { pipeline } = await import("node:stream/promises");
+        const { createWriteStream } = await import("node:fs");
+        await withTimeout(pipeline(data, createWriteStream(part)), "upload");
+        closePassive();
+        const kept = await keepReceived(part, target);
+        reply(226, "Transfer complete.");
+        log(`📷 received ${path.basename(kept)}`);
+      } catch (e) {
+        closePassive();
+        await fs.rm(part, { force: true });
+        reply(451, `Upload failed: ${e.message}`);
+      }
+    }
+
+    /**
+     * Move a finished upload into place. A camera re-sending a photo it already sent (same name,
+     * same bytes) is dropped so it isn't uploaded twice; a different photo with the same name
+     * (two cameras both at IMG_0001.JPG) is kept as IMG_0001-2.JPG.
+     */
+    async function keepReceived(part, target) {
+      const ext = path.extname(target);
+      const stem = target.slice(0, target.length - ext.length);
+      const partHash = await sha1OfFile(part);
+      for (let n = 1; ; n++) {
+        const candidate = n === 1 ? target : `${stem}-${n}${ext}`;
+        let existing = null;
+        try {
+          existing = await fs.stat(candidate);
+        } catch {
+          await fs.rename(part, candidate);
+          return candidate;
+        }
+        if (existing.isFile() && (await sha1OfFile(candidate)) === partHash) {
+          await fs.rm(part, { force: true });
+          return candidate; // identical re-send
+        }
+      }
+    }
+
+    async function sendList(lines) {
+      reply(150, "Here comes the listing.");
+      try {
+        const data = await takeData();
+        await new Promise((resolve) => data.end(lines.map((l) => `${l}\r\n`).join(""), resolve));
+        closePassive();
+        reply(226, "Listing sent.");
+      } catch (e) {
+        closePassive();
+        reply(425, `Can't open data connection: ${e.message}`);
+      }
+    }
+
+    async function handle(line) {
+      const space = line.indexOf(" ");
+      const cmd = (space === -1 ? line : line.slice(0, space)).toUpperCase();
+      const arg = space === -1 ? "" : line.slice(space + 1);
+
+      // Allowed before login.
+      if (cmd === "USER") {
+        pendingUser = arg;
+        authed = false;
+        return reply(331, "Password required.");
+      }
+      if (cmd === "PASS") {
+        if (pendingUser === user && arg === password) {
+          authed = true;
+          return reply(230, "Logged in. Ready for photos.");
+        }
+        failedLogins++;
+        reply(530, "Login incorrect. Check the user name and password the bridge printed.");
+        if (failedLogins >= 5) socket.end();
+        return;
+      }
+      if (cmd === "QUIT") {
+        reply(221, "Goodbye.");
+        return socket.end();
+      }
+      if (cmd === "AUTH") {
+        return reply(502, "TLS is not supported. Set the camera to plain FTP (not FTPS/SFTP).");
+      }
+      if (cmd === "FEAT") {
+        if (!socket.destroyed) {
+          socket.write("211-Features:\r\n PASV\r\n EPSV\r\n SIZE\r\n UTF8\r\n211 End\r\n");
+        }
+        return;
+      }
+      if (cmd === "SYST") return reply(215, "UNIX Type: L8");
+      if (cmd === "NOOP") return reply(200, "OK.");
+      if (cmd === "OPTS") return reply(200, "OK.");
+      if (!authed) return reply(530, "Please log in with USER and PASS.");
+
+      switch (cmd) {
+        case "PWD":
+        case "XPWD":
+          return reply(257, `"${cwd}" is the current directory.`);
+        case "CWD":
+        case "XCWD":
+          // Directories are virtual: whatever the camera asks for, photos land in the folder.
+          cwd = arg.startsWith("/") ? arg : path.posix.join(cwd, arg || "/");
+          return reply(250, "Directory changed.");
+        case "CDUP":
+        case "XCUP":
+          cwd = path.posix.dirname(cwd);
+          return reply(250, "Directory changed.");
+        case "MKD":
+        case "XMKD":
+          return reply(257, `"${path.posix.join(cwd, arg)}" created.`);
+        case "TYPE":
+        case "MODE":
+        case "STRU":
+          return reply(200, "OK.");
+        case "ALLO":
+          return reply(202, "No storage allocation necessary.");
+        case "PASV": {
+          const dataPort = await startPassive();
+          const ip = normaliseIp(socket.localAddress).split(".").join(",");
+          return reply(
+            227,
+            `Entering Passive Mode (${ip},${Math.floor(dataPort / 256)},${dataPort % 256}).`,
+          );
+        }
+        case "EPSV": {
+          const dataPort = await startPassive();
+          return reply(229, `Entering Extended Passive Mode (|||${dataPort}|).`);
+        }
+        case "PORT": {
+          const p = arg.split(",").map(Number);
+          const ok = p.length === 6 && startActive(p.slice(0, 4).join("."), p[4] * 256 + p[5]);
+          return ok ? reply(200, "PORT command successful.") : reply(501, "Bad PORT address.");
+        }
+        case "EPRT": {
+          const [, , ip, dataPort] = arg.split(arg[0] || "|");
+          return startActive(ip, Number(dataPort))
+            ? reply(200, "EPRT command successful.")
+            : reply(501, "Bad EPRT address.");
+        }
+        case "STOR": {
+          const name = safeFtpFileName(arg);
+          if (!name) return reply(553, "File name not allowed.");
+          if (!openData) return reply(425, "Use PASV first (turn on passive mode in the camera).");
+          return receive(name);
+        }
+        case "SIZE": {
+          const name = safeFtpFileName(arg);
+          try {
+            const st = await fs.stat(path.join(folder, name ?? ""));
+            return st.isFile() ? reply(213, String(st.size)) : reply(550, "Not a file.");
+          } catch {
+            return reply(550, "No such file.");
+          }
+        }
+        case "LIST":
+        case "NLST":
+        case "MLSD":
+          // Nothing to show: this server only receives. Cameras that check the folder first
+          // just see it empty.
+          if (!openData) return reply(425, "Use PASV first.");
+          return sendList([]);
+        case "RNFR": {
+          const name = safeFtpFileName(arg);
+          try {
+            await fs.access(path.join(folder, name ?? ""));
+            renameFrom = name;
+            return reply(350, "Ready for RNTO.");
+          } catch {
+            return reply(550, "No such file.");
+          }
+        }
+        case "RNTO": {
+          const to = safeFtpFileName(arg);
+          if (!renameFrom || !to) return reply(503, "RNFR first.");
+          const from = path.join(folder, renameFrom);
+          const same = renameFrom === to;
+          renameFrom = null;
+          // Renaming a file to itself must be a no-op: keepReceived would see an "identical
+          // re-send" and remove it.
+          if (same) return reply(250, "Renamed.");
+          try {
+            const kept = await keepReceived(from, path.join(folder, to));
+            log(`📷 received ${path.basename(kept)}`);
+            return reply(250, "Renamed.");
+          } catch (e) {
+            return reply(553, `Rename failed: ${e.message}`);
+          }
+        }
+        case "DELE":
+        case "RMD":
+          return reply(550, "Deleting isn't allowed on the Ryzion bridge.");
+        case "REST":
+        case "APPE":
+          return reply(502, "Resuming uploads isn't supported; the camera will resend the file.");
+        case "ABOR":
+          closePassive();
+          return reply(226, "Aborted.");
+        default:
+          return reply(502, `${cmd} not supported.`);
+      }
+    }
+
+    // Commands are handled strictly one after another, as FTP requires.
+    let queue = Promise.resolve();
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      let nl;
+      while ((nl = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, nl).replace(/\r$/, "");
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        queue = queue.then(() => handle(line)).catch((e) => reply(451, e.message));
+      }
+      if (buffer.length > 4096) socket.destroy(); // not an FTP client
+    });
+    socket.on("close", closePassive);
+    reply(220, "Ryzion Camera Bridge ready for photos.");
+  }
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () =>
+      resolve({
+        port: server.address().port,
+        close: () =>
+          new Promise((done) => {
+            for (const s of sockets) s.destroy();
+            for (const d of dataServers) d.close();
+            server.close(() => done());
+          }),
+      }),
+    );
+  });
+}
+
 // ─── Command line ──────────────────────────────────────────────────────────────────────────
 
 const HELP = `Ryzion Camera Bridge ${VERSION}
 
 Sends photos from a folder into a Ryzion gallery album as they're shot.
 
-  node ryzion-camera-bridge.mjs --folder <path> [--server <url>] [--only-new]
+  Tethered camera (USB or the camera maker's app saves into a folder):
+    node ryzion-camera-bridge.mjs --folder <path> [--server <url>]
 
-  --folder <path>   Folder your tethering software saves photos into (required)
-  --server <url>    Your Ryzion address (default ${DEFAULT_SERVER})
-  --only-new        Skip photos already in the folder; send only new shots
-  --token <token>   Camera token (safer: paste it when asked, or set RYZION_CAMERA_TOKEN)
-  --help            Show this help
+  Camera FTP over Wi-Fi (no cable; the camera sends straight to this computer):
+    node ryzion-camera-bridge.mjs --ftp [--folder <path>] [--server <url>]
+
+  --folder <path>       Folder to watch (tethered mode, required) or to keep FTP photos in
+                        (FTP mode, default ${DEFAULT_FTP_FOLDER})
+  --ftp                 Start a camera FTP server; prints the settings to enter in the camera
+  --ftp-port <n>        FTP port (default 2121)
+  --ftp-password <pw>   FTP password (default: a new random 6-digit one each run)
+  --server <url>        Your Ryzion address (default ${DEFAULT_SERVER})
+  --only-new            Skip photos already in the folder; send only new shots
+  --token <token>       Camera token (safer: paste it when asked, or set RYZION_CAMERA_TOKEN)
+  --help                Show this help
 `;
 
 export function parseArgs(argv) {
@@ -401,6 +797,9 @@ export function parseArgs(argv) {
     else if (a === "--server") opts.server = argv[++i];
     else if (a === "--token") opts.token = argv[++i];
     else if (a === "--only-new") opts.onlyNew = true;
+    else if (a === "--ftp") opts.ftp = true;
+    else if (a === "--ftp-port") opts.ftpPort = Number(argv[++i]);
+    else if (a === "--ftp-password") opts.ftpPassword = argv[++i];
     else if (a === "--help" || a === "-h") opts.help = true;
     else if (a === "--version") opts.version = true;
     else throw new Error(`Unknown option: ${a}`);
@@ -430,16 +829,24 @@ async function main() {
   }
   if (opts.help) return console.log(HELP);
   if (opts.version) return console.log(VERSION);
-  if (!opts.folder) {
+  if (!opts.folder && !opts.ftp) {
     console.error(`Tell me which folder to watch with --folder.\n\n${HELP}`);
     process.exit(2);
   }
 
-  const folder = path.resolve(expandHome(opts.folder));
+  // In FTP mode the folder is just where received photos are kept, so a sensible default is
+  // fine and it's created if missing. In folder mode it must already exist: a typo should fail
+  // loudly rather than silently watching an empty new folder.
+  const folder = path.resolve(expandHome(opts.folder || DEFAULT_FTP_FOLDER));
+  if (opts.ftp) await fs.mkdir(folder, { recursive: true });
   try {
     if (!(await fs.stat(folder)).isDirectory()) throw new Error();
   } catch {
     console.error(`Folder not found: ${folder}`);
+    process.exit(2);
+  }
+  if (opts.ftpPort !== undefined && !(opts.ftpPort > 0 && opts.ftpPort < 65536)) {
+    console.error("--ftp-port must be a number between 1 and 65535.");
     process.exit(2);
   }
 
@@ -475,11 +882,50 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ Connected. Watching ${folder}`);
+
+  let ftp = null;
+  if (opts.ftp) {
+    const password = opts.ftpPassword || String(randomInt(100000, 1000000));
+    try {
+      ftp = await startFtpServer({
+        root: folder,
+        password,
+        port: opts.ftpPort ?? 2121,
+        log: (line) => console.log(line),
+      });
+    } catch (e) {
+      console.error(
+        `✗ Couldn't start the camera FTP server: ${e.message}` +
+          (e.code === "EADDRINUSE"
+            ? " (another program is using that port — try --ftp-port 2122)"
+            : ""),
+      );
+      process.exit(1);
+    }
+    const ips = localIpv4Addresses();
+    console.log(
+      `\n📷 Camera FTP is on. Enter these in the camera's FTP / network transfer settings:`,
+    );
+    console.log(
+      `     Server / Host:   ${ips.length ? ips.join("  or  ") : "(this computer's Wi-Fi IP address)"}`,
+    );
+    console.log(`     Port:            ${ftp.port}`);
+    console.log(`     User name:       ryzion`);
+    console.log(`     Password:        ${password}`);
+    console.log(`     Passive mode:    ON`);
+    console.log(`     Secure (FTPS):   OFF  — plain FTP`);
+    console.log(`     Directory:       anything (e.g. /)`);
+    console.log(`   The camera and this computer must be on the same Wi-Fi or phone hotspot.`);
+    console.log(
+      `   If your computer asks to allow incoming connections for "node", click Allow.\n`,
+    );
+  }
   console.log(`  New photos are sent as soon as they finish saving. Press Ctrl+C to stop.\n`);
 
-  process.on("SIGINT", () => {
+  process.on("SIGINT", async () => {
     console.log("\nStopping — photos not yet sent will go next time you start the bridge.");
     bridge.stop();
+    if (ftp) await ftp.close();
     process.exit(0);
   });
 

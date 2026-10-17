@@ -283,8 +283,9 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
             uniqueRows.map((r) => r.asset_id),
           )
       : { data: [] };
-    const assetById = new Map<string, { mime: string | null; derivatives: unknown }>(
-      (assetRows ?? []).map((a: any) => [a.id, a]),
+    type MatchedAsset = { id: string; mime: string | null; derivatives: unknown };
+    const assetById = new Map<string, MatchedAsset>(
+      ((assetRows ?? []) as MatchedAsset[]).map((a) => [a.id, a]),
     );
 
     // Prefer the pre-rendered derivative; else a CDN downscale of the original (width must stay
