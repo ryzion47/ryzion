@@ -46,124 +46,82 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
       );
     }
 
-    // 3. Mark Album as Processing
-    await admin
-      .from("gallery_albums")
-      .update({
-        ai_indexing_status: "processing",
-      })
-      .eq("id", data.albumId);
-
-    // 4. Fetch Album Assets to index
+    // 3. Enqueue every not-yet-indexed photo into the shared face-index queue, then kick the
+    //    worker. This replaces the old delete-all-and-reindex: the queue + worker
+    //    (storage/face-index.server.ts) index incrementally — the same path live uploads take —
+    //    so a re-run only pays the GPU for photos that are not already 'done', and a guest
+    //    scanning the album never races a half-deleted embedding set.
     const { data: assets, error: assetsErr } = await admin
       .from("storage_assets")
-      .select("id, path, derivatives, album_id, entity_id")
-      .or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
+      .select("id, face_index_status")
+      .or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`)
+      .like("mime", "image/%");
 
     if (assetsErr) {
       console.error("[face-index] Asset fetch error:", assetsErr);
     }
 
-    if (!assets || assets.length === 0) {
+    const pendingIds = (assets ?? [])
+      .filter((a: any) => a.face_index_status !== "done")
+      .map((a: any) => a.id as string);
+
+    if (pendingIds.length === 0) {
       await admin
         .from("gallery_albums")
-        .update({ ai_indexing_status: "idle" })
+        .update({ ai_indexing_status: "completed" })
         .eq("id", data.albumId);
       return {
         ok: true,
-        message: "No photos found in this album to index.",
+        message:
+          (assets?.length ?? 0) === 0
+            ? "No photos found in this album to index."
+            : "All photos in this album are already indexed.",
+        status: "completed",
         photosCount: 0,
         facesExtracted: 0,
       };
     }
 
-    // 5. Generate signed URLs for Modal worker to fetch preview images
-    const { getStorageProvider } = await import("../storage/storage.service");
-    const provider = await getStorageProvider();
-
-    const batchList: { asset_id: string; url: string }[] = [];
-    for (const a of assets) {
-      try {
-        const signed = await provider.signGet(a.path, 1800);
-        if (signed?.url) {
-          batchList.push({ asset_id: a.id, url: signed.url });
-        }
-      } catch (err) {
-        console.error("Failed to sign URL for asset:", a.id, err);
-      }
-    }
-
-    // Env-only, fail closed — never fall back to a hardcoded personal Modal account URL.
-    const modalIndexUrl =
-      process.env.MODAL_AI_INDEX_URL ||
-      (process.env.MODAL_AI_WORKER_URL
-        ? `${process.env.MODAL_AI_WORKER_URL.replace(/\/+$/, "")}/index_batch`
-        : "");
-
-    let totalFacesExtracted = 0;
-
-    if (modalIndexUrl && batchList.length > 0) {
-      try {
-        // Send batch to Modal GPU worker
-        const res = await fetch(modalIndexUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            photos: batchList,
-          }),
-        });
-
-        const result = await res.json();
-        if (result.success && Array.isArray(result.faces)) {
-          // Format rows for database insertion
-          const rowsToInsert = result.faces.map((f: any) => ({
-            organization_id: organizationId,
-            album_id: data.albumId,
-            asset_id: f.asset_id,
-            bounding_box: f.bounding_box,
-            embedding: f.embedding,
-            confidence: f.confidence,
-          }));
-
-          if (rowsToInsert.length > 0) {
-            // Delete old embeddings for this album first to avoid duplication
-            await admin.from("gallery_face_embeddings").delete().eq("album_id", data.albumId);
-
-            // Insert new embeddings in chunks of 100
-            for (let i = 0; i < rowsToInsert.length; i += 100) {
-              const chunk = rowsToInsert.slice(i, i + 100);
-              await admin.from("gallery_face_embeddings").insert(chunk);
-            }
-          }
-          totalFacesExtracted = rowsToInsert.length;
-        }
-      } catch (modalErr) {
-        console.error("Modal AI indexing error:", modalErr);
-        await admin
-          .from("gallery_albums")
-          .update({ ai_indexing_status: "failed" })
-          .eq("id", data.albumId);
-        throw new Error("AI face indexing service encountered an error.");
-      }
-    }
-
-    // 6. Mark Album as Completed
+    // Dedupe: drop any open jobs for these assets so a repeated press cannot double-queue, mark
+    // them queued, then insert fresh jobs in chunks of 100.
+    await admin
+      .from("gallery_face_index_jobs")
+      .delete()
+      .in("asset_id", pendingIds)
+      .in("status", ["queued", "running"]);
+    await admin.from("storage_assets").update({ face_index_status: "queued" }).in("id", pendingIds);
     await admin
       .from("gallery_albums")
-      .update({
-        ai_indexing_status: "completed",
-        ai_indexed_photos_count: assets.length,
-        ai_total_faces_count: totalFacesExtracted,
-        ai_last_scanned_at: new Date().toISOString(),
-      })
+      .update({ ai_indexing_status: "queued" })
       .eq("id", data.albumId);
+
+    const jobRows = pendingIds.map((id: string) => ({
+      asset_id: id,
+      album_id: data.albumId,
+      organization_id: organizationId,
+    }));
+    for (let i = 0; i < jobRows.length; i += 100) {
+      const { error: insErr } = await admin
+        .from("gallery_face_index_jobs")
+        .insert(jobRows.slice(i, i + 100));
+      if (insErr) console.error("[face-index] job insert error:", insErr);
+    }
+
+    // 4. Kick the worker now so the studio sees progress immediately; the daily cron
+    //    (/api/public/process-face-index) drains whatever this call does not.
+    try {
+      const { drainFaceIndexQueue } = await import("./storage/face-index.server");
+      await drainFaceIndexQueue(8);
+    } catch (e) {
+      console.warn("[face-index] initial drain failed (cron will retry):", e);
+    }
 
     return {
       ok: true,
-      message: `Successfully indexed ${assets.length} photos and detected ${totalFacesExtracted} faces!`,
-      status: "completed",
-      photosCount: assets.length,
-      facesExtracted: totalFacesExtracted,
+      message: `Queued ${pendingIds.length} photo(s) for face indexing. New photos are indexed automatically as they are uploaded.`,
+      status: "queued",
+      photosCount: pendingIds.length,
+      facesExtracted: 0,
     };
   });
 

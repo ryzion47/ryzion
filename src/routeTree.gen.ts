@@ -73,6 +73,7 @@ import { Route as ApiPublicCleanupOrphanedAssetsRouteImport } from './routes/api
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLiveRouteImport } from './routes/api/public/live'
 import { Route as ApiPublicProcessDerivativesRouteImport } from './routes/api/public/process-derivatives'
+import { Route as ApiPublicProcessFaceIndexRouteImport } from './routes/api/public/process-face-index'
 import { Route as ApiPublicReadyRouteImport } from './routes/api/public/ready'
 import { Route as ApiPublicSeedDemoRouteImport } from './routes/api/public/seed-demo'
 import { Route as ApiPublicSeedDevAdminRouteImport } from './routes/api/public/seed-dev-admin'
@@ -406,6 +407,12 @@ const ApiPublicProcessDerivativesRoute =
     path: '/api/public/process-derivatives',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicProcessFaceIndexRoute =
+  ApiPublicProcessFaceIndexRouteImport.update({
+    id: '/api/public/process-face-index',
+    path: '/api/public/process-face-index',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicReadyRoute = ApiPublicReadyRouteImport.update({
   id: '/api/public/ready',
   path: '/api/public/ready',
@@ -519,6 +526,7 @@ export interface FileRoutesByFullPath {
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
+  '/api/public/process-face-index': typeof ApiPublicProcessFaceIndexRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -590,6 +598,7 @@ export interface FileRoutesByTo {
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
+  '/api/public/process-face-index': typeof ApiPublicProcessFaceIndexRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -666,6 +675,7 @@ export interface FileRoutesById {
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/live': typeof ApiPublicLiveRoute
   '/api/public/process-derivatives': typeof ApiPublicProcessDerivativesRoute
+  '/api/public/process-face-index': typeof ApiPublicProcessFaceIndexRoute
   '/api/public/ready': typeof ApiPublicReadyRoute
   '/api/public/seed-demo': typeof ApiPublicSeedDemoRoute
   '/api/public/seed-dev-admin': typeof ApiPublicSeedDevAdminRoute
@@ -743,6 +753,7 @@ export interface FileRouteTypes {
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/process-derivatives'
+    | '/api/public/process-face-index'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -814,6 +825,7 @@ export interface FileRouteTypes {
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/process-derivatives'
+    | '/api/public/process-face-index'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -889,6 +901,7 @@ export interface FileRouteTypes {
     | '/api/public/health'
     | '/api/public/live'
     | '/api/public/process-derivatives'
+    | '/api/public/process-face-index'
     | '/api/public/ready'
     | '/api/public/seed-demo'
     | '/api/public/seed-dev-admin'
@@ -933,6 +946,7 @@ export interface RootRouteChildren {
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicLiveRoute: typeof ApiPublicLiveRoute
   ApiPublicProcessDerivativesRoute: typeof ApiPublicProcessDerivativesRoute
+  ApiPublicProcessFaceIndexRoute: typeof ApiPublicProcessFaceIndexRoute
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
@@ -1389,6 +1403,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicProcessDerivativesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/process-face-index': {
+      id: '/api/public/process-face-index'
+      path: '/api/public/process-face-index'
+      fullPath: '/api/public/process-face-index'
+      preLoaderRoute: typeof ApiPublicProcessFaceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ready': {
       id: '/api/public/ready'
       path: '/api/public/ready'
@@ -1610,6 +1631,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicLiveRoute: ApiPublicLiveRoute,
   ApiPublicProcessDerivativesRoute: ApiPublicProcessDerivativesRoute,
+  ApiPublicProcessFaceIndexRoute: ApiPublicProcessFaceIndexRoute,
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,

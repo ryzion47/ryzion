@@ -377,7 +377,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
 
     const { data: asset, error: fetchErr } = await supabase
       .from("storage_assets")
-      .select("id, path, organization_id, module")
+      .select("id, path, organization_id, module, album_id")
       .eq("id", data.assetId)
       .maybeSingle();
     if (fetchErr || !asset) throw new Response("Not found", { status: 404 });
@@ -434,6 +434,31 @@ export const finalizeUpload = createServerFn({ method: "POST" })
     // Kick derivative pipeline for images.
     if ((head.contentType ?? "").startsWith("image/")) {
       await supabase.rpc("enqueue_derivative_jobs", { _asset: asset.id });
+    }
+
+    // Queue incremental face indexing for gallery-album images on Growth/Enterprise, so a guest
+    // scanning the event QR finds a shot within seconds of it being taken. Plan-gated here so
+    // lower tiers never incur GPU cost; enqueue_face_index_job additionally skips non-images and
+    // assets not in an album, and dedupes open jobs. A failure here must never fail the upload —
+    // the manual "Index now" backfill and the cron are the safety net (mirrors the derivative
+    // kick being fire-and-forget).
+    if ((head.contentType ?? "").startsWith("image/") && asset.album_id) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data: org } = await (supabaseAdmin as any)
+          .from("organizations")
+          .select("plan")
+          .eq("id", asset.organization_id)
+          .maybeSingle();
+        const plan = String(org?.plan ?? "starter").toUpperCase();
+        if (plan === "GROWTH" || plan === "ENTERPRISE") {
+          // enqueue_face_index_job ships with 20261017120000; types.ts is regenerated separately
+          // (same reason the derivative worker casts its admin client to any).
+          await (supabase as any).rpc("enqueue_face_index_job", { _asset: asset.id });
+        }
+      } catch (e) {
+        console.warn("[finalizeUpload] face-index enqueue skipped:", e);
+      }
     }
 
     const { logStorageAudit } = await import("./storage-audit.server");
@@ -891,5 +916,32 @@ export const processDerivativesNow = createServerFn({ method: "POST" })
 
     const { drainDerivativeQueue } = await import("./storage/derivatives.server");
     const result = await drainDerivativeQueue(data.limit);
+    return { ...result, rateLimited: false };
+  });
+
+/**
+ * Drain a slice of the face-index queue right after an upload, the same way
+ * processDerivativesNow drains derivatives. The daily cron (/api/public/process-face-index) is
+ * the steady-state worker, but on Vercel's Hobby plan cron fires once a day — so without this a
+ * studio would upload an event and guests would find no faces until tomorrow. Calling it
+ * fire-and-forget after a batch makes photos searchable within seconds on any plan, and the
+ * cron mops up anything that failed or was uploaded by another path.
+ *
+ * Rate limited on the shared `upload` bucket so it cannot be used as a compute tap.
+ */
+export const processFaceIndexNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ limit: z.number().int().min(1).max(8).default(4) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+
+    const { enforce } = await import("./rate-limit.server");
+    const hit = await enforce("upload", `faceindex:${userId}`);
+    if (!hit.allowed) {
+      return { claimed: 0, indexed: 0, faces: 0, failed: 0, skipped: 0, rateLimited: true };
+    }
+
+    const { drainFaceIndexQueue } = await import("./storage/face-index.server");
+    const result = await drainFaceIndexQueue(data.limit);
     return { ...result, rateLimited: false };
   });

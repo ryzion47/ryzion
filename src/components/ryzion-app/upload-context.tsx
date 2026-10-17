@@ -2,7 +2,12 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Check, Loader2, X } from "lucide-react";
-import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
+import {
+  requestUploadUrl,
+  finalizeUpload,
+  processDerivativesNow,
+  processFaceIndexNow,
+} from "@/lib/storage.functions";
 
 /**
  * App-wide photo upload state.
@@ -91,6 +96,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
   const finalizeUploadFn = useServerFn(finalizeUpload);
   const processDerivativesFn = useServerFn(processDerivativesNow);
+  const processFaceIndexFn = useServerFn(processFaceIndexNow);
 
   const [queue, setQueue] = useState<UploadItem[]>([]);
 
@@ -165,10 +171,16 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       // batches 524'd). Fire-and-forget; the scheduled cron picks up whatever this didn't.
       void processDerivativesFn({ data: { limit: 4 } }).catch(() => {});
 
+      // Same immediate kick for face indexing, so photos are selfie-searchable within seconds of
+      // upload (live events) rather than waiting for the daily cron. No-op on plans without AI
+      // face scan — finalizeUpload only queues jobs for Growth/Enterprise albums. The drain is
+      // cheap when the queue is empty, so the extra call costs nothing on non-AI uploads.
+      void processFaceIndexFn({ data: { limit: 4 } }).catch(() => {});
+
       // Final refresh so the last (< 5) files land too.
       notifyGallery();
     },
-    [reqUploadUrlFn, finalizeUploadFn, processDerivativesFn, setStatus],
+    [reqUploadUrlFn, finalizeUploadFn, processDerivativesFn, processFaceIndexFn, setStatus],
   );
 
   const uploading = useMemo(

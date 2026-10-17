@@ -226,6 +226,10 @@
     {
       "path": "/api/public/process-derivatives?limit=25",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/public/process-face-index?limit=25",
+      "schedule": "15 3 * * *"
     }
   ]
 }
