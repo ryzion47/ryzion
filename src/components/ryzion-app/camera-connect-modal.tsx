@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Camera, Check, Copy, Loader2, X } from "lucide-react";
+import { Camera, Check, Copy, Download, Loader2, X } from "lucide-react";
 import {
   createIngestToken,
   listIngestTokens,
@@ -55,6 +55,20 @@ function CopyButton({ value, label = "Copy" }: { value: string; label?: string }
   );
 }
 
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-[10px] font-semibold text-emerald-300">
+        {n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold text-white/85">{title}</div>
+        <div className="mt-0.5">{children}</div>
+      </div>
+    </li>
+  );
+}
+
 /**
  * "Connect a camera" for one album: create a per-camera upload token, see each token's usage,
  * and revoke it. A camera bridge uses the token to push photos straight into the album
@@ -80,8 +94,17 @@ export function CameraConnectModal({
   // The plaintext of the token just created. Shown once; gone when the modal closes.
   const [fresh, setFresh] = useState<{ label: string; token: string } | null>(null);
 
-  const endpoint =
-    typeof window !== "undefined" ? `${window.location.origin}/api/public/ingest` : "";
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const endpoint = `${origin}/api/public/ingest`;
+  // The command matches the computer viewing this page, which is usually the one at the venue.
+  // The token is deliberately left out: the bridge asks for it, so it never lands in shell history.
+  const isWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+  // Windows paths are relative to the home folder rather than %USERPROFILE%, which only
+  // Command Prompt expands — PowerShell (the default terminal now) would pass it literally.
+  // Both open in the home folder, so the relative paths work in either.
+  const startCommand = isWindows
+    ? `node Downloads\\ryzion-camera-bridge.mjs --server ${origin} --folder Pictures\\Ryzion-Event`
+    : `node ~/Downloads/ryzion-camera-bridge.mjs --server ${origin} --folder ~/Pictures/Ryzion-Event`;
 
   const refresh = async () => {
     try {
@@ -268,9 +291,69 @@ export function CameraConnectModal({
           )}
         </div>
 
+        <div className="mb-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
+          <div className="mb-3 text-xs font-semibold text-white/90">
+            How to connect a camera at the event
+          </div>
+          <ol className="space-y-3 text-[11px] leading-relaxed text-white/60">
+            <Step n={1} title="Tether the camera to a laptop">
+              Use your camera’s app (Canon EOS Utility, Sony Imaging Edge, Nikon NX Tether) or
+              Lightroom / Capture One tethered capture, and set it to save every shot into one
+              folder, for example <code className="text-white/80">Pictures/Ryzion-Event</code>.
+            </Step>
+            <Step n={2} title="Install Node.js (one time)">
+              Download the LTS version from{" "}
+              <a
+                href="https://nodejs.org"
+                target="_blank"
+                rel="noreferrer"
+                className="text-emerald-300 underline underline-offset-2"
+              >
+                nodejs.org
+              </a>{" "}
+              and install it.
+            </Step>
+            <Step n={3} title="Download the Ryzion Camera Bridge">
+              <a
+                href="/downloads/ryzion-camera-bridge.mjs"
+                download="ryzion-camera-bridge.mjs"
+                className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-white/90"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download bridge
+              </a>
+            </Step>
+            <Step
+              n={4}
+              title={`Open a new ${isWindows ? "PowerShell or Command Prompt" : "Terminal"} window and run`}
+            >
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  readOnly
+                  value={startCommand}
+                  className="w-full select-all rounded-xl border border-white/10 bg-black/40 px-3 py-2 font-mono text-[10.5px] text-white/90 focus:outline-none"
+                />
+                <CopyButton value={startCommand} />
+              </div>
+              <span className="mt-1 block text-white/40">
+                Change the folder at the end if your camera saves somewhere else.
+              </span>
+            </Step>
+            <Step n={5} title="Paste this camera’s token, then shoot">
+              When the bridge asks, paste the token you created above. Photos appear in this album
+              within seconds, and the bridge shows how many are sent, waiting or retrying. If the
+              internet drops it keeps retrying, and nothing is sent twice.
+            </Step>
+          </ol>
+          <p className="mt-3 border-t border-white/10 pt-3 text-[11px] text-white/40">
+            Two photographers? Give each their own laptop and token, both pointing at this album. A
+            phone hotspot is a good backup if the venue Wi-Fi is weak.
+          </p>
+        </div>
+
         <details className="mb-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-          <summary className="cursor-pointer text-xs font-semibold text-white/80">
-            For the uploader: how to send photos
+          <summary className="cursor-pointer text-xs font-semibold text-white/60">
+            Technical details (for custom uploaders)
           </summary>
           <div className="mt-3 space-y-2 text-[11px] leading-relaxed text-white/60">
             <p>
