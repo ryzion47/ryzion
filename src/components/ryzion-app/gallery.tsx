@@ -278,23 +278,36 @@ export function GalleryPage() {
       let done = res.indexedNow;
       setFaceProgress({ done: Math.min(done, total), total });
       const maxPasses = Math.ceil(total / 8) * 3 + 5;
+      let passes = 0;
       let finished = false;
-      for (let pass = 0; pass < maxPasses; pass++) {
-        let r: Awaited<ReturnType<typeof _processFaceIndex>>;
-        try {
-          r = await _processFaceIndex({ data: { limit: 8 } });
-        } catch {
-          break; // transient failure — the cron picks up the rest
+      let stopped = false;
+      // Three batches in flight at once. Safe because each claim takes different photos (the
+      // queue claims with FOR UPDATE SKIP LOCKED), and Modal scales out to serve them in parallel.
+      const FACE_INDEX_CONCURRENCY = 3;
+      const drainWorker = async () => {
+        while (!finished && !stopped && passes < maxPasses) {
+          passes++;
+          let r: Awaited<ReturnType<typeof _processFaceIndex>>;
+          try {
+            r = await _processFaceIndex({ data: { limit: 8 } });
+          } catch {
+            stopped = true; // transient failure — the cron picks up the rest
+            return;
+          }
+          if (r.rateLimited) {
+            stopped = true;
+            return;
+          }
+          if (!r.claimed) {
+            finished = true; // nothing left to claim; other workers finish their batch and exit
+            return;
+          }
+          // The queue is shared, so a batch can include other albums' photos; cap the display.
+          done += r.indexed;
+          setFaceProgress({ done: Math.min(done, total), total });
         }
-        if (r.rateLimited) break;
-        if (!r.claimed) {
-          finished = true;
-          break;
-        }
-        // The queue is shared, so a batch can include other albums' photos; cap the display.
-        done += r.indexed;
-        setFaceProgress({ done: Math.min(done, total), total });
-      }
+      };
+      await Promise.all(Array.from({ length: FACE_INDEX_CONCURRENCY }, drainWorker));
 
       if (finished) {
         toast.success(
@@ -342,7 +355,9 @@ export function GalleryPage() {
           </h1>
           <p className="mt-2 text-sm text-white/50">
             {activeAlbum
-              ? `${assets.length} photos in this album`
+              ? // The album total, not assets.length: the grid loads 40 at a time, so that was the
+                // page size ("40 photos") for any bigger album.
+                `${albums.find((a) => a.id === activeAlbum.id)?.count ?? activeAlbum.count} photos in this album`
               : `${totals.count.toLocaleString()} photos · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
           </p>
         </div>

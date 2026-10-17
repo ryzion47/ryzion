@@ -80,6 +80,7 @@ export async function drainFaceIndexQueue(limit = 4): Promise<FaceIndexDrainResu
   if (!result.claimed) return result;
 
   const { getStorageProvider } = await import("../../storage/storage.service");
+  const { resolveVariantPath } = await import("../../storage/provider");
   const provider = await getStorageProvider();
 
   // A transient error puts the job back to 'queued' (it retries until attempts run out) and
@@ -101,20 +102,43 @@ export async function drainFaceIndexQueue(limit = 4): Promise<FaceIndexDrainResu
   const albums = new Set<string>();
   const jobByAsset = new Map<string, FaceJob>();
   let batch: { asset_id: string; url: string }[] = [];
+  // Original-file URLs for the photos sent as a smaller derivative, for the fallback below.
+  const originalUrlByAsset = new Map<string, string>();
 
   for (const job of jobs as FaceJob[]) {
     albums.add(job.album_id);
     jobByAsset.set(job.asset_id, job);
+  }
+
+  // One query for the whole batch rather than one per photo.
+  const { data: assetRows } = await admin
+    .from("storage_assets")
+    .select("id, path, derivatives")
+    .in(
+      "id",
+      (jobs as FaceJob[]).map((j) => j.asset_id),
+    );
+  const assetById = new Map<string, { path: string | null; derivatives: unknown }>(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (assetRows ?? []).map((a: any) => [a.id, a]),
+  );
+
+  for (const job of jobs as FaceJob[]) {
     try {
-      const { data: asset } = await admin
-        .from("storage_assets")
-        .select("id, path")
-        .eq("id", job.asset_id)
-        .maybeSingle();
+      const asset = assetById.get(job.asset_id);
       if (!asset?.path) throw new Error("asset row or path missing");
-      const signed = await provider.signGet(asset.path, 1800);
+      // Send the GPU the ~1800px webp derivative when it exists, not the original. A camera
+      // JPEG is ~10 MB; the webp is a few hundred KB, so the worker spends seconds downloading
+      // a batch instead of most of a minute, and face detection is just as good at 1800px.
+      // Falls back to the original when the derivative isn't rendered yet (a just-uploaded
+      // photo). Bounding boxes are then in that image's pixel space; nothing draws them today.
+      const source = resolveVariantPath(asset.path, asset.derivatives, "webp");
+      const signed = await provider.signGet(source, 1800);
       if (!signed?.url) throw new Error("failed to sign source URL");
       batch.push({ asset_id: job.asset_id, url: signed.url });
+      if (source !== asset.path) {
+        originalUrlByAsset.set(job.asset_id, (await provider.signGet(asset.path, 1800)).url);
+      }
     } catch (e) {
       await markFailed(job, e instanceof Error ? e.message : String(e));
     }
@@ -122,23 +146,37 @@ export async function drainFaceIndexQueue(limit = 4): Promise<FaceIndexDrainResu
 
   // 2. One GPU round-trip for the whole batch (same shape triggerAlbumFaceIndex sends).
   if (batch.length) {
-    let faces: {
+    type IndexedFace = {
       asset_id: string;
       bounding_box: unknown;
       embedding: number[];
       confidence?: number;
-    }[] = [];
-    try {
+    };
+    const indexBatch = async (photos: { asset_id: string; url: string }[]) => {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ photos: batch }),
+        body: JSON.stringify({ photos }),
       });
       const data = await res.json();
       if (!data?.success || !Array.isArray(data.faces)) {
         throw new Error(data?.error || "face indexer returned no faces array");
       }
-      faces = data.faces;
+      return data.faces as IndexedFace[];
+    };
+
+    let faces: IndexedFace[] = [];
+    try {
+      faces = await indexBatch(batch);
+      // Safety net for the derivative switch above: if a batch sent as webp comes back with no
+      // faces at all, the worker may not be able to decode webp and is failing quietly. Retry
+      // that batch once with the originals so photos are never marked indexed with no faces by
+      // mistake. (A batch of 8 event photos with genuinely no faces is rare, so this rarely
+      // costs a second round-trip.)
+      if (faces.length === 0 && originalUrlByAsset.size > 0) {
+        batch = batch.map((b) => ({ ...b, url: originalUrlByAsset.get(b.asset_id) ?? b.url }));
+        faces = await indexBatch(batch);
+      }
     } catch (e) {
       // Whole-batch outage: requeue every job in the batch rather than losing the photos.
       const message = e instanceof Error ? e.message : String(e);

@@ -257,32 +257,76 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
       );
     }
 
-    // 3. Generate signed URLs for the matched photos so the guest can view/download them
+    // 3. Sign URLs for the matched photos. Three per photo, the same split the studio gallery and
+    //    client portal use: a small THUMB for the grid, a screen-sized PREVIEW for the lightbox,
+    //    and the ORIGINAL only for download. The grid used to load every original — 56 matches of
+    //    ~10 MB each is over half a gigabyte on a guest's phone, so tiles sat blank.
     const { getStorageProvider } = await import("../storage/storage.service");
+    const { resolveVariantPath, canCdnResize } = await import("../storage/provider");
     const provider = await getStorageProvider();
 
-    const photos: {
-      assetId: string;
-      similarity: number;
-      boundingBox: any;
-      viewUrl: string;
-    }[] = [];
+    // A photo can match more than once (two faces in it both close to the selfie). Rows arrive
+    // best match first, so keep the first row per photo.
+    const seen = new Set<string>();
+    const uniqueRows = (matchedRows || []).filter((row) => {
+      if (seen.has(row.asset_id)) return false;
+      seen.add(row.asset_id);
+      return true;
+    });
 
-    for (const row of matchedRows || []) {
-      try {
-        const signed = await provider.signGet(row.original_path, 3600);
-        if (signed?.url) {
-          photos.push({
-            assetId: row.asset_id,
+    const { data: assetRows } = uniqueRows.length
+      ? await admin
+          .from("storage_assets")
+          .select("id, mime, derivatives")
+          .in(
+            "id",
+            uniqueRows.map((r) => r.asset_id),
+          )
+      : { data: [] };
+    const assetById = new Map<string, { mime: string | null; derivatives: unknown }>(
+      (assetRows ?? []).map((a: any) => [a.id, a]),
+    );
+
+    // Prefer the pre-rendered derivative; else a CDN downscale of the original (width must stay
+    // on the media proxy's ALLOWED_WIDTHS list); else null and the page falls back.
+    const signVariant = async (
+      path: string,
+      asset: { mime: string | null; derivatives: unknown } | undefined,
+      variant: "thumb" | "webp",
+      width: number,
+    ): Promise<string | null> => {
+      const derived = resolveVariantPath(path, asset?.derivatives, variant);
+      if (derived !== path) return (await provider.signGet(derived, 3600)).url;
+      if (canCdnResize(asset?.mime)) return (await provider.signGet(path, 3600, { width })).url;
+      return null;
+    };
+
+    const signed = await Promise.all(
+      uniqueRows.map(async (row) => {
+        try {
+          const asset = assetById.get(row.asset_id);
+          const [original, thumbUrl, previewUrl] = await Promise.all([
+            provider.signGet(row.original_path, 3600),
+            signVariant(row.original_path, asset, "thumb", 400).catch(() => null),
+            signVariant(row.original_path, asset, "webp", 1600).catch(() => null),
+          ]);
+          if (!original?.url) return null;
+          return {
+            assetId: row.asset_id as string,
             similarity: Math.round(row.similarity * 100),
             boundingBox: row.bounding_box,
-            viewUrl: signed.url,
-          });
+            // Full-resolution original — for download only.
+            viewUrl: original.url,
+            thumbUrl,
+            previewUrl,
+          };
+        } catch (err) {
+          console.error("Failed to sign URLs for matched photo:", row.asset_id, err);
+          return null;
         }
-      } catch (err) {
-        console.error("Failed to sign view URL for matched photo:", row.asset_id, err);
-      }
-    }
+      }),
+    );
+    const photos = signed.filter((p): p is NonNullable<typeof p> => p !== null);
 
     return {
       ok: true,
