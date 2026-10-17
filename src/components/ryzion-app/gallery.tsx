@@ -372,7 +372,9 @@ export function GalleryPage() {
                 <Share2 className="h-3.5 w-3.5 text-white/70" />
                 Share Guest Link
               </button>
-              {isStaff && (
+              {/* Owners and admins only: useIsStaff() means the restricted 'staff' role, which
+                  createIngestToken rejects, same as album delete below. */}
+              {!isStaff && (
                 <button
                   onClick={() => setCameraModal(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-500/50 transition-colors shadow-sm"
