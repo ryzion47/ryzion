@@ -6,6 +6,10 @@
 -- Charged as the shown per-month rate × 12 (round(price_monthly * 0.75) * 12), matching
 -- STORAGE_ANNUAL_MULTIPLIER in pricing.config.ts, so the /mo shown and the yearly total billed
 -- cannot disagree by rounding. Quote-only tiers (price_monthly <= 0) are left untouched.
+BEGIN;
+
 UPDATE public.storage_pricing_packs
 SET price_yearly = round(price_monthly * 0.75) * 12
 WHERE price_monthly > 0;
+
+COMMIT;
