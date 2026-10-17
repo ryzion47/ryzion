@@ -81,6 +81,9 @@ import { Route as AppFinanceIndexRouteImport } from './routes/app.finance.index'
 import { Route as AppProjectsIndexRouteImport } from './routes/app.projects.index'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/app.projects.$projectId'
 import { Route as EventsGalleryAlbumIdRouteImport } from './routes/events.gallery.$albumId'
+import { Route as ApiPublicIngestFinalizeRouteImport } from './routes/api/public/ingest/finalize'
+import { Route as ApiPublicIngestProcessRouteImport } from './routes/api/public/ingest/process'
+import { Route as ApiPublicIngestSignRouteImport } from './routes/api/public/ingest/sign'
 import { Route as ApiPublicWebhooksRazorpayRouteImport } from './routes/api/public/webhooks.razorpay'
 import { Route as AppFinanceInvoicesInvoiceIdRouteImport } from './routes/app.finance.invoices.$invoiceId'
 
@@ -448,6 +451,21 @@ const EventsGalleryAlbumIdRoute = EventsGalleryAlbumIdRouteImport.update({
   path: '/$albumId',
   getParentRoute: () => EventsGalleryRoute,
 } as any)
+const ApiPublicIngestFinalizeRoute = ApiPublicIngestFinalizeRouteImport.update({
+  id: '/api/public/ingest/finalize',
+  path: '/api/public/ingest/finalize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicIngestProcessRoute = ApiPublicIngestProcessRouteImport.update({
+  id: '/api/public/ingest/process',
+  path: '/api/public/ingest/process',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicIngestSignRoute = ApiPublicIngestSignRouteImport.update({
+  id: '/api/public/ingest/sign',
+  path: '/api/public/ingest/sign',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksRazorpayRoute =
   ApiPublicWebhooksRazorpayRouteImport.update({
     id: '/api/public/webhooks/razorpay',
@@ -534,6 +552,9 @@ export interface FileRoutesByFullPath {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
+  '/api/public/ingest/finalize': typeof ApiPublicIngestFinalizeRoute
+  '/api/public/ingest/process': typeof ApiPublicIngestProcessRoute
+  '/api/public/ingest/sign': typeof ApiPublicIngestSignRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -606,6 +627,9 @@ export interface FileRoutesByTo {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance': typeof AppFinanceIndexRoute
   '/app/projects': typeof AppProjectsIndexRoute
+  '/api/public/ingest/finalize': typeof ApiPublicIngestFinalizeRoute
+  '/api/public/ingest/process': typeof ApiPublicIngestProcessRoute
+  '/api/public/ingest/sign': typeof ApiPublicIngestSignRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -683,6 +707,9 @@ export interface FileRoutesById {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
+  '/api/public/ingest/finalize': typeof ApiPublicIngestFinalizeRoute
+  '/api/public/ingest/process': typeof ApiPublicIngestProcessRoute
+  '/api/public/ingest/sign': typeof ApiPublicIngestSignRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -761,6 +788,9 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
+    | '/api/public/ingest/finalize'
+    | '/api/public/ingest/process'
+    | '/api/public/ingest/sign'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   fileRoutesByTo: FileRoutesByTo
@@ -833,6 +863,9 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance'
     | '/app/projects'
+    | '/api/public/ingest/finalize'
+    | '/api/public/ingest/process'
+    | '/api/public/ingest/sign'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   id:
@@ -909,6 +942,9 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
+    | '/api/public/ingest/finalize'
+    | '/api/public/ingest/process'
+    | '/api/public/ingest/sign'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   fileRoutesById: FileRoutesById
@@ -950,6 +986,9 @@ export interface RootRouteChildren {
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
+  ApiPublicIngestFinalizeRoute: typeof ApiPublicIngestFinalizeRoute
+  ApiPublicIngestProcessRoute: typeof ApiPublicIngestProcessRoute
+  ApiPublicIngestSignRoute: typeof ApiPublicIngestSignRoute
   ApiPublicWebhooksRazorpayRoute: typeof ApiPublicWebhooksRazorpayRoute
 }
 
@@ -1459,6 +1498,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsGalleryAlbumIdRouteImport
       parentRoute: typeof EventsGalleryRoute
     }
+    '/api/public/ingest/finalize': {
+      id: '/api/public/ingest/finalize'
+      path: '/api/public/ingest/finalize'
+      fullPath: '/api/public/ingest/finalize'
+      preLoaderRoute: typeof ApiPublicIngestFinalizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ingest/process': {
+      id: '/api/public/ingest/process'
+      path: '/api/public/ingest/process'
+      fullPath: '/api/public/ingest/process'
+      preLoaderRoute: typeof ApiPublicIngestProcessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ingest/sign': {
+      id: '/api/public/ingest/sign'
+      path: '/api/public/ingest/sign'
+      fullPath: '/api/public/ingest/sign'
+      preLoaderRoute: typeof ApiPublicIngestSignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/razorpay': {
       id: '/api/public/webhooks/razorpay'
       path: '/api/public/webhooks/razorpay'
@@ -1635,6 +1695,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,
+  ApiPublicIngestFinalizeRoute: ApiPublicIngestFinalizeRoute,
+  ApiPublicIngestProcessRoute: ApiPublicIngestProcessRoute,
+  ApiPublicIngestSignRoute: ApiPublicIngestSignRoute,
   ApiPublicWebhooksRazorpayRoute: ApiPublicWebhooksRazorpayRoute,
 }
 export const routeTree = rootRouteImport

@@ -25,8 +25,13 @@ type UploadContextValue = {
   queue: UploadItem[];
   /** How many files are still pending or uploading. */
   uploading: number;
-  /** Upload files into a gallery album; runs independently of any page. */
-  startUpload: (files: File[], opts: { albumId: string }) => Promise<void>;
+  /**
+   * Upload files into the gallery; runs independently of any page so progress survives navigation.
+   * `albumId` targets a specific album; omit it to upload into the studio's general gallery (the
+   * albums-list "Recent uploads"). This is the single upload path for the whole app — both the
+   * Gallery module and a project's Photos tab go through it, so the UX is identical everywhere.
+   */
+  startUpload: (files: File[], opts?: { albumId?: string }) => Promise<void>;
 };
 
 const UploadContext = createContext<UploadContextValue | null>(null);
@@ -105,8 +110,9 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startUpload = useCallback(
-    async (files: File[], opts: { albumId: string }) => {
-      if (!files.length || !opts.albumId) return;
+    async (files: File[], opts?: { albumId?: string }) => {
+      if (!files.length) return;
+      const albumId = opts?.albumId;
       const items: UploadItem[] = files.map((f) => ({
         id: nextId(),
         name: f.name,
@@ -116,9 +122,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
 
       const notifyGallery = () => {
         if (typeof window !== "undefined") {
-          window.dispatchEvent(
-            new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId: opts.albumId } }),
-          );
+          window.dispatchEvent(new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId } }));
         }
       };
 
@@ -134,8 +138,10 @@ export function UploadProvider({ children }: { children: ReactNode }) {
           const uploadRes = await reqUploadUrlFn({
             data: {
               module: "gallery",
-              entity: "album",
-              entityId: opts.albumId,
+              // No album → a general-gallery upload (albums-list "Recent uploads"), same as the
+              // Gallery module's old inline path allowed.
+              entity: albumId ? "album" : undefined,
+              entityId: albumId,
               filename: file.name,
               contentType: file.type || "image/jpeg",
               size: file.size,
@@ -167,15 +173,38 @@ export function UploadProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Small derivative kick (limit 4 ≈ <40s so it finishes under Cloudflare's 100s limit — bigger
-      // batches 524'd). Fire-and-forget; the scheduled cron picks up whatever this didn't.
-      void processDerivativesFn({ data: { limit: 4 } }).catch(() => {});
+      // Drain the derivative queue in a bounded loop so thumbnails (~20 KB) stream into the open
+      // grid within seconds, refreshing after each pass — rather than the grid holding full-size
+      // originals until the scheduled cron runs. Each pass is limited (≈ <40s, under Cloudflare's
+      // 100s limit — bigger batches 524'd). Fire-and-forget; the cron is the safety net for whatever
+      // a very large burst leaves behind, and the pass cap means this can never run forever.
+      void (async () => {
+        for (let pass = 0; pass < 24; pass++) {
+          let res: { rateLimited?: boolean; claimed?: number } | undefined;
+          try {
+            res = await processDerivativesFn({ data: { limit: 12 } });
+          } catch {
+            break; // transient failure — the scheduled drain catches these up
+          }
+          notifyGallery();
+          if (res?.rateLimited || !res?.claimed) break;
+        }
+      })();
 
-      // Same immediate kick for face indexing, so photos are selfie-searchable within seconds of
-      // upload (live events) rather than waiting for the daily cron. No-op on plans without AI
-      // face scan — finalizeUpload only queues jobs for Growth/Enterprise albums. The drain is
-      // cheap when the queue is empty, so the extra call costs nothing on non-AI uploads.
-      void processFaceIndexFn({ data: { limit: 4 } }).catch(() => {});
+      // Same bounded drain for face indexing, so guests can find new photos by selfie within seconds
+      // (live events) rather than waiting for the daily cron. A no-op (empty queue) on plans without
+      // AI face scan — finalizeUpload only queues jobs for Growth/Enterprise albums.
+      void (async () => {
+        for (let pass = 0; pass < 12; pass++) {
+          let res: { rateLimited?: boolean; claimed?: number } | undefined;
+          try {
+            res = await processFaceIndexFn({ data: { limit: 8 } });
+          } catch {
+            break; // the cron catches these up
+          }
+          if (res?.rateLimited || !res?.claimed) break;
+        }
+      })();
 
       // Final refresh so the last (< 5) files land too.
       notifyGallery();

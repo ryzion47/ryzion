@@ -270,36 +270,9 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
       throw new Response("Organization not resolved", { status: 400 });
     }
 
-    // 2.5. Enforce organizational storage quota
-    const { resolveUserPermissions } = await import("./permissions");
-    const permissions = await resolveUserPermissions(userId);
-    const maxBytes = permissions.maxStorageMb * 1024 * 1024;
-
-    if (permissions.maxStorageMb === 0) {
-      throw new Response(
-        "NO_STORAGE_PLAN: No storage plan is currently active for your studio. Please add or upgrade a storage plan to upload media.",
-        { status: 402 },
-      );
-    }
-
-    const { data: usageRow } = await supabase
-      .from("storage_usage_by_org")
-      .select("bytes_total")
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-
-    const currentBytes = Number((usageRow as any)?.bytes_total ?? 0);
-    const requestedBytes = data.size ?? 0;
-
-    if (currentBytes + requestedBytes > maxBytes) {
-      const usedMb = (currentBytes / (1024 * 1024)).toFixed(1);
-      const limitMb = permissions.maxStorageMb;
-      const neededMb = Math.ceil((currentBytes + requestedBytes - maxBytes) / (1024 * 1024));
-      throw new Response(
-        `QUOTA_EXCEEDED: Storage quota exceeded! Studio is using ${usedMb} MB of ${limitMb} MB limit. You need at least ${neededMb} MB more storage. Please upgrade your storage plan.`,
-        { status: 402 },
-      );
-    }
+    // 2.5. Enforce organizational storage quota (shared with the camera ingest path).
+    const { assertUploadQuota } = await import("./storage/upload-core.server");
+    await assertUploadQuota(supabase, userId, organizationId, data.size ?? 0);
 
     // 3. Build tenant-scoped object key.
     const { buildObjectKey } = await import("../storage/provider");
@@ -393,26 +366,10 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       );
     }
 
-    // Validate server-side MIME type and extension to reject executable files (Task H-4)
-    const detectedMime = (head.contentType ?? "").toLowerCase();
-    const FORBIDDEN_MIMES = [
-      "application/x-executable",
-      "application/x-msdownload",
-      "application/x-sh",
-      "application/x-php",
-      "text/x-php",
-    ];
-    if (
-      FORBIDDEN_MIMES.includes(detectedMime) ||
-      asset.path.endsWith(".exe") ||
-      asset.path.endsWith(".php") ||
-      asset.path.endsWith(".sh") ||
-      asset.path.endsWith(".bat")
-    ) {
-      throw new Response("Invalid file type: Executable files are strictly forbidden.", {
-        status: 400,
-      });
-    }
+    // Reject executables by backend-reported MIME and extension (Task H-4).
+    const { assertNotExecutable, queueUploadPipelines } =
+      await import("./storage/upload-core.server");
+    assertNotExecutable(head.contentType, asset.path);
 
     const { data: updated, error: upErr } = await supabase
       .from("storage_assets")
@@ -431,35 +388,9 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       .single();
     if (upErr) throw new Response(upErr.message, { status: 500 });
 
-    // Kick derivative pipeline for images.
-    if ((head.contentType ?? "").startsWith("image/")) {
-      await supabase.rpc("enqueue_derivative_jobs", { _asset: asset.id });
-    }
-
-    // Queue incremental face indexing for gallery-album images on Growth/Enterprise, so a guest
-    // scanning the event QR finds a shot within seconds of it being taken. Plan-gated here so
-    // lower tiers never incur GPU cost; enqueue_face_index_job additionally skips non-images and
-    // assets not in an album, and dedupes open jobs. A failure here must never fail the upload —
-    // the manual "Index now" backfill and the cron are the safety net (mirrors the derivative
-    // kick being fire-and-forget).
-    if ((head.contentType ?? "").startsWith("image/") && asset.album_id) {
-      try {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data: org } = await (supabaseAdmin as any)
-          .from("organizations")
-          .select("plan")
-          .eq("id", asset.organization_id)
-          .maybeSingle();
-        const plan = String(org?.plan ?? "starter").toUpperCase();
-        if (plan === "GROWTH" || plan === "ENTERPRISE") {
-          // enqueue_face_index_job ships with 20261017120000; types.ts is regenerated separately
-          // (same reason the derivative worker casts its admin client to any).
-          await (supabase as any).rpc("enqueue_face_index_job", { _asset: asset.id });
-        }
-      } catch (e) {
-        console.warn("[finalizeUpload] face-index enqueue skipped:", e);
-      }
-    }
+    // Derivatives for every image; face indexing for album images on Growth/Enterprise, so a
+    // guest scanning the event QR finds a shot within seconds of it being taken.
+    await queueUploadPipelines(supabase, asset, head.contentType);
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
