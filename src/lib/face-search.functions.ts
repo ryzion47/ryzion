@@ -76,6 +76,9 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
           (assets?.length ?? 0) === 0
             ? "No photos found in this album to index."
             : "All photos in this album are already indexed.",
+        // Nothing was queued, so there is nothing for a missing service to block.
+        serviceConfigured: true,
+        indexedNow: 0,
         status: "completed",
         photosCount: 0,
         facesExtracted: 0,
@@ -107,17 +110,25 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
       if (insErr) console.error("[face-index] job insert error:", insErr);
     }
 
-    // 4. Kick the worker now so the studio sees progress immediately; the daily cron
-    //    (/api/public/process-face-index) drains whatever this call does not.
+    // 4. Index a first batch now. The gallery page keeps draining with processFaceIndexNow
+    //    until the album is done; the daily cron (/api/public/process-face-index) is the
+    //    safety net for anything left over.
+    const { drainFaceIndexQueue, isFaceIndexConfigured } =
+      await import("./storage/face-index.server");
+    // Reported so the page can say "the face-scan service isn't set up" instead of claiming
+    // success while the photos sit in the queue forever.
+    const serviceConfigured = isFaceIndexConfigured();
+    let indexedNow = 0;
     try {
-      const { drainFaceIndexQueue } = await import("./storage/face-index.server");
-      await drainFaceIndexQueue(8);
+      indexedNow = (await drainFaceIndexQueue(8)).indexed;
     } catch (e) {
       console.warn("[face-index] initial drain failed (cron will retry):", e);
     }
 
     return {
       ok: true,
+      serviceConfigured,
+      indexedNow,
       message: `Queued ${pendingIds.length} photo(s) for face indexing. New photos are indexed automatically as they are uploaded.`,
       status: "queued",
       photosCount: pendingIds.length,

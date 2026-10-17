@@ -21,6 +21,11 @@ function modalIndexUrl(): string {
   );
 }
 
+/** Whether the GPU indexer's URL is set in this environment. Without it nothing gets indexed. */
+export function isFaceIndexConfigured(): boolean {
+  return modalIndexUrl() !== "";
+}
+
 export type FaceIndexDrainResult = {
   claimed: number;
   indexed: number;

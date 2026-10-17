@@ -31,6 +31,7 @@ import {
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
+import { processFaceIndexNow } from "@/lib/storage.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { CameraConnectModal } from "./camera-connect-modal";
@@ -72,6 +73,7 @@ export function GalleryPage() {
   const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
   const _triggerFaceIndex = useServerFn(triggerAlbumFaceIndex);
+  const _processFaceIndex = useServerFn(processFaceIndexNow);
 
   // One upload path for the whole app: the Gallery module and a project's Photos tab both hand
   // files to the app-wide UploadProvider, so the progress UI (the floating popup) and behaviour
@@ -88,6 +90,7 @@ export function GalleryPage() {
   const [cameraModal, setCameraModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [indexingAI, setIndexingAI] = useState(false);
+  const [faceProgress, setFaceProgress] = useState<{ done: number; total: number } | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -253,10 +256,55 @@ export function GalleryPage() {
       return;
     }
     setIndexingAI(true);
+    setFaceProgress(null);
     try {
+      // Queues every not-yet-indexed photo and indexes a first batch of 8.
       const res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id } });
-      toast.success(`✨ ${res.message}`);
-      await refreshAlbums();
+      if (res.photosCount === 0) {
+        toast.success(`✨ ${res.message}`);
+        return;
+      }
+      if (!res.serviceConfigured) {
+        toast.error(
+          "Photos are queued, but the face-scan service isn't set up on this server yet. They'll be indexed once it is.",
+        );
+        return;
+      }
+
+      // Keep indexing batches of 8 until the queue is empty, instead of leaving everything after
+      // the first batch to the daily cron. Capped so a stuck queue can't loop forever: a failing
+      // photo is retried at most 3 times, so 3 passes per batch plus slack is always enough.
+      const total = res.photosCount;
+      let done = res.indexedNow;
+      setFaceProgress({ done: Math.min(done, total), total });
+      const maxPasses = Math.ceil(total / 8) * 3 + 5;
+      let finished = false;
+      for (let pass = 0; pass < maxPasses; pass++) {
+        let r: Awaited<ReturnType<typeof _processFaceIndex>>;
+        try {
+          r = await _processFaceIndex({ data: { limit: 8 } });
+        } catch {
+          break; // transient failure — the cron picks up the rest
+        }
+        if (r.rateLimited) break;
+        if (!r.claimed) {
+          finished = true;
+          break;
+        }
+        // The queue is shared, so a batch can include other albums' photos; cap the display.
+        done += r.indexed;
+        setFaceProgress({ done: Math.min(done, total), total });
+      }
+
+      if (finished) {
+        toast.success(
+          `✨ Face indexing finished for ${total} photo(s). Guests can now find themselves with a selfie.`,
+        );
+      } else {
+        toast.success(
+          `✨ Indexed ${Math.min(done, total)} of ${total} photos so far. The rest will finish in the background.`,
+        );
+      }
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes("Growth Plan") || msg.includes("exclusively available")) {
@@ -268,6 +316,8 @@ export function GalleryPage() {
       }
     } finally {
       setIndexingAI(false);
+      setFaceProgress(null);
+      await refreshAlbums().catch(() => {});
     }
   };
 
@@ -326,7 +376,9 @@ export function GalleryPage() {
                 {indexingAI ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
-                    Scanning Faces…
+                    {faceProgress
+                      ? `Indexing ${faceProgress.done}/${faceProgress.total}…`
+                      : "Scanning Faces…"}
                   </>
                 ) : (
                   <>
