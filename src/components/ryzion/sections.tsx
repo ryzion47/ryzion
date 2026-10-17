@@ -23,15 +23,14 @@ import {
   Zap,
   Sparkle,
   Calendar,
-  MessageSquare,
   FileText,
   ShieldCheck,
   Check,
   Star,
   Plus,
   Mail,
-  Heart,
 } from "lucide-react";
+import { AppShot } from "./app-shot";
 
 /* ---------- Trusted ---------- */
 export function Trusted() {
@@ -528,84 +527,27 @@ function FeatureRow({
 }
 
 function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
-  if (id === "invitation") {
-    return (
-      <div className="absolute inset-0 grid place-items-center p-4">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-[300px] rounded-[24px] border border-[#E68A9E]/30 bg-gradient-to-b from-white to-[#FFF5F6] p-6 text-center shadow-[0_30px_60px_-25px_rgba(230,138,158,0.5)]"
-        >
-          <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-[#E68A9E] to-[#D4AF37] text-white">
-            <Heart className="h-5 w-5 fill-white/30" />
-          </div>
-          <div className="text-[10px] uppercase tracking-[0.3em] text-black/40">
-            Together with their families
-          </div>
-          <div className="mt-2 font-serif text-3xl tracking-tight text-black/80">
-            Aarav &amp; Sneha
-          </div>
-          <div className="mt-1 text-[12px] text-black/50">December 12, 2026 · Udaipur</div>
-          <div className="my-4 flex items-center justify-center gap-2 text-[#D4AF37]">
-            <span className="h-px w-8 bg-current/40" />
-            <Sparkle className="h-3 w-3 fill-current" />
-            <span className="h-px w-8 bg-current/40" />
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <span className="rounded-full bg-[#E68A9E] px-4 py-1.5 text-[11px] font-semibold text-white shadow">
-              RSVP
-            </span>
-            <span className="rounded-full border border-black/10 bg-white px-4 py-1.5 text-[11px] font-medium text-black/60">
-              View Details
-            </span>
-          </div>
-          <div className="mt-4 flex items-center justify-center gap-1.5 text-[10px] text-black/40">
-            <Users2 className="h-3 w-3" /> 214 guests · 168 confirmed
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-  if (id === "crm") {
-    return (
-      <div className="absolute inset-0 grid grid-cols-6 grid-rows-6 gap-2">
-        <div className="col-span-6 row-span-2 rounded-2xl border border-black/10 bg-white p-4">
-          <div className="text-[11px] text-black/50">Pipeline</div>
-          <div className="mt-3 flex items-end gap-2 h-16">
-            {[40, 65, 55, 80, 70, 90, 75, 95, 82, 100].map((h, i) => (
-              <motion.div
-                key={i}
-                initial={{ height: 0 }}
-                whileInView={{ height: `${h}%` }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.05, duration: 0.6 }}
-                className="flex-1 rounded-md bg-gradient-to-t from-black to-[#4A5BE0]"
-              />
-            ))}
-          </div>
-        </div>
-        {["New", "Booked", "Delivered", "Paid"].map((s, i) => (
-          <div
-            key={s}
-            className="col-span-3 row-span-2 rounded-2xl border border-black/10 bg-white p-4"
-          >
-            <div className="text-[10px] uppercase tracking-wider text-black/40">{s}</div>
-            <div className="mt-1 text-2xl font-semibold">{[24, 18, 41, 62][i]}</div>
-            <div className="mt-2 h-1.5 rounded-full bg-black/5 overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                whileInView={{ width: `${[40, 55, 70, 90][i]}%` }}
-                viewport={{ once: true }}
-                transition={{ duration: 1 }}
-                className="h-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA]"
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
+  // Real product screenshots for the modules we captured; the others keep stylized visuals.
+  const shots: Record<string, { src: string; label: string; alt: string }> = {
+    crm: {
+      src: "/shots/crm.jpg",
+      label: "ryzionos.com/app/crm",
+      alt: "Ryzion OS CRM pipeline board — lead cards, stages and deal values",
+    },
+    invitation: {
+      src: "/shots/invitations.jpg",
+      label: "ryzionos.com/invitations",
+      alt: "Ryzion OS invitation template marketplace — premium wedding website designs",
+    },
+    portal: {
+      src: "/shots/portal.jpg",
+      label: "the couple's event portal",
+      alt: "A couple's Ryzion OS event portal with a live wedding countdown",
+    },
+  };
+  const shot = shots[id];
+  if (shot) {
+    return <AppShot src={shot.src} label={shot.label} alt={shot.alt} className="w-full" />;
   }
   if (id === "ai") {
     return (
@@ -668,35 +610,6 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
             } ${i === 5 || i === 10 ? "row-span-2 col-span-2" : ""}`}
           />
         ))}
-      </div>
-    );
-  }
-  if (id === "portal") {
-    return (
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="w-full max-w-sm rounded-[28px] bg-gradient-to-br from-black to-neutral-800 text-white p-6 shadow-2xl">
-          <div className="text-[11px] text-white/50">Your event · Priya &amp; Rohan</div>
-          <div className="mt-2 text-[56px] font-semibold leading-none tracking-tight">
-            72<span className="text-2xl text-white/50 ml-2">days</span>
-          </div>
-          <div className="mt-6 space-y-2">
-            {(
-              [
-                [Calendar, "Sangeet · Sat"],
-                [MessageSquare, "3 new messages"],
-                [FileText, "Final invoice ready"],
-              ] as const
-            ).map(([Ico, l], i) => (
-              <div
-                key={i}
-                className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 text-[13px]"
-              >
-                <Ico className="h-4 w-4 text-[#9BA5F4]" />
-                {l}
-              </div>
-            ))}
-          </div>
-        </div>
       </div>
     );
   }
