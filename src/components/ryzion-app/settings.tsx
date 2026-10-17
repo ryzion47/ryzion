@@ -1030,7 +1030,7 @@ export function SettingsPage() {
               {active === 4 && (
                 <SectionCard
                   title="Integrations"
-                  body="Razorpay, WhatsApp Business API and Zoom are per-workspace. Add credentials from the Integrations page."
+                  body="Payments (Razorpay) and transactional email are managed by Ryzion OS for your workspace — there's nothing to configure here. Per-studio integrations — WhatsApp, Google Calendar and Zoom — are on the roadmap."
                 />
               )}
               {active === 5 && <ChangePasswordCard email={profile.email} />}

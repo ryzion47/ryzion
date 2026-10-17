@@ -27,7 +27,6 @@ import {
   ShieldCheck,
   Check,
   Star,
-  Plus,
   Mail,
 } from "lucide-react";
 import { AppShot } from "./app-shot";
@@ -692,16 +691,12 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
 
 /* ---------- Integrations ---------- */
 export function Integrations() {
-  const items = [
-    "Google Calendar",
-    "WhatsApp",
-    "Google Drive",
-    "Cloudinary",
-    "Zoom",
-    "Stripe",
-    "Razorpay",
-    "Email",
-  ];
+  // Two honest tiers: what is wired today vs what is planned. Payments run on Razorpay
+  // and transactional email on ZeptoMail; the rest is roadmap, shown as "Coming soon"
+  // rather than as a live logo. Stripe (we use Razorpay) and Cloudinary (we use
+  // Backblaze) are dropped entirely.
+  const live = ["Razorpay", "Email"];
+  const soon = ["WhatsApp", "Google Calendar", "Zoom"];
   return (
     <section className="py-32 bg-white border-t border-black/5">
       <div className="mx-auto max-w-7xl px-6 text-center">
@@ -711,8 +706,10 @@ export function Integrations() {
           <br />
           <span className="italic font-serif font-normal">you already use.</span>
         </SectionHeadline>
-        <div className="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-4xl mx-auto">
-          {items.map((n, i) => (
+
+        <p className="mt-14 text-[11px] uppercase tracking-[0.22em] text-black/40">Available now</p>
+        <div className="mt-5 grid grid-cols-2 gap-3 max-w-md mx-auto">
+          {live.map((n, i) => (
             <motion.div
               key={n}
               initial={{ opacity: 0, y: 20 }}
@@ -727,18 +724,25 @@ export function Integrations() {
               <div className="mt-3 text-[13px] font-medium">{n}</div>
             </motion.div>
           ))}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ delay: 0.4 }}
-            className="rounded-2xl border border-dashed border-black/20 px-5 py-6 text-black/50"
-          >
-            <div className="mx-auto h-10 w-10 rounded-xl border border-black/10 grid place-items-center">
-              <Plus className="h-4 w-4" />
-            </div>
-            <div className="mt-3 text-[13px] font-medium">More soon</div>
-          </motion.div>
+        </div>
+
+        <p className="mt-10 text-[11px] uppercase tracking-[0.22em] text-black/35">Coming soon</p>
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto">
+          {soon.map((n, i) => (
+            <motion.div
+              key={n}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.05 }}
+              className="rounded-2xl border border-dashed border-black/20 bg-white px-5 py-6 text-black/45"
+            >
+              <div className="mx-auto h-10 w-10 rounded-xl border border-black/10 grid place-items-center">
+                <Zap className="h-4 w-4 text-black/40" />
+              </div>
+              <div className="mt-3 text-[13px] font-medium">{n}</div>
+            </motion.div>
+          ))}
         </div>
       </div>
     </section>
