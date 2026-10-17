@@ -49,7 +49,9 @@ const DEFAULT_STAGES = [
 async function seedStagesForOrg(
   supabaseAdmin: any,
   userId: string,
-): Promise<Array<{ name: string; color: string; position: number; is_won: boolean; is_lost: boolean }>> {
+): Promise<
+  Array<{ name: string; color: string; position: number; is_won: boolean; is_lost: boolean }>
+> {
   const { data: profile } = await supabaseAdmin
     .from("profiles")
     .select("company_type")
