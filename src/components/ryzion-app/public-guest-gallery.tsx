@@ -34,6 +34,33 @@ interface PublicGuestGalleryProps {
 
 const FACE_SCAN_PURPOSES: ConsentPurpose[] = ["face_recognition"];
 
+/** Longest edge of the selfie we send. Plenty for face matching (the camera path uses 640). */
+const SELFIE_MAX_EDGE = 1024;
+
+/**
+ * Shrink a picked photo to a small JPEG data URL before it leaves the phone.
+ *
+ * "Upload from Gallery" used to send the original file as base64 — a 4–8 MB phone photo became a
+ * 6–11 MB request, and Vercel rejects any request body over 4.5 MB with "Request Entity Too
+ * Large" before the server fn runs. A 1024px JPEG is ~100–300 KB and matches just as well.
+ * createImageBitmap honours EXIF rotation, so sideways phone photos come out upright.
+ */
+async function downscaleSelfie(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const scale = Math.min(1, SELFIE_MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2d canvas context");
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    bitmap.close();
+  }
+}
+
 function resolveAlbumId(propsId?: string): string {
   if (propsId && propsId.trim()) return propsId.trim();
   if (typeof window === "undefined") return "";
@@ -152,17 +179,20 @@ export function PublicGuestGallery({ albumId: initialAlbumId }: PublicGuestGalle
     performFaceSearch(base64);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset so picking the same photo again still fires onChange.
+    e.target.value = "";
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
+    try {
+      const base64 = await downscaleSelfie(file);
       setSelfiePreview(base64);
       performFaceSearch(base64);
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      console.warn("Could not read the selected photo:", err);
+      toast.error("We couldn't read that photo. Please try a different one or take a selfie.");
+    }
   };
 
   const performFaceSearch = async (base64Data: string) => {

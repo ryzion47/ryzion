@@ -134,7 +134,9 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
     z
       .object({
         albumId: z.string().uuid(),
-        selfieBase64: z.string().min(50).max(15_000_000),
+        // The guest page downscales selfies to ~1024px (a few hundred KB). Capped well under
+        // Vercel's 4.5 MB request-body limit, which rejects anything larger before this runs.
+        selfieBase64: z.string().min(50).max(4_000_000),
         // Lower bound is a privacy floor, not a convenience knob: a low threshold makes the
         // matcher return other guests' faces too, defeating the "only your photos" guarantee.
         threshold: z.number().min(0.5).max(0.9).default(0.5),
