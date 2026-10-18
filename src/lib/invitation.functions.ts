@@ -377,6 +377,33 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Find a free slug for a Pro bride/groom site, starting from `desired` and suffixing -2, -3…
+ * until it collides with no OTHER account's public_slug/slug/bride_slug/groom_slug. Uses limit(1)
+ * rather than maybeSingle so a slug that somehow matches more than one row cannot throw.
+ */
+async function ensureUniqueDualSlug(
+  admin: any,
+  desired: string,
+  selfId: string,
+): Promise<string> {
+  const baseClean = cleanSlug(desired) || "wedding";
+  let candidate = baseClean.length >= 3 ? baseClean : `site-${baseClean}`;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const { data } = await admin
+      .from("invitation_accounts")
+      .select("id")
+      .or(
+        `public_slug.eq.${candidate},slug.eq.${candidate},builder_document->>bride_slug.eq.${candidate},builder_document->>groom_slug.eq.${candidate}`,
+      )
+      .neq("id", selfId)
+      .limit(1);
+    if (!data || data.length === 0) return candidate;
+    candidate = cleanSlug(`${baseClean}-${attempt + 2}`);
+  }
+  return candidate;
+}
+
 export const publishInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -397,13 +424,30 @@ export const publishInvitation = createServerFn({ method: "POST" })
       throw new Error("Payment required to publish wedding invitation website.");
     }
 
+    const updates: Record<string, any> = {
+      status: "published",
+      slug_status: "published",
+      published_at: new Date().toISOString(),
+    };
+
+    // Invitation Pro gives the couple two separate, resolvable websites (bride + groom). The public
+    // resolver already renders the right variant when a slug matches builder_document.bride_slug /
+    // groom_slug (see $public_slug viewType), but nothing ever WROTE those slugs — so the URLs 404'd
+    // and the "Pro" feature was advertised but non-functional. Generate and persist them here, once,
+    // the first time a premium site is published, derived from the account's public slug.
+    if (acc.selected_plan === "PREMIUM") {
+      const doc = ((acc.builder_document as any) ?? {}) as Record<string, any>;
+      if (!doc.bride_slug || !doc.groom_slug) {
+        const base = (acc.public_slug || acc.slug) as string;
+        doc.bride_slug = await ensureUniqueDualSlug(supabaseAdmin, `bride-${base}`, acc.id);
+        doc.groom_slug = await ensureUniqueDualSlug(supabaseAdmin, `groom-${base}`, acc.id);
+        updates.builder_document = doc;
+      }
+    }
+
     const { error } = await supabaseAdmin
       .from("invitation_accounts")
-      .update({
-        status: "published",
-        slug_status: "published",
-        published_at: new Date().toISOString(),
-      } as any)
+      .update(updates as any)
       .eq("id", acc.id);
 
     if (error) throw error;

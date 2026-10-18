@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePromotion } from "@/lib/promotion";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { unlockGuestPhotosBySelfie, getPublicAlbumFaceScanInfo } from "@/lib/face-search.functions";
@@ -66,6 +67,30 @@ import {
   applyTemplateToDocument,
   createDocumentForAccount,
 } from "@/lib/builder-types";
+
+/**
+ * Live one-time pricing for the Invitation / Invitation Pro plans, resolved from the SAME source
+ * the server charges from (getPublicPricingData → the live offer toggle + DB promotions), passed
+ * into resolvePromotion exactly as createInvitationOrder does on the server. This is what stops the
+ * page quoting the hardcoded founder price (₹399/₹699) while checkout charges the live price — the
+ * displayed number now always matches what Razorpay is asked for. We pass the DB promotions array
+ * (even empty) rather than letting resolvePromotion fall back to its hardcoded ACTIVE_PROMOTIONS,
+ * which is where the stale founder price came from.
+ */
+function useLivePersonalPricing() {
+  const fetchPricing = useServerFn(getPublicPricingData);
+  const { data } = useQuery({
+    queryKey: ["public-pricing"],
+    queryFn: () => fetchPricing(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const offerLive = (data as any)?.offerLive !== false;
+  const promos = ((data as any)?.promotions ?? []) as Parameters<typeof resolvePromotion>[4];
+  return {
+    starter: resolvePromotion("starter", "one-time", {}, offerLive, promos),
+    premium: resolvePromotion("premium", "one-time", {}, offerLive, promos),
+  };
+}
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -120,6 +145,11 @@ export function WeddingRenderer({
   isPaid: boolean;
 }) {
   const cd = useCountdown(eventDate);
+  // Live price for the "Purchase to Publish" draft watermark, from the same source checkout
+  // charges — so the nudge never quotes a price the checkout won't honour. Only read when the
+  // watermark is actually shown (unpaid drafts); the query is cached so public paid pages that
+  // render this component pay no real cost.
+  const { starter: starterPricing } = useLivePersonalPricing();
   const eventDateFormatted = eventDate
     ? new Date(eventDate + "T00:00:00").toLocaleDateString(undefined, {
         weekday: "long",
@@ -179,7 +209,7 @@ export function WeddingRenderer({
               DRAFT PREVIEW
             </span>
             <span className="text-[10px] font-bold text-rose-400/40 tracking-wider uppercase block text-center mt-1">
-              Purchase ₹{resolvePromotion("starter", "one-time").finalPrice} to Publish
+              Purchase ₹{starterPricing.finalPrice} to Publish
             </span>
           </div>
         </div>
@@ -1732,8 +1762,7 @@ export function InvitationPublish() {
     }
   }, [account]);
 
-  const starterPricing = resolvePromotion("starter", "one-time");
-  const premiumPricing = resolvePromotion("premium", "one-time");
+  const { starter: starterPricing, premium: premiumPricing } = useLivePersonalPricing();
 
   async function handleCheckSlug(targetSlug?: string) {
     const slugToCheck = (targetSlug || slugInput)
@@ -1861,6 +1890,17 @@ export function InvitationPublish() {
   const isPaid = (account as any)?.payment_status === "paid";
   const isPublished = (account as any)?.status === "published";
 
+  // Invitation Pro delivers two separate sites (bride + groom). Their slugs are written into
+  // builder_document on publish (publishInvitation); read them here so the live URLs are shown as
+  // real, clickable links rather than a cosmetic preview. `premiumNeedsActivation` covers accounts
+  // published before dual sites existed — the slugs are missing, so we offer a one-click backfill
+  // (re-running publish regenerates them without another payment).
+  const isPremium = (account as any)?.selected_plan === "PREMIUM";
+  const mainSlug = ((account as any)?.public_slug || account?.slug || "") as string;
+  const brideSlug = (account as any)?.builder_document?.bride_slug as string | undefined;
+  const groomSlug = (account as any)?.builder_document?.groom_slug as string | undefined;
+  const premiumNeedsActivation = isPremium && isPublished && (!brideSlug || !groomSlug);
+
   return (
     <InvitationViewWrapper activeTab="publish" title="Publish Invitation">
       <div className="mx-auto max-w-2xl space-y-6 pt-4">
@@ -1898,15 +1938,58 @@ export function InvitationPublish() {
 
             {isPublished && (
               <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4 text-xs text-emerald-300 space-y-2">
-                <span>Your wedding website is live! Share your unique URL link:</span>
+                <span>
+                  {isPremium
+                    ? "Your wedding websites are live! Share these links:"
+                    : "Your wedding website is live! Share your unique URL link:"}
+                </span>
                 <a
-                  href={`/${(account as any)?.public_slug || account?.slug}`}
+                  href={`/${mainSlug}`}
                   target="_blank"
                   className="block font-bold hover:underline flex items-center gap-1 mt-1 text-white"
                 >
-                  <LinkIcon className="h-4 w-4" /> ryzionos.com/
-                  {(account as any)?.public_slug || account?.slug}
+                  <LinkIcon className="h-4 w-4" /> ryzionos.com/{mainSlug}
+                  {isPremium && <span className="font-normal text-emerald-300/70">· Combined</span>}
                 </a>
+
+                {isPremium && brideSlug && (
+                  <a
+                    href={`/${brideSlug}`}
+                    target="_blank"
+                    className="block font-bold hover:underline flex items-center gap-1 text-white"
+                  >
+                    <LinkIcon className="h-4 w-4" /> ryzionos.com/{brideSlug}
+                    <span className="font-normal text-emerald-300/70">· Bride</span>
+                  </a>
+                )}
+                {isPremium && groomSlug && (
+                  <a
+                    href={`/${groomSlug}`}
+                    target="_blank"
+                    className="block font-bold hover:underline flex items-center gap-1 text-white"
+                  >
+                    <LinkIcon className="h-4 w-4" /> ryzionos.com/{groomSlug}
+                    <span className="font-normal text-emerald-300/70">· Groom</span>
+                  </a>
+                )}
+
+                {premiumNeedsActivation && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-emerald-500/20 pt-2 text-emerald-200/80">
+                    <span>Your separate bride &amp; groom sites aren&apos;t set up yet.</span>
+                    <button
+                      type="button"
+                      onClick={handlePublish}
+                      disabled={loading}
+                      className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+                    >
+                      {loading ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        "Activate separate sites"
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2013,16 +2096,32 @@ export function InvitationPublish() {
               </div>
             )}
 
-            {/* Dual URL Preview for Invitation Pro */}
-            <div className="pt-2 border-t border-white/5 text-[11px] text-white/50 flex flex-wrap gap-x-4 gap-y-1">
-              <span>
-                <strong className="text-white/70 font-semibold">
-                  Invitation Pro Dual Sites Preview:
-                </strong>
-              </span>
-              <span className="font-mono text-indigo-300">bride-{slugInput || "wedding"}</span>
-              <span className="font-mono text-indigo-300">groom-{slugInput || "wedding"}</span>
-            </div>
+            {/* Invitation Pro: the two separate sites. Shown only for Pro, and only the REAL saved
+                slugs (set on publish) — never a cosmetic bride-<input> preview that doesn't resolve. */}
+            {isPremium && (brideSlug || groomSlug) && (
+              <div className="pt-2 border-t border-white/5 text-[11px] text-white/50 flex flex-wrap gap-x-4 gap-y-1">
+                <span>
+                  <strong className="text-white/70 font-semibold">Your Invitation Pro sites:</strong>
+                </span>
+                {brideSlug && (
+                  <a href={`/${brideSlug}`} target="_blank" className="font-mono text-indigo-300 hover:underline">
+                    ryzionos.com/{brideSlug}
+                  </a>
+                )}
+                {groomSlug && (
+                  <a href={`/${groomSlug}`} target="_blank" className="font-mono text-indigo-300 hover:underline">
+                    ryzionos.com/{groomSlug}
+                  </a>
+                )}
+              </div>
+            )}
+            {isPremium && !isPublished && (
+              <div className="pt-2 border-t border-white/5 text-[11px] text-white/50">
+                Your separate <span className="text-white/70">bride</span> and{" "}
+                <span className="text-white/70">groom</span> websites are created automatically when
+                you publish.
+              </div>
+            )}
           </div>
 
           {!isPaid ? (
