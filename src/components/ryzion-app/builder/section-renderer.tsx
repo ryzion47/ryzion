@@ -28,6 +28,7 @@ import {
   type ConsentState,
 } from "@/components/ryzion/consent-checkboxes";
 import type { ConsentPurpose } from "@/lib/consent";
+import { getDomainUrl } from "@/lib/domain";
 
 // Mock api client for client rsvp demo fallback
 async function api(path: string, options: { method?: string; body?: any } = {}) {
@@ -1139,7 +1140,15 @@ function FooterSection({ data, style, whiteLabelEnabled }: Ctx) {
           className="mt-8 text-[11px] uppercase tracking-[0.25em]"
           style={{ color: "var(--site-muted)" }}
         >
-          Crafted with Eternal Invite
+          {/* Was "Crafted with Eternal Invite" — a leftover pre-launch brand name. */}
+          <a
+            href={getDomainUrl("marketing")}
+            target="_blank"
+            rel="noopener"
+            className="hover:underline"
+          >
+            Made with Ryzion OS
+          </a>
         </p>
       )}
     </div>

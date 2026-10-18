@@ -72,6 +72,18 @@ function isUntouchedDefault(section: BuilderSection): boolean {
 
 type D = Record<string, any>;
 
+/**
+ * Sample list items the builder seeds (the 10 AM "Welcome Guests" schedule, the parking FAQ).
+ * Whole-section comparison isn't enough to catch them: template-built sections carry extra keys,
+ * so a never-edited section rarely equals DEFAULT_CONTENT exactly. Compare item by item instead.
+ */
+const DEFAULT_SCHEDULE_ITEMS = DEFAULT_CONTENT.SCHEDULE.days.flatMap((d: D) => d.items ?? []);
+const DEFAULT_FAQ_ITEMS = DEFAULT_CONTENT.FAQ.items as D[];
+const DEFAULT_EVENT = DEFAULT_CONTENT.EVENTS.items[0] as D;
+
+const sameOn = (a: D, b: D, keys: string[]) =>
+  keys.every((k) => String(a?.[k] ?? "").trim() === String(b?.[k] ?? "").trim());
+
 /** Returns cleaned data, or null when the section has nothing real left to show. */
 function cleanSection(type: string, input: D): D | null {
   const data: D = JSON.parse(JSON.stringify(input ?? {}));
@@ -118,14 +130,31 @@ function cleanSection(type: string, input: D): D | null {
 
     case "EVENTS": {
       data.items = (data.items ?? [])
-        .map((e: D) => ({ ...e, date: real(e.date), time: real(e.time), venue: real(e.venue) }))
+        .map((e: D) => {
+          const out: D = { ...e, date: real(e.date), time: real(e.time), venue: real(e.venue) };
+          // The seeded "Wedding Ceremony · 10:00 AM · Traditional" often gets a real date synced
+          // in from the account while its time and dress code were never chosen. Keep the event
+          // and its date; drop the invented details.
+          if (sameOn(e, DEFAULT_EVENT, ["name", "time", "dressCode"])) {
+            out.time = "";
+            out.dressCode = "";
+          }
+          return out;
+        })
         .filter((e: D) => real(e.name));
       return data.items.length ? data : null;
     }
 
     case "SCHEDULE": {
       data.days = (data.days ?? [])
-        .map((d: D) => ({ ...d, items: (d.items ?? []).filter((it: D) => real(it.title)) }))
+        .map((d: D) => ({
+          ...d,
+          items: (d.items ?? []).filter(
+            (it: D) =>
+              real(it.title) &&
+              !DEFAULT_SCHEDULE_ITEMS.some((def: D) => sameOn(it, def, ["time", "title"])),
+          ),
+        }))
         .filter((d: D) => d.items.length);
       return data.days.length ? data : null;
     }
@@ -169,7 +198,10 @@ function cleanSection(type: string, input: D): D | null {
       return real(data.upiId) || real(data.qrImage) ? data : null;
 
     case "FAQ": {
-      data.items = (data.items ?? []).filter((q: D) => real(q.q) && real(q.a));
+      data.items = (data.items ?? []).filter(
+        (q: D) =>
+          real(q.q) && real(q.a) && !DEFAULT_FAQ_ITEMS.some((def) => sameOn(q, def, ["q", "a"])),
+      );
       return data.items.length ? data : null;
     }
 

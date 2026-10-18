@@ -124,6 +124,56 @@ describe("toPublishedDocument", () => {
     expect(visible(out, "GIFTS")).toBe(false);
   });
 
+  // Template-built sections carry extra keys, so they never deep-equal DEFAULT_CONTENT. This is
+  // what let the sample schedule and parking FAQ through on a real published site.
+  test("hides seeded sample items even when the section has extra keys", () => {
+    const out = toPublishedDocument(
+      docWith(section("SCHEDULE", { subtitle: "" }), section("FAQ", { subtitle: "" })),
+    );
+    expect(visible(out, "SCHEDULE")).toBe(false);
+    expect(visible(out, "FAQ")).toBe(false);
+  });
+
+  test("keeps the couple's own schedule items alongside dropped samples", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("SCHEDULE", {
+          days: [
+            {
+              label: "Day 1",
+              items: [
+                { time: "10:00 AM", title: "Welcome Guests" },
+                { time: "6:00 PM", title: "Sangeet" },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    const items = (out.sections.find((s) => s.type === "SCHEDULE")!.data as any).days[0].items;
+    expect(items).toEqual([{ time: "6:00 PM", title: "Sangeet" }]);
+  });
+
+  test("keeps a seeded event's real date but drops its invented time and dress code", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("EVENTS", {
+          items: [
+            {
+              name: "Wedding Ceremony",
+              date: "27-Dec",
+              time: "10:00 AM",
+              venue: "Enter Venue",
+              dressCode: "Traditional",
+            },
+          ],
+        }),
+      ),
+    );
+    const ev = (out.sections.find((s) => s.type === "EVENTS")!.data as any).items[0];
+    expect(ev).toMatchObject({ name: "Wedding Ceremony", date: "27-Dec", time: "", dressCode: "" });
+  });
+
   test("never mutates the editor document", () => {
     const doc = docWith(section("HERO"), section("VENUE"));
     const snapshot = JSON.stringify(doc);
