@@ -68,6 +68,19 @@ type Preferences = {
   copilot_enabled: boolean;
 };
 
+// The save schema (updatePreferences) requires all five keys, but a profile's stored
+// `preferences` JSON can be null or partial (older rows, seeded data). Merge these defaults
+// UNDER whatever is stored so every key is present — stored values always win, nothing the
+// studio already set is overwritten. Defaults match how the readers interpret a missing value:
+// branding and auto-invoicing are treated as on unless explicitly false.
+const DEFAULT_PREFERENCES: Preferences = {
+  two_factor: false,
+  portal_branding: true,
+  auto_invoicing: true,
+  marketplace_listing: false,
+  copilot_enabled: false,
+};
+
 /** What getSubscriptionDetails returns. Every field but `plan` is null on a workspace
  *  with no subscriptions row — a trial, a superadmin grant, or seeded data. */
 type SubscriptionDetails = {
@@ -121,7 +134,10 @@ const groups: {
   { icon: Bell, label: "Preferences", desc: "Portal, invoicing, Copilot" },
   { icon: CreditCard, label: "Billing & plan", desc: "Ryzion OS subscription" },
   { icon: Plug, label: "Integrations", desc: "Razorpay, WhatsApp, Zoom" },
-  { icon: Shield, label: "Security", desc: "2FA, session logs" },
+  // The section renders only the change-password card (breach-checked) — there is no 2FA or
+  // session-log view, so the description names what is actually there. "Sign out of all devices"
+  // lives in the Studio tab's Danger zone.
+  { icon: Shield, label: "Security", desc: "Password & breach checks" },
   { icon: Palette, label: "Appearance", desc: "Theme, density, accent" },
   { icon: Globe, label: "Localization", desc: "Language, currency, timezone" },
   // Creator is a single admin seat, so there is nobody to manage until Studio.
@@ -138,27 +154,32 @@ const groups: {
 ];
 
 // Preferences mixes plans inside one section, so the rows carry their own marks rather than
-// the section carrying a single misleading one.
+// the section carrying a single misleading one. Only toggles that actually drive behaviour are
+// surfaced: `two_factor` and `marketplace_listing` had no reader anywhere in the app (a green
+// switch that changed nothing), so they are no longer shown — their keys stay in the stored
+// preferences object so existing rows keep validating, they are just not offered in the UI.
+// Each row's `minPlan` is the real gate the feature enforces server-side: portal_branding is
+// read on every plan but only meaningful once a logo exists (Studio); auto_invoicing only fires
+// on Growth+ (orgHasAutomation); the Copilot capability is Growth+ (permissions.ts), not Studio.
 const PREF_ROWS: {
   key: keyof Preferences;
   label: string;
   desc: string;
   minPlan?: string;
 }[] = [
-  { key: "two_factor", label: "Two-factor auth", desc: "Required for admins" },
   {
     key: "portal_branding",
     label: "Client portal branding",
     desc: "Show studio logo",
     minPlan: "STUDIO",
   },
-  { key: "auto_invoicing", label: "Auto-invoicing", desc: "Generate on milestone" },
   {
-    key: "marketplace_listing",
-    label: "Public marketplace listing",
-    desc: "Discoverable by couples",
+    key: "auto_invoicing",
+    label: "Auto-invoicing",
+    desc: "Generate on milestone",
+    minPlan: "GROWTH",
   },
-  { key: "copilot_enabled", label: "AI Copilot", desc: "Enabled for all seats", minPlan: "STUDIO" },
+  { key: "copilot_enabled", label: "AI Copilot", desc: "Enabled for all seats", minPlan: "GROWTH" },
 ];
 
 /**
@@ -374,7 +395,11 @@ export function SettingsPage() {
     setLoadError(false);
     try {
       const p = (await load()) as unknown as Profile | null;
-      setProfile(p);
+      // Fill any missing preference keys so the toggles never read `undefined` and every save
+      // carries the full set the schema requires. Stored values win over the defaults.
+      setProfile(
+        p ? { ...p, preferences: { ...DEFAULT_PREFERENCES, ...(p.preferences ?? {}) } } : p,
+      );
       const sub = await refreshSubscription();
       // Open on the cycle the studio is actually paying for, so the prices on screen are
       // the ones they recognise from their own invoice. Yearly for anyone with no
@@ -1005,7 +1030,7 @@ export function SettingsPage() {
               {active === 4 && (
                 <SectionCard
                   title="Integrations"
-                  body="Razorpay, WhatsApp Business API and Zoom are per-workspace. Add credentials from the Integrations page."
+                  body="Payments (Razorpay) and transactional email are managed by Ryzion OS for your workspace — there's nothing to configure here. Per-studio integrations — WhatsApp, Google Calendar and Zoom — are on the roadmap."
                 />
               )}
               {active === 5 && <ChangePasswordCard email={profile.email} />}

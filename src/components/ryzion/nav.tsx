@@ -74,11 +74,10 @@ export function Nav() {
             </a>
             <a
               href="/pricing"
-              className="group relative inline-flex items-center gap-1.5 rounded-full bg-black dark:bg-white px-4 py-2 text-[13.5px] font-medium text-white dark:text-black shadow-[0_4px_20px_-4px_rgba(0,0,0,0.4)] dark:shadow-[0_4px_20px_-4px_rgba(255,255,255,0.2)] hover:shadow-[0_8px_30px_-6px_rgba(74,91,224,0.5)] transition-all"
+              className="inline-flex items-center gap-1.5 rounded-full bg-black dark:bg-white px-4 py-2 text-[13.5px] font-medium text-white dark:text-black shadow-sm transition-colors hover:bg-black/85 dark:hover:bg-white/90"
             >
-              <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] opacity-0 group-hover:opacity-100 transition-opacity" />
-              <span className="relative">Start Free</span>
-              <span className="relative">→</span>
+              <span>Start Free</span>
+              <span>→</span>
             </a>
             <button
               onClick={() => setOpen(!open)}

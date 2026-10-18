@@ -9,6 +9,10 @@
 -- Charged as the shown per-month rate × 12 (round(price_monthly * 0.8) * 12), so the /mo price
 -- the pricing page and signup show and the yearly total billed can never disagree by rounding.
 -- Quote-only tiers (price_monthly <= 0, e.g. the 5 TB tier at -1) are left untouched.
+BEGIN;
+
 UPDATE public.storage_pricing_packs
 SET price_yearly = round(price_monthly * 0.8) * 12
 WHERE price_monthly > 0;
+
+COMMIT;

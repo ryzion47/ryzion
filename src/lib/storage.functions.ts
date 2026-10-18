@@ -270,36 +270,9 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
       throw new Response("Organization not resolved", { status: 400 });
     }
 
-    // 2.5. Enforce organizational storage quota
-    const { resolveUserPermissions } = await import("./permissions");
-    const permissions = await resolveUserPermissions(userId);
-    const maxBytes = permissions.maxStorageMb * 1024 * 1024;
-
-    if (permissions.maxStorageMb === 0) {
-      throw new Response(
-        "NO_STORAGE_PLAN: No storage plan is currently active for your studio. Please add or upgrade a storage plan to upload media.",
-        { status: 402 },
-      );
-    }
-
-    const { data: usageRow } = await supabase
-      .from("storage_usage_by_org")
-      .select("bytes_total")
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-
-    const currentBytes = Number((usageRow as any)?.bytes_total ?? 0);
-    const requestedBytes = data.size ?? 0;
-
-    if (currentBytes + requestedBytes > maxBytes) {
-      const usedMb = (currentBytes / (1024 * 1024)).toFixed(1);
-      const limitMb = permissions.maxStorageMb;
-      const neededMb = Math.ceil((currentBytes + requestedBytes - maxBytes) / (1024 * 1024));
-      throw new Response(
-        `QUOTA_EXCEEDED: Storage quota exceeded! Studio is using ${usedMb} MB of ${limitMb} MB limit. You need at least ${neededMb} MB more storage. Please upgrade your storage plan.`,
-        { status: 402 },
-      );
-    }
+    // 2.5. Enforce organizational storage quota (shared with the camera ingest path).
+    const { assertUploadQuota } = await import("./storage/upload-core.server");
+    await assertUploadQuota(supabase, userId, organizationId, data.size ?? 0);
 
     // 3. Build tenant-scoped object key.
     const { buildObjectKey } = await import("../storage/provider");
@@ -377,7 +350,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
 
     const { data: asset, error: fetchErr } = await supabase
       .from("storage_assets")
-      .select("id, path, organization_id, module")
+      .select("id, path, organization_id, module, album_id")
       .eq("id", data.assetId)
       .maybeSingle();
     if (fetchErr || !asset) throw new Response("Not found", { status: 404 });
@@ -393,26 +366,10 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       );
     }
 
-    // Validate server-side MIME type and extension to reject executable files (Task H-4)
-    const detectedMime = (head.contentType ?? "").toLowerCase();
-    const FORBIDDEN_MIMES = [
-      "application/x-executable",
-      "application/x-msdownload",
-      "application/x-sh",
-      "application/x-php",
-      "text/x-php",
-    ];
-    if (
-      FORBIDDEN_MIMES.includes(detectedMime) ||
-      asset.path.endsWith(".exe") ||
-      asset.path.endsWith(".php") ||
-      asset.path.endsWith(".sh") ||
-      asset.path.endsWith(".bat")
-    ) {
-      throw new Response("Invalid file type: Executable files are strictly forbidden.", {
-        status: 400,
-      });
-    }
+    // Reject executables by backend-reported MIME and extension (Task H-4).
+    const { assertNotExecutable, queueUploadPipelines } =
+      await import("./storage/upload-core.server");
+    assertNotExecutable(head.contentType, asset.path);
 
     const { data: updated, error: upErr } = await supabase
       .from("storage_assets")
@@ -431,10 +388,9 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       .single();
     if (upErr) throw new Response(upErr.message, { status: 500 });
 
-    // Kick derivative pipeline for images.
-    if ((head.contentType ?? "").startsWith("image/")) {
-      await supabase.rpc("enqueue_derivative_jobs", { _asset: asset.id });
-    }
+    // Derivatives for every image; face indexing for album images on Growth/Enterprise, so a
+    // guest scanning the event QR finds a shot within seconds of it being taken.
+    await queueUploadPipelines(supabase, asset, head.contentType);
 
     const { logStorageAudit } = await import("./storage-audit.server");
     await logStorageAudit(supabase, {
@@ -891,5 +847,32 @@ export const processDerivativesNow = createServerFn({ method: "POST" })
 
     const { drainDerivativeQueue } = await import("./storage/derivatives.server");
     const result = await drainDerivativeQueue(data.limit);
+    return { ...result, rateLimited: false };
+  });
+
+/**
+ * Drain a slice of the face-index queue right after an upload, the same way
+ * processDerivativesNow drains derivatives. The daily cron (/api/public/process-face-index) is
+ * the steady-state worker, but on Vercel's Hobby plan cron fires once a day — so without this a
+ * studio would upload an event and guests would find no faces until tomorrow. Calling it
+ * fire-and-forget after a batch makes photos searchable within seconds on any plan, and the
+ * cron mops up anything that failed or was uploaded by another path.
+ *
+ * Rate limited on the shared `upload` bucket so it cannot be used as a compute tap.
+ */
+export const processFaceIndexNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ limit: z.number().int().min(1).max(8).default(4) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+
+    const { enforce } = await import("./rate-limit.server");
+    const hit = await enforce("upload", `faceindex:${userId}`);
+    if (!hit.allowed) {
+      return { claimed: 0, indexed: 0, faces: 0, failed: 0, skipped: 0, rateLimited: true };
+    }
+
+    const { drainFaceIndexQueue } = await import("./storage/face-index.server");
+    const result = await drainFaceIndexQueue(data.limit);
     return { ...result, rateLimited: false };
   });

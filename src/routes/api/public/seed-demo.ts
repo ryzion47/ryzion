@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isDevSeedingEnabled } from "@/lib/env";
+import { getBusinessPipeline } from "@/lib/business-engine";
 
 type Role = "superadmin" | "admin" | "staff" | "photographer" | "client" | "vendor";
 
@@ -171,15 +172,15 @@ async function handle() {
     pipeline = created;
   }
 
-  // Seed default stages
-  const DEFAULT_STAGES = [
-    { name: "New Enquiry", color: "#4A5BE0", position: 0, is_won: false, is_lost: false },
-    { name: "Qualified", color: "#8B5CF6", position: 1, is_won: false, is_lost: false },
-    { name: "Proposal Sent", color: "#EC4899", position: 2, is_won: false, is_lost: false },
-    { name: "Negotiation", color: "#F59E0B", position: 3, is_won: false, is_lost: false },
-    { name: "Booked", color: "#10B981", position: 4, is_won: true, is_lost: false },
-    { name: "Lost", color: "#EF4444", position: 5, is_won: false, is_lost: true },
-  ];
+  // Seed the stages for this demo's vertical (photography) from the shared source of truth, so the
+  // demo board matches exactly what a real photographer is onboarded with — see getBusinessPipeline.
+  const DEFAULT_STAGES = getBusinessPipeline("photography").map((s, i) => ({
+    name: s.name,
+    color: s.color,
+    position: i,
+    is_won: s.is_won ?? false,
+    is_lost: s.is_lost ?? false,
+  }));
 
   const { error: stageDelErr } = await supabaseAdmin
     .from("crm_stages")

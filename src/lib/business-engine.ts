@@ -48,12 +48,12 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#4A5BE0" },
-      { name: "Consultation", color: "#8B5CF6" },
-      { name: "Quotation Sent", color: "#EC4899" },
-      { name: "Deposit Paid", color: "#F59E0B" },
-      { name: "Shoot & Deliverables", color: "#10B981", is_won: true },
-      { name: "Completed", color: "#6B7280", is_won: true },
+      { name: "New Enquiry", color: "#4A5BE0" },
+      { name: "Shoot Discussed", color: "#8B5CF6" },
+      { name: "Quote Sent", color: "#EC4899" },
+      { name: "Advance Pending", color: "#F59E0B" },
+      { name: "Booked", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: [
       "crm",
@@ -79,12 +79,12 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Planning Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#4A5BE0" },
-      { name: "Discovery Meeting", color: "#8B5CF6" },
+      { name: "Discovery Call", color: "#4A5BE0" },
+      { name: "Site Visit", color: "#8B5CF6" },
       { name: "Proposal Sent", color: "#EC4899" },
-      { name: "Vendor Allocation", color: "#F59E0B" },
-      { name: "Execution", color: "#10B981", is_won: true },
-      { name: "Completed", color: "#6B7280", is_won: true },
+      { name: "Contract Review", color: "#F59E0B" },
+      { name: "Booked", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: [
       "crm",
@@ -112,11 +112,11 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
     },
     defaultPipeline: [
       { name: "Inquiry", color: "#4A5BE0" },
-      { name: "Requirements Brief", color: "#8B5CF6" },
-      { name: "Master Proposal", color: "#EC4899" },
+      { name: "Briefing", color: "#8B5CF6" },
+      { name: "Proposal Sent", color: "#EC4899" },
       { name: "Contract Signed", color: "#F59E0B" },
-      { name: "Event Execution", color: "#10B981", is_won: true },
-      { name: "Settled & Closed", color: "#6B7280", is_won: true },
+      { name: "Execution", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: [
       "crm",
@@ -145,11 +145,11 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
     },
     defaultPipeline: [
       { name: "Inquiry", color: "#4A5BE0" },
-      { name: "Concept Meeting", color: "#8B5CF6" },
+      { name: "Concept Call", color: "#8B5CF6" },
       { name: "Quote Sent", color: "#EC4899" },
-      { name: "Advance Cleared", color: "#F59E0B" },
-      { name: "Post-Production", color: "#10B981", is_won: true },
-      { name: "Master Delivered", color: "#6B7280", is_won: true },
+      { name: "Advance Pending", color: "#F59E0B" },
+      { name: "Master Delivered", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: ["crm", "events", "clients", "deliverables", "finance", "storage"],
   },
@@ -167,12 +167,12 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#4A5BE0" },
-      { name: "Moodboard Sent", color: "#8B5CF6" },
-      { name: "Quote & 3D Render", color: "#EC4899" },
-      { name: "Material Sampling", color: "#F59E0B" },
-      { name: "On-Site Installation", color: "#10B981", is_won: true },
-      { name: "Teardown & Closed", color: "#6B7280", is_won: true },
+      { name: "Brief Received", color: "#4A5BE0" },
+      { name: "Mood Board Sent", color: "#8B5CF6" },
+      { name: "Quote Sent", color: "#EC4899" },
+      { name: "Sampling", color: "#F59E0B" },
+      { name: "Confirmed", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: ["crm", "events", "clients", "deliverables", "finance", "projects"],
   },
@@ -190,12 +190,12 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       workspace: "Studio Workspace",
     },
     defaultPipeline: [
-      { name: "Inquiry", color: "#4A5BE0" },
+      { name: "New Enquiry", color: "#4A5BE0" },
       { name: "Trial Booked", color: "#8B5CF6" },
       { name: "Quote Sent", color: "#EC4899" },
-      { name: "Booking Confirmed", color: "#F59E0B" },
-      { name: "Session Completed", color: "#10B981", is_won: true },
-      { name: "Closed", color: "#6B7280", is_won: true },
+      { name: "Advance Pending", color: "#F59E0B" },
+      { name: "Confirmed", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: ["crm", "events", "clients", "deliverables", "finance", "calendar"],
   },
@@ -216,9 +216,9 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       { name: "Inquiry", color: "#4A5BE0" },
       { name: "Inventory Checked", color: "#8B5CF6" },
       { name: "Estimate Sent", color: "#EC4899" },
-      { name: "Security Deposit Paid", color: "#F59E0B" },
-      { name: "Dispatched & Returned", color: "#10B981", is_won: true },
-      { name: "Settled", color: "#6B7280", is_won: true },
+      { name: "Deposit Paid", color: "#F59E0B" },
+      { name: "Dispatched", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: ["crm", "events", "clients", "deliverables", "finance", "tasks"],
   },
@@ -238,10 +238,10 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
     defaultPipeline: [
       { name: "Inquiry", color: "#4A5BE0" },
       { name: "Site Tour Booked", color: "#8B5CF6" },
-      { name: "Date Hold Applied", color: "#EC4899" },
-      { name: "Contract Signed", color: "#F59E0B" },
-      { name: "Host Event", color: "#10B981", is_won: true },
-      { name: "Closed", color: "#6B7280", is_won: true },
+      { name: "Hold Applied", color: "#EC4899" },
+      { name: "Contract Sent", color: "#F59E0B" },
+      { name: "Booked", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: ["crm", "events", "clients", "deliverables", "finance", "calendar"],
   },
@@ -261,10 +261,10 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
     defaultPipeline: [
       { name: "RFP Received", color: "#4A5BE0" },
       { name: "Pitch Submitted", color: "#8B5CF6" },
-      { name: "SLA / PO Approved", color: "#EC4899" },
-      { name: "Pre-Event Planning", color: "#F59E0B" },
-      { name: "Event Execution", color: "#10B981", is_won: true },
-      { name: "Audit & Closed", color: "#6B7280", is_won: true },
+      { name: "PO Approved", color: "#EC4899" },
+      { name: "Pre-Event", color: "#F59E0B" },
+      { name: "Execution", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: [
       "crm",
@@ -296,8 +296,9 @@ export const BUSINESS_TYPES: Record<BusinessTypeCode, BusinessTypeMeta> = {
       { name: "Inquiry", color: "#4A5BE0" },
       { name: "Qualified", color: "#8B5CF6" },
       { name: "Proposal Sent", color: "#EC4899" },
-      { name: "Confirmed", color: "#10B981", is_won: true },
-      { name: "Completed", color: "#6B7280", is_won: true },
+      { name: "Confirmed", color: "#F59E0B" },
+      { name: "Completed", color: "#10B981", is_won: true },
+      { name: "Lost", color: "#EF4444", is_lost: true },
     ],
     defaultModules: ["crm", "events", "clients", "deliverables", "finance"],
   },
@@ -310,4 +311,16 @@ export function getBusinessLabels(typeCode?: string | null) {
   const code = (typeCode?.toLowerCase() ?? "custom") as BusinessTypeCode;
   const meta = BUSINESS_TYPES[code] ?? BUSINESS_TYPES.custom;
   return meta.labels;
+}
+
+/**
+ * The default CRM pipeline stages for a business type code — the single source of truth every
+ * seeding path shares (onboarding, the runtime fallback in crm.functions.ts, and the demo seed)
+ * so a studio's board can never disagree with what its vertical advertises. Falls back to the
+ * generic `custom` pipeline for an unknown or missing code.
+ */
+export function getBusinessPipeline(typeCode?: string | null) {
+  const code = (typeCode?.toLowerCase() ?? "custom") as BusinessTypeCode;
+  const meta = BUSINESS_TYPES[code] ?? BUSINESS_TYPES.custom;
+  return meta.defaultPipeline;
 }

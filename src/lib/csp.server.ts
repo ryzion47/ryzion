@@ -11,22 +11,32 @@
  * AsyncLocalStorage (not a module global) because a Worker isolate can interleave concurrent
  * requests — a shared global would leak one request's nonce into another's header.
  *
- * This module imports `node:async_hooks` and must never reach the browser bundle. `getRouter()`
- * only calls into it behind an `import.meta.env.SSR` guard so the reference is dead-code-eliminated
- * from the client build.
+ * This module imports `node:async_hooks` and must never run its node code in the browser. In a
+ * production build the `import.meta.env.SSR` guard in getRouter() lets Rollup dead-code-eliminate
+ * it from the client bundle. Dev has no tree-shaking, so getRouter()'s static import DOES load this
+ * module on the client — where `node:async_hooks` is Vite's browser stub that throws on property
+ * access. So we access `AsyncLocalStorage` lazily, inside the server-only functions below, and
+ * merely loading the module on the client stays inert. (Previously a top-level
+ * `new AsyncLocalStorage()` threw at load and took hydration down — a blank page in dev.)
  */
-import { AsyncLocalStorage } from "node:async_hooks";
+import * as asyncHooks from "node:async_hooks";
 
-const nonceStore = new AsyncLocalStorage<string>();
+// Constructed lazily and only ever reached on the server: runWithNonce / getRequestNonce are the
+// only callers, and getRouter calls getRequestNonce exclusively under `import.meta.env.SSR`.
+let nonceStore: import("node:async_hooks").AsyncLocalStorage<string> | undefined;
+function store(): import("node:async_hooks").AsyncLocalStorage<string> {
+  if (!nonceStore) nonceStore = new asyncHooks.AsyncLocalStorage<string>();
+  return nonceStore;
+}
 
 /** Run `fn` (the SSR render) with `nonce` visible to getRouter via {@link getRequestNonce}. */
 export function runWithNonce<T>(nonce: string, fn: () => T): T {
-  return nonceStore.run(nonce, fn);
+  return store().run(nonce, fn);
 }
 
 /** The nonce for the in-flight request, or undefined outside a request scope. */
 export function getRequestNonce(): string | undefined {
-  return nonceStore.getStore();
+  return store().getStore();
 }
 
 /** A fresh base64 nonce. 16 random bytes is the CSP-recommended minimum entropy. */

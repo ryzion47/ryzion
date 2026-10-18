@@ -15,6 +15,7 @@ import {
   Share2,
   Copy,
   Check,
+  Camera,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -29,10 +30,12 @@ import {
   signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
+import { processFaceIndexNow } from "@/lib/storage.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
+import { CameraConnectModal } from "./camera-connect-modal";
+import { useUpload, GALLERY_UPLOADED_EVENT } from "./upload-context";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -69,10 +72,13 @@ export function GalleryPage() {
   const _register = useServerFn(registerUploadedAsset);
   const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
-  const _requestUploadUrl = useServerFn(requestUploadUrl);
-  const _finalizeUpload = useServerFn(finalizeUpload);
-  const _processDerivatives = useServerFn(processDerivativesNow);
   const _triggerFaceIndex = useServerFn(triggerAlbumFaceIndex);
+  const _processFaceIndex = useServerFn(processFaceIndexNow);
+
+  // One upload path for the whole app: the Gallery module and a project's Photos tab both hand
+  // files to the app-wide UploadProvider, so the progress UI (the floating popup) and behaviour
+  // are identical everywhere, and an upload keeps running if the user navigates away mid-upload.
+  const { startUpload, uploading } = useUpload();
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -81,9 +87,10 @@ export function GalleryPage() {
   const [activeAlbum, setActiveAlbum] = useState<Album | null>(null);
   const [modal, setModal] = useState(false);
   const [shareModal, setShareModal] = useState(false);
+  const [cameraModal, setCameraModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [uploading, setUploading] = useState(0);
   const [indexingAI, setIndexingAI] = useState(false);
+  const [faceProgress, setFaceProgress] = useState<{ done: number; total: number } | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -151,6 +158,31 @@ export function GalleryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep the on-screen album id in a ref so the upload-complete listener (registered once) always
+  // refreshes the view actually showing, not the one captured when the listener was registered.
+  const activeAlbumIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    activeAlbumIdRef.current = activeAlbum?.id ?? null;
+  }, [activeAlbum]);
+
+  // The app-wide UploadProvider fires this as files land (every few files) and after each
+  // thumbnail-drain pass, so new photos and their thumbnails stream into the grid while uploading,
+  // instead of appearing only once the whole batch finishes.
+  useEffect(() => {
+    const onUploaded = (e: Event) => {
+      const albumId = (e as CustomEvent<{ albumId?: string }>).detail?.albumId ?? null;
+      // Album counts/sizes can change for any album, so always refresh the album list.
+      void refreshAlbums();
+      // Only refresh the photo grid when the upload targeted the album (or general gallery) on screen.
+      if (albumId === activeAlbumIdRef.current) {
+        void refreshAssets(activeAlbumIdRef.current);
+      }
+    };
+    window.addEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    return () => window.removeEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openAlbum = async (a: Album) => {
     setActiveAlbum(a);
     setLoading(true);
@@ -178,96 +210,14 @@ export function GalleryPage() {
     return { bytes, count, starred };
   }, [albums]);
 
-  const handleUpload = async (files: FileList | null) => {
+  const handleUpload = (files: FileList | null) => {
     if (!files || !files.length) return;
-    setUploading(files.length);
-    try {
-      for (const file of Array.from(files)) {
-        try {
-          // 1. Get presigned upload URL from storage provider (Backblaze B2 / active provider)
-          const uploadRes = await _requestUploadUrl({
-            data: {
-              module: "gallery",
-              entity: activeAlbum?.id ? "album" : undefined,
-              entityId: activeAlbum?.id ?? undefined,
-              filename: file.name,
-              contentType: file.type || "image/jpeg",
-              size: file.size,
-            },
-          });
-
-          // A rejected intent (402 for quota or a missing storage plan) resolves without an
-          // assetId rather than rejecting, so check before using it — otherwise the failure
-          // surfaces as a zod complaint about `assetId` several steps later.
-          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
-            throw new Error(
-              (uploadRes as { message?: string })?.message ??
-                "NO_STORAGE_PLAN: the storage plan rejected this upload.",
-            );
-          }
-
-          // 2. Direct upload to B2 / storage provider
-          const putRes = await fetch(uploadRes.uploadUrl, {
-            method: "PUT",
-            headers: {
-              "content-type": file.type || "image/jpeg",
-            },
-            body: file,
-          });
-
-          if (!putRes.ok) {
-            console.error("Direct upload failed:", putRes.statusText);
-            continue;
-          }
-
-          // 3. Confirm upload & record metadata
-          await _finalizeUpload({
-            data: {
-              assetId: uploadRes.assetId,
-            },
-          });
-        } catch (err: any) {
-          console.error("Upload error for file:", file.name, err);
-          const msg = err?.message || String(err);
-          if (msg.includes("NO_STORAGE_PLAN") || msg.includes("0 GB")) {
-            toast.error(
-              "No active storage plan (0 GB). Add a storage plan under Studio → Storage to upload media.",
-            );
-            break;
-          } else if (msg.includes("QUOTA_EXCEEDED") || msg.includes("quota exceeded")) {
-            toast.error(`Storage quota exceeded. ${msg} Visit Studio → Storage to upgrade.`);
-            break;
-          } else {
-            toast.error(`Upload failed for ${file.name}: ${msg}`);
-          }
-        }
-      }
-      await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
-
-      // finalizeUpload only *queues* the derivative jobs; until a worker renders them the
-      // grid falls back to full-size originals (thumb_status !== "ready"), and the scheduled
-      // drain can be as sparse as daily on a Hobby plan. So we drain the queue right here in
-      // a bounded loop, refreshing after each pass, until it reports nothing left to claim —
-      // thumbnails (~20 KB) then stream into the grid within seconds of the upload finishing.
-      // Fire-and-forget so the uploader is never blocked; the cron remains the safety net for
-      // whatever a very large burst leaves behind (the loop is capped so it can't run forever).
-      void (async () => {
-        for (let pass = 0; pass < 24; pass++) {
-          let res: Awaited<ReturnType<typeof _processDerivatives>> | undefined;
-          try {
-            res = await _processDerivatives({ data: { limit: 12 } });
-          } catch {
-            break; // transient failure — the scheduled drain will catch these up
-          }
-          await refreshAssets(activeAlbum?.id ?? null);
-          // Stop once the queue is empty or the limiter asks us to back off.
-          if (res?.rateLimited || !res?.claimed) break;
-        }
-      })();
-    } finally {
-      setUploading(0);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+    // Hand off to the app-wide upload context: it runs the upload loop, shows the shared progress
+    // popup, drains thumbnails/face-index, and fires GALLERY_UPLOADED_EVENT so the grid below
+    // refreshes progressively. We don't await it — the page stays responsive and the upload keeps
+    // going even if the user navigates away. No album → general-gallery upload (albums list).
+    void startUpload(Array.from(files), { albumId: activeAlbum?.id });
+    if (fileRef.current) fileRef.current.value = "";
   };
 
   const onToggleStar = async (a: Asset) => {
@@ -306,10 +256,68 @@ export function GalleryPage() {
       return;
     }
     setIndexingAI(true);
+    setFaceProgress(null);
     try {
+      // Queues every not-yet-indexed photo and indexes a first batch of 8.
       const res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id } });
-      toast.success(`✨ ${res.message}`);
-      await refreshAlbums();
+      if (res.photosCount === 0) {
+        toast.success(`✨ ${res.message}`);
+        return;
+      }
+      if (!res.serviceConfigured) {
+        toast.error(
+          "Photos are queued, but the face-scan service isn't set up on this server yet. They'll be indexed once it is.",
+        );
+        return;
+      }
+
+      // Keep indexing batches of 8 until the queue is empty, instead of leaving everything after
+      // the first batch to the daily cron. Capped so a stuck queue can't loop forever: a failing
+      // photo is retried at most 3 times, so 3 passes per batch plus slack is always enough.
+      const total = res.photosCount;
+      let done = res.indexedNow;
+      setFaceProgress({ done: Math.min(done, total), total });
+      const maxPasses = Math.ceil(total / 8) * 3 + 5;
+      let passes = 0;
+      let finished = false;
+      let stopped = false;
+      // Three batches in flight at once. Safe because each claim takes different photos (the
+      // queue claims with FOR UPDATE SKIP LOCKED), and Modal scales out to serve them in parallel.
+      const FACE_INDEX_CONCURRENCY = 3;
+      const drainWorker = async () => {
+        while (!finished && !stopped && passes < maxPasses) {
+          passes++;
+          let r: Awaited<ReturnType<typeof _processFaceIndex>>;
+          try {
+            r = await _processFaceIndex({ data: { limit: 8 } });
+          } catch {
+            stopped = true; // transient failure — the cron picks up the rest
+            return;
+          }
+          if (r.rateLimited) {
+            stopped = true;
+            return;
+          }
+          if (!r.claimed) {
+            finished = true; // nothing left to claim; other workers finish their batch and exit
+            return;
+          }
+          // The queue is shared, so a batch can include other albums' photos; cap the display.
+          done += r.indexed;
+          setFaceProgress({ done: Math.min(done, total), total });
+        }
+      };
+      await Promise.all(Array.from({ length: FACE_INDEX_CONCURRENCY }, drainWorker));
+
+      if (finished) {
+        toast.success(
+          `✨ Face indexing finished for ${total} photo(s). Guests can now find themselves with a selfie.`,
+        );
+      } else {
+        toast.success(
+          `✨ Indexed ${Math.min(done, total)} of ${total} photos so far. The rest will finish in the background.`,
+        );
+      }
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes("Growth Plan") || msg.includes("exclusively available")) {
@@ -321,6 +329,8 @@ export function GalleryPage() {
       }
     } finally {
       setIndexingAI(false);
+      setFaceProgress(null);
+      await refreshAlbums().catch(() => {});
     }
   };
 
@@ -345,7 +355,9 @@ export function GalleryPage() {
           </h1>
           <p className="mt-2 text-sm text-white/50">
             {activeAlbum
-              ? `${assets.length} photos in this album`
+              ? // The album total, not assets.length: the grid loads 40 at a time, so that was the
+                // page size ("40 photos") for any bigger album.
+                `${albums.find((a) => a.id === activeAlbum.id)?.count ?? activeAlbum.count} photos in this album`
               : `${totals.count.toLocaleString()} photos · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
           </p>
         </div>
@@ -360,6 +372,18 @@ export function GalleryPage() {
                 <Share2 className="h-3.5 w-3.5 text-white/70" />
                 Share Guest Link
               </button>
+              {/* Owners and admins only: useIsStaff() means the restricted 'staff' role, which
+                  createIngestToken rejects, same as album delete below. */}
+              {!isStaff && (
+                <button
+                  onClick={() => setCameraModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-500/50 transition-colors shadow-sm"
+                  title="Let a camera upload photos straight into this album while you shoot"
+                >
+                  <Camera className="h-3.5 w-3.5 text-emerald-400" />
+                  Connect a camera
+                </button>
+              )}
               <button
                 onClick={onAIFaceScan}
                 disabled={indexingAI || assets.length === 0}
@@ -369,7 +393,9 @@ export function GalleryPage() {
                 {indexingAI ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
-                    Scanning Faces…
+                    {faceProgress
+                      ? `Indexing ${faceProgress.done}/${faceProgress.total}…`
+                      : "Scanning Faces…"}
                   </>
                 ) : (
                   <>
@@ -569,6 +595,10 @@ export function GalleryPage() {
             setModal(false);
           }}
         />
+      )}
+
+      {cameraModal && activeAlbum && (
+        <CameraConnectModal album={activeAlbum} onClose={() => setCameraModal(false)} />
       )}
 
       {shareModal && activeAlbum && (

@@ -1,5 +1,4 @@
-import { motion, useScroll, useTransform } from "motion/react";
-import { useRef } from "react";
+import { motion } from "motion/react";
 import {
   Camera,
   ClipboardList,
@@ -24,15 +23,13 @@ import {
   Zap,
   Sparkle,
   Calendar,
-  MessageSquare,
   FileText,
   ShieldCheck,
   Check,
   Star,
-  Plus,
   Mail,
-  Heart,
 } from "lucide-react";
+import { AppShot } from "./app-shot";
 
 /* ---------- Trusted ---------- */
 export function Trusted() {
@@ -129,7 +126,6 @@ export function Problem() {
                 </motion.span>
               ))}
             </div>
-            <div className="absolute -bottom-16 -right-16 h-56 w-56 rounded-full bg-red-500/5 blur-3xl" />
           </motion.div>
 
           <motion.div
@@ -171,7 +167,6 @@ export function Problem() {
                 truth.
               </div>
             </div>
-            <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-[#4A5BE0]/25 blur-3xl" />
           </motion.div>
         </div>
       </div>
@@ -218,14 +213,13 @@ export function PlatformOverview() {
             whileInView={{ scale: 1, opacity: 1 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-40 w-40 rounded-full bg-black text-white grid place-items-center shadow-[0_30px_60px_-15px_rgba(74,91,224,0.6)]"
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-40 w-40 rounded-full bg-black text-white grid place-items-center shadow-[0_20px_50px_-20px_rgba(0,0,0,0.4)]"
           >
             <div className="text-center">
               <div className="text-[10px] uppercase tracking-[0.2em] text-white/50">Core</div>
               <div className="mt-1 text-xl font-semibold">Ryzion OS</div>
               <div className="mt-1 text-[10px] text-white/50">AI Engine</div>
             </div>
-            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#4A5BE0]/40 via-transparent to-[#7F45DA]/40 blur-xl -z-10" />
           </motion.div>
 
           {modules.map(([name, Icon], i) => {
@@ -335,7 +329,6 @@ export function Industries() {
               <div className="mt-5 flex items-center gap-1 text-[12px] text-black/40 group-hover:text-[#4A5BE0] transition-colors">
                 Explore <ArrowRight className="h-3.5 w-3.5" />
               </div>
-              <div className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-[#4A5BE0]/0 group-hover:bg-[#4A5BE0]/15 blur-3xl transition-all duration-500" />
             </motion.div>
           ))}
         </div>
@@ -454,15 +447,20 @@ const featureSections = [
 
 export function Features() {
   return (
-    <section id="modules" className="relative">
-      {featureSections.map((f, i) => (
-        <FeatureStack key={f.id} data={f} index={i} total={featureSections.length} />
-      ))}
+    <section id="modules" className="relative bg-white py-20 sm:py-28">
+      <div className="mx-auto max-w-7xl px-6 space-y-16 sm:space-y-24">
+        {featureSections.map((f, i) => (
+          <FeatureRow key={f.id} data={f} index={i} total={featureSections.length} />
+        ))}
+      </div>
     </section>
   );
 }
 
-function FeatureStack({
+// Normal page flow — one calm row per module, columns alternating left/right for rhythm,
+// with a gentle fade-up as each scrolls into view. Replaces the seven h-[110vh] sticky,
+// scale/opacity scroll-jacked panels, which read as an AI-landing template.
+function FeatureRow({
   data,
   index,
   total,
@@ -471,151 +469,84 @@ function FeatureStack({
   index: number;
   total: number;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start start", "end start"],
-  });
-  const scale = useTransform(scrollYProgress, [0, 1], [1, 0.92]);
-  const opacity = useTransform(scrollYProgress, [0, 0.7, 1], [1, 1, 0.6]);
   const Icon = data.Icon;
+  const reversed = index % 2 === 1;
 
   return (
-    <div ref={ref} id={data.id} className="relative h-[110vh]" style={{ zIndex: index + 1 }}>
-      <div className="sticky top-0 h-screen flex items-center">
-        <motion.div style={{ scale, opacity }} className="mx-auto max-w-7xl w-full px-6">
-          <div className="relative overflow-hidden rounded-[32px] border border-black/10 bg-white shadow-[0_40px_80px_-30px_rgba(0,0,0,0.15)]">
-            <div
-              className={`absolute inset-0 bg-gradient-to-br ${data.tint} pointer-events-none`}
-            />
-            <div className="absolute top-0 right-0 h-64 w-64 bg-gradient-to-br from-[#4A5BE0]/20 to-transparent blur-3xl" />
-
-            <div className="relative grid lg:grid-cols-2 gap-10 p-8 sm:p-12 lg:p-16 min-h-[560px]">
-              <div className="flex flex-col justify-center">
-                <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-black/50">
-                  <span className="font-mono">{String(index + 1).padStart(2, "0")}</span>
-                  <span className="h-px w-8 bg-black/20" />
-                  <span>{data.tag}</span>
-                  <span className="text-black/30">
-                    · {index + 1} / {total}
-                  </span>
-                </div>
-                <h3 className="mt-4 text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.035em] leading-[1.02]">
-                  {data.title}
-                </h3>
-                <p className="mt-5 text-[16px] sm:text-[17px] leading-relaxed text-black/60 max-w-lg">
-                  {data.desc}
-                </p>
-                <div className="mt-7 flex flex-wrap gap-1.5">
-                  {data.bullets.map((b) => (
-                    <span
-                      key={b}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white/70 backdrop-blur px-3 py-1 text-[12px] text-black/70"
-                    >
-                      <Check className="h-3 w-3" /> {b}
-                    </span>
-                  ))}
-                </div>
-                <div className="mt-8">
-                  <a
-                    href="/pricing"
-                    className="inline-flex items-center gap-1.5 text-[14px] font-medium text-black hover:text-[#4A5BE0] transition-colors"
-                  >
-                    Explore {data.tag} <ArrowRight className="h-4 w-4" />
-                  </a>
-                </div>
-              </div>
-
-              <div className="relative min-h-[360px]">
-                <FeatureVisual id={data.id} Icon={Icon} />
-              </div>
-            </div>
+    <motion.div
+      id={data.id}
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-80px" }}
+      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+      className="scroll-mt-24 overflow-hidden rounded-[28px] border border-black/10 bg-white shadow-[0_24px_60px_-35px_rgba(0,0,0,0.2)]"
+    >
+      <div className="grid items-center gap-10 p-8 sm:p-12 lg:grid-cols-2 lg:p-14">
+        <div className={`flex flex-col justify-center ${reversed ? "lg:order-2" : ""}`}>
+          <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-black/50">
+            <span className="font-mono">{String(index + 1).padStart(2, "0")}</span>
+            <span className="h-px w-8 bg-black/20" />
+            <span>{data.tag}</span>
+            <span className="text-black/30">
+              · {index + 1} / {total}
+            </span>
           </div>
-        </motion.div>
+          <h3 className="mt-4 text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-[-0.035em] leading-[1.04]">
+            {data.title}
+          </h3>
+          <p className="mt-5 text-[16px] sm:text-[17px] leading-relaxed text-black/60 max-w-lg">
+            {data.desc}
+          </p>
+          <div className="mt-7 flex flex-wrap gap-1.5">
+            {data.bullets.map((b) => (
+              <span
+                key={b}
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white/70 px-3 py-1 text-[12px] text-black/70"
+              >
+                <Check className="h-3 w-3" /> {b}
+              </span>
+            ))}
+          </div>
+          <div className="mt-8">
+            <a
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 text-[14px] font-medium text-black hover:text-[#4A5BE0] transition-colors"
+            >
+              Explore {data.tag} <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
+        </div>
+
+        <div className={`relative min-h-[320px] ${reversed ? "lg:order-1" : ""}`}>
+          <FeatureVisual id={data.id} Icon={Icon} />
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
-  if (id === "invitation") {
-    return (
-      <div className="absolute inset-0 grid place-items-center p-4">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-[300px] rounded-[24px] border border-[#E68A9E]/30 bg-gradient-to-b from-white to-[#FFF5F6] p-6 text-center shadow-[0_30px_60px_-25px_rgba(230,138,158,0.5)]"
-        >
-          <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-[#E68A9E] to-[#D4AF37] text-white">
-            <Heart className="h-5 w-5 fill-white/30" />
-          </div>
-          <div className="text-[10px] uppercase tracking-[0.3em] text-black/40">
-            Together with their families
-          </div>
-          <div className="mt-2 font-serif text-3xl tracking-tight text-black/80">
-            Aarav &amp; Sneha
-          </div>
-          <div className="mt-1 text-[12px] text-black/50">December 12, 2026 · Udaipur</div>
-          <div className="my-4 flex items-center justify-center gap-2 text-[#D4AF37]">
-            <span className="h-px w-8 bg-current/40" />
-            <Sparkle className="h-3 w-3 fill-current" />
-            <span className="h-px w-8 bg-current/40" />
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <span className="rounded-full bg-[#E68A9E] px-4 py-1.5 text-[11px] font-semibold text-white shadow">
-              RSVP
-            </span>
-            <span className="rounded-full border border-black/10 bg-white px-4 py-1.5 text-[11px] font-medium text-black/60">
-              View Details
-            </span>
-          </div>
-          <div className="mt-4 flex items-center justify-center gap-1.5 text-[10px] text-black/40">
-            <Users2 className="h-3 w-3" /> 214 guests · 168 confirmed
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-  if (id === "crm") {
-    return (
-      <div className="absolute inset-0 grid grid-cols-6 grid-rows-6 gap-2">
-        <div className="col-span-6 row-span-2 rounded-2xl border border-black/10 bg-white p-4">
-          <div className="text-[11px] text-black/50">Pipeline</div>
-          <div className="mt-3 flex items-end gap-2 h-16">
-            {[40, 65, 55, 80, 70, 90, 75, 95, 82, 100].map((h, i) => (
-              <motion.div
-                key={i}
-                initial={{ height: 0 }}
-                whileInView={{ height: `${h}%` }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.05, duration: 0.6 }}
-                className="flex-1 rounded-md bg-gradient-to-t from-black to-[#4A5BE0]"
-              />
-            ))}
-          </div>
-        </div>
-        {["New", "Booked", "Delivered", "Paid"].map((s, i) => (
-          <div
-            key={s}
-            className="col-span-3 row-span-2 rounded-2xl border border-black/10 bg-white p-4"
-          >
-            <div className="text-[10px] uppercase tracking-wider text-black/40">{s}</div>
-            <div className="mt-1 text-2xl font-semibold">{[24, 18, 41, 62][i]}</div>
-            <div className="mt-2 h-1.5 rounded-full bg-black/5 overflow-hidden">
-              <motion.div
-                initial={{ width: 0 }}
-                whileInView={{ width: `${[40, 55, 70, 90][i]}%` }}
-                viewport={{ once: true }}
-                transition={{ duration: 1 }}
-                className="h-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA]"
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
+  // Real product screenshots for the modules we captured; the others keep stylized visuals.
+  const shots: Record<string, { src: string; label: string; alt: string }> = {
+    crm: {
+      src: "/shots/crm.jpg",
+      label: "ryzionos.com/app/crm",
+      alt: "Ryzion OS CRM pipeline board — lead cards, stages and deal values",
+    },
+    invitation: {
+      src: "/shots/invitations.jpg",
+      label: "ryzionos.com/invitations",
+      alt: "Ryzion OS invitation template marketplace — premium wedding website designs",
+    },
+    portal: {
+      src: "/shots/portal.jpg",
+      label: "the couple's event portal",
+      alt: "A couple's Ryzion OS event portal with a live wedding countdown",
+    },
+  };
+  const shot = shots[id];
+  if (shot) {
+    return <AppShot src={shot.src} label={shot.label} alt={shot.alt} className="w-full" />;
   }
   if (id === "ai") {
     return (
@@ -678,35 +609,6 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
             } ${i === 5 || i === 10 ? "row-span-2 col-span-2" : ""}`}
           />
         ))}
-      </div>
-    );
-  }
-  if (id === "portal") {
-    return (
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="w-full max-w-sm rounded-[28px] bg-gradient-to-br from-black to-neutral-800 text-white p-6 shadow-2xl">
-          <div className="text-[11px] text-white/50">Your event · Priya &amp; Rohan</div>
-          <div className="mt-2 text-[56px] font-semibold leading-none tracking-tight">
-            72<span className="text-2xl text-white/50 ml-2">days</span>
-          </div>
-          <div className="mt-6 space-y-2">
-            {(
-              [
-                [Calendar, "Sangeet · Sat"],
-                [MessageSquare, "3 new messages"],
-                [FileText, "Final invoice ready"],
-              ] as const
-            ).map(([Ico, l], i) => (
-              <div
-                key={i}
-                className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 text-[13px]"
-              >
-                <Ico className="h-4 w-4 text-[#9BA5F4]" />
-                {l}
-              </div>
-            ))}
-          </div>
-        </div>
       </div>
     );
   }
@@ -789,27 +691,25 @@ function FeatureVisual({ id, Icon }: { id: string; Icon: React.ElementType }) {
 
 /* ---------- Integrations ---------- */
 export function Integrations() {
-  const items = [
-    "Google Calendar",
-    "WhatsApp",
-    "Google Drive",
-    "Cloudinary",
-    "Zoom",
-    "Stripe",
-    "Razorpay",
-    "Email",
-  ];
+  // Two honest tiers: what is wired today vs what is planned. Payments run on Razorpay
+  // and transactional email on ZeptoMail; the rest is roadmap, shown as "Coming soon"
+  // rather than as a live logo. Stripe (we use Razorpay) and Cloudinary (we use
+  // Backblaze) are dropped entirely.
+  const live = ["Razorpay", "Email"];
+  const soon = ["WhatsApp", "Google Calendar", "Zoom"];
   return (
     <section className="py-32 bg-white border-t border-black/5">
       <div className="mx-auto max-w-7xl px-6 text-center">
         <SectionEyebrow>Integrations</SectionEyebrow>
         <SectionHeadline center>
-          Plays nicely with
+          Works with the tools
           <br />
-          <span className="italic font-serif font-normal">everything you already use.</span>
+          <span className="italic font-serif font-normal">you already use.</span>
         </SectionHeadline>
-        <div className="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-4xl mx-auto">
-          {items.map((n, i) => (
+
+        <p className="mt-14 text-[11px] uppercase tracking-[0.22em] text-black/40">Available now</p>
+        <div className="mt-5 grid grid-cols-2 gap-3 max-w-md mx-auto">
+          {live.map((n, i) => (
             <motion.div
               key={n}
               initial={{ opacity: 0, y: 20 }}
@@ -824,18 +724,25 @@ export function Integrations() {
               <div className="mt-3 text-[13px] font-medium">{n}</div>
             </motion.div>
           ))}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ delay: 0.4 }}
-            className="rounded-2xl border border-dashed border-black/20 px-5 py-6 text-black/50"
-          >
-            <div className="mx-auto h-10 w-10 rounded-xl border border-black/10 grid place-items-center">
-              <Plus className="h-4 w-4" />
-            </div>
-            <div className="mt-3 text-[13px] font-medium">More soon</div>
-          </motion.div>
+        </div>
+
+        <p className="mt-10 text-[11px] uppercase tracking-[0.22em] text-black/35">Coming soon</p>
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto">
+          {soon.map((n, i) => (
+            <motion.div
+              key={n}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: i * 0.05 }}
+              className="rounded-2xl border border-dashed border-black/20 bg-white px-5 py-6 text-black/45"
+            >
+              <div className="mx-auto h-10 w-10 rounded-xl border border-black/10 grid place-items-center">
+                <Zap className="h-4 w-4 text-black/40" />
+              </div>
+              <div className="mt-3 text-[13px] font-medium">{n}</div>
+            </motion.div>
+          ))}
         </div>
       </div>
     </section>

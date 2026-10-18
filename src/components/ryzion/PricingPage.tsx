@@ -493,7 +493,7 @@ export function PricingPage() {
           actually off. */}
       {dbPricing && isOfferLive && (
         <div className="relative z-30 w-full overflow-hidden bg-gradient-to-r from-indigo-950 via-purple-900 to-indigo-950 border-b border-purple-500/20 py-2.5 px-4 text-center text-white shadow-lg shadow-purple-500/5 flex items-center justify-center flex-wrap gap-2 text-xs">
-          <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider animate-pulse">
+          <span className="inline-flex items-center gap-1 bg-purple-500/25 text-purple-200 border border-purple-400/25 px-2 py-0.5 rounded-full font-bold uppercase text-[9px] tracking-wider">
             <Sparkles className="h-3 w-3" /> {dbPricing?.offer?.badge_label || "Founder Launch"}
           </span>
           <span className="font-semibold">
@@ -528,28 +528,10 @@ export function PricingPage() {
           className={`absolute inset-0 transition-opacity duration-500 ${isDark ? "grid-lines-dark opacity-40" : "grid-lines opacity-20"}`}
         />
 
-        {/* Animated Glow Globes */}
+        {/* A single, static brand glow. The two perpetually animating "glow globes" that
+            drifted and pulsed forever were the AI-landing tell. */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <motion.div
-            animate={{
-              scale: [1, 1.15, 1],
-              opacity: [0.15, 0.25, 0.15],
-              x: ["-5%", "5%", "-5%"],
-              y: ["-5%", "5%", "-5%"],
-            }}
-            transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute -top-40 left-1/4 h-[550px] w-[800px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.3),transparent)] filter blur-3xl"
-          />
-          <motion.div
-            animate={{
-              scale: [1.1, 1, 1.1],
-              opacity: [0.12, 0.2, 0.12],
-              x: ["5%", "-5%", "5%"],
-              y: ["5%", "-5%", "5%"],
-            }}
-            transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute top-10 right-1/4 h-[450px] w-[700px] rounded-full bg-[radial-gradient(closest-side,rgba(127,69,218,0.25),transparent)] filter blur-3xl"
-          />
+          <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[500px] w-[900px] rounded-full bg-[radial-gradient(closest-side,rgba(74,91,224,0.18),transparent)] filter blur-3xl" />
         </div>
 
         <div className="relative mx-auto max-w-7xl px-6 text-center">
@@ -623,7 +605,7 @@ export function PricingPage() {
                   ? "/signup?plan=STUDIO&billing=monthly"
                   : "/signup?plan=CREATOR&billing=yearly"
               }
-              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] px-7 py-3.5 text-sm font-semibold text-white shadow-lg hover:shadow-[0_8px_30px_-6px_rgba(74,91,224,0.4)] transition-all"
+              className="group inline-flex items-center gap-2 rounded-full bg-[#4A5BE0] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#4254c9]"
             >
               {heroCms.primaryCta}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -750,7 +732,7 @@ export function PricingPage() {
                       <span className="text-lg font-bold tracking-tight">{plan.licenseType}</span>
                     </div>
                     {selectedPlanId === plan.id && (
-                      <span className="h-2 w-2 rounded-full bg-[#4A5BE0] animate-pulse" />
+                      <span className="h-2 w-2 rounded-full bg-[#4A5BE0]" />
                     )}
                   </div>
 
@@ -909,7 +891,7 @@ export function PricingPage() {
                       </span>
                     )}
                     {selectedPlanId === plan.id && !isComingSoon && (
-                      <span className="h-2 w-2 rounded-full bg-[#7F45DA] animate-pulse shrink-0" />
+                      <span className="h-2 w-2 rounded-full bg-[#7F45DA] shrink-0" />
                     )}
                   </div>
 
@@ -1354,7 +1336,7 @@ export function PricingPage() {
                           ? `/app/settings?tab=billing&plan=${selectedPlanId.toUpperCase()}&billing=${isYearly ? "yearly" : "monthly"}${extraStorageId ? "&storage=" + extraStorageId : ""}`
                           : buildCheckoutUrl()
                     }
-                    className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-gradient-to-r from-[#4A5BE0] to-[#7F45DA] py-3.5 text-xs font-bold text-white shadow-md hover:shadow-[0_4px_20px_-4px_rgba(74,91,224,0.4)] transition-all"
+                    className="w-full inline-flex justify-center items-center gap-2 rounded-full bg-[#4A5BE0] py-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#4254c9]"
                   >
                     <span>
                       {selectedPlanId === "enterprise"
@@ -1684,12 +1666,8 @@ export function PricingPage() {
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
                 <td className="p-5 text-center">-</td>
-                <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
-                </td>
-                <td className="p-5 text-center">
-                  <Check className="h-4.5 w-4.5 mx-auto text-[#4A5BE0]" />
-                </td>
+                <td className="p-5 text-center text-[11px] opacity-60">Coming soon</td>
+                <td className="p-5 text-center text-[11px] opacity-60">Coming soon</td>
               </tr>
               <tr>
                 <td className="p-5 font-medium">White Labeling</td>
@@ -1711,7 +1689,7 @@ export function PricingPage() {
                   Priority Email
                 </td>
                 <td className="p-5 text-center opacity-70">Priority Support</td>
-                <td className="p-5 text-center opacity-70">Dedicated 24/7 SLA</td>
+                <td className="p-5 text-center opacity-70">Dedicated 24/7 Support</td>
               </tr>
             </tbody>
           </table>
