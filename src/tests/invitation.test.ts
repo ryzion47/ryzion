@@ -38,17 +38,35 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
 
 // Mock Supabase Admin Client
 const mockSingle = vi.fn();
+/**
+ * Optional per-test override for `.or(...).limit(n)` lookups (slug ownership, public site
+ * resolution, RSVP). Resolve it once with `{ data: rows }` to control the next lookup; left alone,
+ * lookups fall back to the TAKEN_SLUGS fixture below.
+ */
+const mockRows = vi.fn();
+/** URLs another account already holds, so suggestion lists must skip them. */
+const TAKEN_SLUGS = ["test-slug-2026", "test-slug-2"];
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: vi.fn().mockImplementation(() => {
+      let orFilter = "";
       const queryBuilder: any = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         neq: vi.fn().mockReturnThis(),
-        // Without .or() the builder threw, so checkSlugAvailability fell into its
-        // legacy `slug` branch and read r.slug from fixtures keyed public_slug —
-        // takenSet came out empty and taken suggestions were offered back.
-        or: vi.fn().mockReturnThis(),
+        or: vi.fn().mockImplementation((filter: string) => {
+          orFilter = filter;
+          return queryBuilder;
+        }),
+        limit: vi.fn().mockImplementation(async () => {
+          const override = await mockRows(orFilter);
+          if (override) return override;
+          const taken = TAKEN_SLUGS.find((s) => new RegExp(`\\.eq\\.${s}(,|$)`).test(orFilter));
+          return {
+            data: taken ? [{ user_id: "other-user-id", public_slug: taken, slug: taken }] : [],
+            error: null,
+          };
+        }),
         in: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         maybeSingle: mockSingle,
@@ -131,7 +149,6 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
 
   describe("checkSlugAvailability check with suggestions", () => {
     test("returns available true if no existing user has taken it", async () => {
-      mockSingle.mockResolvedValueOnce({ data: null, error: null });
       const res = await checkSlugAvailability({ data: { slug: "new-couple" } });
       expect(res.available).toBe(true);
       expect(res.error).toBeNull();
@@ -139,8 +156,8 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
 
     test("returns available false and provides alternatives if slug is taken", async () => {
       // Mock existing account found (taken by another user)
-      mockSingle.mockResolvedValueOnce({
-        data: { id: "existing-id", user_id: "other-user-id" },
+      mockRows.mockResolvedValueOnce({
+        data: [{ id: "existing-id", user_id: "other-user-id", public_slug: "test-slug" }],
         error: null,
       });
 
@@ -235,6 +252,10 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
     });
 
     test("submitWeddingRsvp records public guest RSVP response successfully", async () => {
+      mockRows.mockResolvedValueOnce({
+        data: [{ id: "mock-id", public_slug: "asha-rohan", slug: "asha-rohan" }],
+        error: null,
+      });
       const res = await submitWeddingRsvp({
         data: {
           slug: "asha-rohan",

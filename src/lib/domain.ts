@@ -198,6 +198,19 @@ export function getDomainUrl(context: DomainContext, currentHost?: string): stri
 }
 
 /**
+ * The public address of an invitation website: invitation.<domain>/<slug> where subdomains are on
+ * (production), the current base domain otherwise (dev/staging, localhost). `label` is the same
+ * address without the scheme, for showing to people.
+ */
+export function invitationSiteUrl(
+  slug: string,
+  currentHost?: string,
+): { href: string; label: string } {
+  const href = `${getDomainUrl("invitation", currentHost)}/${slug}`;
+  return { href, label: href.replace(/^https?:\/\//, "") };
+}
+
+/**
  * Open-redirect allowlist for the `?redirectTo=` parameter.
  *
  * The allowlist falls back to the registrable domain rather than to nothing. An empty

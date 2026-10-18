@@ -37,6 +37,13 @@ async function api(path: string, options: { method?: string; body?: any } = {}) 
 
 export type Device = "desktop" | "tablet" | "mobile";
 
+/**
+ * Whether the tree is rendering inside the editor canvas. Placeholder boxes ("Venue photo",
+ * "Photo 1", a blank QR) are editing prompts; on the live site they read as an unfinished page,
+ * so MediaPlaceholder and the other prompt visuals render nothing outside the editor.
+ */
+const EditingContext = React.createContext(false);
+
 /* ============================================================
    Style plumbing
    ============================================================ */
@@ -281,6 +288,8 @@ function ThemedCountdown({ target }: { target?: string }) {
 }
 
 function MediaPlaceholder({ label, ratio = "4/5" }: { label: string; ratio?: string }) {
+  const editing = React.useContext(EditingContext);
+  if (!editing) return null;
   return (
     <div
       className="flex w-full items-center justify-center"
@@ -512,21 +521,25 @@ function EventsSection({ data, style }: Ctx) {
               <h3 className="text-2xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
                 {ev.name}
               </h3>
-              <span
-                className="px-3 py-1 text-xs font-semibold"
-                style={{
-                  background: "color-mix(in srgb, var(--site-primary) 16%, transparent)",
-                  color: accent(style),
-                  borderRadius: 999,
-                }}
-              >
-                {ev.date}
-              </span>
+              {ev.date && (
+                <span
+                  className="px-3 py-1 text-xs font-semibold"
+                  style={{
+                    background: "color-mix(in srgb, var(--site-primary) 16%, transparent)",
+                    color: accent(style),
+                    borderRadius: 999,
+                  }}
+                >
+                  {ev.date}
+                </span>
+              )}
             </div>
-            <p className="mt-3 text-sm font-medium">{ev.time}</p>
-            <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
-              {ev.venue}
-            </p>
+            {ev.time && <p className="mt-3 text-sm font-medium">{ev.time}</p>}
+            {ev.venue && (
+              <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
+                {ev.venue}
+              </p>
+            )}
             {ev.dressCode && (
               <p className="mt-auto pt-4 text-xs" style={{ color: "var(--site-muted)" }}>
                 Dress code: {ev.dressCode}
@@ -573,11 +586,13 @@ function ScheduleSection({ data, style }: Ctx) {
   );
 }
 
-function VenueSection({ data, style }: Ctx) {
+function VenueSection({ data, style, editing }: Ctx) {
+  // Without a photo the live site gets a single column rather than an empty half.
+  const twoColumn = Boolean(data.image) || editing;
   return (
     <div className="mx-auto max-w-4xl">
       <Surface className="overflow-hidden p-0">
-        <div className="grid md:grid-cols-2">
+        <div className={twoColumn ? "grid md:grid-cols-2" : "grid"}>
           <div className="p-8 text-left sm:p-10">
             <Eyebrow style={style}>{data.heading}</Eyebrow>
             <h3 className="mt-3 text-3xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
@@ -657,13 +672,16 @@ function AccommodationSection({ data, style }: Ctx) {
                 <h3 className="font-bold" style={{ fontFamily: "var(--site-display)" }}>
                   {h.name}
                 </h3>
-                <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
-                  {h.note}
-                </p>
-                <p className="mt-2 text-xs" style={{ color: "var(--site-muted)" }}>
-                  {h.distance}
-                  {h.phone ? ` · ${h.phone}` : ""}
-                </p>
+                {h.note && (
+                  <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
+                    {h.note}
+                  </p>
+                )}
+                {(h.distance || h.phone) && (
+                  <p className="mt-2 text-xs" style={{ color: "var(--site-muted)" }}>
+                    {[h.distance, h.phone].filter(Boolean).join(" · ")}
+                  </p>
+                )}
               </div>
             </div>
           </Surface>
@@ -990,7 +1008,7 @@ function GiftsSection({ data, style }: Ctx) {
   );
 }
 
-function UpiQrSection({ data, style }: Ctx) {
+function UpiQrSection({ data, style, editing }: Ctx) {
   return (
     <div className="mx-auto max-w-md">
       <QrCode className="mx-auto h-7 w-7" style={{ color: accent(style) }} aria-hidden />
@@ -1003,7 +1021,7 @@ function UpiQrSection({ data, style }: Ctx) {
             className="mx-auto h-48 w-48 object-contain"
             loading="lazy"
           />
-        ) : (
+        ) : editing ? (
           <div
             className="mx-auto h-48 w-48"
             style={{
@@ -1013,7 +1031,7 @@ function UpiQrSection({ data, style }: Ctx) {
             }}
             aria-label="UPI QR placeholder"
           />
-        )}
+        ) : null}
         <p className="mt-4 font-mono text-sm font-semibold" style={{ color: accent(style) }}>
           {data.upiId}
         </p>
@@ -1212,14 +1230,16 @@ export function SectionView({
         />
       )}
       <Animated style={style} className="relative">
-        {render({
-          data: section.data as Record<string, any>,
-          style,
-          theme,
-          editing,
-          slug,
-          whiteLabelEnabled,
-        })}
+        <EditingContext.Provider value={Boolean(editing)}>
+          {render({
+            data: section.data as Record<string, any>,
+            style,
+            theme,
+            editing,
+            slug,
+            whiteLabelEnabled,
+          })}
+        </EditingContext.Provider>
       </Animated>
     </section>
   );
@@ -1233,7 +1253,6 @@ export function SectionList({
   device,
   slug,
   whiteLabelEnabled,
-  viewType,
 }: {
   sections: BuilderSection[];
   theme: WebsiteTheme;
@@ -1241,36 +1260,10 @@ export function SectionList({
   device?: Device;
   slug?: string;
   whiteLabelEnabled?: boolean;
-  viewType?: "bride" | "groom" | "combined";
 }) {
-  const personalizedSections = sections.map((sec) => {
-    if (sec.type === "HERO" && sec.data) {
-      if (viewType === "groom" && sec.data.nameB) {
-        return {
-          ...sec,
-          data: {
-            ...sec.data,
-            nameA: sec.data.nameB,
-            nameB: sec.data.nameA,
-            title: `Welcome to ${sec.data.nameB}'s Wedding Website`,
-          },
-        };
-      } else if (viewType === "bride" && sec.data.nameA) {
-        return {
-          ...sec,
-          data: {
-            ...sec.data,
-            title: `Welcome to ${sec.data.nameA}'s Wedding Website`,
-          },
-        };
-      }
-    }
-    return sec;
-  });
-
   return (
     <>
-      {personalizedSections
+      {sections
         .filter((s) => editing || s.isVisible)
         .map((s) => (
           <SectionView

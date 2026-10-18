@@ -34,9 +34,17 @@ function BuilderLayout() {
 /**
  * The full visual website builder.
  */
-export function BuilderApp({ invitationId }: { invitationId: string }) {
+export function BuilderApp({
+  invitationId,
+  site = 1,
+  hasSecondSite = false,
+}: {
+  invitationId: string;
+  site?: 1 | 2;
+  hasSecondSite?: boolean;
+}) {
   return (
-    <BuilderProvider invitationId={invitationId}>
+    <BuilderProvider invitationId={invitationId} site={site} hasSecondSite={hasSecondSite}>
       <BuilderLayout />
     </BuilderProvider>
   );

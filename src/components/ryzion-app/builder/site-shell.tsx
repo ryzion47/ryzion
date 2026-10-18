@@ -90,13 +90,11 @@ export function SiteShell({
   children,
   disableEffects,
   className,
-  viewType,
 }: {
   document: Pick<BuilderDocument, "theme" | "settings">;
   children: React.ReactNode;
   disableEffects?: boolean;
   className?: string;
-  viewType?: "bride" | "groom" | "combined";
 }) {
   const { theme } = doc;
   const settings = doc.settings ?? {};

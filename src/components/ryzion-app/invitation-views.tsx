@@ -59,7 +59,10 @@ import {
   getInvitationGuests,
   addInvitationGuest,
   deleteInvitationGuest,
+  createSecondaryWebsite,
 } from "@/lib/invitation.functions";
+import { invitationSiteUrl } from "@/lib/domain";
+import { getEventTypeConfig } from "@/lib/event-types";
 import {
   WEBSITE_TEMPLATES,
   THEME_PRESETS,
@@ -459,6 +462,7 @@ export function InvitationTemplates() {
   const selectTemplate = useServerFn(selectInvitationTemplate);
   const updateBuilder = useServerFn(updateBuilderDocument);
   const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { site?: number };
 
   const { data: account, refetch } = useQuery({
     queryKey: ["invitation-account", user?.id],
@@ -466,42 +470,71 @@ export function InvitationTemplates() {
     enabled: !!user,
   });
 
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const activeTemplateId = (account as any)?.template_id || "classic";
+  const acc = account as any;
+  const hasSecondSite =
+    acc?.selected_plan === "PREMIUM" &&
+    acc?.payment_status === "paid" &&
+    Boolean(acc?.secondary_slug);
+  // Which website "Use this design" applies to. Website 2 only exists on Invitation Pro.
+  const site: 1 | 2 = search?.site === 2 && hasSecondSite ? 2 : 1;
+  const siteSearch = (site === 2 ? { site: 2 } : {}) as any;
+  const activeTemplateId = site === 2 ? acc?.secondary_template_id : acc?.template_id;
 
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string>("ALL");
+
+  // Load every template's display font once, so each card previews in its own typeface.
   useEffect(() => {
-    const fontFamilies = [
-      "Playfair+Display:wght@400;600;700",
-      "Cormorant+Garamond:wght@400;600;700",
-      "Marcellus:wght@400",
-      "Amita:wght@400;700",
-      "DM+Serif+Display:ital@0;1",
-      "Cinzel:wght@400;700",
-    ];
+    const families = Array.from(
+      new Set(
+        WEBSITE_TEMPLATES.map((t) => THEME_PRESETS[t.themePreset]?.fonts.display).filter(Boolean),
+      ),
+    ) as string[];
     const id = "marketplace-fonts-loader";
+    const href = `https://fonts.googleapis.com/css2?${families
+      .map((f) => `family=${encodeURIComponent(f)}:wght@400;700`)
+      .join("&")}&display=swap`;
     let link = document.getElementById(id) as HTMLLinkElement | null;
     if (!link) {
       link = document.createElement("link");
       link.id = id;
       link.rel = "stylesheet";
-      link.href = `https://fonts.googleapis.com/css2?family=${fontFamilies.join("&family=")}&display=swap`;
       document.head.appendChild(link);
     }
+    if (link.href !== href) link.href = href;
   }, []);
+
+  // Filter chips: one per event type that has at least one design, in catalogue order.
+  const eventFilters = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const t of WEBSITE_TEMPLATES) {
+      const cfg = getEventTypeConfig(t.eventType);
+      if (!seen.has(cfg.code)) seen.set(cfg.code, cfg.label);
+    }
+    return Array.from(seen, ([code, label]) => ({ code, label }));
+  }, []);
+
+  const shown =
+    filter === "ALL"
+      ? WEBSITE_TEMPLATES
+      : WEBSITE_TEMPLATES.filter((t) => getEventTypeConfig(t.eventType).code === filter);
 
   async function handleUseTemplate(templateId: string) {
     setSavingId(templateId);
     try {
       const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
       if (tpl) {
-        const currentDoc = (account as any)?.builder_document || createDocumentForAccount(account);
+        const currentDoc =
+          (site === 2 ? acc?.secondary_builder_document : acc?.builder_document) ||
+          createDocumentForAccount(account);
+        // applyTemplateToDocument keeps the content already written and swaps the design.
         const doc = applyTemplateToDocument(currentDoc, tpl, account);
-        await updateBuilder({ data: { doc, invitationId: account?.id } });
+        await updateBuilder({ data: { doc, invitationId: account?.id, site } });
       }
-      await selectTemplate({ data: { templateId } });
+      await selectTemplate({ data: { templateId, site } });
       queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
       await refetch();
-      navigate({ to: "/invitations/builder" });
+      navigate({ to: "/invitations/builder", search: siteSearch });
     } catch (e: any) {
       toast.error(e.message || "Failed to apply template");
     } finally {
@@ -510,189 +543,162 @@ export function InvitationTemplates() {
   }
 
   return (
-    <InvitationViewWrapper activeTab="templates" title="Template Designs">
+    <InvitationViewWrapper activeTab="templates" title="Templates">
       <div className="mx-auto max-w-5xl space-y-6 pt-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-white">
-              Template Marketplace
-            </h2>
-            <p className="text-sm text-white/50 mt-1">
-              Choose a premium wedding design layout. Click to preview inside the builder or apply
-              instantly.
+            <h2 className="text-2xl font-semibold tracking-tight text-white">Templates</h2>
+            <p className="mt-1 text-sm text-white/50">
+              Pick a design for your invitation website. Preview it in the builder, or apply it
+              straight away — your text and photos carry over.
             </p>
           </div>
           <Link
             to="/invitations/builder"
-            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold hover:bg-white/10 text-white"
+            search={siteSearch}
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10"
           >
-            Open Website Builder
+            Open builder
           </Link>
         </div>
 
-        {/* Font loader for marketplace template display fonts */}
-        <div className="grid gap-6 md:grid-cols-3">
-          {WEBSITE_TEMPLATES.map((t) => {
+        {/* Invitation Pro: choose which of the two websites the design is for. */}
+        {hasSecondSite && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.02] p-3">
+            <span className="text-xs text-white/50">Applying designs to</span>
+            <div className="flex items-center gap-0.5 rounded-full bg-white/5 p-1" role="tablist">
+              {([1, 2] as const).map((n) => (
+                <Link
+                  key={n}
+                  to="/invitations/templates"
+                  search={(n === 2 ? { site: 2 } : {}) as any}
+                  role="tab"
+                  aria-selected={site === n}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    site === n ? "bg-white text-black" : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  Website {n}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Event filter */}
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by event">
+          {[{ code: "ALL", label: "All" }, ...eventFilters].map((f) => (
+            <button
+              key={f.code}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.code}
+              onClick={() => setFilter(f.code)}
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                filter === f.code
+                  ? "border-white bg-white text-black"
+                  : "border-white/10 text-white/60 hover:border-white/25 hover:text-white"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3">
+          {shown.map((t) => {
             const active = activeTemplateId === t.id;
             const theme = THEME_PRESETS[t.themePreset];
-
-            const mockup = {
-              "tpl-royal-wedding": {
-                couple: "Asha & Rohan",
-                motif: "✨ 👑 ✨",
-                tagline: "Together with their families",
-                date: "DECEMBER 18, 2026",
-                venue: "The Leela Palace · Bengaluru",
-                decorBorder: "border-amber-500/40",
-              },
-              "tpl-minimal-wedding": {
-                couple: "Asha & Rohan",
-                motif: "🌿 🤍 🌿",
-                tagline: "Join us to celebrate our wedding",
-                date: "OCTOBER 24, 2026",
-                venue: "Taj West End · Bengaluru",
-                decorBorder: "border-stone-400/40",
-              },
-              "tpl-south-indian": {
-                couple: "Vidya & Praveen",
-                motif: "🌺 🪔 🌺",
-                tagline: "Kalyana Mahotsavam",
-                date: "NOVEMBER 12, 2026",
-                venue: "Grand Chola Palace · Chennai",
-                decorBorder: "border-[#b5451b]/40",
-              },
-              "tpl-nikah": {
-                couple: "Amina & Tariq",
-                motif: "🌙 ✨ 🌙",
-                tagline: "Bismillah hir Rahman nir Rahim",
-                date: "JANUARY 15, 2027",
-                venue: "Royal Convention Center · Hyderabad",
-                decorBorder: "border-[#c8a951]/40",
-              },
-              "tpl-church": {
-                couple: "Clara & Ethan",
-                motif: "🕊️ ✝️ 🕊️",
-                tagline: "Love is patient, love is kind",
-                date: "FEBRUARY 14, 2027",
-                venue: "St. Patrick Cathedral · Goa",
-                decorBorder: "border-[#7688b5]/40",
-              },
-              "tpl-engagement": {
-                couple: "Meera & Vikram",
-                motif: "💍 ✨ 💍",
-                tagline: "We decided on Forever",
-                date: "NOVEMBER 28, 2026",
-                venue: "JW Marriott Resort · Mumbai",
-                decorBorder: "border-[#e0635f]/40",
-              },
-            }[t.id] || {
-              couple: "Couple & Partner",
-              motif: "✨",
-              tagline: "Save the date",
-              date: "DECEMBER 2026",
-              venue: "Venue City",
-              decorBorder: "border-white/20",
-            };
+            const preview = t.preview;
 
             return (
               <div
                 key={t.id}
-                className={`group relative rounded-3xl border overflow-hidden transition-all duration-300 bg-[#0f172a]/90 backdrop-blur-md flex flex-col justify-between ${
+                className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border bg-[#0f172a]/90 backdrop-blur-md transition-all duration-300 ${
                   active
-                    ? "border-emerald-500 ring-2 ring-emerald-500/30 shadow-xl shadow-emerald-500/10"
+                    ? "border-emerald-500 shadow-xl shadow-emerald-500/10 ring-2 ring-emerald-500/30"
                     : "border-white/10 hover:border-white/25 hover:shadow-2xl hover:shadow-indigo-500/10"
                 }`}
               >
-                {/* Visual Card Header Preview Canvas */}
+                {/* Card preview, drawn from the template's own theme and sample content */}
                 <div
-                  className="relative h-[210px] w-full p-3.5 flex flex-col justify-between overflow-hidden transition-transform duration-500 group-hover:scale-[1.02]"
+                  className="relative flex h-[210px] w-full flex-col justify-between overflow-hidden p-3.5 transition-transform duration-500 group-hover:scale-[1.02]"
                   style={{
-                    background: theme
-                      ? `linear-gradient(135deg, ${theme.colors.background}, ${theme.colors.surface})`
-                      : "#1e293b",
-                    color: theme?.colors.text || "#ffffff",
+                    background: `linear-gradient(135deg, ${theme.colors.background}, ${theme.colors.surface})`,
+                    color: theme.colors.text,
                   }}
                 >
-                  {/* Subtle Background Glow Accent */}
                   <div
-                    className="absolute inset-0 opacity-25 pointer-events-none"
+                    className="pointer-events-none absolute inset-0 opacity-25"
                     style={{
-                      background: theme
-                        ? `radial-gradient(circle at 50% 30%, ${theme.colors.primary}, transparent 70%)`
-                        : undefined,
+                      background: `radial-gradient(circle at 50% 30%, ${theme.colors.primary}, transparent 70%)`,
                     }}
                   />
-
-                  {/* Inner Decorative Invitation Frame */}
                   <div
-                    className={`relative z-10 h-full w-full rounded-2xl border p-3 flex flex-col justify-between items-center text-center shadow-inner ${mockup.decorBorder}`}
+                    className="relative z-10 flex h-full w-full flex-col items-center justify-between rounded-2xl border p-3 text-center shadow-inner"
                     style={{
-                      backgroundColor: theme?.colors.surface
-                        ? `${theme.colors.surface}aa`
-                        : "rgba(255,255,255,0.05)",
+                      borderColor: `${theme.colors.primary}66`,
+                      backgroundColor: `${theme.colors.surface}aa`,
                       backdropFilter: "blur(4px)",
                     }}
                   >
-                    {/* Top Badges: Event Type + Premium Tag */}
-                    <div className="w-full flex items-center justify-between z-20">
-                      <span className="text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-black/40 text-white/80 border border-white/10">
-                        {t.eventType.replace(/_/g, " ")}
+                    <div className="z-20 flex w-full items-center justify-between">
+                      <span className="rounded-full border border-white/10 bg-black/40 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-white/80">
+                        {getEventTypeConfig(t.eventType).label}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {active && (
-                          <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500 text-white flex items-center gap-1 shadow-sm">
-                            <CheckCircle className="h-3 w-3" /> ACTIVE
+                          <span className="flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow-sm">
+                            <CheckCircle className="h-3 w-3" /> Active
                           </span>
                         )}
                         <span
-                          className={`text-[9px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-sm ${
+                          className={`rounded-full px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider shadow-sm ${
                             t.isPremium
                               ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white"
-                              : "bg-white/20 text-white backdrop-blur-md"
+                              : "bg-black/30 text-white backdrop-blur-md"
                           }`}
                         >
-                          {t.isPremium ? "PREMIUM" : "STANDARD"}
+                          {t.isPremium ? "Premium" : "Standard"}
                         </span>
                       </div>
                     </div>
 
-                    {/* Middle Invitation Content Preview */}
-                    <div className="my-auto space-y-1 z-10 text-center">
-                      <div className="text-xs tracking-wider opacity-80 select-none">
-                        {mockup.motif}
+                    <div className="z-10 my-auto space-y-1 text-center">
+                      <div className="select-none text-xs tracking-[0.3em] opacity-70" aria-hidden>
+                        {preview.motif}
                       </div>
-                      <div className="text-[9px] uppercase tracking-widest opacity-60 font-medium">
-                        {mockup.tagline}
+                      <div className="text-[9px] font-medium uppercase tracking-widest opacity-60">
+                        {preview.tagline}
                       </div>
                       <h3
                         className="text-xl font-bold tracking-wide transition-transform group-hover:scale-105"
                         style={{
-                          fontFamily: theme?.fonts.display || "serif",
-                          color: theme?.colors.primary || "#ffffff",
+                          fontFamily: `'${theme.fonts.display}', serif`,
+                          color: theme.colors.primary,
                         }}
                       >
-                        {mockup.couple}
+                        {preview.names}
                       </h3>
                       <div
-                        className="text-[9px] font-semibold tracking-widest opacity-75 uppercase"
-                        style={{ color: theme?.colors.accent || theme?.colors.text }}
+                        className="text-[9px] font-semibold uppercase tracking-widest opacity-75"
+                        style={{ color: theme.colors.accent }}
                       >
-                        {mockup.date}
+                        {preview.date}
                       </div>
                     </div>
 
-                    {/* Bottom Venue Snippet & RSVP Button Mockup */}
-                    <div className="w-full flex items-center justify-between pt-1 border-t border-current/10 text-[9px] opacity-75 z-10">
-                      <span className="truncate max-w-[65%] font-medium">{mockup.venue}</span>
+                    <div className="z-10 flex w-full items-center justify-between border-t border-current/10 pt-1 text-[9px] opacity-75">
+                      <span className="max-w-[65%] truncate font-medium">{preview.venue}</span>
                       <span
                         className="px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider shadow-sm"
                         style={{
-                          backgroundColor: theme?.colors.primary || "#6366f1",
-                          color: "#ffffff",
+                          backgroundColor: theme.colors.primary,
+                          color: theme.colors.background,
                           borderRadius:
-                            theme?.buttonStyle === "pill"
+                            theme.buttonStyle === "pill"
                               ? "9999px"
-                              : theme?.buttonStyle === "sharp"
+                              : theme.buttonStyle === "sharp"
                                 ? "0px"
                                 : "6px",
                         }}
@@ -703,54 +709,52 @@ export function InvitationTemplates() {
                   </div>
                 </div>
 
-                {/* Bottom Details & Action Controls */}
-                <div className="p-5 space-y-4 relative z-10 flex-1 flex flex-col justify-between">
+                <div className="relative z-10 flex flex-1 flex-col justify-between space-y-4 p-5">
                   <div>
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-base font-bold text-white group-hover:text-amber-300 transition-colors">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-base font-bold text-white transition-colors group-hover:text-amber-300">
                         {t.name}
                       </h4>
-                      <span className="text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/60">
-                        {t.sectionTypes.length} Sections
+                      <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-white/60">
+                        {t.sectionTypes.length} sections
                       </span>
                     </div>
-                    <p className="text-xs text-white/50 mt-1.5 leading-relaxed">
-                      Featuring{" "}
-                      <span className="text-white/80 font-medium">
-                        {theme?.fonts.display || "Serif"}
-                      </span>{" "}
-                      display typography with custom theme styling.
+                    <p className="mt-1.5 text-xs leading-relaxed text-white/50">
+                      Set in{" "}
+                      <span className="font-medium text-white/80">{theme.fonts.display}</span> with{" "}
+                      {theme.fonts.body} body text.
                     </p>
                   </div>
 
                   <div className="space-y-2 pt-2">
                     <Link
                       to="/invitations/builder"
-                      search={{ previewTemplate: t.id }}
-                      className="w-full text-center rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 py-2.5 text-xs font-semibold text-white transition flex items-center justify-center gap-1.5"
+                      search={{ previewTemplate: t.id, ...siteSearch } as any}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-white/10"
                     >
-                      <Globe className="h-3.5 w-3.5 text-indigo-400" /> Preview in Builder
+                      <Globe className="h-3.5 w-3.5 text-indigo-400" /> Preview in builder
                     </Link>
 
                     <button
                       type="button"
                       disabled={active || savingId !== null}
                       onClick={() => handleUseTemplate(t.id)}
-                      className={`w-full rounded-xl py-2.5 text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                      className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
                         active
-                          ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 cursor-default"
-                          : "bg-rose-500 hover:bg-rose-600 text-white shadow-lg shadow-rose-500/20 disabled:opacity-50"
+                          ? "cursor-default border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                          : "bg-rose-500 text-white shadow-lg shadow-rose-500/20 hover:bg-rose-600 disabled:opacity-50"
                       }`}
                     >
                       {savingId === t.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : active ? (
                         <>
-                          <Check className="h-3.5 w-3.5" /> Current Template
+                          <Check className="h-3.5 w-3.5" /> Current design
                         </>
                       ) : (
                         <>
-                          <Sparkles className="h-3.5 w-3.5" /> Use This Template
+                          <Sparkles className="h-3.5 w-3.5" /> Use this design
+                          {hasSecondSite ? ` for website ${site}` : ""}
                         </>
                       )}
                     </button>
@@ -773,6 +777,7 @@ import { BuilderApp } from "./builder/builder-app";
 export function InvitationBuilder() {
   const { user } = useSessionUser();
   const getAccount = useServerFn(getInvitationAccount);
+  const search = useSearch({ strict: false }) as { site?: number };
 
   const { data: account } = useQuery({
     queryKey: ["invitation-account", user?.id],
@@ -788,7 +793,36 @@ export function InvitationBuilder() {
     );
   }
 
-  return <BuilderApp invitationId={account.id} />;
+  const acc = account as any;
+  const hasSecondSite =
+    acc.selected_plan === "PREMIUM" && acc.payment_status === "paid" && Boolean(acc.secondary_slug);
+  const site: 1 | 2 = search?.site === 2 ? 2 : 1;
+
+  // Asked for website 2 before it exists — send them to set it up rather than editing a blank one.
+  if (site === 2 && !hasSecondSite) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b] px-4">
+        <div className="max-w-sm text-center">
+          <h2 className="text-lg font-semibold text-white">Your second website isn't set up yet</h2>
+          <p className="mt-2 text-sm text-white/50">
+            Invitation Pro includes a second, separately designed website. Choose its address and
+            design first.
+          </p>
+          <Link
+            to="/invitations/publish"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
+          >
+            Set it up <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // Keyed by site so switching websites mounts a fresh editor with that site's document.
+  return (
+    <BuilderApp key={site} invitationId={account.id} site={site} hasSecondSite={hasSecondSite} />
+  );
 }
 
 /* ============================================================
@@ -1725,6 +1759,424 @@ export function InvitationRsvp() {
 /* ============================================================
    7. PUBLISH VIEW (Payment + Live publishing)
    ============================================================ */
+type SlugCheck = { available: boolean; error: string | null; suggestions: string[] } | null;
+
+const normaliseSlugInput = (v: string) =>
+  v
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-");
+
+/** URL field with the real host in front of it, e.g. "invitation.ryzionos.com/" + input. */
+function SlugField({
+  value,
+  onChange,
+  onEnter,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onEnter: () => void;
+}) {
+  const hostLabel = invitationSiteUrl("").label;
+  return (
+    <div className="flex min-w-0 flex-1 items-center rounded-xl border border-white/10 bg-black/40 focus-within:border-indigo-500">
+      <span className="max-w-[55%] shrink-0 truncate pl-3 font-mono text-xs text-white/40 select-none">
+        {hostLabel}
+      </span>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
+        onKeyDown={(e) => e.key === "Enter" && onEnter()}
+        placeholder="your-names"
+        aria-label="Website address"
+        className="min-w-0 flex-1 bg-transparent py-2.5 pr-3 font-mono text-xs text-white placeholder:text-white/30 focus:outline-none"
+      />
+    </div>
+  );
+}
+
+function SlugCheckResult({
+  result,
+  slug,
+  onPick,
+  action,
+}: {
+  result: SlugCheck;
+  slug: string;
+  onPick: (s: string) => void;
+  action?: React.ReactNode;
+}) {
+  if (!result) return null;
+  if (result.available) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+        <span className="flex items-center gap-1.5 font-medium">
+          <CheckCircle className="h-4 w-4 text-emerald-400" /> Available:{" "}
+          <strong className="font-mono text-white">{invitationSiteUrl(slug).label}</strong>
+        </span>
+        {action}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">
+      <div className="flex items-center gap-1.5 font-medium">
+        <AlertCircle className="h-4 w-4 text-rose-400" />
+        {result.error || "This URL is already taken."}
+      </div>
+      {result.suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          {result.suggestions.map((sug) => (
+            <button
+              key={sug}
+              type="button"
+              onClick={() => onPick(sug)}
+              className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-indigo-300 transition hover:bg-white/10"
+            >
+              {sug}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Check-and-save for one website's URL. Website 1 and (on Invitation Pro) website 2 each own one. */
+function SiteUrlEditor({
+  site,
+  currentSlug,
+  websiteName,
+  onSaved,
+}: {
+  site: 1 | 2;
+  currentSlug: string;
+  websiteName: string;
+  onSaved: () => void;
+}) {
+  const checkSlugFn = useServerFn(checkSlugAvailability);
+  const updateSlugFn = useServerFn(updateInvitationSlug);
+  const [slugInput, setSlugInput] = useState(currentSlug);
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<SlugCheck>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check(target?: string) {
+    const s = normaliseSlugInput(target ?? slugInput);
+    if (!s) return;
+    setSlugInput(s);
+    setChecking(true);
+    setResult(null);
+    setError(null);
+    try {
+      const res = await checkSlugFn({ data: { slug: s, site } });
+      setResult({
+        available: res.available,
+        error: res.error || null,
+        suggestions: res.suggestions || [],
+      });
+    } catch (e: any) {
+      setResult({
+        available: false,
+        error: e.message || "Couldn't check this URL.",
+        suggestions: [],
+      });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function save() {
+    const s = normaliseSlugInput(slugInput);
+    if (!s) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateSlugFn({ data: { websiteName, publicSlug: s, site } });
+      setResult(null);
+      toast.success(`Saved — ${invitationSiteUrl(s).label}`);
+      onSaved();
+    } catch (e: any) {
+      setError(e.message || "Couldn't save this URL.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 pt-3">
+      <div className="flex items-center gap-2">
+        <SlugField value={slugInput} onChange={setSlugInput} onEnter={() => check()} />
+        <button
+          type="button"
+          onClick={() => check()}
+          disabled={checking || !slugInput.trim()}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+        >
+          {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Check"}
+        </button>
+      </div>
+      <SlugCheckResult
+        result={result}
+        slug={slugInput}
+        onPick={(s) => check(s)}
+        action={
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving}
+            className="rounded-lg bg-emerald-500 px-3 py-1 text-[11px] font-bold text-black transition hover:bg-emerald-400"
+          >
+            {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : "Use this URL"}
+          </button>
+        }
+      />
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+    </div>
+  );
+}
+
+/** Small swatch of a template's colours, for picking a design without opening the builder. */
+function TemplateSwatch({ templateId }: { templateId: string }) {
+  const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+  const theme = tpl ? THEME_PRESETS[tpl.themePreset] : undefined;
+  if (!theme) return null;
+  return (
+    <span
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-[13px] font-bold"
+      style={{
+        background: `linear-gradient(135deg, ${theme.colors.background}, ${theme.colors.surface})`,
+        color: theme.colors.primary,
+        fontFamily: `'${theme.fonts.display}', serif`,
+      }}
+      aria-hidden
+    >
+      Aa
+    </span>
+  );
+}
+
+/**
+ * Invitation Pro's second website: its own URL and its own template, edited independently of the
+ * first. Seeded with the account's names, date and venue so it doesn't start blank.
+ */
+function CreateSecondWebsite({ account, onCreated }: { account: any; onCreated: () => void }) {
+  const checkSlugFn = useServerFn(checkSlugAvailability);
+  const createFn = useServerFn(createSecondaryWebsite);
+
+  const baseSlug = (account?.public_slug || account?.slug || "") as string;
+  const [slugInput, setSlugInput] = useState(baseSlug ? `${baseSlug}-2` : "");
+  // Default to a different look from website 1 — that's the point of a second site.
+  const [templateId, setTemplateId] = useState(
+    () =>
+      (WEBSITE_TEMPLATES.find((t) => t.id !== account?.template_id) ?? WEBSITE_TEMPLATES[0]!).id,
+  );
+  const [result, setResult] = useState<SlugCheck>(null);
+  const [checking, setChecking] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check(target?: string) {
+    const s = normaliseSlugInput(target ?? slugInput);
+    if (!s) return;
+    setSlugInput(s);
+    setChecking(true);
+    setResult(null);
+    try {
+      const res = await checkSlugFn({ data: { slug: s, site: 2 } });
+      setResult({
+        available: res.available,
+        error: res.error || null,
+        suggestions: res.suggestions || [],
+      });
+    } catch (e: any) {
+      setResult({
+        available: false,
+        error: e.message || "Couldn't check this URL.",
+        suggestions: [],
+      });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function create() {
+    const s = normaliseSlugInput(slugInput);
+    if (!s) return setError("Choose an address for your second website.");
+    setCreating(true);
+    setError(null);
+    try {
+      await createFn({ data: { slug: s, templateId } });
+      toast.success("Your second website is ready to edit.");
+      onCreated();
+    } catch (e: any) {
+      setError(e.message || "Couldn't create the second website.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-dashed border-purple-400/30 bg-purple-500/[0.04] p-5">
+      <div>
+        <h4 className="flex items-center gap-2 text-sm font-bold text-white">
+          <Plus className="h-4 w-4 text-purple-300" /> Set up your second website
+        </h4>
+        <p className="mt-1 text-xs leading-relaxed text-white/50">
+          Invitation Pro includes a second, separate website with its own link and its own design —
+          for the other side of the family, a second function, or a different language.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+          Address
+        </span>
+        <div className="flex items-center gap-2">
+          <SlugField value={slugInput} onChange={setSlugInput} onEnter={() => check()} />
+          <button
+            type="button"
+            onClick={() => check()}
+            disabled={checking || !slugInput.trim()}
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/10 disabled:opacity-50"
+          >
+            {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Check"}
+          </button>
+        </div>
+        <SlugCheckResult result={result} slug={slugInput} onPick={(s) => check(s)} />
+      </div>
+
+      <div className="space-y-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+          Design
+        </span>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {WEBSITE_TEMPLATES.map((t) => {
+            const selected = t.id === templateId;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTemplateId(t.id)}
+                aria-pressed={selected}
+                className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition ${
+                  selected
+                    ? "border-purple-400 bg-purple-500/10"
+                    : "border-white/10 bg-white/[0.02] hover:border-white/25"
+                }`}
+              >
+                <TemplateSwatch templateId={t.id} />
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold text-white">{t.name}</span>
+                  <span className="block text-[10px] text-white/40">
+                    {t.isPremium ? "Premium" : "Standard"}
+                    {t.id === account?.template_id ? " · used by website 1" : ""}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+
+      <button
+        type="button"
+        onClick={create}
+        disabled={creating || !slugInput.trim()}
+        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-purple-500 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-400 disabled:opacity-50"
+      >
+        {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create second website"}
+      </button>
+    </div>
+  );
+}
+
+/** One website in the "Your websites" list. */
+function WebsiteCard({
+  site,
+  name,
+  slug,
+  live,
+  templateId,
+  urlEditor,
+}: {
+  site: 1 | 2;
+  name: string | null;
+  slug: string;
+  live: boolean;
+  templateId: string | null;
+  urlEditor: React.ReactNode;
+}) {
+  const [editingUrl, setEditingUrl] = useState(false);
+  const url = invitationSiteUrl(slug);
+  const templateName = WEBSITE_TEMPLATES.find((t) => t.id === templateId)?.name;
+  const siteQuery = site === 2 ? { site: 2 } : {};
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+              Website {site}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                live ? "bg-emerald-500/15 text-emerald-300" : "bg-yellow-500/15 text-yellow-300"
+              }`}
+            >
+              {live ? "Live" : "Not published"}
+            </span>
+          </div>
+          {name && <p className="mt-1 truncate text-sm font-semibold text-white">{name}</p>}
+          <a
+            href={url.href}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 inline-flex max-w-full items-center gap-1.5 font-mono text-sm text-indigo-300 hover:underline"
+          >
+            <LinkIcon className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{url.label}</span>
+            <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+          </a>
+          {templateName && <p className="mt-1 text-[11px] text-white/40">Design: {templateName}</p>}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link
+          to="/invitations/builder"
+          search={siteQuery as any}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-white/90"
+        >
+          Edit website <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+        <Link
+          to="/invitations/templates"
+          search={siteQuery as any}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/5"
+        >
+          <Palette className="h-3.5 w-3.5" /> Change design
+        </Link>
+        <button
+          type="button"
+          onClick={() => setEditingUrl((v) => !v)}
+          aria-expanded={editingUrl}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/5"
+        >
+          <Globe className="h-3.5 w-3.5" /> {editingUrl ? "Close" : "Change address"}
+        </button>
+      </div>
+
+      {editingUrl && urlEditor}
+    </div>
+  );
+}
+
 export function InvitationPublish() {
   const { user } = useSessionUser();
   const queryClient = useQueryClient();
@@ -1732,8 +2184,6 @@ export function InvitationPublish() {
   const createOrder = useServerFn(createInvitationOrder);
   const verifyPayment = useServerFn(verifyInvitationPayment);
   const executePublish = useServerFn(publishInvitation);
-  const checkSlugFn = useServerFn(checkSlugAvailability);
-  const updateSlugFn = useServerFn(updateInvitationSlug);
 
   const { data: account, refetch } = useQuery({
     queryKey: ["invitation-account", user?.id],
@@ -1745,76 +2195,12 @@ export function InvitationPublish() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // URL Availability Checker State
-  const initialSlug = (account as any)?.public_slug || account?.slug || "";
-  const [slugInput, setSlugInput] = useState(initialSlug);
-  const [checkingSlug, setCheckingSlug] = useState(false);
-  const [savingSlug, setSavingSlug] = useState(false);
-  const [slugResult, setSlugResult] = useState<{
-    available: boolean;
-    error: string | null;
-    suggestions: string[];
-  } | null>(null);
-
-  useEffect(() => {
-    if (account && !slugInput) {
-      setSlugInput((account as any)?.public_slug || account?.slug || "");
-    }
-  }, [account]);
-
   const { starter: starterPricing, premium: premiumPricing } = useLivePersonalPricing();
 
-  async function handleCheckSlug(targetSlug?: string) {
-    const slugToCheck = (targetSlug || slugInput)
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "-");
-    if (!slugToCheck) return;
-    setSlugInput(slugToCheck);
-    setCheckingSlug(true);
-    setSlugResult(null);
-    try {
-      const res = await checkSlugFn({ data: { slug: slugToCheck } });
-      setSlugResult({
-        available: res.available,
-        error: res.error || null,
-        suggestions: res.suggestions || [],
-      });
-    } catch (e: any) {
-      setSlugResult({
-        available: false,
-        error: e.message || "Failed to check availability",
-        suggestions: [],
-      });
-    } finally {
-      setCheckingSlug(false);
-    }
-  }
-
-  async function handleSaveSlug() {
-    const clean = slugInput
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "-");
-    if (!clean) return;
-    setSavingSlug(true);
-    setError(null);
-    try {
-      await updateSlugFn({
-        data: {
-          websiteName: (account as any)?.website_name || "Wedding Invitation",
-          publicSlug: clean,
-        },
-      });
-      setSuccess(`Website URL successfully updated to: ryzionos.com/${clean}`);
-      setSlugResult(null);
-      refetch();
-    } catch (e: any) {
-      setError(e.message || "Failed to update URL");
-    } finally {
-      setSavingSlug(false);
-    }
-  }
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
+    refetch();
+  };
 
   async function handleCheckout(planSelected: "STANDARD" | "PREMIUM") {
     setError(null);
@@ -1826,15 +2212,15 @@ export function InvitationPublish() {
         return setError("Failed to load Razorpay Checkout script.");
       }
 
-      // Create Order on Server
       const order = await createOrder({ data: { plan: planSelected } });
+      const names = [account?.bride_name, account?.groom_name].filter(Boolean).join(" & ");
 
       const options = {
         key: (order as any).razorpayKeyId || "rzp_test_placeholder",
         amount: Math.round(order.amount * 100),
         currency: "INR",
         name: "Ryzion OS",
-        description: `Wedding Website - ${planSelected === "STANDARD" ? "Invitation" : "Invitation Pro"} Plan`,
+        description: planSelected === "STANDARD" ? "Invitation" : "Invitation Pro",
         order_id: order.razorpay_order_id,
         handler: async function (response: any) {
           try {
@@ -1848,20 +2234,15 @@ export function InvitationPublish() {
                 razorpaySignature: response.razorpay_signature,
               },
             });
-            setSuccess("Payment successful! You can now publish your wedding website.");
-            queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
-            refetch();
+            setSuccess("Payment successful! You can now publish your website.");
+            refresh();
           } catch (e: any) {
             setError(e.message || "Payment verification failed.");
           }
         },
-        prefill: {
-          name: `${account?.bride_name || "Bride"} & ${account?.groom_name || "Groom"}`,
-          email: "couple@example.com",
-        },
-        theme: {
-          color: "#EC4899",
-        },
+        // The signed-in customer's own details — never a made-up address.
+        prefill: { name: names || undefined, email: user?.email || undefined },
+        theme: { color: "#EC4899" },
       };
 
       const rzp = new (window as any).Razorpay(options);
@@ -1878,8 +2259,8 @@ export function InvitationPublish() {
     setError(null);
     try {
       await executePublish();
-      setSuccess("Wedding website published successfully!");
-      refetch();
+      setSuccess("Published! Your website is live.");
+      refresh();
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -1887,111 +2268,44 @@ export function InvitationPublish() {
     }
   }
 
-  const isPaid = (account as any)?.payment_status === "paid";
-  const isPublished = (account as any)?.status === "published";
+  const acc = account as any;
+  const isPaid = acc?.payment_status === "paid";
+  const isPublished = acc?.status === "published";
+  const isPro = isPaid && acc?.selected_plan === "PREMIUM";
 
-  // Invitation Pro delivers two separate sites (bride + groom). Their slugs are written into
-  // builder_document on publish (publishInvitation); read them here so the live URLs are shown as
-  // real, clickable links rather than a cosmetic preview. `premiumNeedsActivation` covers accounts
-  // published before dual sites existed — the slugs are missing, so we offer a one-click backfill
-  // (re-running publish regenerates them without another payment).
-  const isPremium = (account as any)?.selected_plan === "PREMIUM";
-  const mainSlug = ((account as any)?.public_slug || account?.slug || "") as string;
-  const brideSlug = (account as any)?.builder_document?.bride_slug as string | undefined;
-  const groomSlug = (account as any)?.builder_document?.groom_slug as string | undefined;
-  const premiumNeedsActivation = isPremium && isPublished && (!brideSlug || !groomSlug);
+  const site1Slug = (acc?.public_slug || acc?.slug || "") as string;
+  const site2Slug = (acc?.secondary_slug || "") as string;
+  const site2Live = Boolean(acc?.secondary_published_at);
+  // Website 2 exists but hasn't gone live yet (created after website 1 was published).
+  const site2NeedsPublish = isPro && Boolean(site2Slug) && !site2Live;
 
   return (
     <InvitationViewWrapper activeTab="publish" title="Publish Invitation">
       <div className="mx-auto max-w-2xl space-y-6 pt-4">
-        <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-8 space-y-6">
+        <div className="space-y-6 rounded-3xl border border-white/10 bg-white/[0.02] p-6 sm:p-8">
           <div className="flex items-center gap-3">
             <div
-              className={`h-12 w-12 rounded-2xl flex items-center justify-center ${isPublished ? "bg-emerald-500/10 text-emerald-400" : "bg-yellow-500/10 text-yellow-400"}`}
+              className={`flex h-12 w-12 items-center justify-center rounded-2xl ${isPublished ? "bg-emerald-500/10 text-emerald-400" : "bg-yellow-500/10 text-yellow-400"}`}
             >
               {isPublished ? <CheckCircle className="h-6 w-6" /> : <Rocket className="h-6 w-6" />}
             </div>
             <div>
-              <h3 className="text-xl font-bold text-white">Publish Website</h3>
-              <p className="text-xs text-white/50 mt-1">
-                Make your wedding invitation website live to the public.
+              <h3 className="text-xl font-bold text-white">Publish</h3>
+              <p className="mt-1 text-xs text-white/50">
+                {isPro
+                  ? "Invitation Pro — two separate websites, each with its own address and design."
+                  : "Make your invitation website live for your guests."}
               </p>
             </div>
           </div>
 
-          <div className="border-t border-white/5 pt-4 space-y-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-white/40">Current Status:</span>
-              <span className="font-semibold uppercase tracking-wider text-white capitalize">
-                {(account as any)?.status}
-              </span>
-            </div>
-
-            <div className="flex justify-between text-sm">
-              <span className="text-white/40">Payment Status:</span>
-              <span
-                className={`font-semibold uppercase tracking-wider capitalize ${isPaid ? "text-emerald-400" : "text-yellow-400"}`}
-              >
-                {(account as any)?.payment_status}
-              </span>
-            </div>
-
-            {isPublished && (
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4 text-xs text-emerald-300 space-y-2">
-                <span>
-                  {isPremium
-                    ? "Your wedding websites are live! Share these links:"
-                    : "Your wedding website is live! Share your unique URL link:"}
-                </span>
-                <a
-                  href={`/${mainSlug}`}
-                  target="_blank"
-                  className="block font-bold hover:underline flex items-center gap-1 mt-1 text-white"
-                >
-                  <LinkIcon className="h-4 w-4" /> ryzionos.com/{mainSlug}
-                  {isPremium && <span className="font-normal text-emerald-300/70">· Combined</span>}
-                </a>
-
-                {isPremium && brideSlug && (
-                  <a
-                    href={`/${brideSlug}`}
-                    target="_blank"
-                    className="block font-bold hover:underline flex items-center gap-1 text-white"
-                  >
-                    <LinkIcon className="h-4 w-4" /> ryzionos.com/{brideSlug}
-                    <span className="font-normal text-emerald-300/70">· Bride</span>
-                  </a>
-                )}
-                {isPremium && groomSlug && (
-                  <a
-                    href={`/${groomSlug}`}
-                    target="_blank"
-                    className="block font-bold hover:underline flex items-center gap-1 text-white"
-                  >
-                    <LinkIcon className="h-4 w-4" /> ryzionos.com/{groomSlug}
-                    <span className="font-normal text-emerald-300/70">· Groom</span>
-                  </a>
-                )}
-
-                {premiumNeedsActivation && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-emerald-500/20 pt-2 text-emerald-200/80">
-                    <span>Your separate bride &amp; groom sites aren&apos;t set up yet.</span>
-                    <button
-                      type="button"
-                      onClick={handlePublish}
-                      disabled={loading}
-                      className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-black transition hover:bg-emerald-400 disabled:opacity-50"
-                    >
-                      {loading ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        "Activate separate sites"
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+          <div className="flex justify-between border-t border-white/5 pt-4 text-sm">
+            <span className="text-white/40">Payment</span>
+            <span
+              className={`font-semibold uppercase tracking-wider ${isPaid ? "text-emerald-400" : "text-yellow-400"}`}
+            >
+              {isPaid ? (isPro ? "Paid · Invitation Pro" : "Paid · Invitation") : "Not paid"}
+            </span>
           </div>
 
           {error && (
@@ -2005,239 +2319,157 @@ export function InvitationPublish() {
             </div>
           )}
 
-          {/* URL Availability Checker Component */}
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-indigo-400" /> Check Website URL Availability
-                </h4>
-                <p className="text-xs text-white/50 mt-0.5">
-                  Verify and reserve your custom web address for Invitation & Invitation Pro.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-white/40 select-none">
-                  ryzionos.com/
-                </span>
-                <input
-                  type="text"
-                  value={slugInput}
-                  onChange={(e) =>
-                    setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))
-                  }
-                  placeholder="your-wedding-name"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 pl-28 pr-3 py-2.5 text-xs text-white placeholder:text-white/30 focus:border-indigo-500 focus:outline-none font-mono"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => handleCheckSlug()}
-                disabled={checkingSlug || !slugInput.trim()}
-                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-white transition flex items-center gap-1.5 shrink-0"
-              >
-                {checkingSlug ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Check"}
-              </button>
-            </div>
-
-            {/* Check Results Feedback */}
-            {slugResult && (
-              <div className="space-y-2 pt-1">
-                {slugResult.available ? (
-                  <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs text-emerald-300">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <CheckCircle className="h-4 w-4 text-emerald-400" />
-                      URL is available:{" "}
-                      <strong className="font-mono text-white">ryzionos.com/{slugInput}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleSaveSlug}
-                      disabled={savingSlug}
-                      className="rounded-lg bg-emerald-500 text-black font-bold px-3 py-1 text-[11px] hover:bg-emerald-400 transition"
-                    >
-                      {savingSlug ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        "Save & Lock URL"
-                      )}
-                    </button>
-                  </div>
+          {/* Your websites */}
+          {site1Slug && (
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold text-white/80">
+                {isPro ? "Your websites" : "Your website"}
+              </h4>
+              <WebsiteCard
+                site={1}
+                name={acc?.website_name ?? null}
+                slug={site1Slug}
+                live={isPublished}
+                templateId={acc?.template_id ?? null}
+                urlEditor={
+                  <SiteUrlEditor
+                    site={1}
+                    currentSlug={site1Slug}
+                    websiteName={acc?.website_name || "Invitation"}
+                    onSaved={refresh}
+                  />
+                }
+              />
+              {isPro &&
+                (site2Slug ? (
+                  <WebsiteCard
+                    site={2}
+                    name={acc?.secondary_website_name ?? null}
+                    slug={site2Slug}
+                    live={isPublished && site2Live}
+                    templateId={acc?.secondary_template_id ?? null}
+                    urlEditor={
+                      <SiteUrlEditor
+                        site={2}
+                        currentSlug={site2Slug}
+                        websiteName={acc?.secondary_website_name || "Invitation"}
+                        onSaved={refresh}
+                      />
+                    }
+                  />
                 ) : (
-                  <div className="space-y-2 rounded-xl bg-rose-500/10 border border-rose-500/20 p-3 text-xs text-rose-300">
-                    <div className="flex items-center gap-1.5 font-medium">
-                      <AlertCircle className="h-4 w-4 text-rose-400" />
-                      {slugResult.error || "This URL is already taken."}
-                    </div>
-                    {slugResult.suggestions && slugResult.suggestions.length > 0 && (
-                      <div className="pt-1">
-                        <span className="text-[11px] text-white/50 block mb-1">
-                          Available Suggestions:
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {slugResult.suggestions.map((sug) => (
-                            <button
-                              key={sug}
-                              type="button"
-                              onClick={() => handleCheckSlug(sug)}
-                              className="rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 px-2.5 py-1 text-[11px] font-mono text-indigo-300 transition"
-                            >
-                              {sug}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Invitation Pro: the two separate sites. Shown only for Pro, and only the REAL saved
-                slugs (set on publish) — never a cosmetic bride-<input> preview that doesn't resolve. */}
-            {isPremium && (brideSlug || groomSlug) && (
-              <div className="pt-2 border-t border-white/5 text-[11px] text-white/50 flex flex-wrap gap-x-4 gap-y-1">
-                <span>
-                  <strong className="text-white/70 font-semibold">Your Invitation Pro sites:</strong>
-                </span>
-                {brideSlug && (
-                  <a href={`/${brideSlug}`} target="_blank" className="font-mono text-indigo-300 hover:underline">
-                    ryzionos.com/{brideSlug}
-                  </a>
-                )}
-                {groomSlug && (
-                  <a href={`/${groomSlug}`} target="_blank" className="font-mono text-indigo-300 hover:underline">
-                    ryzionos.com/{groomSlug}
-                  </a>
-                )}
-              </div>
-            )}
-            {isPremium && !isPublished && (
-              <div className="pt-2 border-t border-white/5 text-[11px] text-white/50">
-                Your separate <span className="text-white/70">bride</span> and{" "}
-                <span className="text-white/70">groom</span> websites are created automatically when
-                you publish.
-              </div>
-            )}
-          </div>
+                  <CreateSecondWebsite account={acc} onCreated={refresh} />
+                ))}
+            </div>
+          )}
 
           {!isPaid ? (
             <div className="space-y-4 border-t border-white/5 pt-6">
-              <h4 className="text-sm font-semibold text-white/80">Choose Plan & Unlock Website:</h4>
+              <h4 className="text-sm font-semibold text-white/80">Choose a plan to go live</h4>
               <div className="grid gap-4 sm:grid-cols-2">
-                {/* Invitation (Standard) Plan */}
                 <button
                   type="button"
                   onClick={() => handleCheckout("STANDARD")}
                   disabled={loading}
-                  className="rounded-2xl border border-white/10 hover:border-rose-400/50 bg-white/[0.01] p-5 text-left hover:bg-white/[0.03] transition flex flex-col justify-between group relative overflow-hidden"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-white/[0.01] p-5 text-left transition hover:border-rose-400/50 hover:bg-white/[0.03]"
                 >
                   <div>
-                    <span className="text-xs font-extrabold text-white/60 uppercase tracking-wider block">
+                    <span className="block text-xs font-extrabold uppercase tracking-wider text-white/60">
                       Invitation
                     </span>
-                    <span className="text-2xl font-bold text-white mt-1.5 block">
+                    <span className="mt-1.5 block text-2xl font-bold text-white">
                       {starterPricing.discountAmount > 0 && (
-                        <span className="text-sm font-normal text-white/30 line-through mr-2">
+                        <span className="mr-2 text-sm font-normal text-white/30 line-through">
                           ₹{starterPricing.originalPrice}
                         </span>
                       )}
                       ₹{starterPricing.finalPrice}{" "}
-                      <span className="text-xs font-normal text-white/40">/ event website</span>
+                      <span className="text-xs font-normal text-white/40">one-time</span>
                     </span>
-                    <ul className="text-xs text-white/60 mt-3 space-y-1.5 leading-relaxed">
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> 1 Event Invitation
-                        Website
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Single Site (Bride
-                        OR Groom)
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Basic Theme Preset
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-rose-400 shrink-0" /> Digital RSVP
-                        Collection
-                      </li>
+                    <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-white/60">
+                      {[
+                        "1 invitation website",
+                        "Your own web address",
+                        "Standard designs",
+                        "RSVP collection",
+                      ].map((f) => (
+                        <li key={f} className="flex items-center gap-1.5">
+                          <Check className="h-3.5 w-3.5 shrink-0 text-rose-400" /> {f}
+                        </li>
+                      ))}
                     </ul>
                   </div>
-                  <span className="text-xs text-rose-400 font-bold mt-5 block group-hover:translate-x-1 transition-transform">
-                    Create Invitation →
+                  <span className="mt-5 block text-xs font-bold text-rose-400 transition-transform group-hover:translate-x-1">
+                    Choose Invitation →
                   </span>
                 </button>
 
-                {/* Invitation Pro (Premium) Plan */}
                 <button
                   type="button"
                   onClick={() => handleCheckout("PREMIUM")}
                   disabled={loading}
-                  className="rounded-2xl border border-purple-500/40 hover:border-purple-400 bg-purple-950/10 p-5 text-left hover:bg-purple-950/20 transition flex flex-col justify-between group relative overflow-hidden ring-1 ring-purple-500/20"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-purple-500/40 bg-purple-950/10 p-5 text-left ring-1 ring-purple-500/20 transition hover:border-purple-400 hover:bg-purple-950/20"
                 >
-                  <div className="absolute top-3 right-3">
-                    <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500 text-white shadow-sm">
-                      RECOMMENDED
+                  <div className="absolute right-3 top-3">
+                    <span className="rounded-full bg-purple-500 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
+                      Recommended
                     </span>
                   </div>
-
                   <div>
-                    <span className="text-xs font-extrabold text-purple-300 uppercase tracking-wider block">
+                    <span className="block text-xs font-extrabold uppercase tracking-wider text-purple-300">
                       Invitation Pro
                     </span>
-                    <span className="text-2xl font-bold text-white mt-1.5 block">
+                    <span className="mt-1.5 block text-2xl font-bold text-white">
                       {premiumPricing.discountAmount > 0 && (
-                        <span className="text-sm font-normal text-white/30 line-through mr-2">
+                        <span className="mr-2 text-sm font-normal text-white/30 line-through">
                           ₹{premiumPricing.originalPrice}
                         </span>
                       )}
                       ₹{premiumPricing.finalPrice}{" "}
-                      <span className="text-xs font-normal text-white/40">/ event website</span>
+                      <span className="text-xs font-normal text-white/40">one-time</span>
                     </span>
-                    <ul className="text-xs text-white/70 mt-3 space-y-1.5 leading-relaxed">
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Everything in
-                        Invitation
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Access to Premium
-                        Templates
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate Bride &
-                        Groom Sites
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Separate URLs
-                        (bride & groom)
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 text-purple-400 shrink-0" /> Unlimited Website
-                        Editing
-                      </li>
+                    <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-white/70">
+                      {[
+                        "Everything in Invitation",
+                        "2 separate websites",
+                        "Own address & design for each",
+                        "Premium designs",
+                        "Unlimited editing",
+                      ].map((f) => (
+                        <li key={f} className="flex items-center gap-1.5">
+                          <Check className="h-3.5 w-3.5 shrink-0 text-purple-400" /> {f}
+                        </li>
+                      ))}
                     </ul>
                   </div>
-                  <span className="text-xs text-purple-300 font-bold mt-5 block group-hover:translate-x-1 transition-transform">
-                    Go Premium →
+                  <span className="mt-5 block text-xs font-bold text-purple-300 transition-transform group-hover:translate-x-1">
+                    Choose Invitation Pro →
                   </span>
                 </button>
               </div>
             </div>
-          ) : !isPublished ? (
+          ) : !isPublished || site2NeedsPublish ? (
             <button
               onClick={handlePublish}
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black transition hover:bg-white/90 disabled:opacity-60"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Publish Website Now"}
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : !isPublished ? (
+                isPro && site2Slug ? (
+                  "Publish both websites"
+                ) : (
+                  "Publish website"
+                )
+              ) : (
+                "Publish your second website"
+              )}
             </button>
           ) : (
             <Link
               to="/invitations"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 py-2.5 text-sm font-medium text-white hover:bg-white/5 transition"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 py-2.5 text-sm font-medium text-white transition hover:bg-white/5"
             >
               Go to Dashboard
             </Link>

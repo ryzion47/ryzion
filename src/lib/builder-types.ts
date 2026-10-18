@@ -290,12 +290,128 @@ export const THEME_PRESETS: Record<string, WebsiteTheme> = {
       surface: "#f4e6f2",
       text: "#3d3244",
       muted: "#8f7f96",
-      primary: "#b287c6",
+      // Was #b287c6 (2.75:1 on the background) — too faint for buttons and accents.
+      primary: "#9a6fb3",
       accent: "#7fb0a8",
     },
     fonts: { display: "Cormorant Garamond", body: "Poppins" },
     buttonStyle: "pill",
     effect: "petals",
+  },
+
+  // ── Added with the event-template expansion. Every preset keeps body text ≥ 4.5:1 and the
+  //    primary colour ≥ 3:1 against its background (asserted in src/tests/invitation-templates.test.ts).
+  marigold: {
+    preset: "marigold",
+    colors: {
+      background: "#fff8ec",
+      surface: "#fdebd0",
+      text: "#3b2412",
+      muted: "#7a5a3e",
+      primary: "#b93e0b",
+      accent: "#8a5a06",
+    },
+    fonts: { display: "Marcellus", body: "Mukta" },
+    buttonStyle: "rounded",
+    effect: "petals",
+  },
+  "baby-blush": {
+    preset: "baby-blush",
+    colors: {
+      background: "#fdf7f9",
+      surface: "#f6e7ee",
+      text: "#3a2c38",
+      muted: "#7d6a79",
+      primary: "#b1507a",
+      accent: "#3f7c74",
+    },
+    fonts: { display: "Cormorant Garamond", body: "Poppins" },
+    buttonStyle: "pill",
+    effect: "confetti",
+  },
+  "sage-cream": {
+    preset: "sage-cream",
+    colors: {
+      background: "#f6f5ee",
+      surface: "#e9ecdf",
+      text: "#26301f",
+      muted: "#5f6957",
+      primary: "#4f6b2f",
+      accent: "#9a6a1f",
+    },
+    fonts: { display: "Lora", body: "Karla" },
+    buttonStyle: "rounded",
+    effect: "petals",
+  },
+  "midnight-navy": {
+    preset: "midnight-navy",
+    colors: {
+      background: "#0b1224",
+      surface: "#131d36",
+      text: "#eef2fb",
+      muted: "#93a0bd",
+      primary: "#e3b341",
+      accent: "#6d9cf0",
+    },
+    fonts: { display: "DM Serif Display", body: "Inter" },
+    buttonStyle: "sharp",
+    effect: "confetti",
+  },
+  "festive-diya": {
+    preset: "festive-diya",
+    colors: {
+      background: "#1d0b0d",
+      surface: "#2c1216",
+      text: "#fbeee0",
+      muted: "#c29b8a",
+      primary: "#f2a93b",
+      accent: "#e06060",
+    },
+    fonts: { display: "Cinzel", body: "Montserrat" },
+    buttonStyle: "rounded",
+    effect: "fireworks",
+  },
+  "anniversary-rose": {
+    preset: "anniversary-rose",
+    colors: {
+      background: "#1a1416",
+      surface: "#271d21",
+      text: "#f6ece6",
+      muted: "#b39d97",
+      primary: "#e0a96d",
+      accent: "#d27a8f",
+    },
+    fonts: { display: "Playfair Display", body: "Lora" },
+    buttonStyle: "pill",
+    effect: "petals",
+  },
+  "mehendi-garden": {
+    preset: "mehendi-garden",
+    colors: {
+      background: "#f3f6ea",
+      surface: "#e3ead2",
+      text: "#22301c",
+      muted: "#5c6a51",
+      primary: "#46702a",
+      accent: "#a8650f",
+    },
+    fonts: { display: "Amita", body: "Mukta" },
+    buttonStyle: "rounded",
+    effect: "petals",
+  },
+  "sangeet-night": {
+    preset: "sangeet-night",
+    colors: {
+      background: "#120a1c",
+      surface: "#1e1230",
+      text: "#f6eefc",
+      muted: "#a796b8",
+      primary: "#ff6fae",
+      accent: "#ffd166",
+    },
+    fonts: { display: "DM Serif Display", body: "Poppins" },
+    buttonStyle: "pill",
+    effect: "confetti",
   },
 };
 
@@ -460,13 +576,35 @@ export const builderDocumentSchema = z.object({
 
 export type BuilderDocument = z.infer<typeof builderDocumentSchema>;
 
+/**
+ * Sample content for a template's card in the marketplace — what the design looks like with
+ * real-looking names in it. Purely presentational: it is never written into anyone's website.
+ */
+export interface TemplatePreview {
+  /** The headline names, e.g. "Asha & Rohan" or "Aarav turns 5". */
+  names: string;
+  /** A short decorative line of symbols shown above the names. */
+  motif: string;
+  tagline: string;
+  date: string;
+  venue: string;
+}
+
+/**
+ * One design in the invitation template marketplace. Adding a template means adding one entry
+ * here (and, if it needs a new look, one entry in THEME_PRESETS) — see
+ * docs/invitation-templates.md for the full checklist.
+ */
 export interface WebsiteTemplateDef {
   id: string;
   name: string;
+  /** An EventType code from event-types.ts; drives the marketplace filter. */
   eventType: string;
   themePreset: keyof typeof THEME_PRESETS;
   sectionTypes: SectionType[];
+  /** Premium designs are an Invitation Pro feature. */
   isPremium?: boolean;
+  preview: TemplatePreview;
 }
 
 export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
@@ -475,6 +613,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Royal Gold Wedding",
     eventType: "WEDDING",
     themePreset: "royal-gold",
+    preview: {
+      names: "Asha & Rohan",
+      motif: "✦ ✦ ✦",
+      tagline: "Together with their families",
+      date: "December 18, 2026",
+      venue: "The Leela Palace · Bengaluru",
+    },
     sectionTypes: [
       "HERO",
       "COUNTDOWN",
@@ -502,6 +647,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Minimal Editorial",
     eventType: "WEDDING",
     themePreset: "minimal-white",
+    preview: {
+      names: "Asha & Rohan",
+      motif: "—",
+      tagline: "Join us to celebrate our wedding",
+      date: "October 24, 2026",
+      venue: "Taj West End · Bengaluru",
+    },
     sectionTypes: ["HERO", "COUPLE", "STORY", "EVENTS", "VENUE", "GALLERY", "RSVP", "FOOTER"],
   },
   {
@@ -509,6 +661,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Kalyanam Classic",
     eventType: "WEDDING",
     themePreset: "south-indian",
+    preview: {
+      names: "Vidya & Praveen",
+      motif: "❋ ❋ ❋",
+      tagline: "Kalyana Mahotsavam",
+      date: "November 12, 2026",
+      venue: "Grand Chola Palace · Chennai",
+    },
     sectionTypes: [
       "HERO",
       "COUNTDOWN",
@@ -531,6 +690,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Nikah Emerald",
     eventType: "NIKAH",
     themePreset: "muslim-wedding",
+    preview: {
+      names: "Amina & Tariq",
+      motif: "☾ ✦ ☾",
+      tagline: "Bismillah hir Rahman nir Rahim",
+      date: "January 15, 2027",
+      venue: "Royal Convention Center · Hyderabad",
+    },
     sectionTypes: [
       "HERO",
       "COUNTDOWN",
@@ -551,6 +717,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Cathedral Ivory",
     eventType: "CHURCH_WEDDING",
     themePreset: "christian-wedding",
+    preview: {
+      names: "Clara & Ethan",
+      motif: "✝",
+      tagline: "Love is patient, love is kind",
+      date: "February 14, 2027",
+      venue: "St. Patrick Cathedral · Goa",
+    },
     sectionTypes: [
       "HERO",
       "COUPLE",
@@ -570,6 +743,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Modern Engagement",
     eventType: "ENGAGEMENT",
     themePreset: "modern",
+    preview: {
+      names: "Meera & Vikram",
+      motif: "◇ ◇",
+      tagline: "We decided on forever",
+      date: "November 28, 2026",
+      venue: "JW Marriott Resort · Mumbai",
+    },
     sectionTypes: [
       "HERO",
       "COUNTDOWN",
@@ -587,6 +767,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Pastel Birthday",
     eventType: "BIRTHDAY",
     themePreset: "pastel",
+    preview: {
+      names: "Aarav turns 5",
+      motif: "✦ ✦ ✦",
+      tagline: "You're invited to a birthday party",
+      date: "March 8, 2027",
+      venue: "The Play Lounge · Pune",
+    },
     sectionTypes: [
       "HERO",
       "COUNTDOWN",
@@ -604,6 +791,13 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
     name: "Summit Slate",
     eventType: "CORPORATE",
     themePreset: "luxury-black",
+    preview: {
+      names: "Summit 2027",
+      motif: "◆",
+      tagline: "Annual leadership summit",
+      date: "April 22, 2027",
+      venue: "Jio World Centre · Mumbai",
+    },
     sectionTypes: [
       "HERO",
       "COUNTDOWN",
@@ -611,8 +805,212 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
       "VENUE",
       "MAP",
       "TRAVEL",
+      "RSVP",
       "FAQ",
       "CONTACT",
+      "FOOTER",
+    ],
+  },
+
+  // ── Event-template expansion. One entry per design; see docs/invitation-templates.md.
+  {
+    id: "tpl-housewarming",
+    name: "Griha Pravesh",
+    eventType: "HOUSEWARMING",
+    themePreset: "marigold",
+    preview: {
+      names: "The Sharma Family",
+      motif: "❋ ❋ ❋",
+      tagline: "Bless our new home",
+      date: "January 26, 2027",
+      venue: "Prestige Lakeside · Bengaluru",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "RSVP",
+      "CONTACT",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-baby-shower",
+    name: "Little Blessings",
+    eventType: "BABY_SHOWER",
+    themePreset: "baby-blush",
+    preview: {
+      names: "Ananya's Baby Shower",
+      motif: "✦ ✦ ✦",
+      tagline: "A little one is on the way",
+      date: "February 6, 2027",
+      venue: "The Garden Café · Pune",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "GIFTS",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-naming",
+    name: "Namkaran",
+    eventType: "NAMING_CEREMONY",
+    themePreset: "sage-cream",
+    preview: {
+      names: "Welcoming Baby Ira",
+      motif: "❋",
+      tagline: "Join us for her naming ceremony",
+      date: "March 14, 2027",
+      venue: "Family Home · Jaipur",
+    },
+    sectionTypes: [
+      "HERO",
+      "PARENTS",
+      "EVENTS",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "BLESSINGS",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-graduation",
+    name: "Cap & Gown",
+    eventType: "GRADUATION",
+    themePreset: "midnight-navy",
+    preview: {
+      names: "Riya — Class of 2027",
+      motif: "◆ ◆ ◆",
+      tagline: "Celebrate the graduate",
+      date: "May 29, 2027",
+      venue: "The Clubhouse · Delhi",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "STORY",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-festival",
+    name: "Festive Lights",
+    eventType: "FESTIVAL",
+    themePreset: "festive-diya",
+    preview: {
+      names: "Diwali at Green Acres",
+      motif: "✦ ✦ ✦",
+      tagline: "An evening of lights, food and music",
+      date: "November 8, 2026",
+      venue: "Community Lawn · Hyderabad",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "FAQ",
+      "CONTACT",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-anniversary",
+    name: "Forever & Always",
+    eventType: "ANNIVERSARY",
+    themePreset: "anniversary-rose",
+    preview: {
+      names: "Sunita & Raj · 25 Years",
+      motif: "◇ ◇",
+      tagline: "Celebrating twenty-five years together",
+      date: "December 5, 2026",
+      venue: "ITC Grand Central · Mumbai",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "STORY",
+      "GALLERY",
+      "EVENTS",
+      "VENUE",
+      "MAP",
+      "RSVP",
+      "BLESSINGS",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-mehendi",
+    name: "Mehendi Garden",
+    eventType: "WEDDING",
+    themePreset: "mehendi-garden",
+    isPremium: true,
+    preview: {
+      names: "Nisha & Kabir",
+      motif: "❋ ❋ ❋",
+      tagline: "Mehendi, music and marigolds",
+      date: "January 9, 2027",
+      venue: "Samode Bagh · Jaipur",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "COUPLE",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "BLESSINGS",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-sangeet",
+    name: "Sangeet Night",
+    eventType: "WEDDING",
+    themePreset: "sangeet-night",
+    isPremium: true,
+    preview: {
+      names: "Tara & Arjun",
+      motif: "✦ ✦ ✦",
+      tagline: "A night of music and dance",
+      date: "January 10, 2027",
+      venue: "The Oberoi · Udaipur",
+    },
+    sectionTypes: [
+      "HERO",
+      "COUNTDOWN",
+      "COUPLE",
+      "EVENTS",
+      "SCHEDULE",
+      "VENUE",
+      "MAP",
+      "VIDEOS",
+      "RSVP",
+      "GIFTS",
       "FOOTER",
     ],
   },

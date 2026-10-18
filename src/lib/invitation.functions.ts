@@ -377,32 +377,138 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/**
- * Find a free slug for a Pro bride/groom site, starting from `desired` and suffixing -2, -3…
- * until it collides with no OTHER account's public_slug/slug/bride_slug/groom_slug. Uses limit(1)
- * rather than maybeSingle so a slug that somehow matches more than one row cannot throw.
- */
-async function ensureUniqueDualSlug(
-  admin: any,
-  desired: string,
-  selfId: string,
-): Promise<string> {
-  const baseClean = cleanSlug(desired) || "wedding";
-  let candidate = baseClean.length >= 3 ? baseClean : `site-${baseClean}`;
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const { data } = await admin
-      .from("invitation_accounts")
-      .select("id")
-      .or(
-        `public_slug.eq.${candidate},slug.eq.${candidate},builder_document->>bride_slug.eq.${candidate},builder_document->>groom_slug.eq.${candidate}`,
-      )
-      .neq("id", selfId)
-      .limit(1);
-    if (!data || data.length === 0) return candidate;
-    candidate = cleanSlug(`${baseClean}-${attempt + 2}`);
-  }
-  return candidate;
+/* ============================================================
+   INVITATION PRO — SECOND WEBSITE
+   ============================================================
+   Invitation includes one website; Invitation Pro includes two. They are fully independent:
+   each has its own URL, template and content. Website 1 lives in the original columns
+   (public_slug, template_id, builder_document); website 2 in the secondary_* columns added by
+   migration 20261019120000. Nothing here is wedding-specific — Pro is also bought for birthdays,
+   anniversaries and other events — so sites are numbered, never labelled bride/groom. */
+
+export type InvitationSite = 1 | 2;
+const SiteSchema = z.union([z.literal(1), z.literal(2)]).default(1);
+
+/** Only a paid Invitation Pro account may run a second website. */
+function canHaveSecondSite(acc: { selected_plan?: string | null; payment_status?: string | null }) {
+  return acc?.selected_plan === "PREMIUM" && acc?.payment_status === "paid";
 }
+
+/** The secondary_* columns are missing — the migration has not been applied to this database. */
+function isMissingSecondaryColumn(err: any): boolean {
+  const msg = String(err?.message ?? err ?? "");
+  return /secondary_/.test(msg) && /(column|does not exist|schema cache)/i.test(msg);
+}
+
+const SECOND_SITE_UNAVAILABLE =
+  "The second website isn't available yet — the Invitation Pro database update hasn't been applied. Please try again shortly.";
+
+/**
+ * Who holds `slug`, from the point of view of `ownerId`'s website `site`. A URL identifies exactly
+ * one site, so it is taken when any other account uses it as either website, and also when the
+ * owner's OTHER website already uses it. `slug` must already be cleanSlug()-ed: it is interpolated
+ * into a PostgREST filter, and cleanSlug guarantees it carries no filter metacharacters.
+ */
+async function slugOwnership(
+  admin: any,
+  slug: string,
+  ownerId: string,
+  site: InvitationSite,
+): Promise<"free" | "taken" | "own-other-site"> {
+  let rows: any[] = [];
+  const withSecondary = await admin
+    .from("invitation_accounts")
+    .select("user_id, public_slug, slug, secondary_slug")
+    .or(`public_slug.eq.${slug},slug.eq.${slug},secondary_slug.eq.${slug}`)
+    .limit(5);
+  if (withSecondary.error) {
+    // Migration not applied yet: no account can have a second site, so primary URLs are all.
+    const legacy = await admin
+      .from("invitation_accounts")
+      .select("user_id, public_slug, slug")
+      .or(`public_slug.eq.${slug},slug.eq.${slug}`)
+      .limit(5);
+    rows = legacy.data ?? [];
+  } else {
+    rows = withSecondary.data ?? [];
+  }
+
+  for (const r of rows) {
+    if (r.user_id !== ownerId) return "taken";
+    const ownFirst = r.public_slug === slug || r.slug === slug;
+    const ownSecond = r.secondary_slug === slug;
+    if (site === 1 && ownSecond) return "own-other-site";
+    if (site === 2 && ownFirst) return "own-other-site";
+  }
+  return "free";
+}
+
+/** Maps a write error from the secondary_* columns to something a person can act on. */
+function secondSiteWriteError(error: any): Error {
+  if (isMissingSecondaryColumn(error)) return new Error(SECOND_SITE_UNAVAILABLE);
+  if (error?.code === "23505") return new Error("This URL is already taken.");
+  return error instanceof Error ? error : new Error(String(error?.message ?? error));
+}
+
+const CreateSecondSiteInput = z.object({
+  slug: z.string().min(1).max(60),
+  templateId: z.string().min(1),
+  websiteName: z.string().max(120).optional(),
+});
+
+/**
+ * Creates Invitation Pro's second website: claims its URL, applies the chosen template and seeds
+ * it with the account's names, date and venue so it doesn't start blank. From then on it is edited
+ * independently of the first website (builder ?site=2).
+ */
+export const createSecondaryWebsite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => CreateSecondSiteInput.parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { userId } = context;
+
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("*")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!acc) throw new Error("No invitation account found.");
+    if (!canHaveSecondSite(acc)) {
+      throw new Error("A second website is included with Invitation Pro.");
+    }
+    if ((acc as any).secondary_slug) {
+      throw new Error("Your second website already exists — edit it from the builder.");
+    }
+
+    const slug = cleanSlug(data.slug);
+    const v = validateSlug(slug);
+    if (!v.ok) throw new Error(v.error);
+    const owner = await slugOwnership(supabaseAdmin, slug, userId, 2);
+    if (owner === "own-other-site") {
+      throw new Error("Your first website already uses this URL. Pick a different one.");
+    }
+    if (owner === "taken") throw new Error("This URL is already taken.");
+
+    const { WEBSITE_TEMPLATES, createDocumentForAccount, applyTemplateToDocument } =
+      await import("@/lib/builder-types");
+    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === data.templateId);
+    if (!tpl) throw new Error("That template doesn't exist.");
+    const doc = applyTemplateToDocument(createDocumentForAccount(acc), tpl, acc);
+
+    const { error } = await supabaseAdmin
+      .from("invitation_accounts")
+      .update({
+        secondary_slug: slug,
+        secondary_template_id: tpl.id,
+        secondary_builder_document: doc,
+        secondary_website_name: data.websiteName?.trim() || null,
+        updated_at: new Date().toISOString(),
+      } as any)
+      .eq("id", acc.id);
+    if (error) throw secondSiteWriteError(error);
+    return { ok: true, slug };
+  });
 
 export const publishInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -424,34 +530,26 @@ export const publishInvitation = createServerFn({ method: "POST" })
       throw new Error("Payment required to publish wedding invitation website.");
     }
 
-    const updates: Record<string, any> = {
-      status: "published",
-      slug_status: "published",
-      published_at: new Date().toISOString(),
-    };
-
-    // Invitation Pro gives the couple two separate, resolvable websites (bride + groom). The public
-    // resolver already renders the right variant when a slug matches builder_document.bride_slug /
-    // groom_slug (see $public_slug viewType), but nothing ever WROTE those slugs — so the URLs 404'd
-    // and the "Pro" feature was advertised but non-functional. Generate and persist them here, once,
-    // the first time a premium site is published, derived from the account's public slug.
-    if (acc.selected_plan === "PREMIUM") {
-      const doc = ((acc.builder_document as any) ?? {}) as Record<string, any>;
-      if (!doc.bride_slug || !doc.groom_slug) {
-        const base = (acc.public_slug || acc.slug) as string;
-        doc.bride_slug = await ensureUniqueDualSlug(supabaseAdmin, `bride-${base}`, acc.id);
-        doc.groom_slug = await ensureUniqueDualSlug(supabaseAdmin, `groom-${base}`, acc.id);
-        updates.builder_document = doc;
-      }
-    }
-
+    const now = new Date().toISOString();
     const { error } = await supabaseAdmin
       .from("invitation_accounts")
-      .update(updates as any)
+      .update({ status: "published", slug_status: "published", published_at: now } as any)
       .eq("id", acc.id);
-
     if (error) throw error;
-    return { ok: true };
+
+    // Invitation Pro: the second website goes live together with the first, once it has been set
+    // up. A separate write so a database without the secondary_* columns still publishes site 1.
+    const a = acc as any;
+    let secondPublished = false;
+    if (canHaveSecondSite(acc) && a.secondary_slug && a.secondary_builder_document) {
+      const { error: secErr } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update({ secondary_published_at: now } as any)
+        .eq("id", acc.id);
+      if (secErr && !isMissingSecondaryColumn(secErr)) throw secErr;
+      secondPublished = !secErr;
+    }
+    return { ok: true, secondPublished };
   });
 
 export const getInvitationOrders = createServerFn({ method: "GET" })
@@ -536,7 +634,7 @@ export function validateSlug(slug: string): { ok: boolean; error?: string } {
   return { ok: true };
 }
 
-const CheckSlugInput = z.object({ slug: z.string().min(1) });
+const CheckSlugInput = z.object({ slug: z.string().min(1), site: SiteSchema });
 
 export const checkSlugAvailability = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -549,76 +647,41 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
     const v = validateSlug(slug);
     if (!v.ok) return { available: false, slug, error: v.error, suggestions: [] };
 
-    let existing = null;
-    let queryField = "public_slug";
-    try {
-      const { data: res, error } = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("id, user_id")
-        .or(
-          `public_slug.eq.${slug},slug.eq.${slug},builder_document->>bride_slug.eq.${slug},builder_document->>groom_slug.eq.${slug}`,
-        )
-        .maybeSingle();
-      if (!error) {
-        existing = res;
-      } else {
-        throw error;
-      }
-    } catch {
-      // Fall back to legacy slug field if column doesn't exist
-      queryField = "slug";
-      const { data: res } = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("id, user_id")
-        .eq("slug", slug)
-        .maybeSingle();
-      existing = res;
+    const owner = await slugOwnership(supabaseAdmin, slug, userId, data.site);
+    if (owner === "free") return { available: true, slug, error: null, suggestions: [] };
+
+    // Event-neutral suggestions — invitations are also bought for birthdays, anniversaries, etc.
+    const year = new Date().getFullYear();
+    const candidates = [
+      `${slug}-${year}`,
+      `${slug}-2`,
+      `${slug}-celebration`,
+      `${slug}-${year + 1}`,
+      `${slug}-3`,
+    ]
+      .map(cleanSlug)
+      .filter((s) => validateSlug(s).ok);
+    const suggestions: string[] = [];
+    for (const c of candidates) {
+      if (suggestions.length >= 3) break;
+      if ((await slugOwnership(supabaseAdmin, c, userId, data.site)) === "free") suggestions.push(c);
     }
 
-    if (existing && existing.user_id !== userId) {
-      // Generate suggestions
-      const year = new Date().getFullYear();
-      const candidates = [
-        `${slug}-${year}`,
-        `${slug}-2`,
-        `${slug}-wedding`,
-        `${slug}-${year + 1}`,
-        `${slug}-3`,
-      ].map((s) => s.slice(0, 50));
-
-      let takenSet = new Set<string>();
-      if (queryField === "public_slug") {
-        try {
-          const { data: taken } = await supabaseAdmin
-            .from("invitation_accounts")
-            .select("public_slug")
-            .in("public_slug", candidates);
-          takenSet = new Set((taken || []).map((r: any) => r.public_slug));
-        } catch {
-          // Ignore
-        }
-      } else {
-        try {
-          const { data: taken } = await supabaseAdmin
-            .from("invitation_accounts")
-            .select("slug")
-            .in("slug", candidates);
-          takenSet = new Set((taken || []).map((r: any) => r.slug));
-        } catch {
-          // Ignore
-        }
-      }
-
-      const suggestions = candidates.filter((c) => !takenSet.has(c)).slice(0, 3);
-      return { available: false, slug, error: "This URL is already taken.", suggestions };
-    }
-
-    return { available: true, slug, error: null, suggestions: [] };
+    return {
+      available: false,
+      slug,
+      error:
+        owner === "own-other-site"
+          ? "Your other website already uses this URL."
+          : "This URL is already taken.",
+      suggestions,
+    };
   });
 
 const UpdateSlugInput = z.object({
   websiteName: z.string().min(1),
   publicSlug: z.string().min(3).max(50),
+  site: SiteSchema,
 });
 
 export const updateInvitationSlug = createServerFn({ method: "POST" })
@@ -632,54 +695,48 @@ export const updateInvitationSlug = createServerFn({ method: "POST" })
     const v = validateSlug(slug);
     if (!v.ok) throw new Error(v.error);
 
-    // Check uniqueness (defensive query)
-    let existing = null;
-    let queryField = "public_slug";
-    try {
-      const { data: res, error } = await supabaseAdmin
+    const owner = await slugOwnership(supabaseAdmin, slug, userId, data.site);
+    if (owner === "own-other-site") throw new Error("Your other website already uses this URL.");
+    if (owner === "taken") throw new Error("This URL is already taken.");
+
+    // Website 2 (Invitation Pro) keeps its own URL and name in the secondary_* columns.
+    if (data.site === 2) {
+      const { data: acc } = await supabaseAdmin
         .from("invitation_accounts")
-        .select("id, user_id")
-        .eq("public_slug", slug)
+        .select("id, selected_plan, payment_status")
+        .eq("user_id", userId)
         .maybeSingle();
-      if (!error) {
-        existing = res;
-      } else {
-        throw error;
+      if (!acc || !canHaveSecondSite(acc)) {
+        throw new Error("A second website is included with Invitation Pro.");
       }
-    } catch {
-      queryField = "slug";
-      const { data: res } = await supabaseAdmin
+      const { error } = await supabaseAdmin
         .from("invitation_accounts")
-        .select("id, user_id")
-        .eq("slug", slug)
-        .maybeSingle();
-      existing = res;
+        .update({
+          secondary_slug: slug,
+          secondary_website_name: data.websiteName.trim(),
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq("id", acc.id);
+      if (error) throw secondSiteWriteError(error);
+      return { ok: true, slug };
     }
 
-    if (existing && existing.user_id !== userId) {
-      throw new Error("This URL slug is already taken by another couple.");
-    }
+    // Website 1: public_slug, falling back to the legacy slug column on very old schemas.
+    const { error: saveError } = await supabaseAdmin
+      .from("invitation_accounts")
+      .update({
+        website_name: data.websiteName.trim(),
+        public_slug: slug,
+        slug_reserved_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      } as any)
+      .eq("user_id", userId);
 
-    let saveError = null;
-    if (queryField === "public_slug") {
-      try {
-        const { error } = await supabaseAdmin
-          .from("invitation_accounts")
-          .update({
-            website_name: data.websiteName.trim(),
-            public_slug: slug,
-            slug_reserved_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          } as any)
-          .eq("user_id", userId);
-        if (error) throw error;
-      } catch (e) {
-        saveError = e;
-      }
-    }
+    // A unique violation is a real conflict (another site claimed it a moment ago) — report it
+    // rather than silently writing the legacy column instead.
+    if (saveError?.code === "23505") throw new Error("This URL is already taken.");
 
-    // Fall back to legacy slug field if save failed or column does not exist
-    if (queryField === "slug" || saveError) {
+    if (saveError) {
       const { error } = await supabaseAdmin
         .from("invitation_accounts")
         .update({
@@ -708,40 +765,109 @@ const GetPublicInput = z.object({
     .regex(/^[a-z0-9-]+$/, "Invalid slug"),
 });
 
+/**
+ * Columns a stranger may see. This endpoint is unauthenticated, so it must never return the
+ * whole row: `select("*")` used to hand every visitor the couple's initial_password, user_id and
+ * organization_id along with the page content.
+ */
+const PUBLIC_COLUMNS =
+  "bride_name, groom_name, event_date, slug, public_slug, status, payment_status, selected_plan, website_name, published_at, story, venue_address, template_id, builder_document";
+const PUBLIC_SECONDARY_COLUMNS =
+  "secondary_slug, secondary_website_name, secondary_template_id, secondary_builder_document, secondary_published_at";
+
+/** One public website, whichever of the account's sites the URL named. */
+export type PublicInvitationSite = {
+  site: InvitationSite;
+  slug: string;
+  websiteName: string | null;
+  /** Whether guests may see it. */
+  live: boolean;
+  bride_name: string;
+  groom_name: string;
+  event_date: string;
+  venue_address: string | null;
+  story: string | null;
+  template_id: string | null;
+  builder_document: any;
+};
+
+/**
+ * Finds the account whose website 1 or website 2 is `slug`. `slug` must already match
+ * /^[a-z0-9-]+$/ because it is interpolated into a PostgREST filter.
+ */
+async function findAccountBySlug(
+  admin: any,
+  slug: string,
+  columns: string,
+): Promise<{ row: any; site: InvitationSite } | null> {
+  const withSecondary = await admin
+    .from("invitation_accounts")
+    .select(`${columns}, ${PUBLIC_SECONDARY_COLUMNS}`)
+    .or(`public_slug.eq.${slug},slug.eq.${slug},secondary_slug.eq.${slug}`)
+    .limit(1);
+
+  let row: any = null;
+  if (!withSecondary.error) {
+    row = withSecondary.data?.[0] ?? null;
+  } else {
+    const legacy = await admin
+      .from("invitation_accounts")
+      .select(columns)
+      .or(`public_slug.eq.${slug},slug.eq.${slug}`)
+      .limit(1);
+    if (legacy.error) throw legacy.error;
+    row = legacy.data?.[0] ?? null;
+  }
+  if (!row) return null;
+
+  const isFirst = row.public_slug === slug || row.slug === slug;
+  return { row, site: !isFirst && row.secondary_slug === slug ? 2 : 1 };
+}
+
 export const getPublicInvitation = createServerFn({ method: "GET" })
   .validator((d: unknown) => GetPublicInput.parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<PublicInvitationSite | null> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const found = await findAccountBySlug(supabaseAdmin, data.slug, PUBLIC_COLUMNS);
+    if (!found) return null;
+    const { row, site } = found;
 
-    // Try public_slug and JSON paths first (defensively), then fall back to legacy slug field
-    let result = { data: null, error: null };
-    try {
-      const res = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("*")
-        .or(
-          `public_slug.eq.${data.slug},slug.eq.${data.slug},builder_document->>bride_slug.eq.${data.slug},builder_document->>groom_slug.eq.${data.slug}`,
-        )
-        .maybeSingle();
-      result = res as any;
-    } catch {
-      // Ignore
+    const shared = {
+      slug: data.slug,
+      bride_name: row.bride_name,
+      groom_name: row.groom_name,
+      event_date: row.event_date,
+      venue_address: row.venue_address ?? null,
+      story: row.story ?? null,
+    };
+
+    if (site === 2) {
+      // Website 2 exists only for Invitation Pro, and only once it has been created.
+      if (row.selected_plan !== "PREMIUM" || !row.secondary_builder_document) return null;
+      return {
+        ...shared,
+        site: 2,
+        websiteName: row.secondary_website_name ?? null,
+        live: Boolean(row.secondary_published_at) && row.payment_status === "paid",
+        template_id: row.secondary_template_id ?? null,
+        builder_document: row.secondary_builder_document,
+      };
     }
 
-    if (!result.data) {
-      result = (await supabaseAdmin
-        .from("invitation_accounts")
-        .select("*")
-        .eq("slug", data.slug)
-        .maybeSingle()) as any;
-    }
-
-    if (result.error) throw result.error;
-    return result.data ?? null;
+    return {
+      ...shared,
+      site: 1,
+      websiteName: row.website_name ?? null,
+      // Unchanged rule for website 1: visible once published or paid.
+      live: row.status === "published" || row.payment_status === "paid",
+      template_id: row.template_id ?? null,
+      builder_document: row.builder_document,
+    };
   });
 
 const SelectTemplateInput = z.object({
   templateId: z.string().min(1),
+  site: SiteSchema,
 });
 
 export const selectInvitationTemplate = createServerFn({ method: "POST" })
@@ -760,6 +886,18 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
 
     if (fetchErr || !acc) {
       throw new Error("No invitation account found.");
+    }
+
+    if (data.site === 2) {
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update({
+          secondary_template_id: data.templateId,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq("id", acc.id);
+      if (error) throw secondSiteWriteError(error);
+      return { ok: true, templateId: data.templateId };
     }
 
     // Try updating template_id (defensively)
@@ -782,18 +920,40 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
 
 export const getBuilderDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => {
-    if (typeof d === "string") return d;
-    if (d && typeof d === "object") {
-      if ("data" in (d as any) && typeof (d as any).data === "string") return (d as any).data;
-      if ("targetUserId" in (d as any) && typeof (d as any).targetUserId === "string")
-        return (d as any).targetUserId;
+  .validator((d: unknown): { targetUserId?: string; site: InvitationSite } => {
+    // Accepts the original bare-id form as well as { targetUserId, site }.
+    const out: { targetUserId?: string; site: InvitationSite } = { site: 1 };
+    if (typeof d === "string") {
+      out.targetUserId = d;
+    } else if (d && typeof d === "object") {
+      const o = d as any;
+      if (typeof o.data === "string") out.targetUserId = o.data;
+      if (typeof o.targetUserId === "string") out.targetUserId = o.targetUserId;
+      if (o.site === 2) out.site = 2;
     }
-    return undefined;
+    return out;
   })
-  .handler(async ({ data: targetUserId, context }) => {
+  .handler(async ({ data: input, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { createDocumentForAccount } = await import("@/lib/builder-types");
+
+    // Website 2 is always the caller's own and has its own document. It is never healed from
+    // the account's names: it is a separate site and may say something different.
+    if (input.site === 2) {
+      const { data: acc, error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, secondary_builder_document")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      if (error) throw secondSiteWriteError(error);
+      if (!acc) throw new Error("No invitation account found.");
+      if (!(acc as any).secondary_builder_document) {
+        throw new Error("Your second website hasn't been created yet.");
+      }
+      return JSON.parse(JSON.stringify((acc as any).secondary_builder_document));
+    }
+
+    const targetUserId = input.targetUserId;
     const uid = targetUserId || context.userId;
 
     let acc: any = null;
@@ -877,7 +1037,8 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
               venueLine === "Enter Venue" ||
               venueLine === "The Leela Palace, Bengaluru"
             ) {
-              if (sec.data) sec.data.venueLine = acc.venue_address || "The Leela Palace, Bengaluru";
+              // A prompt, never a demo venue — prompts are stripped from the published page.
+              if (sec.data) sec.data.venueLine = acc.venue_address || "Enter Venue";
             }
           }
           if (sec.type === "COUPLE") {
@@ -902,17 +1063,20 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       "Bride";
     const groomName = acc?.groom_name || prof?.full_name?.split("&")[1]?.trim() || "Groom";
 
+    // No invented date or venue: createDocumentForAccount fills prompts ("Select Date",
+    // "Enter Venue") for anything missing, and those never reach the published page.
     return createDocumentForAccount({
       bride_name: brideName,
       groom_name: groomName,
-      event_date: acc?.event_date || "2026-11-20",
-      venue_address: acc?.venue_address || "The Leela Palace, Bengaluru",
+      event_date: acc?.event_date || undefined,
+      venue_address: acc?.venue_address || undefined,
     });
   });
 
 const UpdateBuilderDocumentInput = z.object({
   doc: z.any(),
   invitationId: z.string().optional(),
+  site: SiteSchema,
 });
 
 export const updateBuilderDocument = createServerFn({ method: "POST" })
@@ -921,6 +1085,29 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
+
+    // Website 2 saves only its own document. It deliberately does not write the account's
+    // names/date/venue columns: those belong to website 1 and the two sites are independent.
+    if (data.site === 2) {
+      const { data: acc } = await supabaseAdmin
+        .from("invitation_accounts")
+        .select("id, selected_plan, payment_status")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!acc || !canHaveSecondSite(acc)) {
+        throw new Error("A second website is included with Invitation Pro.");
+      }
+      const { error } = await supabaseAdmin
+        .from("invitation_accounts")
+        .update({
+          secondary_builder_document: data.doc,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq("id", acc.id)
+        .eq("user_id", userId);
+      if (error) throw secondSiteWriteError(error);
+      return { ok: true };
+    }
 
     const heroSec = data.doc?.sections?.find((s: any) => s.type === "HERO");
     const countSec = data.doc?.sections?.find((s: any) => s.type === "COUNTDOWN");
@@ -1106,7 +1293,12 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
     z
       .object({
-        slug: z.string(),
+        // Constrained like GetPublicInput: it is interpolated into a PostgREST filter.
+        slug: z
+          .string()
+          .min(1)
+          .max(50)
+          .regex(/^[a-z0-9-]+$/, "Invalid slug"),
         guestId: z.string().optional(),
         name: z.string().optional(),
         status: z.enum(["ACCEPTED", "DECLINED", "MAYBE"]),
@@ -1118,13 +1310,13 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: acc } = await supabaseAdmin
-      .from("invitation_accounts")
-      .select("id")
-      .eq("slug", data.slug)
-      .maybeSingle();
+    // Resolve by any of the account's URLs. This used to match the legacy `slug` column only, so
+    // RSVPs failed on every site whose URL had been changed (public_slug) — and would have on
+    // Invitation Pro's second website too. Both websites' replies land on the same guest list.
+    const found = await findAccountBySlug(supabaseAdmin, data.slug, "id, public_slug, slug");
+    const acc = found?.row as { id: string } | undefined;
 
-    if (!acc) throw new Error("Wedding website not found");
+    if (!acc) throw new Error("Invitation website not found");
 
     const mappedStatus =
       data.status === "ACCEPTED" ? "Going" : data.status === "DECLINED" ? "Not Going" : "Maybe";

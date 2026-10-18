@@ -1,7 +1,7 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
-import { getPublicInvitation } from "@/lib/invitation.functions";
+import { getPublicInvitation, type PublicInvitationSite } from "@/lib/invitation.functions";
 import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
 import {
@@ -9,7 +9,8 @@ import {
   instantiateTemplate,
   syncDocumentWithAccount,
 } from "@/lib/builder-types";
-import { Heart, ArrowRight } from "lucide-react";
+import { toPublishedDocument } from "@/lib/publish-document";
+import { Sparkles, ArrowRight } from "lucide-react";
 import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
 
 export const Route = createFileRoute("/$public_slug")({
@@ -17,91 +18,69 @@ export const Route = createFileRoute("/$public_slug")({
     const host = getHostname(context?.host);
     const domainContext = detectDomainContext(host);
 
+    // Invitation websites live at invitation.<domain>/<their-url>. A link on the bare marketing
+    // domain is sent there. The invitation host itself (and the older event.<domain> links
+    // already shared with guests) render the site directly.
     if (shouldUseSubdomains(host) && domainContext === "marketing") {
-      const eventUrl = getDomainUrl("event", host);
+      const invitationUrl = getDomainUrl("invitation", host);
       if (typeof window !== "undefined") {
-        window.location.href = `${eventUrl}/${params.public_slug}`;
+        window.location.href = `${invitationUrl}/${params.public_slug}`;
       } else {
-        throw redirect({ href: `${eventUrl}/${params.public_slug}` });
+        throw redirect({ href: `${invitationUrl}/${params.public_slug}` });
       }
     }
   },
+  // Event-neutral: invitations are bought for weddings, birthdays, anniversaries and more.
   head: ({ params }) => ({
     meta: [
-      { title: `${params.public_slug} — Wedding Invitation | Ryzion OS` },
+      { title: `${params.public_slug} — Invitation | Ryzion OS` },
       {
         name: "description",
-        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion OS.`,
+        content: `You're invited — view the invitation for ${params.public_slug}, made with Ryzion OS.`,
       },
-      {
-        property: "og:title",
-        content: `${params.public_slug} — Wedding Invitation`,
-      },
+      { property: "og:title", content: `${params.public_slug} — You're invited` },
       {
         property: "og:description",
-        content: `View the wedding invitation for ${params.public_slug} — powered by Ryzion OS.`,
+        content: `You're invited — view the invitation for ${params.public_slug}, made with Ryzion OS.`,
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "index, follow" },
     ],
   }),
-  component: PublicWeddingPage,
+  component: PublicInvitationPage,
 });
 
-type InvitationAccount = {
-  id: string;
-  bride_name: string;
-  groom_name: string;
-  event_date: string;
-  slug: string;
-  status: string;
-  payment_status: string;
-  selected_plan: string | null;
-  public_slug: string | null;
-  website_name: string | null;
-  slug_status: string | null;
-  published_at: string | null;
-  story?: string | null;
-  venue_address?: string | null;
-  template_id?: string | null;
-  builder_document?: any;
-};
-
-function PublicWeddingPage() {
+function PublicInvitationPage() {
   const { public_slug } = Route.useParams();
   const fetchInvitation = useServerFn(getPublicInvitation);
 
-  const {
-    data: rawAccount,
-    isLoading,
-    error,
-  } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["public-invitation", public_slug],
     queryFn: () => fetchInvitation({ data: { slug: public_slug } }),
   });
 
-  const account = rawAccount as InvitationAccount | null;
+  const site = data as PublicInvitationSite | null | undefined;
 
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b]">
-        <div className="animate-pulse flex flex-col items-center gap-4">
-          <Heart className="h-10 w-10 text-rose-400 animate-bounce" />
-          <p className="text-sm text-white/40">Loading wedding invitation…</p>
+        <div className="flex animate-pulse flex-col items-center gap-4">
+          <Sparkles className="h-8 w-8 text-white/40" />
+          <p className="text-sm text-white/40">Loading invitation…</p>
         </div>
       </div>
     );
   }
 
-  if (error || !account) {
+  if (error || !site) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b] px-4">
         <div className="max-w-md text-center">
           <h1 className="text-6xl font-bold text-white/10">404</h1>
-          <h2 className="mt-4 text-xl font-semibold text-white">Wedding Not Found</h2>
+          <h2 className="mt-4 text-xl font-semibold text-white">Invitation not found</h2>
           <p className="mt-2 text-sm text-white/40">
-            This wedding invitation page doesn't exist or hasn't been published yet.
+            This invitation doesn't exist, or its link has changed.
           </p>
           <div className="mt-6">
             <Link
@@ -116,18 +95,14 @@ function PublicWeddingPage() {
     );
   }
 
-  // If not published and not paid — show draft notice
-  const isPublished = account.status === "published";
-  const isPaid = account.payment_status === "paid";
-
-  if (!isPublished && !isPaid) {
+  if (!site.live) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0a0a0b] px-4">
         <div className="max-w-md text-center">
-          <Heart className="h-8 w-8 text-rose-400/40 mx-auto" />
-          <h2 className="mt-4 text-xl font-semibold text-white">Coming Soon</h2>
+          <Sparkles className="mx-auto h-8 w-8 text-white/30" />
+          <h2 className="mt-4 text-xl font-semibold text-white">Coming soon</h2>
           <p className="mt-2 text-sm text-white/40">
-            This wedding website is currently being designed and will be live soon!
+            This invitation is still being put together and will be live soon.
           </p>
           <div className="mt-6">
             <Link
@@ -142,31 +117,27 @@ function PublicWeddingPage() {
     );
   }
 
-  // Load and unwrap builder document details
-  let doc = account.builder_document as any;
+  let doc = site.builder_document as any;
   if (!doc || !doc.sections || doc.sections.length === 0) {
-    const tplId = account.template_id || "classic";
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === tplId) || WEBSITE_TEMPLATES[0];
+    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === site.template_id) || WEBSITE_TEMPLATES[0];
     doc = instantiateTemplate(tpl!);
   }
 
-  // Ensure user saved names (Bride, Groom, Event Date, Venue) are synced to doc HERO & COUPLE sections
-  doc = syncDocumentWithAccount(doc, account);
+  // Website 1 is kept in step with the account's saved names, date and venue. Website 2 is an
+  // independent site and shows exactly what was written for it.
+  if (site.site === 1) doc = syncDocumentWithAccount(doc, site);
 
-  const docData = account.builder_document as any;
-  const isGroomSlug = docData?.groom_slug && docData.groom_slug === public_slug;
-  const isBrideSlug = docData?.bride_slug && docData.bride_slug === public_slug;
-  const viewType = isGroomSlug ? "groom" : isBrideSlug ? "bride" : "combined";
+  // Guests never see editor prompts ("Enter Venue", "Hotel Name", sample schedules…).
+  doc = toPublishedDocument(doc);
 
   return (
-    <SiteShell document={doc} className="min-h-dvh" viewType={viewType}>
+    <SiteShell document={doc} className="min-h-dvh">
       <main>
         <SectionList
           sections={doc.sections}
           theme={doc.theme}
           slug={public_slug}
           whiteLabelEnabled={doc.settings?.whiteLabelEnabled}
-          viewType={viewType}
         />
       </main>
     </SiteShell>

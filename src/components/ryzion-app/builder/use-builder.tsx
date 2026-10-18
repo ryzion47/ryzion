@@ -219,6 +219,10 @@ interface BuilderApi {
   saveNow: () => Promise<void>;
   /** Resolves to the newly built document, or `null` if `templateId` is unknown. */
   applyTemplate: (templateId: string) => Promise<BuilderDocument | null>;
+  /** Which of the account's websites is open: 1, or 2 on Invitation Pro. */
+  site: 1 | 2;
+  /** Whether this account has a second website to switch to. */
+  hasSecondSite: boolean;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
@@ -233,9 +237,14 @@ const AUTOSAVE_MS = 3000; // Autosave faster for smoother UX
 
 export function BuilderProvider({
   invitationId,
+  site = 1,
+  hasSecondSite = false,
   children,
 }: {
   invitationId: string;
+  /** Website 2 is Invitation Pro's second, independent site — its own document and template. */
+  site?: 1 | 2;
+  hasSecondSite?: boolean;
   children: React.ReactNode;
 }) {
   const [state, dispatch] = React.useReducer(reducer, {
@@ -263,13 +272,14 @@ export function BuilderProvider({
     if (accountLoading) return;
 
     let cancelled = false;
-    getBuilderDocument({ data: invitationId })
+    getBuilderDocument({ data: { targetUserId: invitationId, site } })
       .then((res) => {
         if (cancelled) return;
         let baseDoc = (res || defaultDocument()) as BuilderDocument;
 
-        // Heal baseDoc on the client-side using account columns
-        if (account) {
+        // Heal website 1 from the account's saved names/date/venue. Website 2 is an independent
+        // site and keeps exactly what was written for it.
+        if (account && site === 1) {
           baseDoc = syncDocumentWithAccount(baseDoc, account);
         }
 
@@ -310,7 +320,7 @@ export function BuilderProvider({
     return () => {
       cancelled = true;
     };
-  }, [invitationId, account, accountLoading]);
+  }, [invitationId, account, accountLoading, site]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
@@ -341,18 +351,19 @@ export function BuilderProvider({
     if (pTplId) {
       const newDoc = await applyTemplate(pTplId);
       if (newDoc) docToSave = newDoc;
-      window.history.replaceState({}, "", window.location.pathname);
+      // Drop ?previewTemplate but keep ?site, so a reload reopens the same website.
+      window.history.replaceState({}, "", window.location.pathname + (site === 2 ? "?site=2" : ""));
     }
 
     dispatch({ type: "save-start" });
     try {
-      await updateBuilderDocument({ data: { doc: docToSave, invitationId } });
+      await updateBuilderDocument({ data: { doc: docToSave, invitationId, site } });
       dispatch({ type: "save-done", savedAt: new Date().toLocaleTimeString() });
     } catch (err) {
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, [applyTemplate, invitationId]);
+  }, [applyTemplate, invitationId, site]);
 
   // Autosave when dirty
   React.useEffect(() => {
@@ -387,8 +398,8 @@ export function BuilderProvider({
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
 
   const value = React.useMemo<BuilderApi>(
-    () => ({ state, dispatch, selected, saveNow, applyTemplate }),
-    [state, selected, saveNow, applyTemplate],
+    () => ({ state, dispatch, selected, saveNow, applyTemplate, site, hasSecondSite }),
+    [state, selected, saveNow, applyTemplate, site, hasSecondSite],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;

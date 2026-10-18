@@ -35,7 +35,7 @@ const DEVICES: Array<{ id: Device; icon: any; label: string }> = [
 ];
 
 export function Topbar() {
-  const { state, dispatch, saveNow, applyTemplate } = useBuilder();
+  const { state, dispatch, saveNow, applyTemplate, site, hasSecondSite } = useBuilder();
   const [publishing, setPublishing] = React.useState(false);
   const [justPublished, setJustPublished] = React.useState(false);
   const navigate = useNavigate();
@@ -80,7 +80,12 @@ export function Topbar() {
               onClick={async () => {
                 if (previewTplId) {
                   await applyTemplate(previewTplId);
-                  window.history.replaceState({}, "", window.location.pathname);
+                  // Drop ?previewTemplate but keep ?site, so a reload reopens the same website.
+                  window.history.replaceState(
+                    {},
+                    "",
+                    window.location.pathname + (site === 2 ? "?site=2" : ""),
+                  );
                   void saveNow();
                 }
               }}
@@ -109,10 +114,42 @@ export function Topbar() {
         <div className="mr-2 hidden sm:block">
           <p className="text-sm font-semibold leading-tight">Website Builder</p>
           <p className="text-[10px] text-white/40">
-            {state.doc.settings?.seoTitle || "Our Invitation"} ·{" "}
+            {state.doc.settings?.seoTitle || `Website ${site}`} ·{" "}
             {isPreviewMode ? "Preview Mode" : "Draft"}
           </p>
         </div>
+
+        {/* Invitation Pro: switch between the two independent websites. Saves first so nothing
+            typed in the last autosave window is lost. */}
+        {hasSecondSite && (
+          <div
+            className="flex items-center gap-0.5 rounded-full bg-white/5 p-1"
+            role="tablist"
+            aria-label="Choose website"
+          >
+            {([1, 2] as const).map((n) => (
+              <button
+                key={n}
+                role="tab"
+                aria-selected={site === n}
+                onClick={async () => {
+                  if (site === n) return;
+                  await saveNow();
+                  navigate({
+                    to: "/invitations/builder",
+                    search: (n === 2 ? { site: 2 } : {}) as any,
+                  });
+                }}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                  site === n ? "bg-white text-black" : "text-white/60 hover:text-white",
+                )}
+              >
+                Website {n}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Undo / redo */}
         <div className="flex items-center gap-0.5 rounded-full bg-white/5 p-1">
