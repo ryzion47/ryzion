@@ -193,6 +193,88 @@ describe("toPublishedDocument", () => {
     expect(visible(out, "EVENTS")).toBe(false);
   });
 
+  test("keeps filled time slots and drops unfilled ones", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("EVENTS", {
+          items: [
+            {
+              name: "Nikaah",
+              date: "27.12.26",
+              icon: "rings",
+              slots: [
+                { label: "", time: "10:12 AM to 10:56 AM" },
+                { label: "Julwa", time: "02:10 PM to 02:55 PM" },
+                // A row the couple added but never filled in.
+                { label: "Ruqsati", time: "" },
+                { label: "Select Label", time: "Baad Maghrib" },
+                { label: "", time: "   " },
+              ],
+              venue: "Enter Venue",
+              dressCode: "",
+            },
+            { name: "Haldi Rasama", date: "26.12.26", slots: [{ label: "", time: "–" }] },
+          ],
+        }),
+      ),
+    );
+    const items = (out.sections.find((s) => s.type === "EVENTS")!.data as any).items;
+    expect(items[0].slots).toEqual([
+      { label: "", time: "10:12 AM to 10:56 AM" },
+      { label: "Julwa", time: "02:10 PM to 02:55 PM" },
+      { label: "", time: "Baad Maghrib" },
+    ]);
+    expect(items[0]).toMatchObject({ icon: "rings", venue: "" });
+    // "–" is a real answer ("not decided yet"), not a placeholder.
+    expect(items[1].slots).toEqual([{ label: "", time: "–" }]);
+  });
+
+  test("keeps an event whose slots were all left blank, with no timings", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("EVENTS", {
+          items: [{ name: "Valima", date: "28.12.26", slots: [{ label: "Timings", time: "" }] }],
+        }),
+      ),
+    );
+    const ev = (out.sections.find((s) => s.type === "EVENTS")!.data as any).items[0];
+    expect(ev).toMatchObject({ name: "Valima", date: "28.12.26", slots: [] });
+  });
+
+  test("drops the seeded 10 AM time even after the editor moved it into a slot", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("EVENTS", {
+          items: [
+            {
+              name: "Wedding Ceremony",
+              date: "27-Dec",
+              slots: [{ label: "", time: "10:00 AM" }],
+              venue: "Enter Venue",
+              dressCode: "Traditional",
+            },
+          ],
+        }),
+      ),
+    );
+    const ev = (out.sections.find((s) => s.type === "EVENTS")!.data as any).items[0];
+    expect(ev).toMatchObject({
+      name: "Wedding Ceremony",
+      date: "27-Dec",
+      slots: [],
+      dressCode: "",
+    });
+  });
+
+  test("leaves legacy single-time events without a slots field", () => {
+    const out = toPublishedDocument(
+      docWith(section("EVENTS", { items: [{ name: "Mehendi", date: "Jan 9", time: "4 PM" }] })),
+    );
+    const ev = (out.sections.find((s) => s.type === "EVENTS")!.data as any).items[0];
+    expect(ev.time).toBe("4 PM");
+    expect(ev.slots).toBeUndefined();
+  });
+
   test("turns form-label roles like 'Bride Name' into display roles", () => {
     const out = toPublishedDocument(
       docWith(

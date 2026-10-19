@@ -67,7 +67,18 @@
   --animate-petal-fall: petal-fall 10s linear infinite;
   --animate-confetti-fall: confetti-fall 6s linear infinite;
   --animate-caret-blink: caret-blink 0.9s step-end infinite;
+  /* Gentle swing of the hanging lanterns / bell garlands on ornate invitation themes. */
+  --animate-orn-sway: orn-sway 6s ease-in-out infinite;
 
+  @keyframes orn-sway {
+    0%,
+    100% {
+      transform: rotate(-2.5deg);
+    }
+    50% {
+      transform: rotate(2.5deg);
+    }
+  }
   @keyframes petal-fall {
     0% {
       transform: translateY(-10vh) rotate(0deg);

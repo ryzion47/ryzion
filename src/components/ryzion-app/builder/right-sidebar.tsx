@@ -1,16 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import {
   BODY_FONTS,
   DISPLAY_FONTS,
+  EVENT_ICONS,
+  ORNAMENT_LABELS,
   SECTION_ANIMATIONS,
   SECTION_META,
   SITE_EFFECTS,
+  SITE_ORNAMENTS,
+  readEventSlots,
+  resolveEventIcon,
   type BuilderSection,
+  type EventTimeSlot,
+  type SiteOrnament,
 } from "@/lib/builder-types";
 import { useBuilder } from "./use-builder";
+import { EventIllustration, ORNAMENT_VARS } from "./ornaments";
+import { themeVars } from "./site-shell";
 import {
   ColorControl,
   Field,
@@ -193,6 +202,267 @@ function ListEditor({
   );
 }
 
+/* ============================================================
+   Events — a dedicated editor (illustration picker + time slots)
+   ============================================================ */
+
+type EventItem = Record<string, unknown>;
+
+/** Keys the events editor lays out itself; anything else on an item falls back to PrimitiveField. */
+const EVENT_KEYS = new Set(["name", "date", "icon", "slots", "time", "venue", "dressCode"]);
+
+const NEW_EVENT: EventItem = {
+  name: "",
+  date: "",
+  icon: "auto",
+  slots: [{ label: "", time: "" }],
+  venue: "",
+  dressCode: "",
+};
+
+const smallBtn =
+  "flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-primary/20";
+const iconBtn =
+  "rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30";
+
+/**
+ * Picks the event's illustration. Previews are drawn in the site's own palette (the sidebar sits
+ * outside the site shell, so the theme variables are set on this box).
+ */
+function EventIconPicker({ item, onChange }: { item: EventItem; onChange: (id: string) => void }) {
+  const { state } = useBuilder();
+  const current = typeof item.icon === "string" && item.icon ? item.icon : "auto";
+  return (
+    <div
+      className="grid grid-cols-6 gap-1 rounded-lg border border-input p-1.5"
+      style={{ ...themeVars(state.doc.theme), ...ORNAMENT_VARS }}
+      role="radiogroup"
+      aria-label="Illustration"
+    >
+      {EVENT_ICONS.map((ic) => {
+        const active = current === ic.id;
+        return (
+          <button
+            key={ic.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={ic.label}
+            title={ic.label}
+            onClick={() => onChange(ic.id)}
+            className={cn(
+              "relative flex aspect-square items-center justify-center rounded-md border transition-all",
+              active
+                ? "border-current ring-2 ring-current/30"
+                : "border-transparent hover:border-current/30",
+            )}
+            style={{ color: "var(--site-primary)" }}
+          >
+            <EventIllustration
+              id={resolveEventIcon(ic.id, item.name)}
+              className={cn("h-8 w-8", ic.id === "auto" && "opacity-60")}
+            />
+            {ic.id === "auto" && (
+              <span
+                className="absolute bottom-0 right-0.5 text-[8px] font-bold uppercase"
+                style={{ color: "var(--site-text)" }}
+              >
+                Auto
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Add / edit / remove an event's named time slots ("Nikaah 10:12 AM…", "Julwa 02:10 PM…"). */
+function TimeSlotsEditor({
+  slots,
+  onChange,
+}: {
+  slots: EventTimeSlot[];
+  onChange: (slots: EventTimeSlot[]) => void;
+}) {
+  const set = (i: number, patch: Partial<EventTimeSlot>) =>
+    onChange(slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Timings
+        </span>
+        <button
+          type="button"
+          onClick={() => onChange([...slots, { label: "", time: "" }])}
+          className={smallBtn}
+        >
+          <Plus className="h-3 w-3" /> Add time
+        </button>
+      </div>
+      <div className="space-y-2">
+        {slots.map((s, i) => (
+          <div key={i} className="flex items-start gap-1.5">
+            <div className="grid flex-1 gap-1.5">
+              <TextControl
+                value={s.label}
+                onChange={(v) => set(i, { label: v })}
+                placeholder={i === 0 ? "Label — shows “Timings” if blank" : "Label, e.g. Julwa"}
+              />
+              <TextControl
+                value={s.time}
+                onChange={(v) => set(i, { time: v })}
+                placeholder="10:12 AM to 10:56 AM · Baad Maghrib · –"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onChange(slots.filter((_, j) => j !== i))}
+              className={cn(iconBtn, "mt-1.5 hover:bg-destructive/10 hover:text-destructive")}
+              aria-label={`Remove time ${i + 1}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+        {slots.length === 0 && (
+          <p className="text-xs text-muted-foreground">No timings — the panel is hidden.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EventsListEditor({
+  items,
+  onChange,
+}: {
+  items: unknown[];
+  onChange: (items: unknown[]) => void;
+}) {
+  const events = items.filter((i): i is EventItem => typeof i === "object" && i !== null);
+
+  function update(i: number, patch: EventItem) {
+    onChange(
+      events.map((ev, j) => {
+        if (j !== i) return ev;
+        const next: EventItem = { ...ev, ...patch };
+        // Editing timings upgrades a legacy single `time` to the slots list for good.
+        if ("slots" in patch) delete next.time;
+        return next;
+      }),
+    );
+  }
+
+  function move(i: number, by: number) {
+    const next = [...events];
+    const [ev] = next.splice(i, 1);
+    next.splice(i + by, 0, ev!);
+    onChange(next);
+  }
+
+  const text = (ev: EventItem, k: string) => (typeof ev[k] === "string" ? (ev[k] as string) : "");
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Events
+        </span>
+        <button
+          type="button"
+          onClick={() => onChange([...events, JSON.parse(JSON.stringify(NEW_EVENT))])}
+          className={smallBtn}
+        >
+          <Plus className="h-3 w-3" /> Add event
+        </button>
+      </div>
+      <div className="space-y-3">
+        {events.map((ev, i) => (
+          <div
+            key={i}
+            className="space-y-2.5 rounded-xl border border-border/60 bg-secondary/30 p-3"
+          >
+            <div className="flex items-center justify-between">
+              <span className="truncate text-xs font-semibold">
+                {text(ev, "name") || `Event ${i + 1}`}
+              </span>
+              <div className="flex shrink-0 items-center">
+                <button
+                  type="button"
+                  onClick={() => move(i, -1)}
+                  disabled={i === 0}
+                  className={iconBtn}
+                  aria-label="Move event up"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(i, 1)}
+                  disabled={i === events.length - 1}
+                  className={iconBtn}
+                  aria-label="Move event down"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange(events.filter((_, j) => j !== i))}
+                  className={cn(iconBtn, "hover:bg-destructive/10 hover:text-destructive")}
+                  aria-label={`Remove event ${i + 1}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+            <Field label="Name">
+              <TextControl
+                value={text(ev, "name")}
+                onChange={(v) => update(i, { name: v })}
+                placeholder="e.g. Haldi, Nikah, Valima"
+              />
+            </Field>
+            <Field label="Date" hint="Shown on the date badge, e.g. 27.12.26 or Sat, 27 Dec">
+              <TextControl value={text(ev, "date")} onChange={(v) => update(i, { date: v })} />
+            </Field>
+            {/* Not a <Field>: that's a <label>, which would forward stray clicks to the first
+                button in the grid. */}
+            <div>
+              <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Illustration
+              </span>
+              <EventIconPicker item={ev} onChange={(icon) => update(i, { icon })} />
+            </div>
+            <TimeSlotsEditor
+              slots={readEventSlots(ev)}
+              onChange={(slots) => update(i, { slots })}
+            />
+            <Field label="Venue">
+              <TextControl value={text(ev, "venue")} onChange={(v) => update(i, { venue: v })} />
+            </Field>
+            <Field label="Dress code">
+              <TextControl
+                value={text(ev, "dressCode")}
+                onChange={(v) => update(i, { dressCode: v })}
+              />
+            </Field>
+            {Object.entries(ev)
+              .filter(([k]) => !EVENT_KEYS.has(k))
+              .map(([k, v]) => (
+                <PrimitiveField key={k} k={k} value={v} onChange={(nv) => update(i, { [k]: nv })} />
+              ))}
+          </div>
+        ))}
+        {events.length === 0 && (
+          <p className="text-xs text-muted-foreground">No events yet — add the first one.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ContentTab({ section }: { section: BuilderSection }) {
   const { dispatch } = useBuilder();
   const patch = (data: Record<string, unknown>) =>
@@ -201,6 +471,9 @@ function ContentTab({ section }: { section: BuilderSection }) {
   return (
     <div className="space-y-4 py-4">
       {Object.entries(section.data).map(([k, v]) => {
+        if (section.type === "EVENTS" && k === "items" && Array.isArray(v)) {
+          return <EventsListEditor key={k} items={v} onChange={(list) => patch({ [k]: list })} />;
+        }
         if (Array.isArray(v)) {
           return (
             <ListEditor
@@ -441,15 +714,41 @@ function SiteSettings() {
     dispatch({ type: "patch-settings", patch });
   const patchColor = (key: keyof typeof theme.colors, v: string) =>
     patchTheme({ colors: { ...theme.colors, [key]: v || theme.colors[key] } });
+  const ornament = theme.ornament ?? "none";
+  // The gold of ornate frames only means something once an ornament style is on.
+  const colorKeys = (Object.keys(theme.colors) as Array<keyof typeof theme.colors>).filter(
+    (k) => k !== "metallic",
+  );
 
   return (
     <div className="pb-6">
       <PanelGroup title="Theme colors" defaultOpen>
-        {(Object.keys(theme.colors) as Array<keyof typeof theme.colors>).map((key) => (
+        {colorKeys.map((key) => (
           <Field key={key} label={labelize(key)}>
-            <ColorControl value={theme.colors[key]} onChange={(v) => patchColor(key, v)} />
+            <ColorControl value={theme.colors[key] ?? ""} onChange={(v) => patchColor(key, v)} />
           </Field>
         ))}
+        {ornament !== "none" && (
+          <Field label="Metallic" hint="Gold of the frames, lanterns and the “&”">
+            <ColorControl
+              value={theme.colors.metallic ?? theme.colors.accent}
+              onChange={(v) => patchColor("metallic", v)}
+            />
+          </Field>
+        )}
+      </PanelGroup>
+
+      <PanelGroup title="Ornaments" defaultOpen={ornament !== "none"}>
+        <Field
+          label="Illustrated style"
+          hint="Floral corners, an arched title frame, lanterns or garlands and an illustrated event timeline — drawn in your theme colours."
+        >
+          <SelectControl
+            value={ornament}
+            onChange={(v) => patchTheme({ ornament: v as SiteOrnament })}
+            options={SITE_ORNAMENTS.map((o) => ({ value: o, label: ORNAMENT_LABELS[o] }))}
+          />
+        </Field>
       </PanelGroup>
 
       <PanelGroup title="Typography & buttons">

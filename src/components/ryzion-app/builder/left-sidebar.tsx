@@ -259,7 +259,9 @@ function ThemesTab() {
               !locked &&
               dispatch({
                 type: "patch-theme",
-                patch: { ...t, customCss: state.doc.theme.customCss },
+                // `ornament` is optional on presets: set it explicitly so switching from an
+                // ornate theme to a plain one drops the ornaments instead of keeping them.
+                patch: { ...t, ornament: t.ornament, customCss: state.doc.theme.customCss },
               })
             }
             disabled={locked}

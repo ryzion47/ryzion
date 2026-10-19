@@ -3,7 +3,9 @@
 import * as React from "react";
 import { Music, VolumeX } from "lucide-react";
 import type { BuilderDocument, WebsiteTheme } from "@/lib/builder-types";
+import { cn } from "@/lib/utils";
 import { Petals, Confetti, Fireworks } from "./effects";
+import { ORNAMENT_VARS, PageOrnaments } from "./ornaments";
 
 function sanitizeCss(raw: string): string {
   let css = raw;
@@ -72,6 +74,8 @@ export function themeVars(theme: WebsiteTheme): React.CSSProperties {
     ["--site-muted" as string]: theme.colors.muted,
     ["--site-primary" as string]: theme.colors.primary,
     ["--site-accent" as string]: theme.colors.accent,
+    // Gold for ornate frames and lanterns; themes without one fall back to their accent.
+    ["--site-metallic" as string]: theme.colors.metallic || theme.colors.accent,
     ["--site-display" as string]: `'${theme.fonts.display}', serif`,
     ["--site-body" as string]: `'${theme.fonts.body}', sans-serif`,
     ["--site-btn-radius" as string]:
@@ -109,8 +113,19 @@ export function SiteShell({
     else el.pause();
   }, [musicOn]);
 
+  const ornament = theme.ornament ?? "none";
+  const ornate = ornament !== "none";
+
   return (
-    <div className={className} style={themeVars(theme)}>
+    <div
+      className={cn(className, ornate && "relative isolate overflow-hidden")}
+      // The ornament tints are set on every site: a plain theme can still show an event
+      // illustration the couple picked.
+      style={{ ...themeVars(theme), ...ORNAMENT_VARS }}
+    >
+      {/* Page-level decoration of ornate themes: corners, garlands and a soft blush wash. Drawn
+          before the sections so section content always paints on top of it. */}
+      {ornate && <PageOrnaments ornament={ornament} />}
       {!disableEffects && theme.effect === "petals" && <Petals count={14} />}
       {!disableEffects && theme.effect === "confetti" && <Confetti />}
       {!disableEffects && theme.effect === "fireworks" && <Fireworks />}

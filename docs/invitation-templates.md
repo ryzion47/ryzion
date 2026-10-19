@@ -62,6 +62,20 @@ Use any WCAG contrast checker (e.g. webaim.org/resources/contrastchecker) while 
 Fonts load from Google Fonts automatically; to offer a new font, add it to `DISPLAY_FONTS` /
 `BODY_FONTS` first so it also appears in the builder's font picker.
 
+### Ornate (illustrated) themes
+
+A theme can opt into the illustrated layer with `ornament` (`"floral-arch"` — roses, arched
+title frame, hanging lanterns, hearts; `"marigold-toran"` — marigolds, toran garland, temple
+bells, diamonds). Leave it out for the plain card look every other design uses. Add
+`colors.metallic` (the gold of frames, lanterns and the "&"; ≥ 3 : 1 on the background, asserted
+by the tests). All artwork is inline SVG in `src/components/ryzion-app/builder/ornaments.tsx`,
+coloured only from the theme variables. With an ornament on, the hero gets the arched frame,
+headings get a script face and an ornamental rule, and `EVENTS` becomes an illustrated timeline:
+each item has a date badge, an illustration (`icon`, one of `EVENT_ICONS`; `"auto"` guesses from
+the name) and `slots: [{ label, time }]` where `time` is free text ("10:12 AM to 10:56 AM",
+"Baad Maghrib", "–"). Items saved with a single `time` still work. Customers can also switch the
+ornament style on any theme from **Site settings → Ornaments**.
+
 ## 3. Add the template
 
 Append to `WEBSITE_TEMPLATES`:

@@ -86,11 +86,105 @@ export type SectionAnimation = (typeof SECTION_ANIMATIONS)[number];
 export const SITE_EFFECTS = ["none", "petals", "confetti", "fireworks"] as const;
 export type SiteEffect = (typeof SITE_EFFECTS)[number];
 
+/**
+ * The illustrated layer a theme can opt into: floral corners, an arched title frame, ornamental
+ * dividers, hanging lanterns or garlands and the illustrated event timeline. Drawn entirely in
+ * inline SVG from the theme's colours (see builder/ornaments.tsx). "none" — and a theme that
+ * doesn't set it at all — renders exactly the plain cards every existing design uses.
+ */
+export const SITE_ORNAMENTS = ["none", "floral-arch", "marigold-toran"] as const;
+export type SiteOrnament = (typeof SITE_ORNAMENTS)[number];
+
+export const ORNAMENT_LABELS: Record<SiteOrnament, string> = {
+  none: "None (plain cards)",
+  "floral-arch": "Roses, arch & lanterns",
+  "marigold-toran": "Marigold toran & bells",
+};
+
+/**
+ * Illustrations an EVENTS item can show next to its name. "auto" picks one from the event's
+ * name (Haldi → haldi bowl, Nikah → rings, Valima → feast dome…), so a couple who never touches
+ * the picker still gets a sensible picture.
+ */
+export const EVENT_ICONS = [
+  { id: "auto", label: "Automatic (from the name)" },
+  { id: "haldi-bowl", label: "Haldi bowl" },
+  { id: "haldi-pot", label: "Haldi pot" },
+  { id: "mandap", label: "Mandap / canopy" },
+  { id: "rings", label: "Rings" },
+  { id: "dome", label: "Feast / serving dome" },
+  { id: "mehendi", label: "Mehendi cone" },
+  { id: "music", label: "Music / dholak" },
+  { id: "diya", label: "Diya" },
+  { id: "crescent", label: "Crescent & star" },
+  { id: "cake", label: "Cake" },
+  { id: "calendar", label: "Calendar" },
+] as const;
+export type EventIconChoice = (typeof EVENT_ICONS)[number]["id"];
+export type EventIconId = Exclude<EventIconChoice, "auto">;
+
+const EVENT_ICON_IDS: ReadonlySet<string> = new Set(EVENT_ICONS.map((i) => i.id));
+
+/** Name keywords → illustration, checked in order (so "Chor Haldi" hits the pot before the bowl). */
+const EVENT_ICON_GUESSES: Array<[RegExp, EventIconId]> = [
+  [/chor|kalash|pot|ubtan/, "haldi-pot"],
+  [/haldi|turmeric|pithi|manjha|mayun/, "haldi-bowl"],
+  [/mehe?n?di|henna/, "mehendi"],
+  [/nikaa?h|ring|engage|sagai|mangni|roka|misri/, "rings"],
+  [/vali?ma|walima|reception|dinner|lunch|feast|bhoj|dawat|brunch/, "dome"],
+  [/sangeet|music|dj|dance|qawwali|party|night/, "music"],
+  [/birthday|cake|anniversary/, "cake"],
+  [/diwali|puja|pooja|griha|aarti|diya|havan|satyanarayan/, "diya"],
+  [/eid|chand|milad|aqeeqah|aqiqah|moon/, "crescent"],
+  [
+    /wedding|shaadi|shadi|vivah|kalyan|phera|mandap|baraat|ceremony|muhurt|rukhsat|ruqsat/,
+    "mandap",
+  ],
+];
+
+/** The illustration to draw for an event: its chosen icon, or a guess from its name. */
+export function resolveEventIcon(icon: unknown, name: unknown): EventIconId {
+  if (typeof icon === "string" && icon !== "auto" && EVENT_ICON_IDS.has(icon)) {
+    return icon as EventIconId;
+  }
+  const n = typeof name === "string" ? name.toLowerCase() : "";
+  return EVENT_ICON_GUESSES.find(([re]) => re.test(n))?.[1] ?? "calendar";
+}
+
+/**
+ * One named time slot of an event — e.g. { label: "Julwa", time: "02:10 PM to 02:55 PM" }.
+ * `time` is free text on purpose: "Baad Maghrib", "After Isha" and "–" are all real answers.
+ */
+export interface EventTimeSlot {
+  label: string;
+  time: string;
+}
+
+/**
+ * An EVENTS item's time slots. Items saved before slots existed carry a single `time` string;
+ * that reads as one unlabelled slot, so old sites render unchanged and the editor can upgrade
+ * them in place. `slots` always wins once present (even when empty — the couple removed them).
+ */
+export function readEventSlots(item: unknown): EventTimeSlot[] {
+  if (!item || typeof item !== "object") return [];
+  const rec = item as Record<string, unknown>;
+  if (Array.isArray(rec.slots)) {
+    return rec.slots
+      .filter((s): s is Record<string, unknown> => typeof s === "object" && s !== null)
+      .map((s) => ({
+        label: typeof s.label === "string" ? s.label : "",
+        time: typeof s.time === "string" ? s.time : "",
+      }));
+  }
+  return typeof rec.time === "string" && rec.time.trim() ? [{ label: "", time: rec.time }] : [];
+}
+
 export const DISPLAY_FONTS = [
   "Playfair Display",
   "Cormorant Garamond",
   "DM Serif Display",
   "Great Vibes",
+  "Pinyon Script",
   "Marcellus",
   "Cinzel",
   "Lora",
@@ -146,10 +240,14 @@ export const websiteThemeSchema = z.object({
     muted: z.string(),
     primary: z.string(),
     accent: z.string(),
+    /** Gold/brass for ornate frames, lanterns and the "&" (falls back to `accent`). */
+    metallic: z.string().optional(),
   }),
   fonts: z.object({ display: z.string(), body: z.string() }),
   buttonStyle: z.enum(["pill", "rounded", "sharp"]),
   effect: z.enum(SITE_EFFECTS),
+  /** Optional illustrated layer; absent means "none" so existing sites are untouched. */
+  ornament: z.enum(SITE_ORNAMENTS).optional(),
   customCss: z.string().max(20000).optional(),
   favicon: z.string().max(1000).optional(),
 });
@@ -412,6 +510,41 @@ export const THEME_PRESETS: Record<string, WebsiteTheme> = {
     fonts: { display: "DM Serif Display", body: "Poppins" },
     buttonStyle: "pill",
     effect: "confetti",
+  },
+
+  // ── Ornate, illustrated designs. `ornament` switches on the SVG layer (floral corners, arched
+  //    title frame, lanterns/garlands, illustrated event timeline); `metallic` is its gold.
+  "nikah-blush": {
+    preset: "nikah-blush",
+    colors: {
+      background: "#fdf4f1",
+      surface: "#f9e4e4",
+      text: "#4a1d2a",
+      muted: "#7a5059",
+      primary: "#b23a60", // rose: flowers, date badges, hearts, the first name
+      accent: "#3d6b4a", // leaf green: foliage and the second name
+      metallic: "#a8812f",
+    },
+    fonts: { display: "Pinyon Script", body: "Lora" },
+    buttonStyle: "pill",
+    effect: "petals",
+    ornament: "floral-arch",
+  },
+  "haldi-marigold": {
+    preset: "haldi-marigold",
+    colors: {
+      background: "#fff8e4",
+      surface: "#fcecbf",
+      text: "#3a2308",
+      muted: "#74511f",
+      primary: "#c2410c", // marigold orange
+      accent: "#3f6f1c", // mango-leaf green
+      metallic: "#a8740f",
+    },
+    fonts: { display: "Great Vibes", body: "Lora" },
+    buttonStyle: "rounded",
+    effect: "petals",
+    ornament: "marigold-toran",
   },
 };
 
@@ -1011,6 +1144,62 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
       "VIDEOS",
       "RSVP",
       "GIFTS",
+      "FOOTER",
+    ],
+  },
+
+  // ── Ornate designs: the illustrated timeline (EVENTS with icons + named time slots) is the
+  //    centrepiece, so it sits straight after the hero.
+  {
+    id: "tpl-nikah-blush",
+    name: "Nikah Rose Timings",
+    eventType: "NIKAH",
+    themePreset: "nikah-blush",
+    isPremium: true,
+    preview: {
+      names: "Nadhira & Alamdar",
+      motif: "❀ ♡ ❀",
+      tagline: "Wedding timings",
+      date: "December 27, 2026",
+      venue: "Taj Krishna · Hyderabad",
+    },
+    sectionTypes: [
+      "HERO",
+      "EVENTS",
+      "COUNTDOWN",
+      "PARENTS",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "BLESSINGS",
+      "FOOTER",
+    ],
+  },
+  {
+    id: "tpl-haldi-marigold",
+    name: "Haldi Marigold",
+    eventType: "WEDDING",
+    themePreset: "haldi-marigold",
+    isPremium: true,
+    preview: {
+      names: "Kavya & Ishaan",
+      motif: "✿ ✦ ✿",
+      tagline: "Haldi, Mehendi & Pheras",
+      date: "February 12, 2027",
+      venue: "Rambagh Palace · Jaipur",
+    },
+    sectionTypes: [
+      "HERO",
+      "EVENTS",
+      "COUNTDOWN",
+      "COUPLE",
+      "FAMILY",
+      "VENUE",
+      "MAP",
+      "GALLERY",
+      "RSVP",
+      "BLESSINGS",
       "FOOTER",
     ],
   },

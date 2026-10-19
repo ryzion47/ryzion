@@ -14,7 +14,14 @@ import {
   Plane,
   QrCode,
 } from "lucide-react";
-import type { BuilderSection, SectionStyle, WebsiteTheme } from "@/lib/builder-types";
+import {
+  readEventSlots,
+  resolveEventIcon,
+  type BuilderSection,
+  type SectionStyle,
+  type SiteOrnament,
+  type WebsiteTheme,
+} from "@/lib/builder-types";
 import { cn } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { submitWeddingRsvp, getWeddingGuestForRsvp } from "@/lib/invitation.functions";
@@ -29,6 +36,15 @@ import {
 } from "@/components/ryzion/consent-checkboxes";
 import type { ConsentPurpose } from "@/lib/consent";
 import { getDomainUrl } from "@/lib/domain";
+import {
+  ArchFrame,
+  DateBadge,
+  EventIllustration,
+  FloralSprig,
+  FloralSpray,
+  HangingPair,
+  OrnateDivider,
+} from "./ornaments";
 
 // Mock api client for client rsvp demo fallback
 async function api(path: string, options: { method?: string; body?: any } = {}) {
@@ -44,6 +60,13 @@ export type Device = "desktop" | "tablet" | "mobile";
  * so MediaPlaceholder and the other prompt visuals render nothing outside the editor.
  */
 const EditingContext = React.createContext(false);
+
+/**
+ * The theme's illustrated layer ("none" for every plain design). Shared atoms — headings,
+ * surfaces — read it so an ornate theme dresses every section, not only the ones with their own
+ * ornate layout (hero, events, footer).
+ */
+const OrnamentContext = React.createContext<SiteOrnament>("none");
 
 /* ============================================================
    Style plumbing
@@ -183,6 +206,26 @@ function Eyebrow({ children, style }: { children: React.ReactNode; style: Sectio
 }
 
 function Heading({ text, style }: { text: string; style: SectionStyle }) {
+  const ornament = React.useContext(OrnamentContext);
+  if (ornament !== "none") {
+    // Ornate themes set headings in a calligraphic script: synthetic bold smears it, so it stays
+    // at its natural weight, a touch larger, over an ornamental rule.
+    return (
+      <>
+        <h2
+          className="mt-3 font-normal"
+          style={{
+            ...headingStyle(style),
+            fontSize: `${((style.headingScale ?? 100) / 100) * 2.75}rem`,
+            color: style.textColor || "var(--site-primary)",
+          }}
+        >
+          {text}
+        </h2>
+        <OrnateDivider ornament={ornament} className="mt-3" />
+      </>
+    );
+  }
   return (
     <h2 className="mt-3 font-bold" style={headingStyle(style)}>
       {text}
@@ -224,12 +267,16 @@ function SiteButton({
 }
 
 function Surface({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ornate = React.useContext(OrnamentContext) !== "none";
   return (
     <div
       className={cn("border p-6", className)}
       style={{
         background: "color-mix(in srgb, var(--site-surface) 88%, transparent)",
-        borderColor: "color-mix(in srgb, var(--site-text) 10%, transparent)",
+        // Ornate themes edge their cards in the theme's gold, like the frame around the title.
+        borderColor: ornate
+          ? "color-mix(in srgb, var(--site-metallic) 45%, transparent)"
+          : "color-mix(in srgb, var(--site-text) 10%, transparent)",
         borderRadius: 18,
       }}
     >
@@ -329,7 +376,84 @@ interface Ctx {
   whiteLabelEnabled?: boolean;
 }
 
-function HeroSection({ data, style }: Ctx) {
+/**
+ * Hero of an ornate theme: lanterns (or bell garlands) hanging from the top of the page, and the
+ * names inside an arched frame — first name in the primary colour, the joiner in gold, the second
+ * name in the accent — over an ornamental rule and the tagline in script.
+ *
+ * Sizes use container units (`cqw`), not viewport media queries, so the builder's phone preview
+ * lays out exactly like a real phone.
+ */
+function OrnateHero({ data, style, ornament }: Ctx & { ornament: SiteOrnament }) {
+  const typing = style.animation === "typing";
+  const scale = (style.headingScale ?? 100) / 100;
+  const script: React.CSSProperties = {
+    fontFamily: style.headingFont ? `'${style.headingFont}', serif` : "var(--site-display)",
+  };
+  return (
+    <div className="@container relative mx-auto flex min-h-[70vh] max-w-3xl flex-col items-center justify-center">
+      <HangingPair ornament={ornament} top={-(style.paddingY ?? 96)} />
+      <ArchFrame ornament={ornament} className="w-[86%] max-w-2xl @xl:w-full">
+        {data.eyebrow && <Eyebrow style={style}>{data.eyebrow}</Eyebrow>}
+        <h1
+          className="mt-4 text-balance font-normal leading-[1.15]"
+          style={{
+            ...script,
+            // Script capitals swash well past their advance width, so phones get a size whose
+            // ink — not just its layout box — fits inside the frame.
+            fontSize: `calc(${scale} * clamp(1.9rem, 9.5cqw, 4.6rem))`,
+            color: style.textColor || "var(--site-primary)",
+          }}
+        >
+          {data.nameA}
+          {data.nameB && (
+            <>
+              <span className="mx-[0.25em]" style={{ color: "var(--site-metallic)" }}>
+                {data.joiner || "&"}
+              </span>
+              <span style={{ color: style.textColor || "var(--site-accent)" }}>{data.nameB}</span>
+            </>
+          )}
+        </h1>
+        <OrnateDivider ornament={ornament} className="mt-4" />
+        {data.tagline && (
+          <p
+            className="mt-3 text-balance leading-tight"
+            style={{
+              ...script,
+              fontSize: `calc(${scale} * clamp(1.9rem, 8cqw, 3.2rem))`,
+              color: accent(style),
+            }}
+          >
+            {typing ? <TypingText text={String(data.tagline)} /> : data.tagline}
+          </p>
+        )}
+        {data.dateLabel && (
+          <p className="mt-6 text-xs font-semibold uppercase tracking-[0.3em] @md:text-sm">
+            {data.dateLabel}
+          </p>
+        )}
+        {data.venueLine && (
+          <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
+            {data.venueLine}
+          </p>
+        )}
+        {data.ctaLabel && (
+          <div className="mt-7">
+            <SiteButton href={data.ctaHref || "#rsvp"}>
+              <Heart className="h-4 w-4" /> {data.ctaLabel}
+            </SiteButton>
+          </div>
+        )}
+      </ArchFrame>
+    </div>
+  );
+}
+
+function HeroSection(ctx: Ctx) {
+  const ornament = React.useContext(OrnamentContext);
+  if (ornament !== "none") return <OrnateHero {...ctx} ornament={ornament} />;
+  const { data, style } = ctx;
   const typing = style.animation === "typing";
   return (
     <div className="relative mx-auto flex min-h-[70vh] max-w-4xl flex-col items-center justify-center">
@@ -511,13 +635,138 @@ function FamilySection({ data, style }: Ctx) {
   );
 }
 
-function EventsSection({ data, style }: Ctx) {
+/** An event's time slots that have anything to show (the editor can leave blank rows). */
+const filledSlots = (ev: D) => readEventSlots(ev).filter((s) => s.time.trim() || s.label.trim());
+
+/**
+ * The timings panel of an ornate event row. The first slot is headed "Timings" unless it has its
+ * own label; later labelled slots ("Julwa", "Ruqsati") get a ribbon of their own.
+ */
+function TimingsPanel({ ev, className }: { ev: D; className?: string }) {
+  const slots = filledSlots(ev);
+  if (!slots.length) return null;
+  return (
+    <div
+      className={cn("relative rounded-2xl border px-4 py-3 text-center", className)}
+      style={{
+        background: "color-mix(in srgb, var(--site-bg) 55%, var(--site-surface))",
+        borderColor: "color-mix(in srgb, var(--site-primary) 28%, transparent)",
+      }}
+    >
+      {slots.map((s, i) => {
+        const label = s.label.trim();
+        return (
+          <div key={i} className={i ? "mt-3" : undefined}>
+            {i === 0 ? (
+              <p
+                className="text-xl leading-none"
+                style={{ fontFamily: "var(--site-display)", color: "var(--site-primary)" }}
+              >
+                {label || "Timings"}
+                <span aria-hidden> ♥</span>
+              </p>
+            ) : label ? (
+              <p
+                className="mx-auto inline-block px-5 py-0.5 text-lg leading-snug"
+                style={{
+                  fontFamily: "var(--site-display)",
+                  background: "var(--site-primary)",
+                  color: "var(--site-bg)",
+                  // A ribbon with notched ends.
+                  clipPath: "polygon(0 0, 100% 0, 93% 50%, 100% 100%, 0 100%, 7% 50%)",
+                }}
+              >
+                {label}
+              </p>
+            ) : null}
+            {s.time.trim() && (
+              <p className="mt-1.5 whitespace-pre-line text-sm font-medium leading-snug">
+                {s.time}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The illustrated timeline of an ornate theme: one framed row per event with a scalloped date
+ * badge, an illustration, the name and a timings panel. Below ~42rem of width (phones, and the
+ * builder's phone preview — it's a container query) the row stacks: badge and picture side by
+ * side, then the name, then the timings.
+ */
+function OrnateEvents({ data, style, ornament }: Ctx & { ornament: SiteOrnament }) {
+  return (
+    <div className="@container mx-auto max-w-4xl">
+      <Heading text={data.heading} style={style} />
+      <ol className="mt-10 space-y-5 text-left">
+        {(data.items ?? []).map((ev: D, i: number) => (
+          <li
+            key={i}
+            className="relative grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 border p-3 pb-5 @2xl:grid-cols-[auto_5.5rem_1fr_minmax(11rem,15rem)] @2xl:p-4 @2xl:pr-8"
+            style={{
+              background: "color-mix(in srgb, var(--site-surface) 62%, transparent)",
+              borderColor: "color-mix(in srgb, var(--site-metallic) 50%, transparent)",
+              borderRadius: 20,
+              boxShadow:
+                "inset 0 0 0 4px color-mix(in srgb, var(--site-bg) 70%, transparent), inset 0 0 0 5px color-mix(in srgb, var(--site-metallic) 22%, transparent)",
+            }}
+          >
+            {ev.date ? <DateBadge>{ev.date}</DateBadge> : <span aria-hidden />}
+            <EventIllustration
+              id={resolveEventIcon(ev.icon, ev.name)}
+              className="h-16 w-16 justify-self-end @2xl:h-[5.5rem] @2xl:w-[5.5rem] @2xl:justify-self-center"
+            />
+            <div className="col-span-2 text-center @2xl:col-span-1">
+              <h3
+                className="text-[1.4rem] font-semibold leading-tight @2xl:text-[1.6rem]"
+                style={{ fontFamily: "var(--site-body)" }}
+              >
+                {ev.name}
+              </h3>
+              <OrnateDivider ornament={ornament} className="mt-1.5 w-[min(150px,60%)]" />
+              {ev.venue && (
+                <p className="mt-1.5 text-sm" style={{ color: "var(--site-muted)" }}>
+                  {ev.venue}
+                </p>
+              )}
+              {ev.dressCode && (
+                <p className="mt-0.5 text-xs" style={{ color: "var(--site-muted)" }}>
+                  Dress code: {ev.dressCode}
+                </p>
+              )}
+            </div>
+            <TimingsPanel ev={ev} className="col-span-2 @2xl:col-span-1" />
+            <FloralSprig
+              ornament={ornament}
+              className="pointer-events-none absolute -bottom-3 -right-3 w-12 @2xl:w-16"
+            />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function EventsSection(ctx: Ctx) {
+  const ornament = React.useContext(OrnamentContext);
+  if (ornament !== "none") return <OrnateEvents {...ctx} ornament={ornament} />;
+  const { data, style } = ctx;
   return (
     <div className="mx-auto max-w-5xl">
       <Heading text={data.heading} style={style} />
       <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {(data.items ?? []).map((ev: D, i: number) => (
           <Surface key={i} className="flex h-full flex-col text-left">
+            {/* Plain themes only draw an illustration the couple picked themselves. */}
+            {typeof ev.icon === "string" && ev.icon && ev.icon !== "auto" && (
+              <EventIllustration
+                id={resolveEventIcon(ev.icon, ev.name)}
+                className="mb-3 h-12 w-12"
+              />
+            )}
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-2xl font-bold" style={{ fontFamily: "var(--site-display)" }}>
                 {ev.name}
@@ -535,7 +784,15 @@ function EventsSection({ data, style }: Ctx) {
                 </span>
               )}
             </div>
-            {ev.time && <p className="mt-3 text-sm font-medium">{ev.time}</p>}
+            {/* A legacy single `time` reads as one unlabelled slot, so old cards look the same. */}
+            {filledSlots(ev).map((s, j) => (
+              <p key={j} className={cn(j ? "mt-1" : "mt-3", "text-sm font-medium")}>
+                {s.label.trim() && (
+                  <span style={{ color: "var(--site-muted)" }}>{s.label.trim()}: </span>
+                )}
+                {s.time}
+              </p>
+            ))}
             {ev.venue && (
               <p className="mt-1 text-sm" style={{ color: "var(--site-muted)" }}>
                 {ev.venue}
@@ -1120,20 +1377,47 @@ function ContactSection({ data, style }: Ctx) {
 }
 
 function FooterSection({ data, style, whiteLabelEnabled }: Ctx) {
+  const ornament = React.useContext(OrnamentContext);
+  const ornate = ornament !== "none";
   return (
     <div className="mx-auto max-w-xl">
       {data.hashtag && (
         <p
-          className="text-2xl font-bold"
+          className={cn("text-2xl", ornate ? "font-normal" : "font-bold")}
           style={{ fontFamily: "var(--site-display)", color: accent(style) }}
         >
           {data.hashtag}
         </p>
       )}
-      {data.note && (
-        <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>
-          {data.note}
-        </p>
+      {ornate && data.note ? (
+        // The closing blessing, on a framed card with flowers along its top edge.
+        <div
+          className="relative mx-auto mt-12 max-w-sm border px-6 pb-7 pt-10"
+          style={{
+            background: "color-mix(in srgb, var(--site-surface) 70%, var(--site-bg))",
+            borderColor: "color-mix(in srgb, var(--site-metallic) 55%, transparent)",
+            borderRadius: 22,
+            boxShadow:
+              "inset 0 0 0 5px color-mix(in srgb, var(--site-bg) 70%, transparent), inset 0 0 0 6px color-mix(in srgb, var(--site-metallic) 25%, transparent)",
+          }}
+        >
+          <FloralSpray
+            ornament={ornament}
+            className="pointer-events-none absolute -top-7 left-1/2 w-48 -translate-x-1/2"
+          />
+          <p
+            className="text-2xl leading-snug"
+            style={{ fontFamily: "var(--site-display)", color: "var(--site-primary)" }}
+          >
+            {data.note}
+          </p>
+        </div>
+      ) : (
+        data.note && (
+          <p className="mt-3 text-sm" style={{ color: "var(--site-muted)" }}>
+            {data.note}
+          </p>
+        )
       )}
       {(data.credit !== false || !whiteLabelEnabled) && (
         <p
@@ -1240,14 +1524,16 @@ export function SectionView({
       )}
       <Animated style={style} className="relative">
         <EditingContext.Provider value={Boolean(editing)}>
-          {render({
-            data: section.data as Record<string, any>,
-            style,
-            theme,
-            editing,
-            slug,
-            whiteLabelEnabled,
-          })}
+          <OrnamentContext.Provider value={theme.ornament ?? "none"}>
+            {render({
+              data: section.data as Record<string, any>,
+              style,
+              theme,
+              editing,
+              slug,
+              whiteLabelEnabled,
+            })}
+          </OrnamentContext.Provider>
         </EditingContext.Provider>
       </Animated>
     </section>

@@ -7,7 +7,11 @@ import { describe, expect, test } from "vitest";
 import {
   BODY_FONTS,
   DISPLAY_FONTS,
+  EVENT_ICONS,
   SECTION_TYPES,
+  SITE_ORNAMENTS,
+  readEventSlots,
+  resolveEventIcon,
   THEME_PRESETS,
   WEBSITE_TEMPLATES,
   roleFromLabel,
@@ -85,6 +89,77 @@ describe("THEME_PRESETS", () => {
   test.each(Object.entries(THEME_PRESETS))("%s uses fonts the builder offers", (_name, theme) => {
     expect(DISPLAY_FONTS as readonly string[]).toContain(theme.fonts.display);
     expect(BODY_FONTS as readonly string[]).toContain(theme.fonts.body);
+  });
+});
+
+describe("ornate designs", () => {
+  const ornate = Object.values(THEME_PRESETS).filter((t) => t.ornament && t.ornament !== "none");
+
+  test("ornaments are opt-in, and every value is one the renderer knows", () => {
+    expect(ornate.length).toBeGreaterThanOrEqual(2);
+    for (const t of Object.values(THEME_PRESETS)) {
+      if (t.ornament) expect(SITE_ORNAMENTS).toContain(t.ornament);
+    }
+    // The designs that existed before ornaments must keep looking exactly as they did.
+    for (const preset of ["royal-gold", "floral", "muslim-wedding", "mehendi-garden"]) {
+      expect(THEME_PRESETS[preset]!.ornament).toBeUndefined();
+    }
+  });
+
+  test.each(ornate.map((t) => [t.preset, t] as const))(
+    "%s has a gold that reads as a frame on its background",
+    (_name, t) => {
+      expect(t.colors.metallic).toBeDefined();
+      expect(contrast(t.colors.metallic!, t.colors.background)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  test("templates on an ornate theme are Premium and lead with the event timeline", () => {
+    const tpls = WEBSITE_TEMPLATES.filter((t) => THEME_PRESETS[t.themePreset]?.ornament);
+    expect(tpls.length).toBeGreaterThanOrEqual(2);
+    for (const t of tpls) {
+      expect(t.isPremium).toBe(true);
+      expect(t.sectionTypes).toContain("EVENTS");
+    }
+  });
+});
+
+describe("event time slots and illustrations", () => {
+  test("a legacy single time reads as one unlabelled slot", () => {
+    expect(readEventSlots({ time: "10:00 AM" })).toEqual([{ label: "", time: "10:00 AM" }]);
+    expect(readEventSlots({ time: "" })).toEqual([]);
+    expect(readEventSlots(null)).toEqual([]);
+  });
+
+  test("slots win over a leftover time, even when empty", () => {
+    expect(readEventSlots({ time: "9 AM", slots: [] })).toEqual([]);
+    expect(
+      readEventSlots({ slots: [{ label: "Julwa", time: "2 PM" }, { time: 5 }, "junk"] }),
+    ).toEqual([
+      { label: "Julwa", time: "2 PM" },
+      { label: "", time: "" },
+    ]);
+  });
+
+  test.each([
+    ["Haldi kutne ki rasam", "haldi-bowl"],
+    ["Chor haldi", "haldi-pot"],
+    ["Nikaah", "rings"],
+    ["Valima", "dome"],
+    ["Mehendi", "mehendi"],
+    ["Sangeet Night", "music"],
+    ["Wedding Ceremony", "mandap"],
+    ["Something else", "calendar"],
+  ])("guesses an illustration for %j", (name, icon) => {
+    expect(resolveEventIcon("auto", name)).toBe(icon);
+    expect(resolveEventIcon(undefined, name)).toBe(icon);
+  });
+
+  test("a chosen illustration wins; an unknown one falls back to the guess", () => {
+    expect(resolveEventIcon("cake", "Nikaah")).toBe("cake");
+    expect(resolveEventIcon("not-an-icon", "Nikaah")).toBe("rings");
+    for (const ic of EVENT_ICONS)
+      if (ic.id !== "auto") expect(resolveEventIcon(ic.id, "")).toBe(ic.id);
   });
 });
 

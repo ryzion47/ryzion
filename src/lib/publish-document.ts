@@ -12,6 +12,7 @@
  */
 import {
   DEFAULT_CONTENT,
+  readEventSlots,
   roleFromLabel,
   type BuilderDocument,
   type BuilderSection,
@@ -89,6 +90,16 @@ const DEFAULT_EVENT = DEFAULT_CONTENT.EVENTS.items[0] as D;
 const sameOn = (a: D, b: D, keys: string[]) =>
   keys.every((k) => String(a?.[k] ?? "").trim() === String(b?.[k] ?? "").trim());
 
+/** Whether an event's only timing is the seeded "10:00 AM" — as a legacy `time` or one bare slot. */
+function hasOnlyDefaultTime(e: D): boolean {
+  const slots = readEventSlots(e);
+  return (
+    slots.length === 1 &&
+    !slots[0]!.label.trim() &&
+    slots[0]!.time.trim() === String(DEFAULT_EVENT.time ?? "").trim()
+  );
+}
+
 /** Returns cleaned data, or null when the section has nothing real left to show. */
 function cleanSection(type: string, input: D): D | null {
   const data: D = JSON.parse(JSON.stringify(input ?? {}));
@@ -138,12 +149,22 @@ function cleanSection(type: string, input: D): D | null {
       data.items = (data.items ?? [])
         .map((e: D) => {
           const out: D = { ...e, date: real(e.date), time: real(e.time), venue: real(e.venue) };
+          // Named time slots: a slot left without a time is an unfilled editor row ("Julwa" with
+          // nothing after it), so it goes; a placeholder label is blanked. Free text such as
+          // "Baad Maghrib" or "–" is the couple's own answer and stays.
+          if (Array.isArray(e.slots)) {
+            out.slots = readEventSlots(e)
+              .map((s) => ({ label: real(s.label), time: real(s.time) }))
+              .filter((s) => s.time);
+          }
           // The seeded "Wedding Ceremony · 10:00 AM · Traditional" often gets a real date synced
           // in from the account while its time and dress code were never chosen. Keep the event
-          // and its date; drop the invented details.
-          if (sameOn(e, DEFAULT_EVENT, ["name", "time", "dressCode"])) {
+          // and its date; drop the invented details. (The seeded time may have been carried into
+          // a single unlabelled slot by the editor.)
+          if (sameOn(e, DEFAULT_EVENT, ["name", "dressCode"]) && hasOnlyDefaultTime(e)) {
             out.time = "";
             out.dressCode = "";
+            if (Array.isArray(e.slots)) out.slots = [];
           }
           return out;
         })
