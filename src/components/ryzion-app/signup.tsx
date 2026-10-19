@@ -25,6 +25,7 @@ import { resolvePromotion } from "@/lib/promotion";
 import {
   STORAGE_TIERS,
   BUSINESS_PLANS,
+  PERSONAL_PLANS,
   storageChargePrice,
   storageMonthlyShown,
 } from "@/lib/pricing.config";
@@ -572,8 +573,14 @@ export function SignUpPage() {
         }
 
         track("Signup", { type: "invitation" });
-        toast.success("Account created successfully! Welcome to Ryzion OS.");
-        window.location.href = "/app/welcome";
+        // Carry the chosen plan into onboarding, which collects the event details and then takes
+        // payment for exactly this plan. Without it onboarding couldn't tell what was picked and
+        // created an unpaid draft instead — the ₹899 shown here was never charged.
+        if (typeof window !== "undefined") {
+          window.sessionStorage.setItem("ryzion.pending_signup_plan", plan);
+        }
+        toast.success("Account created — now tell us about your event.");
+        window.location.href = `/app/welcome?plan=${plan}`;
       } catch (err: any) {
         setError(err.message || "Registration failed.");
         setLoading(false);
@@ -721,21 +728,10 @@ export function SignUpPage() {
           ...subPlan.features,
           ...(storageOpt && storagePrice > 0 ? [`+ ${storageOpt.size} extra storage add-on`] : []),
         ]
-      : plan === "PREMIUM"
-        ? [
-            "Everything in Invitation",
-            "Access to Premium Templates",
-            "Separate Bride & Groom Websites",
-            "Separate Subdomains (bride.ryzion, groom.ryzion)",
-            "Unlimited Website Editing",
-            "Priority Support",
-          ]
-        : [
-            "1 Event Invitation Website",
-            "Single Invitation Website (Bride OR Groom)",
-            "Basic Theme Preset",
-            "Digital RSVP Collection",
-          ];
+      : // Invitation plans read the same PERSONAL_PLANS config as the pricing page, so the two
+        // can't drift apart again (this list once still promised "bride.ryzion" subdomains).
+        (PERSONAL_PLANS.find((p) => p.dbKey === (plan === "PREMIUM" ? "PREMIUM" : "STANDARD"))
+          ?.features ?? []);
 
   return (
     <div className="min-h-screen bg-[#0a0a0b] text-white/90 antialiased selection:bg-[#4A5BE0]/30 py-12 relative overflow-hidden flex items-center justify-center">
@@ -760,7 +756,8 @@ export function SignUpPage() {
 
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">
-                  <Sparkles className="h-3 w-3" /> Selected Workspace Plan
+                  <Sparkles className="h-3 w-3" />{" "}
+                  {isOneTime ? "Selected plan" : "Selected Workspace Plan"}
                 </div>
                 <h2 className="text-4xl font-extrabold text-white tracking-tight capitalize">
                   {resolvedPlanName} Plan
@@ -768,7 +765,9 @@ export function SignUpPage() {
                 <p className="text-white/50 text-sm">
                   {isFree
                     ? "No card required. Your workspace is ready as soon as you confirm your email."
-                    : "Complete checkout to instant-onboard and unlock your studio workspace dashboard."}
+                    : isOneTime
+                      ? "Create your account, add your event details, then pay once — no subscription."
+                      : "Complete checkout to instant-onboard and unlock your studio workspace dashboard."}
                 </p>
               </div>
 
@@ -1016,7 +1015,9 @@ export function SignUpPage() {
             <div className="text-[10px] text-white/30 pt-6">
               {isFree
                 ? "Free for 14 days. No card required, and nothing is charged unless you choose a paid plan."
-                : "Tax included. Secured and processed securely via Razorpay. Billed automatically depending on selected cycle."}
+                : isOneTime
+                  ? "One-time payment, tax included. Secured by Razorpay. No subscription, nothing renews."
+                  : "Tax included. Secured and processed securely via Razorpay. Billed automatically depending on selected cycle."}
             </div>
           </motion.div>
 

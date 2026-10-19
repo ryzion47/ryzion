@@ -18,6 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useBuilder, type Device } from "./use-builder";
+import { WEBSITE_TEMPLATES, canUseTemplate } from "@/lib/builder-types";
 import { cn } from "@/lib/utils";
 
 function timeAgo(iso: string): string {
@@ -35,7 +36,7 @@ const DEVICES: Array<{ id: Device; icon: any; label: string }> = [
 ];
 
 export function Topbar() {
-  const { state, dispatch, saveNow, applyTemplate, site, hasSecondSite } = useBuilder();
+  const { state, dispatch, saveNow, applyTemplate, site, hasSecondSite, isPro } = useBuilder();
   const [publishing, setPublishing] = React.useState(false);
   const [justPublished, setJustPublished] = React.useState(false);
   const navigate = useNavigate();
@@ -63,6 +64,11 @@ export function Topbar() {
     typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("previewTemplate")
       : null;
+  const previewTpl = previewTplId
+    ? WEBSITE_TEMPLATES.find((t) => t.id === previewTplId)
+    : undefined;
+  // A Premium design can be previewed by anyone but only applied on Invitation Pro.
+  const previewLocked = Boolean(previewTpl && !canUseTemplate(previewTpl, isPro));
 
   return (
     <>
@@ -71,29 +77,32 @@ export function Topbar() {
           <div className="flex items-center gap-2">
             <Eye className="h-4 w-4" />
             <span>
-              PREVIEW MODE — Showing template preview. Your actual draft remains unchanged until
-              confirmed.
+              {previewLocked
+                ? `PREVIEW ONLY — ${previewTpl?.name} is an Invitation Pro design. Nothing here is saved.`
+                : "PREVIEW MODE — Showing template preview. Your actual draft remains unchanged until confirmed."}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={async () => {
-                if (previewTplId) {
-                  await applyTemplate(previewTplId);
-                  // Drop ?previewTemplate but keep ?site, so a reload reopens the same website.
-                  window.history.replaceState(
-                    {},
-                    "",
-                    window.location.pathname + (site === 2 ? "?site=2" : ""),
-                  );
-                  void saveNow();
-                }
-              }}
-              aria-label="Confirm and apply previewed template"
-              className="px-3 py-1 bg-black text-white rounded-lg font-bold text-xs hover:bg-neutral-800 transition"
-            >
-              Use This Template
-            </button>
+            {!previewLocked && (
+              <button
+                onClick={async () => {
+                  if (previewTplId) {
+                    await applyTemplate(previewTplId);
+                    // Drop ?previewTemplate but keep ?site, so a reload reopens the same website.
+                    window.history.replaceState(
+                      {},
+                      "",
+                      window.location.pathname + (site === 2 ? "?site=2" : ""),
+                    );
+                    void saveNow();
+                  }
+                }}
+                aria-label="Confirm and apply previewed template"
+                className="px-3 py-1 bg-black text-white rounded-lg font-bold text-xs hover:bg-neutral-800 transition"
+              >
+                Use This Template
+              </button>
+            )}
             <Link
               to="/invitations/templates"
               className="px-3 py-1 bg-black/20 text-black hover:bg-black/30 rounded-lg font-bold text-xs transition"

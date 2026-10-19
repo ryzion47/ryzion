@@ -11,6 +11,12 @@ import {
   THEME_PRESETS,
   WEBSITE_TEMPLATES,
   roleFromLabel,
+  DEFAULT_TEMPLATE,
+  PREMIUM_ONLY_THEME_PRESETS,
+  canUseTemplate,
+  canUseThemePreset,
+  defaultDocument,
+  isInvitationPro,
 } from "@/lib/builder-types";
 import { getEventTypeConfig } from "@/lib/event-types";
 
@@ -90,5 +96,38 @@ describe("roleFromLabel", () => {
     ["Partner", "Partner"],
   ])("%s → %s", (label, role) => {
     expect(roleFromLabel(label)).toBe(role);
+  });
+});
+
+describe("Premium designs are Invitation Pro only", () => {
+  const premium = WEBSITE_TEMPLATES.filter((t) => t.isPremium);
+  const standard = WEBSITE_TEMPLATES.filter((t) => !t.isPremium);
+
+  test("Pro is a paid PREMIUM account — nothing else", () => {
+    expect(isInvitationPro({ selected_plan: "PREMIUM", payment_status: "paid" })).toBe(true);
+    expect(isInvitationPro({ selected_plan: "PREMIUM", payment_status: "pending" })).toBe(false);
+    expect(isInvitationPro({ selected_plan: "STANDARD", payment_status: "paid" })).toBe(false);
+    expect(isInvitationPro(null)).toBe(false);
+  });
+
+  test("Premium templates need Pro; Standard ones don't", () => {
+    expect(premium.length).toBeGreaterThan(0);
+    for (const t of premium) {
+      expect(canUseTemplate(t, false)).toBe(false);
+      expect(canUseTemplate(t, true)).toBe(true);
+    }
+    for (const t of standard) expect(canUseTemplate(t, false)).toBe(true);
+  });
+
+  test("a Standard design's theme is never locked", () => {
+    for (const t of standard) expect(canUseThemePreset(t.themePreset, false)).toBe(true);
+    for (const p of PREMIUM_ONLY_THEME_PRESETS) expect(canUseThemePreset(p, true)).toBe(true);
+  });
+
+  test("new sites start on a Standard design", () => {
+    expect(DEFAULT_TEMPLATE.isPremium).toBeFalsy();
+    expect(defaultDocument().theme.preset).toBe(
+      THEME_PRESETS[DEFAULT_TEMPLATE.themePreset]!.preset,
+    );
   });
 });

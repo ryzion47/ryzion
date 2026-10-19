@@ -1024,8 +1024,49 @@ export function instantiateTemplate(tpl: WebsiteTemplateDef): BuilderDocument {
   };
 }
 
+/* ---------- Premium designs (Invitation Pro only) ---------- */
+
+/**
+ * Whether an invitation account may use Premium designs: a paid Invitation Pro account. Shared by
+ * the marketplace, the builder and the server so all three draw the line in the same place.
+ */
+export function isInvitationPro(
+  acc: { selected_plan?: string | null; payment_status?: string | null } | null | undefined,
+): boolean {
+  return acc?.selected_plan === "PREMIUM" && acc?.payment_status === "paid";
+}
+
+/**
+ * Themes that belong to Premium designs only. A theme shared with any Standard template stays
+ * open to everyone, so gating the Themes tab can't take away a look a Standard design ships with.
+ */
+export const PREMIUM_ONLY_THEME_PRESETS: ReadonlySet<string> = new Set(
+  WEBSITE_TEMPLATES.filter((t) => t.isPremium)
+    .map((t) => t.themePreset as string)
+    .filter((preset) => !WEBSITE_TEMPLATES.some((t) => !t.isPremium && t.themePreset === preset)),
+);
+
+export function canUseTemplate(
+  tpl: Pick<WebsiteTemplateDef, "isPremium">,
+  isPro: boolean,
+): boolean {
+  return !tpl.isPremium || isPro;
+}
+
+export function canUseThemePreset(preset: string, isPro: boolean): boolean {
+  return isPro || !PREMIUM_ONLY_THEME_PRESETS.has(preset);
+}
+
+/**
+ * The design a brand-new site starts with. Always a Standard template, so an Invitation customer
+ * never begins on a Premium design they haven't bought (the list's first entry, Royal Gold, is
+ * Premium).
+ */
+export const DEFAULT_TEMPLATE: WebsiteTemplateDef =
+  WEBSITE_TEMPLATES.find((t) => !t.isPremium) ?? WEBSITE_TEMPLATES[0]!;
+
 export function defaultDocument(): BuilderDocument {
-  return instantiateTemplate(WEBSITE_TEMPLATES[0]!);
+  return instantiateTemplate(DEFAULT_TEMPLATE);
 }
 
 /**

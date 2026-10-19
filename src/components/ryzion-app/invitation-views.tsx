@@ -69,6 +69,8 @@ import {
   instantiateTemplate,
   applyTemplateToDocument,
   createDocumentForAccount,
+  canUseTemplate,
+  isInvitationPro,
 } from "@/lib/builder-types";
 
 /**
@@ -479,6 +481,9 @@ export function InvitationTemplates() {
   const site: 1 | 2 = search?.site === 2 && hasSecondSite ? 2 : 1;
   const siteSearch = (site === 2 ? { site: 2 } : {}) as any;
   const activeTemplateId = site === 2 ? acc?.secondary_template_id : acc?.template_id;
+  // Premium designs are an Invitation Pro feature (also enforced by selectInvitationTemplate).
+  const isPro = isInvitationPro(acc);
+  const isPaid = acc?.payment_status === "paid";
 
   const [savingId, setSavingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("ALL");
@@ -735,29 +740,47 @@ export function InvitationTemplates() {
                       <Globe className="h-3.5 w-3.5 text-indigo-400" /> Preview in builder
                     </Link>
 
-                    <button
-                      type="button"
-                      disabled={active || savingId !== null}
-                      onClick={() => handleUseTemplate(t.id)}
-                      className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
-                        active
-                          ? "cursor-default border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                          : "bg-rose-500 text-white shadow-lg shadow-rose-500/20 hover:bg-rose-600 disabled:opacity-50"
-                      }`}
-                    >
-                      {savingId === t.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : active ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" /> Current design
-                        </>
+                    {!active && !canUseTemplate(t, isPro) ? (
+                      isPaid ? (
+                        <div
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 py-2.5 text-xs font-bold text-purple-200"
+                          title="Premium designs are included with Invitation Pro"
+                        >
+                          <Lock className="h-3.5 w-3.5" /> Invitation Pro design
+                        </div>
                       ) : (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5" /> Use this design
-                          {hasSecondSite ? ` for website ${site}` : ""}
-                        </>
-                      )}
-                    </button>
+                        <Link
+                          to="/invitations/publish"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 py-2.5 text-xs font-bold text-purple-200 transition hover:bg-purple-500/20"
+                        >
+                          <Lock className="h-3.5 w-3.5" /> Get Invitation Pro to use
+                        </Link>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={active || savingId !== null}
+                        onClick={() => handleUseTemplate(t.id)}
+                        className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                          active
+                            ? "cursor-default border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                            : "bg-rose-500 text-white shadow-lg shadow-rose-500/20 hover:bg-rose-600 disabled:opacity-50"
+                        }`}
+                      >
+                        {savingId === t.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : active ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" /> Current design
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5" /> Use this design
+                            {hasSecondSite ? ` for website ${site}` : ""}
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

@@ -409,7 +409,7 @@ const SECOND_SITE_UNAVAILABLE =
  * owner's OTHER website already uses it. `slug` must already be cleanSlug()-ed: it is interpolated
  * into a PostgREST filter, and cleanSlug guarantees it carries no filter metacharacters.
  */
-async function slugOwnership(
+export async function slugOwnership(
   admin: any,
   slug: string,
   ownerId: string,
@@ -664,7 +664,8 @@ export const checkSlugAvailability = createServerFn({ method: "POST" })
     const suggestions: string[] = [];
     for (const c of candidates) {
       if (suggestions.length >= 3) break;
-      if ((await slugOwnership(supabaseAdmin, c, userId, data.site)) === "free") suggestions.push(c);
+      if ((await slugOwnership(supabaseAdmin, c, userId, data.site)) === "free")
+        suggestions.push(c);
     }
 
     return {
@@ -880,12 +881,21 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
     // Check if account exists
     const { data: acc, error: fetchErr } = await supabaseAdmin
       .from("invitation_accounts")
-      .select("id")
+      .select("id, selected_plan, payment_status")
       .eq("user_id", userId)
       .single();
 
     if (fetchErr || !acc) {
       throw new Error("No invitation account found.");
+    }
+
+    // Premium designs are an Invitation Pro feature. Checked here as well as in the UI so the
+    // line holds for a request made outside the app.
+    const { WEBSITE_TEMPLATES, canUseTemplate, isInvitationPro } =
+      await import("@/lib/builder-types");
+    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === data.templateId);
+    if (tpl && !canUseTemplate(tpl, isInvitationPro(acc))) {
+      throw new Error("This is an Invitation Pro design. Upgrade to Invitation Pro to use it.");
     }
 
     if (data.site === 2) {

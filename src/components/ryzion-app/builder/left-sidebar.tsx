@@ -19,6 +19,7 @@ import {
   Layers,
   ListOrdered,
   Loader2,
+  Lock,
   MailCheck,
   MapPin,
   MessageCircleHeart,
@@ -40,6 +41,8 @@ import {
   SECTION_TYPES,
   THEME_PRESETS,
   WEBSITE_TEMPLATES,
+  canUseTemplate,
+  canUseThemePreset,
   type SectionType,
 } from "@/lib/builder-types";
 import { useBuilder } from "./use-builder";
@@ -173,7 +176,7 @@ function OutlineTab() {
 /* ---------------- Templates tab ---------------- */
 
 function TemplatesTab() {
-  const { applyTemplate } = useBuilder();
+  const { applyTemplate, isPro } = useBuilder();
   const [confirming, setConfirming] = React.useState<string | null>(null);
   return (
     <div className="space-y-2.5 p-3">
@@ -206,7 +209,14 @@ function TemplatesTab() {
                 sections
                 {tpl.isPremium ? " · premium" : ""}
               </span>
-              {confirming === tpl.id ? (
+              {!canUseTemplate(tpl, isPro) ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-[11px] font-semibold text-muted-foreground"
+                  title="Premium designs are included with Invitation Pro"
+                >
+                  <Lock className="h-3 w-3" /> Invitation Pro
+                </span>
+              ) : confirming === tpl.id ? (
                 <button
                   onClick={() => {
                     void applyTemplate(tpl.id);
@@ -235,22 +245,28 @@ function TemplatesTab() {
 /* ---------------- Themes tab ---------------- */
 
 function ThemesTab() {
-  const { state, dispatch } = useBuilder();
+  const { state, dispatch, isPro } = useBuilder();
   return (
     <div className="grid grid-cols-2 gap-2.5 p-3">
       {Object.values(THEME_PRESETS).map((t) => {
         const active = state.doc.theme.preset === t.preset;
+        // A theme that only Premium designs use is part of Invitation Pro.
+        const locked = !active && !canUseThemePreset(t.preset, isPro);
         return (
           <button
             key={t.preset}
             onClick={() =>
+              !locked &&
               dispatch({
                 type: "patch-theme",
                 patch: { ...t, customCss: state.doc.theme.customCss },
               })
             }
+            disabled={locked}
+            title={locked ? "Included with Invitation Pro" : undefined}
             className={cn(
-              "overflow-hidden rounded-xl border text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
+              "overflow-hidden rounded-xl border text-left shadow-sm transition-all",
+              locked ? "cursor-not-allowed opacity-50" : "hover:-translate-y-0.5 hover:shadow-md",
               active ? "border-primary ring-2 ring-primary/30" : "border-border/60",
             )}
             aria-pressed={active}
@@ -272,6 +288,9 @@ function ThemesTab() {
                 {t.preset.replace(/-/g, " ")}
               </span>
               {active && <Check className="h-3 w-3 text-primary" />}
+              {locked && (
+                <Lock className="h-3 w-3 text-muted-foreground" aria-label="Invitation Pro" />
+              )}
             </div>
           </button>
         );

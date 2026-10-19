@@ -190,18 +190,25 @@ export const onboardStudio = createServerFn({ method: "POST" })
   });
 
 const OnboardInvitationInput = z.object({
-  brideName: z.string().min(1).max(100),
-  groomName: z.string().min(1).max(100),
+  // Field names are historical (wedding-first); they hold the event's main name(s). A second
+  // name is optional — a birthday, housewarming or graduation has one.
+  brideName: z.string().trim().min(1).max(100),
+  groomName: z.string().trim().max(100).optional().default(""),
   eventDate: z.string().min(5),
   slug: z.string().max(100).optional().nullable(),
+  /** The plan chosen at signup. Recorded as intent only — never as payment. */
   plan: z.enum(["STARTER", "PREMIUM"]).optional(),
-  brideSlug: z.string().max(100).optional().nullable(),
-  groomSlug: z.string().max(100).optional().nullable(),
-  razorpayPaymentId: z.string().optional().nullable(),
-  razorpaySignature: z.string().optional().nullable(),
-  razorpayOrderId: z.string().optional().nullable(),
 });
 
+/**
+ * Creates (or updates) the customer's invitation account from the onboarding form.
+ *
+ * It never marks anything paid. Payment happens straight after, in the same flow, through
+ * createInvitationOrder + verifyInvitationPayment: the order (plan and amount) is created
+ * server-side and the Razorpay signature binds the payment to exactly that order. This used to
+ * accept a signature for ANY order and grant Invitation Pro on it — so a ₹499 payment, or one
+ * payment reused across accounts, could be turned into Pro — and it recorded no order at all.
+ */
 export const onboardInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => OnboardInvitationInput.parse(d))
@@ -209,93 +216,53 @@ export const onboardInvitation = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getRequest } = await import("@tanstack/react-start/server");
     const { clientIpFromRequest } = await import("@/lib/rate-limit.server");
+    const { cleanSlug, validateSlug, slugOwnership } = await import("@/lib/invitation.functions");
     const req = getRequest();
     const ip = clientIpFromRequest(req);
     const { userId } = context;
 
-    // Verify payment if PREMIUM plan
-    if (data.plan === "PREMIUM") {
-      const { assertPaymentEnv } = await import("./payments-guard.server");
-      const { keySecret } = assertPaymentEnv();
+    const names = [data.brideName, data.groomName].map((n) => (n ?? "").trim()).filter(Boolean);
 
-      if (!data.razorpaySignature || !data.razorpayOrderId || !data.razorpayPaymentId) {
-        throw new Error("Missing payment details for verification");
-      }
-      const crypto = await import("crypto");
-      const expectedSignature = crypto
-        .createHmac("sha256", keySecret)
-        .update(data.razorpayOrderId + "|" + data.razorpayPaymentId)
-        .digest("hex");
-      // Constant-time comparison — a plain !== leaks, via timing, how many bytes matched.
-      {
-        const _exp = Buffer.from(expectedSignature, "utf8");
-        const _got = Buffer.from(String(data.razorpaySignature ?? ""), "utf8");
-        if (_exp.length !== _got.length || !crypto.timingSafeEqual(_exp, _got)) {
-          throw new Error("Payment signature verification failed");
-        }
-      }
+    // Website address: the one asked for, or one made from the names. Checked against every
+    // site's URL (first and second websites of all accounts), not just the legacy slug column.
+    const requested = data.slug ? cleanSlug(data.slug) : "";
+    if (requested) {
+      const v = validateSlug(requested);
+      if (!v.ok) throw new Error(v.error);
+    }
+    const base = requested || cleanSlug(names.join("-")) || "invitation";
+    let finalSlug = base.length >= 3 ? base : `${base}-invite`;
+    for (let attempt = 0; ; attempt++) {
+      if ((await slugOwnership(supabaseAdmin, finalSlug, userId, 1)) === "free") break;
+      if (requested) throw new Error("This web address is already taken. Try another one.");
+      if (attempt >= 10) throw new Error("Couldn't find a free web address. Try entering one.");
+      finalSlug = cleanSlug(`${base}-${Math.floor(100 + Math.random() * 900)}`);
     }
 
-    // Resolve target slug (auto-generate if optional/blank)
-    let targetSlug = data.slug ? data.slug.trim().toLowerCase() : "";
-    if (!targetSlug) {
-      const cleanBride = data.brideName
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-");
-      const cleanGroom = data.groomName
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-");
-      targetSlug = `${cleanBride}-${cleanGroom}`;
-    }
-
-    let isSlugTaken = true;
-    let attempts = 0;
-    let finalSlug = targetSlug;
-
-    while (isSlugTaken && attempts < 10) {
-      const { data: extSlug } = await supabaseAdmin
-        .from("invitation_accounts")
-        .select("id")
-        .eq("slug", finalSlug)
-        .maybeSingle();
-
-      if (!extSlug) {
-        isSlugTaken = false;
-      } else {
-        if (data.slug && data.slug.trim().length > 0) {
-          throw new Error("This wedding URL slug is already taken. Try another name.");
-        } else {
-          attempts++;
-          finalSlug = `${targetSlug}-${Math.floor(100 + Math.random() * 900)}`;
-        }
-      }
-    }
+    const intendedPlan = data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD";
 
     // 1. Create or update invitation account
     const { data: existing } = await supabaseAdmin
       .from("invitation_accounts")
-      .select("id")
+      .select("id, payment_status")
       .eq("user_id", userId)
       .maybeSingle();
 
     let inviteId: string;
     if (existing) {
       inviteId = existing.id;
+      // Re-running onboarding (e.g. after closing the payment window) updates the details only.
+      // It must not reset a paid account to unpaid or change what was bought, and it must not
+      // touch the website content the customer may already have built.
+      const alreadyPaid = existing.payment_status === "paid";
       const { error: inviteErr } = await supabaseAdmin
         .from("invitation_accounts")
         .update({
-          bride_name: data.brideName.trim(),
-          groom_name: data.groomName.trim(),
+          bride_name: names[0],
+          groom_name: names[1] ?? "",
           event_date: data.eventDate,
           slug: finalSlug,
-          selected_plan: data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD",
-          payment_status: data.plan === "PREMIUM" ? "paid" : "pending",
-          builder_document:
-            data.plan === "PREMIUM"
-              ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug }
-              : {},
+          ...(alreadyPaid ? {} : { selected_plan: intendedPlan, payment_status: "pending" }),
         })
         .eq("id", existing.id);
 
@@ -307,17 +274,13 @@ export const onboardInvitation = createServerFn({ method: "POST" })
         .from("invitation_accounts")
         .insert({
           user_id: userId,
-          bride_name: data.brideName.trim(),
-          groom_name: data.groomName.trim(),
+          bride_name: names[0],
+          groom_name: names[1] ?? "",
           event_date: data.eventDate,
           slug: finalSlug,
           status: "draft",
-          selected_plan: data.plan === "PREMIUM" ? "PREMIUM" : "STANDARD",
-          payment_status: data.plan === "PREMIUM" ? "paid" : "pending",
-          builder_document:
-            data.plan === "PREMIUM"
-              ? { bride_slug: data.brideSlug, groom_slug: data.groomSlug }
-              : {},
+          selected_plan: intendedPlan,
+          payment_status: "pending",
         })
         .select("id")
         .single();
@@ -346,7 +309,8 @@ export const onboardInvitation = createServerFn({ method: "POST" })
       const { data: org, error: orgErr } = await supabaseAdmin
         .from("organizations")
         .insert({
-          name: `${data.brideName.trim()} & ${data.groomName.trim()}'s Wedding`,
+          // Event-neutral: invitations are bought for weddings, birthdays and more.
+          name: `${names.join(" & ")} — Invitation`,
           slug: orgSlug,
           company_type: "invitation",
           plan: "FREE", // Assign Plan: FREE
@@ -409,8 +373,8 @@ export const onboardInvitation = createServerFn({ method: "POST" })
     if (!legacyInvite) {
       const { error: legacyErr } = await supabaseAdmin.from("wedding_invites").insert({
         owner_id: userId,
-        couple_a: data.brideName.trim(),
-        couple_b: data.groomName.trim(),
+        couple_a: names[0],
+        couple_b: names[1] ?? "",
         wedding_date: data.eventDate,
         rsvp_slug: finalSlug,
         template: "marigold",
@@ -1925,67 +1889,6 @@ export const createGoogleStudioOnboardingOrder = createServerFn({ method: "POST"
       } else {
         const errText = await response.text();
         console.warn("[razorpay] Failed to create Razorpay Google Onboard server order:", errText);
-        throw new Error(`Razorpay order creation failed: ${errText}`);
-      }
-    } catch (err: any) {
-      console.error("[razorpay] Error calling Razorpay API:", err.message);
-      throw err;
-    }
-
-    return {
-      razorpayOrderId,
-      amount,
-      razorpayKeyId: keyId,
-    };
-  });
-
-const CreateGoogleInvitationOnboardingOrderInput = z.object({
-  plan: z.enum(["STARTER", "PREMIUM"]),
-});
-
-export const createGoogleInvitationOnboardingOrder = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => CreateGoogleInvitationOnboardingOrderInput.parse(d))
-  .handler(async ({ data, context }) => {
-    // 1. Resolve pricing
-    const planId = data.plan === "STARTER" ? "starter" : "premium";
-    const { resolvePromotion } = await import("./promotion");
-    const { fetchPricingContext } = await import("./promotion.server");
-    const { promotions, offerActive } = await fetchPricingContext();
-    const pricing = resolvePromotion(planId, "one-time", {}, offerActive, promotions);
-    const amount = pricing.finalPrice;
-
-    // 2. Assert payment environment and get keys
-    const { assertPaymentEnv } = await import("./payments-guard.server");
-    const { keyId, keySecret } = assertPaymentEnv();
-
-    // 3. Call Razorpay API to create Order
-    const authString = Buffer.from(keyId + ":" + keySecret).toString("base64");
-
-    let razorpayOrderId = "";
-    try {
-      const response = await fetch("https://api.razorpay.com/v1/orders", {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${authString}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: Math.round(amount * 100), // in paise
-          currency: "INR",
-          receipt: `google-invite-onboard-${context.userId.slice(0, 8)}`,
-        }),
-      });
-
-      if (response.ok) {
-        const orderData = await response.json();
-        razorpayOrderId = orderData.id;
-      } else {
-        const errText = await response.text();
-        console.warn(
-          "[razorpay] Failed to create Razorpay Google Invite Onboard server order:",
-          errText,
-        );
         throw new Error(`Razorpay order creation failed: ${errText}`);
       }
     } catch (err: any) {

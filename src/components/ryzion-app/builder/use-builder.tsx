@@ -13,7 +13,11 @@ import {
   applyTemplateToDocument,
   syncDocumentWithAccount,
   WEBSITE_TEMPLATES,
+  DEFAULT_TEMPLATE,
+  canUseTemplate,
+  isInvitationPro,
 } from "@/lib/builder-types";
+import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import {
   getBuilderDocument,
@@ -223,6 +227,8 @@ interface BuilderApi {
   site: 1 | 2;
   /** Whether this account has a second website to switch to. */
   hasSecondSite: boolean;
+  /** Paid Invitation Pro — may use Premium designs. */
+  isPro: boolean;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
@@ -307,7 +313,7 @@ export function BuilderProvider({
 
         let baseDoc = defaultDocument();
         if (account) {
-          baseDoc = applyTemplateToDocument(baseDoc, WEBSITE_TEMPLATES[0]!, account);
+          baseDoc = applyTemplateToDocument(baseDoc, DEFAULT_TEMPLATE, account);
         }
         dispatch({
           type: "loaded",
@@ -325,18 +331,27 @@ export function BuilderProvider({
   const stateRef = React.useRef(state);
   stateRef.current = state;
 
+  // Premium designs are an Invitation Pro feature. Every way the builder applies a design
+  // (Templates tab, preview banner, auto-apply on save) goes through applyTemplate, so the gate
+  // lives here once. The server enforces it too (selectInvitationTemplate).
+  const isPro = isInvitationPro(account as any);
+
   const applyTemplate = React.useCallback(
     async (templateId: string) => {
       const s = stateRef.current;
       const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
       if (tpl) {
+        if (!canUseTemplate(tpl, isPro)) {
+          toast.error(`${tpl.name} is an Invitation Pro design.`);
+          return null;
+        }
         const doc = applyTemplateToDocument(s.doc, tpl, account);
         dispatch({ type: "replace-doc", doc, keepHistory: true });
         return doc;
       }
       return null;
     },
-    [account],
+    [account, isPro],
   );
 
   const saveNow = React.useCallback(async () => {
@@ -348,6 +363,10 @@ export function BuilderProvider({
     // Auto-confirm/use template if in preview mode when saving
     const params = new URLSearchParams(window.location.search);
     const pTplId = params.get("previewTemplate");
+    // Previewing a Premium design without Invitation Pro is look-only: the previewed design is
+    // already in the editor, so saving here would quietly keep it. Don't save at all.
+    const previewTpl = pTplId ? WEBSITE_TEMPLATES.find((t) => t.id === pTplId) : undefined;
+    if (previewTpl && !canUseTemplate(previewTpl, isPro)) return;
     if (pTplId) {
       const newDoc = await applyTemplate(pTplId);
       if (newDoc) docToSave = newDoc;
@@ -363,7 +382,7 @@ export function BuilderProvider({
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
     }
-  }, [applyTemplate, invitationId, site]);
+  }, [applyTemplate, invitationId, site, isPro]);
 
   // Autosave when dirty
   React.useEffect(() => {
@@ -398,8 +417,8 @@ export function BuilderProvider({
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
 
   const value = React.useMemo<BuilderApi>(
-    () => ({ state, dispatch, selected, saveNow, applyTemplate, site, hasSecondSite }),
-    [state, selected, saveNow, applyTemplate, site, hasSecondSite],
+    () => ({ state, dispatch, selected, saveNow, applyTemplate, site, hasSecondSite, isPro }),
+    [state, selected, saveNow, applyTemplate, site, hasSecondSite, isPro],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;

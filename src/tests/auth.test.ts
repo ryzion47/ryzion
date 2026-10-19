@@ -55,6 +55,9 @@ vi.mock("../lib/rate-limit.server", () => ({
 
 import { signUpUser, onboardInvitation, inviteEmployee } from "../lib/auth.functions";
 
+// Every row written through the mock, so tests can assert on what was persisted.
+const writes = vi.hoisted(() => [] as { table: string; op: string; payload: any }[]);
+
 // Mock Supabase Admin Client
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -63,10 +66,19 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         neq: vi.fn().mockReturnThis(),
+        // Slug-ownership lookups: .or(...).limit(n) — no rows means the address is free.
+        or: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [], error: null }),
         maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         single: vi.fn().mockResolvedValue({ data: { id: "mock-id" }, error: null }),
-        insert: vi.fn().mockImplementation(() => queryBuilder),
-        update: vi.fn().mockReturnThis(),
+        insert: vi.fn().mockImplementation((payload: any) => {
+          writes.push({ table, op: "insert", payload });
+          return queryBuilder;
+        }),
+        update: vi.fn().mockImplementation((payload: any) => {
+          writes.push({ table, op: "update", payload });
+          return queryBuilder;
+        }),
         upsert: vi.fn().mockResolvedValue({ error: null }),
         delete: vi.fn().mockReturnThis(),
         then: vi
@@ -133,5 +145,23 @@ describe("Authentication Unit Tests", () => {
     const result = await onboardInvitation({ data: input });
     expect(result.ok).toBe(true);
     expect(result.invitationAccountId).toBeDefined();
+  });
+
+  test("onboardInvitation never marks an account paid — payment goes through the order/verify pair", async () => {
+    writes.length = 0;
+    // Even with Pro requested and payment-looking fields supplied, onboarding records intent only.
+    await onboardInvitation({
+      data: {
+        brideName: "Asha",
+        eventDate: "2026-12-14",
+        plan: "PREMIUM",
+        razorpayOrderId: "order_x",
+        razorpayPaymentId: "pay_x",
+        razorpaySignature: "sig_x",
+      } as any,
+    });
+    const account = writes.find((w) => w.table === "invitation_accounts");
+    expect(account?.payload).toMatchObject({ selected_plan: "PREMIUM", payment_status: "pending" });
+    expect(account?.payload.groom_name).toBe("");
   });
 });

@@ -1655,14 +1655,14 @@ export function AdminPanel() {
                           price: 399,
                           originalPrice: 499,
                           description:
-                            "Perfect for creating a digital invitation website for a single event.",
+                            "A digital invitation website for one event — weddings, birthdays and more.",
                           cta: "Create Invitation",
                           badge: "FOUNDER",
                           features: [
-                            "1 Event Invitation Website",
-                            "Single Invitation Website (Bride OR Groom)",
-                            "Basic Theme Preset",
-                            "Digital RSVP Collection",
+                            "1 invitation website",
+                            "Your own web address",
+                            "All Standard designs",
+                            "Digital RSVP collection",
                           ],
                         },
                         {
@@ -1673,17 +1673,16 @@ export function AdminPanel() {
                           price: 699,
                           originalPrice: 899,
                           description:
-                            "Perfect for premium weddings requiring separate invitation websites.",
+                            "Two separate invitation websites, each with its own address and design.",
                           cta: "Go Premium",
                           badge: "RECOMMENDED",
                           features: [
                             "Everything in Invitation",
-                            "Access to Premium Templates",
-                            "Separate Bride Website",
-                            "Separate Groom Website",
-                            "Separate URLs (bride.yourdomain, groom.yourdomain)",
-                            "Unlimited Website Editing",
-                            "Priority Customer Support",
+                            "2 separate websites",
+                            "Own web address & design for each",
+                            "Premium designs",
+                            "Unlimited website editing",
+                            "Priority customer support",
                           ],
                         },
                       ];

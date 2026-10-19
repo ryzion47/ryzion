@@ -20,11 +20,11 @@ import {
   onboardInvitation,
   createGoogleStudioOnboardingOrder,
   completeGoogleStudioOnboarding,
-  createGoogleInvitationOnboardingOrder,
 } from "@/lib/auth.functions";
 import { resolvePromotion } from "@/lib/promotion";
+import { getPublicPricingData } from "@/lib/platform-admin.functions";
 import { STORAGE_TIERS, storageChargePrice } from "@/lib/pricing.config";
-import { checkSlugAvailability } from "@/lib/invitation.functions";
+import { createInvitationOrder, verifyInvitationPayment } from "@/lib/invitation.functions";
 import { toast } from "sonner";
 
 function loadRazorpay() {
@@ -65,7 +65,9 @@ export function WelcomeSelectionPage() {
   const executeOnboardStudio = useServerFn(onboardStudio);
   const executeOnboardInvitation = useServerFn(onboardInvitation);
   const createOrder = useServerFn(createGoogleStudioOnboardingOrder);
-  const createInviteOrder = useServerFn(createGoogleInvitationOnboardingOrder);
+  const createInvitationOrderFn = useServerFn(createInvitationOrder);
+  const verifyInvitationPaymentFn = useServerFn(verifyInvitationPayment);
+  const fetchPricing = useServerFn(getPublicPricingData);
   const completeGoogleOnboarding = useServerFn(completeGoogleStudioOnboarding);
 
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -134,12 +136,31 @@ export function WelcomeSelectionPage() {
   // Resolve Pricing details for summary card.
   // FREE has no pricing.config entry and resolvePromotion throws on an unknown
   // plan id, so it must not be called on the trial path.
+  //
+  // Priced from the live offer and promotions (getPublicPricingData) — the same inputs every
+  // checkout charges from. Called without them, resolvePromotion falls back to the hardcoded
+  // founder prices, which is how this summary used to quote ₹699 for a ₹899 charge.
+  const [livePricing, setLivePricing] = useState<{ offerLive: boolean; promotions: any[] }>({
+    offerLive: true,
+    promotions: [],
+  });
+  useEffect(() => {
+    fetchPricing()
+      .then((d: any) =>
+        setLivePricing({ offerLive: d?.offerLive !== false, promotions: d?.promotions ?? [] }),
+      )
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const isFreePlan = pendingPlan === "FREE";
   const pricing = isFreePlan
     ? { originalPrice: 0, discountAmount: 0, finalPrice: 0 }
     : resolvePromotion(
         pendingPlan.toLowerCase(),
         pendingPlan === "STARTER" || pendingPlan === "PREMIUM" ? "one-time" : pendingBilling,
+        {},
+        livePricing.offerLive,
+        livePricing.promotions,
       );
   const storageOpt = STORAGE_TIERS.find((s) => s.id === pendingStorage);
   let storagePrice = 0;
@@ -152,20 +173,9 @@ export function WelcomeSelectionPage() {
   const [brideName, setBrideName] = useState("");
   const [groomName, setGroomName] = useState("");
   const [eventDate, setEventDate] = useState("");
-  const [slug, setSlug] = useState("");
-  const [brideSlug, setBrideSlug] = useState("");
-  const [groomSlug, setGroomSlug] = useState("");
-
-  const [brideSlugStatus, setBrideSlugStatus] = useState<
-    "idle" | "checking" | "available" | "taken"
-  >("idle");
-  const [groomSlugStatus, setGroomSlugStatus] = useState<
-    "idle" | "checking" | "available" | "taken"
-  >("idle");
-  const [brideSlugError, setBrideSlugError] = useState<string | null>(null);
-  const [groomSlugError, setGroomSlugError] = useState<string | null>(null);
-
-  const checkSlugFn = useServerFn(checkSlugAvailability);
+  // Set once the invitation account exists but its payment didn't complete (window closed or
+  // payment failed) — the form then offers "Pay now" without re-submitting the details.
+  const [paymentPending, setPaymentPending] = useState(false);
 
   /**
    * Redirect logic for already-onboarded users:
@@ -332,197 +342,121 @@ export function WelcomeSelectionPage() {
     }
   }
 
-  // Onboarding Form state changes
-  useEffect(() => {
-    const cleanB = brideName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "");
-    const cleanG = groomName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "");
-    if (brideName || groomName) {
-      const joiner = cleanB && cleanG ? "-" : "";
-      setSlug(`${cleanB}${joiner}${cleanG}`);
-    } else {
-      setSlug("");
-    }
-    if (cleanB) {
-      setBrideSlug(`bride-${cleanB}`);
-      setBrideSlugStatus("idle");
-      setBrideSlugError(null);
-    } else {
-      setBrideSlug("");
-    }
-    if (cleanG) {
-      setGroomSlug(`groom-${cleanG}`);
-      setGroomSlugStatus("idle");
-      setGroomSlugError(null);
-    } else {
-      setGroomSlug("");
-    }
-  }, [brideName, groomName]);
+  /** The one-time plan chosen at signup, if any. Without one, the account starts as a draft and
+   *  the customer picks a plan when they publish. */
+  const invitePlan: "STARTER" | "PREMIUM" | null =
+    pendingPlan === "STARTER" || pendingPlan === "PREMIUM" ? pendingPlan : null;
+  const invitePlanName = invitePlan === "PREMIUM" ? "Invitation Pro" : "Invitation";
 
-  // Currently unreferenced. The URL step moved out of creation (#13) and these move with
-  // it to the publish flow (#14), which needs exactly this availability check before it can
-  // offer payment. Kept rather than deleted so that work does not rewrite them.
-  const verifyBrideSlug = async () => {
-    if (!brideSlug) return;
-    setBrideSlugStatus("checking");
-    try {
-      const res = await checkSlugFn({ data: { slug: brideSlug } });
-      if (res.available) {
-        setBrideSlugStatus("available");
-        setBrideSlugError(null);
-      } else {
-        setBrideSlugStatus("taken");
-        setBrideSlugError(res.error || "This URL is already taken.");
-      }
-    } catch {
-      setBrideSlugStatus("taken");
-      setBrideSlugError("Failed to verify URL availability.");
+  function clearPendingSignup() {
+    if (typeof window === "undefined") return;
+    for (const k of ["plan", "billing", "storage", "studio"]) {
+      window.sessionStorage.removeItem(`ryzion.pending_signup_${k}`);
     }
-  };
+  }
 
-  const verifyGroomSlug = async () => {
-    if (!groomSlug) return;
-    setGroomSlugStatus("checking");
+  /**
+   * Charge for the plan chosen at signup. Uses the same order/verify pair as the Publish page:
+   * the order (plan + amount) is created server-side and the Razorpay signature binds the
+   * payment to exactly that order, so what is granted is what was paid for.
+   */
+  async function startInvitationPayment(plan: "STARTER" | "PREMIUM") {
+    setError(null);
+    setSubmitting(true);
     try {
-      const res = await checkSlugFn({ data: { slug: groomSlug } });
-      if (res.available) {
-        setGroomSlugStatus("available");
-        setGroomSlugError(null);
-      } else {
-        setGroomSlugStatus("taken");
-        setGroomSlugError(res.error || "This URL is already taken.");
-      }
-    } catch {
-      setGroomSlugStatus("taken");
-      setGroomSlugError("Failed to verify URL availability.");
+      if (!(await loadRazorpay())) throw new Error("Couldn't load the payment window. Try again.");
+      const order = await createInvitationOrderFn({
+        data: { plan: plan === "PREMIUM" ? "PREMIUM" : "STANDARD" },
+      });
+      const { data: auth } = await supabase.auth.getUser();
+      const names = [brideName, groomName]
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .join(" & ");
+
+      const rzp = new (window as any).Razorpay({
+        key: (order as any).razorpayKeyId,
+        amount: Math.round(Number(order.amount) * 100),
+        currency: "INR",
+        name: "Ryzion OS",
+        description: plan === "PREMIUM" ? "Invitation Pro" : "Invitation",
+        order_id: order.razorpay_order_id,
+        prefill: { name: names || undefined, email: auth.user?.email || undefined },
+        method: { emi: false, paylater: false },
+        theme: { color: "#4A5BE0" },
+        handler: async (response: any) => {
+          try {
+            setSubmitting(true);
+            if (!response.razorpay_payment_id || !response.razorpay_signature) {
+              throw new Error("Razorpay did not return a valid payment id / signature.");
+            }
+            await verifyInvitationPaymentFn({
+              data: {
+                orderId: order.id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              },
+            });
+            clearPendingSignup();
+            toast.success(`Payment received — welcome to ${invitePlanName}!`);
+            navigate({ to: "/invitations/templates" });
+          } catch (err: any) {
+            setPaymentPending(true);
+            setError(
+              err?.message ||
+                "We couldn't confirm the payment. Contact support if you were charged.",
+            );
+            setSubmitting(false);
+          }
+        },
+        modal: {
+          // Closed without paying: keep the details, offer to pay again.
+          ondismiss: () => {
+            setPaymentPending(true);
+            setSubmitting(false);
+          },
+        },
+      });
+      rzp.open();
+    } catch (err: any) {
+      setPaymentPending(true);
+      setError(err?.message || "Couldn't start the payment.");
+      setSubmitting(false);
     }
-  };
+  }
 
   async function handleInvitationSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!brideName || !groomName || !eventDate) {
-      return setError("Bride, Groom and Event Date are required");
+    if (!brideName.trim() || !eventDate) {
+      return setError("Add a name and the event date to continue.");
     }
     setSubmitting(true);
     setError(null);
 
     try {
-      if (pendingPlan === "PREMIUM") {
-        if (!brideSlug || !groomSlug) {
-          setSubmitting(false);
-          return setError("Bride and Groom website URLs are required for Pro plan");
-        }
+      // 1. Save the event as a draft invitation. Re-submitting (e.g. after closing the payment
+      //    window) updates the same account; it never resets a paid one.
+      await executeOnboardInvitation({
+        data: {
+          brideName: brideName.trim(),
+          groomName: groomName.trim(),
+          eventDate,
+          // The address is generated from the names now and chosen properly at publish time.
+          slug: null,
+          plan: invitePlan ?? "STARTER",
+        },
+      });
 
-        // Double check availability
-        const brideRes = await checkSlugFn({ data: { slug: brideSlug } });
-        const groomRes = await checkSlugFn({ data: { slug: groomSlug } });
-        if (!brideRes.available) {
-          setSubmitting(false);
-          setBrideSlugStatus("taken");
-          return setError(`Bride URL is taken: ${brideRes.error || ""}`);
-        }
-        if (!groomRes.available) {
-          setSubmitting(false);
-          setGroomSlugStatus("taken");
-          return setError(`Groom URL is taken: ${groomRes.error || ""}`);
-        }
-
-        const rzpLoaded = await loadRazorpay();
-        if (!rzpLoaded) {
-          setSubmitting(false);
-          return setError("Failed to load Razorpay checkout script.");
-        }
-
-        const order = await createInviteOrder({
-          data: {
-            plan: "PREMIUM",
-          },
-        });
-
-        const options = {
-          key: order.razorpayKeyId,
-          amount: Math.round(order.amount * 100),
-          currency: "INR",
-          name: "Ryzion OS",
-          description: `Invitation Pro (Premium) Setup Onboarding`,
-          order_id: order.razorpayOrderId,
-          handler: async function (response: any) {
-            try {
-              setSubmitting(true);
-              if (!response.razorpay_payment_id || !response.razorpay_signature) {
-                throw new Error("Razorpay did not return a valid payment id / signature.");
-              }
-              await executeOnboardInvitation({
-                data: {
-                  brideName,
-                  groomName,
-                  eventDate,
-                  slug: slug || null,
-                  plan: "PREMIUM",
-                  brideSlug,
-                  groomSlug,
-                  razorpayPaymentId: response.razorpay_payment_id,
-                  razorpaySignature: response.razorpay_signature,
-                  razorpayOrderId: order.razorpayOrderId,
-                },
-              });
-
-              // Clear sessionStorage pending items
-              if (typeof window !== "undefined") {
-                window.sessionStorage.removeItem("ryzion.pending_signup_plan");
-                window.sessionStorage.removeItem("ryzion.pending_signup_billing");
-                window.sessionStorage.removeItem("ryzion.pending_signup_storage");
-                window.sessionStorage.removeItem("ryzion.pending_signup_studio");
-              }
-
-              toast.success("Welcome! Your Invitation Pro workspace is ready.");
-              navigate({ to: "/invitations" });
-            } catch (err: any) {
-              setError(err.message || "Failed to complete Pro payment onboarding.");
-              setSubmitting(false);
-            }
-          },
-          prefill: {
-            name: `${brideName} & ${groomName}`,
-            email: "",
-            contact: "",
-          },
-          theme: {
-            color: "#4A5BE0",
-          },
-        };
-
-        const rzp = new (window as any).Razorpay(options);
-        rzp.open();
-        setSubmitting(false);
-      } else {
-        // STARTER (Standard) free creation
-        await executeOnboardInvitation({
-          data: {
-            brideName,
-            groomName,
-            eventDate,
-            slug: slug || null,
-            plan: "STARTER",
-          },
-        });
-
-        // Clear sessionStorage pending items
-        if (typeof window !== "undefined") {
-          window.sessionStorage.removeItem("ryzion.pending_signup_plan");
-          window.sessionStorage.removeItem("ryzion.pending_signup_billing");
-          window.sessionStorage.removeItem("ryzion.pending_signup_storage");
-          window.sessionStorage.removeItem("ryzion.pending_signup_studio");
-        }
-
-        toast.success("Welcome! Your Invitation website workspace is ready.");
-        navigate({ to: "/invitations" });
+      // 2. The plan was chosen at signup — take payment now, in the same flow, rather than
+      //    leaving the customer to discover an unpaid draft later.
+      if (invitePlan) {
+        await startInvitationPayment(invitePlan);
+        return;
       }
+
+      clearPendingSignup();
+      toast.success("Your invitation is ready to design.");
+      navigate({ to: "/invitations" });
     } catch (err: any) {
       setSubmitting(false);
       setError(err?.message || "Failed to create invitation");
@@ -743,14 +677,30 @@ export function WelcomeSelectionPage() {
               exit={{ opacity: 0, y: -10 }}
               className="rounded-3xl border border-white/10 bg-white/[0.04] p-8 backdrop-blur-2xl space-y-4"
             >
-              <h2 className="text-2xl font-bold tracking-tight mb-2">Create Wedding Invitation</h2>
+              {invitePlan && (
+                <ol
+                  className="mb-1 flex items-center gap-2 text-[11px] font-medium text-white/40"
+                  aria-label="Signup steps"
+                >
+                  <li className="text-emerald-300">✓ Account</li>
+                  <li aria-hidden>›</li>
+                  <li className="text-white">Event details</li>
+                  <li aria-hidden>›</li>
+                  <li>Payment</li>
+                  <li aria-hidden>›</li>
+                  <li>Choose a design</li>
+                </ol>
+              )}
+              <h2 className="text-2xl font-bold tracking-tight mb-2">Tell us about your event</h2>
               <p className="text-sm text-white/50 mb-4">
-                Set up the initial invitation details. You can customize templates later.
+                {invitePlan
+                  ? `Next you'll pay ₹${pricing.finalPrice} for ${invitePlanName}, then choose a design.`
+                  : "Set up the basics. You'll choose a design next and can change everything later."}
               </p>
 
               <div className="grid grid-cols-2 gap-4">
                 <label className="block">
-                  <span className="text-[11px] text-white/50">Bride's First Name</span>
+                  <span className="text-[11px] text-white/50">Name</span>
                   <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
                     <User className="h-4 w-4 text-white/40" />
                     <input
@@ -762,7 +712,9 @@ export function WelcomeSelectionPage() {
                   </div>
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-white/50">Groom's First Name</span>
+                  <span className="text-[11px] text-white/50">
+                    Partner's name <span className="text-white/30">· optional</span>
+                  </span>
                   <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
                     <User className="h-4 w-4 text-white/40" />
                     <input
@@ -776,7 +728,7 @@ export function WelcomeSelectionPage() {
               </div>
 
               <label className="block">
-                <span className="text-[11px] text-white/50">Event / Wedding Date</span>
+                <span className="text-[11px] text-white/50">Event date</span>
                 <div className="mt-1 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 focus-within:border-rose-500/50">
                   <Calendar className="h-4 w-4 text-white/40" />
                   <input
@@ -788,15 +740,42 @@ export function WelcomeSelectionPage() {
                 </div>
               </label>
 
-              {/* The wedding website URL used to be chosen here, before the couple had
-                  seen a template or decided to publish. It now happens at publish time,
-                  where availability is checked against what they are actually buying.
-                  slug/brideSlug/groomSlug are optional+nullable server-side, so nothing
-                  downstream needs to change. */}
+              {/* The web address is chosen at publish time, where availability is checked. */}
               <p className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 text-[11px] leading-relaxed text-white/40">
-                You will pick your website address when you publish — we will check it is available
-                first.
+                {invitePlan === "PREMIUM"
+                  ? "You'll pick your web addresses when you publish — Invitation Pro includes two separate websites."
+                  : "You'll pick your web address when you publish — we'll check it's available first."}
               </p>
+
+              {paymentPending && invitePlan && (
+                <div className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
+                  <p>
+                    Your details are saved, but the payment wasn't completed. Pay ₹
+                    {pricing.finalPrice} to finish setting up {invitePlanName}.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startInvitationPayment(invitePlan)}
+                      disabled={submitting}
+                      className="inline-flex items-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-60"
+                    >
+                      {submitting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        `Pay ₹${pricing.finalPrice} now`
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate({ to: "/invitations" })}
+                      className="rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/5"
+                    >
+                      Do this later
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {error && (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
@@ -819,8 +798,10 @@ export function WelcomeSelectionPage() {
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : pendingPlan === "PREMIUM" ? (
-                    <>Pay ₹{pricing.finalPrice} & Onboard</>
+                  ) : invitePlan ? (
+                    <>
+                      Continue to payment · ₹{pricing.finalPrice} <ArrowRight className="h-4 w-4" />
+                    </>
                   ) : (
                     "Create & Continue"
                   )}
