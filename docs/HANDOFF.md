@@ -1,0 +1,172 @@
+# Ryzion OS — Handoff
+
+A running log of what's been done, what's decided, and what's next. **Update it at the end of
+every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
+top of each section.
+
+_Last updated: 2026-10-19_
+
+---
+
+## 1. Ground rules
+
+| Topic | Rule |
+|---|---|
+| Branches | Develop **only on `develop`**. `testing` and `main` are merge-only (local git hooks enforce it). Promote develop → testing → main. |
+| Deploys | Push to `develop` → Vercel deploys **dev.ryzionos.com** (~3 min). Verify there — local `npm run dev` has a hydration crash (`csp.server.ts` pulls `node:async_hooks` into the client), so interactive behaviour can't be trusted locally. |
+| Supabase projects | **dev** `bdjulmenjmdsngmqnwnn` (what `.env` and the CLI link point at) · **testing** `mdfpxvhwhrqbqnndyozw` · **prod** `xypwpeplpbzhsniowszk`. Say which one before running SQL. |
+| Migrations | Applied **by hand in each environment's SQL editor** (no tracked `db push`), so environments drift. Before promoting DB-dependent code, run its migration on that environment first. |
+| npm lockfile | Must be generated with npm 10.9.x (`npx npm@10.9.2 install`). CI rejects npm-11 locks. |
+| Checks before pushing | `npx tsc --noEmit -p tsconfig.json` · `npx vitest run` · `npx prettier --check <changed files>` · `npx eslint <changed files>` (0 errors; `any` warnings are pre-existing). |
+| Commits | Conventional style (`feat(scope): …`, `fix(scope): …`) with a body explaining *why*. |
+
+**Dev test accounts**
+- `invi.test@ryzion.site` — Invitation **Pro**, paid, published. Website 1 `dev.ryzionos.com/testing-test` (Royal Gold), Website 2 `dev.ryzionos.com/testing-test-2` (Sangeet Night). (Password: ask the owner.)
+- `testing3@ryzion.site` — fresh Invitation Pro signup, mid-onboarding; use it to test pay-at-publish.
+
+---
+
+## 2. How invitations work now
+
+**Plans** (one-time, no subscription): **Invitation ₹499** — 1 website, Standard designs ·
+**Invitation Pro ₹899** — 2 fully independent websites (own address + own design each), Premium designs.
+Prices come from the live offer + DB promotions; the founder discount is **not** applied to
+invitation plans, so ₹499/₹899 is the live price everywhere.
+
+**Customer journey**
+1. **Signup** (`/signup?plan=STANDARD|PREMIUM&type=invitation`) — verify email, set password. Nothing is charged.
+2. **Event details** (`/app/welcome?plan=…`) — name (+ optional partner), event date. The chosen plan is saved on the account as *intent* (`selected_plan`, `payment_status: pending`).
+3. **Choose a design & build** (`/invitations/templates`, `/invitations/builder`).
+4. **Publish** (`/invitations/publish`) — **"Pay ₹X & publish"**. One payment publishes the site. Order + verify go through `createInvitationOrder` / `verifyInvitationPayment` (order created server-side, signature binds the payment to that exact order).
+5. **Pro only:** "Set up your second website" on the Publish page (pick address + design), edit with the builder's **Website 1 / Website 2** switcher, then "Publish your second website" (no second payment).
+
+**Premium designs**: open while building to anyone who chose Pro (`canUsePremiumDesigns`).
+Checkout refuses the ₹499 plan while the site uses a Premium design (`usesPremiumDesign`). Gated in
+the marketplace, builder Templates + Themes tabs, preview banner (look-only, never saved), and
+server-side in `selectInvitationTemplate`. New sites start on a Standard design. Existing Standard
+sites already on a Premium design keep it (grandfathered).
+
+**Public sites**: `invitation.<domain>/<slug>` in prod (bare marketing-domain links redirect there;
+old `event.<domain>` links still work). On dev, `dev.ryzionos.com/<slug>`. Published pages hide all
+editor placeholders (`src/lib/publish-document.ts`).
+
+---
+
+## 3. Done
+
+### 2026-10-19 — Invitation & Invitation Pro overhaul (all on `develop`)
+
+| Commit | What |
+|---|---|
+| `72ab5b51` | **Templates without code — create, export, import.** Control Center → **Templates** tab: "New from a website" turns a site designed in the builder into a draft template (design + sample content); Preview, Publish/Unpublish, Edit details, Export (`.ryzion-template.json`), Import file, Delete (refused while websites use it). Imports pass the catalogue's checks (hero first / RSVP / footer last, WCAG contrast, builder fonts, Ryzion-hosted images) — `src/lib/template-format.ts`. Table `invitation_templates` (migration `20261019150000`); builder, marketplace, Website 2 picker and Premium checks (select, checkout) read built-in + DB templates (`useTemplateCatalog`, `fetchTemplateCatalog`). Applying one keeps the customer's own sections/content and fills their names/date/venue. Process: `docs/invitation-templates.md` → "The no-code path". Tests: `template-format.test.ts` (579 passing). |
+| `2da84a1b` | **Ornate illustrated designs** (built by a subagent, reviewed + merged). Optional `theme.ornament` (`none` / `floral-arch` / `marigold-toran`) + `colors.metallic` gold; all artwork is inline SVG in `builder/ornaments.tsx` coloured from `--site-*` tokens (floral corners, arched hero frame, dividers, lanterns / toran garland + bells, scalloped date badges, 11 event icons). **EVENTS extended**: per-event `icon` (or `auto` from the name) and `slots: [{label, time}]` with free-text times ("Baad Maghrib", "–"); old single `time` still works (`readEventSlots`). Dedicated Events editor in the right sidebar (icon picker, add/remove timings, reorder); Site settings → Ornaments toggle. Two new **Premium** templates: **Nikah Rose Timings** (`tpl-nikah-blush`) and **Haldi Marigold** (`tpl-haldi-marigold`); font "Pinyon Script" added. Published-page cleanup handles slots. Verified on dev in preview: hero arch/roses/lanterns and the framed event row with date badge, icon and Timings panel. |
+| `790db5bf` | **Builder: removed content came back after reopening.** (1) Load-time healing refilled *cleared* fields from the account or with literal "Bride/Groom/Enter Venue", and saving never cleared the account's name/venue columns — server heal removed, client `syncDocumentWithAccount` now only replaces prompt text, saving mirrors cleared values. (2) Autosave race: an edit made while a save was in flight was marked saved but never sent — `save-done` now compares the saved doc. Unsaved edits flush on leaving the builder / hiding the tab / closing. Tests: `builder-persistence.test.ts`. |
+| `7554a124` | **Pay once at publish** (product decision). Onboarding no longer charges; Publish page = "Pay ₹X & publish"; plan chosen at signup marked "Your plan"; ₹499 blocked while a Premium design is in use; signup copy says you pay at publish. |
+| `780440d7` | **Signup → details flow fixed** (email signup lost the chosen plan; Pro branch required hidden bride/groom fields so payment never opened). **Premium designs Pro-only** everywhere + server. 🔴 **Security:** `onboardInvitation` granted Pro as *paid* on any valid Razorpay signature without checking order/amount (₹499 or a reused payment could become Pro) and recorded no order — now records intent only; unbound `createGoogleInvitationOnboardingOrder` removed. Re-onboarding no longer resets a paid account or wipes the site. Onboarding priced from live data; event-neutral form; plan copy fixed (no bride/groom, no "billed automatically" on one-time). |
+| `e4b61e86` | (separate session) **Perf**: server functions run next to Supabase, auth checks parallelized — each call was 1–2.6 s TTFB, pages 5–8 s. |
+| `ef23c51b` | RSVP consent text readable on dark themes (new `site` tone from theme CSS vars). Roles show "Bride"/"Groom" not "BRIDE NAME" (`roleFromLabel`). Untouched sample event hidden. |
+| `fbb49430` | **CSP**: allowed Google Maps + YouTube/Vimeo iframes — maps/videos were blocked on every published invitation. |
+| `5980361d` | Seeded sample schedule/FAQ/event times hidden even in template-built sections. Footer "Crafted with Eternal Invite" → "Made with Ryzion OS". |
+| `8a556b89` | **Two independent Pro websites** (migration `20261019120000`). **Clean published pages** (`toPublishedDocument`). Public URLs → `invitation.<domain>/<slug>`. 🔴 **Security:** public lookup returned `select("*")` incl. `initial_password`, `user_id`, `organization_id` to anonymous visitors — now an explicit public column list. **RSVP** matched legacy `slug` only (broke on changed URLs) — fixed. Razorpay prefill used `couple@example.com`. Pastel theme contrast. **8 new templates** (16 total), marketplace event filters, template preview data moved into template defs, WCAG contrast + integrity tests, `docs/invitation-templates.md`. |
+| `fa491c33` | Checkout **showed ₹699 but charged ₹899** — UI priced from hardcoded founder defaults; now `useLivePersonalPricing()` (same source as the charge). |
+
+**Verified on dev:** Website 2 create (own-URL collision blocked), "Coming soon" before publish,
+independent editing, publish, live page, RSVP via website 2 lands in the guest list; pricing page
+and signup copy; Pro account sees all 16 designs unlocked.
+
+### 2026-10-18 — (other sessions, for context)
+Camera-to-cloud gallery ingest + FTP mode (`63ba4b59`, `185ed828`), AI Face Scan improvements,
+guest selfie fixes, pricing page restyle (`9e1ecaae`), CI migration fixes (`bd5de7c6`).
+`63ba4b59` also carried the **Gallery upload unification** below.
+
+### 2026-10-16 — Studio app fixes
+| Commit | What |
+|---|---|
+| `22181ee8` | CRM: every business vertical's pipeline matches its onboarding preview (single won stage + Lost). Booking automation matches the won stage by `is_won` flag, not the name "Booked" (would have thrown for venue); generic pre-booking stage resolver. |
+| `d406830b` | CRM: photography pipeline consistent across onboarding, runtime fallback and demo seed (`getBusinessPipeline`). |
+| `800e2f86` | Settings: hid dead preference toggles (2FA, marketplace listing), corrected plan badges (Copilot/Auto-invoicing → Growth), Security description now "Password & breach checks". |
+| (in `63ba4b59`) | Gallery uploads use the app-wide `UploadProvider` (same progress popup as project Photos; no-album uploads supported; thumbnail drain kept). |
+
+---
+
+## 4. Database migrations
+
+| Migration | dev | testing | prod |
+|---|---|---|---|
+| `20261019120000_invitation_secondary_site.sql` (Website 2 columns + cross-URL uniqueness trigger) | ✅ applied 2026-10-19 | ⬜ **needed before promoting** | ⬜ **needed before promoting** |
+| `20261019150000_invitation_templates.sql` (Control Center templates table, RLS on, service-role only) | ⬜ **run to use the Templates tab** | ⬜ before promoting | ⬜ before promoting |
+
+Code reads the new columns defensively — without the migration, Website 2 just reports it isn't
+available yet; everything else works. Same for templates: without the table the marketplace shows
+built-ins only and the Templates tab shows a "run the migration" notice.
+
+---
+
+## 5. Decisions (and why)
+
+- **Invitation pricing = ₹499 / ₹899 base.** The founder offer is not applied to one-time plans. Display always equals charge.
+- **Pro = two independent websites**, numbered (Website 1/2), never labelled bride/groom — Pro is sold for birthdays, anniversaries, etc.
+- **Pay once, at publish** — customers build first. Premium designs are open while building for those who chose Pro; checkout enforces the price.
+- **Premium designs are Pro-only**; existing Standard sites on a Premium design are grandfathered.
+- **Published pages never show editor prompts**; unedited sections are hidden.
+
+---
+
+## 6. Next (prioritised)
+
+**Before promoting to testing / main**
+- [ ] Run `20261019120000_invitation_secondary_site.sql` on **testing**, then **prod**.
+- [ ] On testing/prod, check the Control Center's pricing copy (`pricing_cms` key `personal_plans`). If a saved row exists it overrides `pricing.config` and still shows the old bride/groom text — update or delete it. (Dev has no row.)
+- [ ] End-to-end test with `testing3@ryzion.site` on dev: refresh onboarding → "Continue to designs" → build → Publish → **Pay ₹899 & publish** (Razorpay test mode) → site live, no second charge. Then close the Razorpay window once to check the retry. With an **Invitation** (₹499) account, confirm Premium designs show the Pro lock and ₹499 checkout is blocked on a Premium design.
+- [ ] Promote develop → testing → main.
+
+**In progress**
+- [ ] Run `20261019150000_invitation_templates.sql` on dev, then try the Templates tab end to end: design a site on a test account → New from a website → Preview → Publish → see it in the marketplace → pick it on another account (content kept, names filled) → Export → Import on testing.
+- [ ] Templates tab follow-ups: no way to replace a template's design after creation (re-create + delete, or add "Update from website"); photos stay on the storage they were uploaded to, so upload template photos on prod.
+- [ ] Test the new **Events editor** interactively on dev (it typechecks but wasn't click-tested): add Haldi (1 slot), Nikaah (3 slots: blank / "Julwa" / "Ruqsati"), Valima ("Baad Maghrib"); change an icon; check the phone preview stacks cleanly; publish and confirm empty slots don't show.
+- [ ] Ornate templates don't come with sample events (Haldi / Nikah / Valima). Seeding per-template content needs `applyTemplateToDocument` to accept template-specific defaults.
+- [ ] No couple illustration in the corner yet (the reference has one).
+- [ ] Verify the builder save fix on dev: clear a field (e.g. hero venue), wait for "Saved", reopen → stays cleared; edit then immediately remove something → reopen → removal kept.
+
+**Product gaps**
+- [ ] **Event type isn't stored.** Onboarding is event-neutral in wording, but `invitation_accounts` has no `event_type` column, so the builder seeds wedding sections/labels for every customer. Add the column + an event picker in onboarding, and pass it to `createDocumentForAccount`.
+- [ ] **Website 2 needs Pro to be *paid*.** With pay-at-publish, a customer who chose Pro can't set up Website 2 until after paying. Consider allowing setup on Pro intent (publishing still requires payment).
+- [ ] **Coupon codes** entered at signup aren't carried to the publish checkout for invitation plans (`createInvitationOrder` accepts `promoCode`; nothing passes it).
+- [ ] Guests list still has a "Side: Bride/Groom" column — make it event-aware.
+- [ ] Re-onboarding could change the website address after publish (onboarding sets `slug`) — guard once published.
+- [ ] Cosmetic: published hero fades in from faint on first paint; countdown shows `--` until hydration.
+
+**Older open items (from earlier sessions — see memory files)**
+- [ ] Light-mode contrast on `/pricing` coming-soon cards: fix shipped on develop, needs live verification.
+- [ ] Production config still owned by the user: Razorpay live keys + webhook, `VITE_APP_ENV=production`, `VITE_COMING_SOON`, ZeptoMail key per env, EMI toggle in Razorpay dashboard.
+
+---
+
+## 7. Where things live
+
+| Area | Files |
+|---|---|
+| Invitation server functions (orders, publish, slugs, Website 2, public lookup, RSVP) | `src/lib/invitation.functions.ts` |
+| Onboarding (account creation) | `src/lib/auth.functions.ts` → `onboardInvitation`; UI `src/components/ryzion-app/welcome.tsx` |
+| Signup page | `src/components/ryzion-app/signup.tsx` |
+| Publish / Templates / Builder entry views | `src/components/ryzion-app/invitation-views.tsx` |
+| Builder | `src/components/ryzion-app/builder/` (`use-builder.tsx`, `topbar.tsx`, `left-sidebar.tsx`, `section-renderer.tsx`, `site-shell.tsx`) |
+| Templates, themes, Premium rules, defaults | `src/lib/builder-types.ts` — how to add one: `docs/invitation-templates.md` |
+| Control Center templates (no-code) | UI `src/components/ryzion-app/admin-templates.tsx`; fns `src/lib/invitation-templates.functions.ts`; catalogue `invitation-templates.server.ts` + `src/hooks/use-template-catalog.ts`; file format/checks `src/lib/template-format.ts` |
+| Published-page cleanup | `src/lib/publish-document.ts` |
+| Public site route | `src/routes/$public_slug.tsx` |
+| Plan copy & prices | `src/lib/pricing.config.ts` (`PERSONAL_PLANS`), live promos `src/lib/promotion*.ts` |
+| Domains / URLs | `src/lib/domain.ts` (`invitationSiteUrl`, `getDomainUrl`) |
+| CSP | `src/lib/csp.server.ts` |
+| Tests | `src/tests/invitation*.test.ts`, `publish-document.test.ts`, `auth.test.ts` |
+
+---
+
+## 8. Gotchas
+
+- `resolvePromotion()` called **without** live offer/promotions silently uses hardcoded founder prices — always pass `getPublicPricingData()` output (or use `useLivePersonalPricing`).
+- Builder sections are seeded with placeholder *values* ("Enter Venue"…); anything new rendered publicly must go through `toPublishedDocument`.
+- Unauthenticated server functions must return explicit columns — never `select("*")` on `invitation_accounts`.
+- Slugs are interpolated into PostgREST `.or()` filters — always `cleanSlug()` / regex-validate first.
+- Payments: only mark something paid after verifying the signature **against a server-created order** that records plan + amount.
+- Another Claude session may be working in this repo at the same time — check `git status` for files you didn't touch before committing, and `git fetch` before pushing.
