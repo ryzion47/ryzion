@@ -16,9 +16,11 @@ import {
   DEFAULT_TEMPLATE,
   canUseTemplate,
   canUsePremiumDesigns,
+  type WebsiteTemplateDef,
 } from "@/lib/builder-types";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
+import { useTemplateCatalog } from "@/hooks/use-template-catalog";
 import {
   getBuilderDocument,
   updateBuilderDocument,
@@ -236,6 +238,9 @@ interface BuilderApi {
   hasSecondSite: boolean;
   /** Paid Invitation Pro — may use Premium designs. */
   isPro: boolean;
+  /** Built-in + published imported templates. */
+  templates: WebsiteTemplateDef[];
+  findTemplate: (id: string | null | undefined) => WebsiteTemplateDef | undefined;
 }
 
 const BuilderContext = React.createContext<BuilderApi | null>(null);
@@ -280,9 +285,14 @@ export function BuilderProvider({
     queryFn: () => getAccount({ data: invitationId }),
   });
 
+  const catalog = useTemplateCatalog();
+  const catalogRef = React.useRef(catalog);
+  catalogRef.current = catalog;
+
   // Initial load
   React.useEffect(() => {
-    if (accountLoading) return;
+    // Wait for the catalogue too: ?previewTemplate may name an imported template.
+    if (accountLoading || !catalog.ready) return;
 
     let cancelled = false;
     getBuilderDocument({ data: { targetUserId: invitationId, site } })
@@ -300,7 +310,7 @@ export function BuilderProvider({
         const params = new URLSearchParams(window.location.search);
         const pTplId = params.get("previewTemplate");
         if (pTplId) {
-          const tpl = WEBSITE_TEMPLATES.find((t) => t.id === pTplId);
+          const tpl = catalogRef.current.find(pTplId);
           if (tpl) {
             baseDoc = applyTemplateToDocument(baseDoc, tpl, account);
           }
@@ -333,7 +343,7 @@ export function BuilderProvider({
     return () => {
       cancelled = true;
     };
-  }, [invitationId, account, accountLoading, site]);
+  }, [invitationId, account, accountLoading, site, catalog.ready]);
 
   const stateRef = React.useRef(state);
   stateRef.current = state;
@@ -347,7 +357,7 @@ export function BuilderProvider({
   const applyTemplate = React.useCallback(
     async (templateId: string) => {
       const s = stateRef.current;
-      const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+      const tpl = catalogRef.current.find(templateId);
       if (tpl) {
         if (!canUseTemplate(tpl, isPro)) {
           toast.error(`${tpl.name} is an Invitation Pro design.`);
@@ -373,7 +383,7 @@ export function BuilderProvider({
     const pTplId = params.get("previewTemplate");
     // Previewing a Premium design without Invitation Pro is look-only: the previewed design is
     // already in the editor, so saving here would quietly keep it. Don't save at all.
-    const previewTpl = pTplId ? WEBSITE_TEMPLATES.find((t) => t.id === pTplId) : undefined;
+    const previewTpl = catalogRef.current.find(pTplId);
     if (previewTpl && !canUseTemplate(previewTpl, isPro)) return;
     if (pTplId) {
       const newDoc = await applyTemplate(pTplId);
@@ -458,8 +468,19 @@ export function BuilderProvider({
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
 
   const value = React.useMemo<BuilderApi>(
-    () => ({ state, dispatch, selected, saveNow, applyTemplate, site, hasSecondSite, isPro }),
-    [state, selected, saveNow, applyTemplate, site, hasSecondSite, isPro],
+    () => ({
+      state,
+      dispatch,
+      selected,
+      saveNow,
+      applyTemplate,
+      site,
+      hasSecondSite,
+      isPro,
+      templates: catalog.templates,
+      findTemplate: catalog.find,
+    }),
+    [state, selected, saveNow, applyTemplate, site, hasSecondSite, isPro, catalog],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;

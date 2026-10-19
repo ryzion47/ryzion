@@ -30,7 +30,11 @@ export type PurchaseItem =
 export type SubscriptionPlan =
   "FREE" | "STANDARD" | "PREMIUM" | "CREATOR" | "STUDIO" | "GROWTH" | "ENTERPRISE";
 
-async function assertSuperAdmin(context: { supabase: any; userId: string; realUserId?: string }) {
+export async function assertSuperAdmin(context: {
+  supabase: any;
+  userId: string;
+  realUserId?: string;
+}) {
   const checkUserId = context.realUserId || context.userId;
   const { data, error } = await context.supabase.rpc("has_role", {
     _user_id: checkUserId,

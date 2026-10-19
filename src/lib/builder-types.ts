@@ -738,6 +738,22 @@ export interface WebsiteTemplateDef {
   /** Premium designs are an Invitation Pro feature. */
   isPremium?: boolean;
   preview: TemplatePreview;
+  /**
+   * Templates imported through the Control Center (stored in `invitation_templates`) carry their
+   * own theme and full sample sections instead of pointing at a preset and listing section types.
+   * Built-in templates leave these unset. Read the theme through `templateTheme()`.
+   */
+  theme?: WebsiteTheme;
+  sections?: BuilderSection[];
+  /** True for templates that came from the database rather than this file. */
+  custom?: boolean;
+}
+
+/** A template's theme: its own (imported templates) or its preset's (built-in ones). */
+export function templateTheme(
+  tpl: Pick<WebsiteTemplateDef, "themePreset" | "theme">,
+): WebsiteTheme {
+  return tpl.theme ?? THEME_PRESETS[tpl.themePreset] ?? THEME_PRESETS["royal-gold"]!;
 }
 
 export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
@@ -1207,8 +1223,11 @@ export const WEBSITE_TEMPLATES: WebsiteTemplateDef[] = [
 
 export function instantiateTemplate(tpl: WebsiteTemplateDef): BuilderDocument {
   return {
-    theme: JSON.parse(JSON.stringify(THEME_PRESETS[tpl.themePreset])),
-    sections: tpl.sectionTypes.map((t) => createSection(t)),
+    theme: JSON.parse(JSON.stringify(templateTheme(tpl))),
+    // Imported templates bring their sample sections (fresh ids, so two sites never share one).
+    sections: tpl.sections?.length
+      ? tpl.sections.map((sec) => ({ ...JSON.parse(JSON.stringify(sec)), id: sectionId() }))
+      : tpl.sectionTypes.map((t) => createSection(t)),
     settings: { locale: "en" },
   };
 }
@@ -1229,11 +1248,18 @@ export function isInvitationPro(
  * Themes that belong to Premium designs only. A theme shared with any Standard template stays
  * open to everyone, so gating the Themes tab can't take away a look a Standard design ships with.
  */
-export const PREMIUM_ONLY_THEME_PRESETS: ReadonlySet<string> = new Set(
-  WEBSITE_TEMPLATES.filter((t) => t.isPremium)
-    .map((t) => t.themePreset as string)
-    .filter((preset) => !WEBSITE_TEMPLATES.some((t) => !t.isPremium && t.themePreset === preset)),
-);
+export function premiumOnlyPresetsOf(catalog: readonly WebsiteTemplateDef[]): ReadonlySet<string> {
+  const presetOf = (t: WebsiteTemplateDef) => templateTheme(t).preset;
+  return new Set(
+    catalog
+      .filter((t) => t.isPremium)
+      .map(presetOf)
+      .filter((preset) => !catalog.some((t) => !t.isPremium && presetOf(t) === preset)),
+  );
+}
+
+export const PREMIUM_ONLY_THEME_PRESETS: ReadonlySet<string> =
+  premiumOnlyPresetsOf(WEBSITE_TEMPLATES);
 
 /**
  * Whether an account may *build* with Premium designs: it chose Invitation Pro (paid or not yet).
@@ -1247,14 +1273,19 @@ export function canUsePremiumDesigns(
   return acc?.selected_plan === "PREMIUM";
 }
 
-/** Whether an account's website is currently on a Premium design (template or Premium-only theme). */
+/**
+ * Whether an account's website is currently on a Premium design (template or Premium-only theme).
+ * Pass the full catalog (built-in + imported templates) wherever it's available, so an imported
+ * Premium template is recognised too.
+ */
 export function usesPremiumDesign(
   acc: { template_id?: string | null; builder_document?: any } | null | undefined,
+  catalog: readonly WebsiteTemplateDef[] = WEBSITE_TEMPLATES,
 ): boolean {
-  const tpl = WEBSITE_TEMPLATES.find((t) => t.id === acc?.template_id);
+  const tpl = catalog.find((t) => t.id === acc?.template_id);
   if (tpl?.isPremium) return true;
   const preset = acc?.builder_document?.theme?.preset;
-  return typeof preset === "string" && PREMIUM_ONLY_THEME_PRESETS.has(preset);
+  return typeof preset === "string" && premiumOnlyPresetsOf(catalog).has(preset);
 }
 
 export function canUseTemplate(
@@ -1430,6 +1461,114 @@ function resolveHeroValue(
   return accValue || heroValue || fallback;
 }
 
+/* ---------- Applying a template that carries sample content ---------- */
+
+function collectStrings(value: unknown, out: Set<string>) {
+  if (typeof value === "string") {
+    const t = value.trim();
+    if (t) out.add(t);
+  } else if (Array.isArray(value)) {
+    for (const v of value) collectStrings(v, out);
+  } else if (value && typeof value === "object") {
+    for (const v of Object.values(value)) collectStrings(v, out);
+  }
+}
+
+/**
+ * Every text value the builder itself seeds into a new site for this account: the default prompts
+ * plus the account's own names, date and venue as createDocumentForAccount writes them. A section
+ * holding nothing but these hasn't been written by the customer yet.
+ */
+function seededStrings(accContext: Parameters<typeof applyTemplateToDocument>[2]): Set<string> {
+  const out = new Set<string>();
+  for (const data of Object.values(DEFAULT_CONTENT)) collectStrings(data, out);
+  for (const sec of createDocumentForAccount(accContext ?? {}).sections)
+    collectStrings(sec.data, out);
+  for (const v of Object.values(accContext ?? {})) collectStrings(v, out);
+  return out;
+}
+
+/** Whether the customer has actually written anything in this section (or added a photo). */
+function hasOwnContent(sec: BuilderSection, seeded: Set<string>): boolean {
+  const strings = new Set<string>();
+  collectStrings(sec.data, strings);
+  for (const t of strings) {
+    if (seeded.has(t)) continue;
+    if (/^(enter|select)\s/i.test(t) || /(\.\.\.|…)$/.test(t)) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Lay out an imported template's sample sections, keeping the customer's own work:
+ *  - each template section takes the customer's content when they've written some in a section of
+ *    that type, otherwise the template's sample content (which is the point of these templates);
+ *  - the hero, couple, countdown and footer always use the customer's names / date;
+ *  - customer sections the template doesn't have are kept if they hold real content, so switching
+ *    design never deletes anything they wrote. Untouched seeded sections are dropped.
+ */
+function mergeContentTemplate(
+  current: BuilderSection[],
+  templateSections: BuilderSection[],
+  theme: WebsiteTheme,
+  ctx: {
+    bride: string;
+    groom: string;
+    dateVal: string;
+    venue: string;
+    accContext: Parameters<typeof applyTemplateToDocument>[2];
+  },
+): BuilderSection[] {
+  const seeded = seededStrings(ctx.accContext);
+  const used = new Set<string>();
+  const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+  const fonts = { headingFont: theme.fonts.display, bodyFont: theme.fonts.body };
+
+  const out: BuilderSection[] = templateSections.map((tsec) => {
+    const mine = current.find(
+      (s) => s.type === tsec.type && !used.has(s.id) && hasOwnContent(s, seeded),
+    );
+    if (mine) used.add(mine.id);
+    const section: BuilderSection = {
+      ...clone(tsec),
+      id: sectionId(),
+      data: clone(mine ? mine.data : tsec.data),
+      isVisible: mine ? mine.isVisible : tsec.isVisible,
+    };
+    const data = section.data as Record<string, any>;
+
+    if (section.type === "HERO") {
+      Object.assign(data, {
+        nameA: ctx.bride,
+        nameB: ctx.groom,
+        dateLabel: ctx.dateVal,
+        venueLine: ctx.venue,
+      });
+    }
+    if (section.type === "COUPLE" && Array.isArray(data.people)) {
+      if (data.people[0]) data.people[0].name = ctx.bride;
+      if (data.people[1]) data.people[1].name = ctx.groom;
+    }
+    if (section.type === "COUNTDOWN") {
+      data.target = ctx.accContext?.event_date || (mine ? data.target : "") || "";
+    }
+    if (section.type === "FOOTER") {
+      const a = String(ctx.bride).replace(/\s+/g, "");
+      const b = String(ctx.groom).replace(/\s+/g, "");
+      data.hashtag = `#${a}${b ? `And${b}` : ""}`;
+    }
+    return section;
+  });
+
+  for (const s of current) {
+    if (used.has(s.id) || s.type === "HERO") continue;
+    if (!hasOwnContent(s, seeded)) continue;
+    out.splice(Math.max(out.length - 1, 0), 0, { ...s, style: { ...s.style, ...fonts } });
+  }
+  return out;
+}
+
 export function applyTemplateToDocument(
   currentDoc: BuilderDocument,
   tpl: WebsiteTemplateDef,
@@ -1440,9 +1579,7 @@ export function applyTemplateToDocument(
     venue_address?: string | null;
   },
 ): BuilderDocument {
-  const newTheme: WebsiteTheme = JSON.parse(
-    JSON.stringify(THEME_PRESETS[tpl.themePreset] || THEME_PRESETS["royal-gold"]),
-  );
+  const newTheme: WebsiteTheme = JSON.parse(JSON.stringify(templateTheme(tpl)));
 
   // 1. Resolve names, date, and venue from existing HERO section in currentDoc OR accContext
   const heroSec = currentDoc.sections?.find((s) => s.type === "HERO");
@@ -1472,6 +1609,22 @@ export function applyTemplateToDocument(
     isPlaceholderVenue,
     "Enter Venue",
   );
+
+  // Imported templates come with designed sample content — lay that out instead.
+  if (tpl.sections?.length) {
+    return {
+      ...currentDoc,
+      theme: newTheme,
+      sections: mergeContentTemplate(currentDoc.sections || [], tpl.sections, newTheme, {
+        bride,
+        groom,
+        dateVal,
+        venue,
+        accContext,
+      }),
+      settings: currentDoc.settings ?? {},
+    };
+  }
 
   // 2. Loop through sections, apply fonts AND enforce that they have the custom names/dates prefilled
   const updatedSections: BuilderSection[] = (currentDoc.sections || []).map((sec) => {

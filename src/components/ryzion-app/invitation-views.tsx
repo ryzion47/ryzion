@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTemplateCatalog } from "@/hooks/use-template-catalog";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate, Link, useSearch } from "@tanstack/react-router";
 import { Layout, useSessionUser } from "./shell";
@@ -66,6 +67,7 @@ import { getEventTypeConfig } from "@/lib/event-types";
 import {
   WEBSITE_TEMPLATES,
   THEME_PRESETS,
+  templateTheme,
   instantiateTemplate,
   applyTemplateToDocument,
   createDocumentForAccount,
@@ -488,13 +490,12 @@ export function InvitationTemplates() {
 
   const [savingId, setSavingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("ALL");
+  const { templates } = useTemplateCatalog();
 
   // Load every template's display font once, so each card previews in its own typeface.
   useEffect(() => {
     const families = Array.from(
-      new Set(
-        WEBSITE_TEMPLATES.map((t) => THEME_PRESETS[t.themePreset]?.fonts.display).filter(Boolean),
-      ),
+      new Set(templates.map((t) => templateTheme(t).fonts.display).filter(Boolean)),
     ) as string[];
     const id = "marketplace-fonts-loader";
     const href = `https://fonts.googleapis.com/css2?${families
@@ -508,27 +509,27 @@ export function InvitationTemplates() {
       document.head.appendChild(link);
     }
     if (link.href !== href) link.href = href;
-  }, []);
+  }, [templates]);
 
   // Filter chips: one per event type that has at least one design, in catalogue order.
   const eventFilters = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const t of WEBSITE_TEMPLATES) {
+    for (const t of templates) {
       const cfg = getEventTypeConfig(t.eventType);
       if (!seen.has(cfg.code)) seen.set(cfg.code, cfg.label);
     }
     return Array.from(seen, ([code, label]) => ({ code, label }));
-  }, []);
+  }, [templates]);
 
   const shown =
     filter === "ALL"
-      ? WEBSITE_TEMPLATES
-      : WEBSITE_TEMPLATES.filter((t) => getEventTypeConfig(t.eventType).code === filter);
+      ? templates
+      : templates.filter((t) => getEventTypeConfig(t.eventType).code === filter);
 
   async function handleUseTemplate(templateId: string) {
     setSavingId(templateId);
     try {
-      const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
+      const tpl = templates.find((t) => t.id === templateId);
       if (tpl) {
         const currentDoc =
           (site === 2 ? acc?.secondary_builder_document : acc?.builder_document) ||
@@ -614,7 +615,7 @@ export function InvitationTemplates() {
         <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3">
           {shown.map((t) => {
             const active = activeTemplateId === t.id;
-            const theme = THEME_PRESETS[t.themePreset];
+            const theme = templateTheme(t);
             const preview = t.preview;
 
             return (
@@ -1973,8 +1974,8 @@ function SiteUrlEditor({
 
 /** Small swatch of a template's colours, for picking a design without opening the builder. */
 function TemplateSwatch({ templateId }: { templateId: string }) {
-  const tpl = WEBSITE_TEMPLATES.find((t) => t.id === templateId);
-  const theme = tpl ? THEME_PRESETS[tpl.themePreset] : undefined;
+  const tpl = useTemplateCatalog().find(templateId);
+  const theme = tpl ? templateTheme(tpl) : undefined;
   if (!theme) return null;
   return (
     <span
@@ -2002,6 +2003,7 @@ function CreateSecondWebsite({ account, onCreated }: { account: any; onCreated: 
   const baseSlug = (account?.public_slug || account?.slug || "") as string;
   const [slugInput, setSlugInput] = useState(baseSlug ? `${baseSlug}-2` : "");
   // Default to a different look from website 1 — that's the point of a second site.
+  const { templates } = useTemplateCatalog();
   const [templateId, setTemplateId] = useState(
     () =>
       (WEBSITE_TEMPLATES.find((t) => t.id !== account?.template_id) ?? WEBSITE_TEMPLATES[0]!).id,
@@ -2086,7 +2088,7 @@ function CreateSecondWebsite({ account, onCreated }: { account: any; onCreated: 
           Design
         </span>
         <div className="grid gap-2 sm:grid-cols-2">
-          {WEBSITE_TEMPLATES.map((t) => {
+          {templates.map((t) => {
             const selected = t.id === templateId;
             return (
               <button
@@ -2146,7 +2148,7 @@ function WebsiteCard({
 }) {
   const [editingUrl, setEditingUrl] = useState(false);
   const url = invitationSiteUrl(slug);
-  const templateName = WEBSITE_TEMPLATES.find((t) => t.id === templateId)?.name;
+  const templateName = useTemplateCatalog().find(templateId)?.name;
   const siteQuery = site === 2 ? { site: 2 } : {};
 
   return (
@@ -2317,7 +2319,8 @@ export function InvitationPublish() {
   // enforces the same rule).
   const chosenPlan: "STANDARD" | "PREMIUM" | null =
     acc?.selected_plan === "PREMIUM" ? "PREMIUM" : acc?.selected_plan ? "STANDARD" : null;
-  const premiumDesignInUse = usesPremiumDesign(acc);
+  const { templates } = useTemplateCatalog();
+  const premiumDesignInUse = usesPremiumDesign(acc, templates);
   const site1Slug = (acc?.public_slug || acc?.slug || "") as string;
   const site2Slug = (acc?.secondary_slug || "") as string;
   const site2Live = Boolean(acc?.secondary_published_at);

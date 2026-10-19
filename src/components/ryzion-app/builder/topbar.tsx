@@ -18,7 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useBuilder, type Device } from "./use-builder";
-import { WEBSITE_TEMPLATES, canUseTemplate } from "@/lib/builder-types";
+import { canUseTemplate } from "@/lib/builder-types";
 import { cn } from "@/lib/utils";
 
 function timeAgo(iso: string): string {
@@ -36,7 +36,8 @@ const DEVICES: Array<{ id: Device; icon: any; label: string }> = [
 ];
 
 export function Topbar() {
-  const { state, dispatch, saveNow, applyTemplate, site, hasSecondSite, isPro } = useBuilder();
+  const { state, dispatch, saveNow, applyTemplate, site, hasSecondSite, isPro, findTemplate } =
+    useBuilder();
   const [publishing, setPublishing] = React.useState(false);
   const [justPublished, setJustPublished] = React.useState(false);
   const navigate = useNavigate();
@@ -64,9 +65,7 @@ export function Topbar() {
     typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("previewTemplate")
       : null;
-  const previewTpl = previewTplId
-    ? WEBSITE_TEMPLATES.find((t) => t.id === previewTplId)
-    : undefined;
+  const previewTpl = findTemplate(previewTplId);
   // A Premium design can be previewed by anyone but only applied on Invitation Pro.
   const previewLocked = Boolean(previewTpl && !canUseTemplate(previewTpl, isPro));
 

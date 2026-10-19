@@ -35,6 +35,7 @@ import {
 } from "@/lib/platform-admin.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
+import { AdminTemplatesPanel } from "./admin-templates";
 import {
   Shield,
   Users,
@@ -43,6 +44,7 @@ import {
   Search,
   Activity,
   LayoutGrid,
+  LayoutTemplate,
   CreditCard,
   Ticket,
   Palette,
@@ -96,6 +98,7 @@ type PrimaryTab =
   | "dashboard"
   | "customers"
   | "invitations"
+  | "templates"
   | "commerce"
   | "platform"
   | "operations"
@@ -738,6 +741,7 @@ export function AdminPanel() {
             { id: "dashboard", label: "Dashboard", icon: LayoutGrid },
             { id: "customers", label: "Customers", icon: Users },
             { id: "invitations", label: "Invitations", icon: Heart },
+            { id: "templates", label: "Templates", icon: LayoutTemplate },
             { id: "commerce", label: "Commerce", icon: CreditCard },
             { id: "platform", label: "Platform", icon: Layers },
             { id: "operations", label: "Operations", icon: Server },
@@ -1242,6 +1246,8 @@ export function AdminPanel() {
             )}
           </div>
         )}
+
+        {tab === "templates" && <AdminTemplatesPanel />}
 
         {/* ── TAB 3: COMMERCE & PRICING MANAGEMENT ── */}
         {tab === "commerce" && (

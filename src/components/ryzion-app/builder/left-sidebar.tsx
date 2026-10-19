@@ -40,7 +40,7 @@ import {
   SECTION_META,
   SECTION_TYPES,
   THEME_PRESETS,
-  WEBSITE_TEMPLATES,
+  templateTheme,
   canUseTemplate,
   canUseThemePreset,
   type SectionType,
@@ -176,15 +176,15 @@ function OutlineTab() {
 /* ---------------- Templates tab ---------------- */
 
 function TemplatesTab() {
-  const { applyTemplate, isPro } = useBuilder();
+  const { applyTemplate, isPro, templates } = useBuilder();
   const [confirming, setConfirming] = React.useState<string | null>(null);
   return (
     <div className="space-y-2.5 p-3">
       <p className="px-1 text-[11px] text-muted-foreground">
         Applying a template replaces your current layout. A restore point is saved first.
       </p>
-      {WEBSITE_TEMPLATES.map((tpl) => {
-        const theme = THEME_PRESETS[tpl.themePreset]!;
+      {templates.map((tpl) => {
+        const theme = templateTheme(tpl);
         return (
           <div
             key={tpl.id}

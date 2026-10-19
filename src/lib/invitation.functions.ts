@@ -238,7 +238,9 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
     // otherwise Pro's designs could be published for the Invitation price.
     if (data.plan === "STANDARD") {
       const { usesPremiumDesign } = await import("@/lib/builder-types");
-      if (usesPremiumDesign(acc)) {
+      const { fetchTemplateCatalog } = await import("./invitation-templates.server");
+      const catalog = await fetchTemplateCatalog(supabaseAdmin, { includeDrafts: true });
+      if (usesPremiumDesign(acc, catalog)) {
         throw new Error(
           "Your website uses a Premium design, which comes with Invitation Pro. Choose Invitation Pro, or switch to a Standard design first.",
         );
@@ -502,9 +504,10 @@ export const createSecondaryWebsite = createServerFn({ method: "POST" })
     }
     if (owner === "taken") throw new Error("This URL is already taken.");
 
-    const { WEBSITE_TEMPLATES, createDocumentForAccount, applyTemplateToDocument } =
+    const { createDocumentForAccount, applyTemplateToDocument } =
       await import("@/lib/builder-types");
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === data.templateId);
+    const { fetchTemplateCatalog } = await import("./invitation-templates.server");
+    const tpl = (await fetchTemplateCatalog(supabaseAdmin)).find((t) => t.id === data.templateId);
     if (!tpl) throw new Error("That template doesn't exist.");
     const doc = applyTemplateToDocument(createDocumentForAccount(acc), tpl, acc);
 
@@ -903,9 +906,11 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
 
     // Premium designs are an Invitation Pro feature. Checked here as well as in the UI so the
     // line holds for a request made outside the app.
-    const { WEBSITE_TEMPLATES, canUseTemplate, canUsePremiumDesigns } =
-      await import("@/lib/builder-types");
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === data.templateId);
+    const { canUseTemplate, canUsePremiumDesigns } = await import("@/lib/builder-types");
+    const { fetchTemplateCatalog } = await import("./invitation-templates.server");
+    const tpl = (await fetchTemplateCatalog(supabaseAdmin, { includeDrafts: true })).find(
+      (t) => t.id === data.templateId,
+    );
     if (tpl && !canUseTemplate(tpl, canUsePremiumDesigns(acc))) {
       throw new Error("This is an Invitation Pro design. Upgrade to Invitation Pro to use it.");
     }
