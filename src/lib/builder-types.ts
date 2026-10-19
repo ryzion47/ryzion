@@ -1380,29 +1380,44 @@ export function applyTemplateToDocument(
   };
 }
 
+/**
+ * Fill a document's names, date and venue from the account — but only where the document still
+ * holds a *prompt* ("Bride", "Enter Venue", "Select Wedding Date") or never had the field at all.
+ *
+ * An empty string means the customer cleared the field, and it stays cleared. This used to treat
+ * empty like a prompt and refill it from the account (or with a literal "Bride"/"Groom"), so
+ * anything removed came back every time the builder reopened. It also never injects invented
+ * values (it used to set a fallback countdown of 25 Dec 2026).
+ */
 export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): BuilderDocument {
   if (!doc) return doc;
   if (!acc) return doc;
 
-  const isPlaceholderName = (n?: string) =>
-    !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
-  const isPlaceholderDate = (d?: string) =>
-    !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
-  const isPlaceholderVenue = (v?: string) => !v || v === "Enter Venue";
+  const NAME_PROMPTS = ["Bride", "Bride Name", "Groom", "Groom Name"];
+  const DATE_PROMPTS = ["Select Wedding Date", "Friday, November 20, 2026"];
+  const VENUE_PROMPTS = ["Enter Venue", "The Leela Palace, Bengaluru"];
+
+  const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  /** Replace `cur` with the account value only if `cur` is missing or is a known prompt. */
+  const fill = (cur: unknown, accVal: string | null, prompts: string[]) => {
+    const missing = cur === undefined || cur === null;
+    const isPrompt = typeof cur === "string" && prompts.includes(cur.trim());
+    if ((missing || isPrompt) && accVal) return accVal;
+    return missing ? "" : cur;
+  };
 
   const updatedDoc = JSON.parse(JSON.stringify(doc));
 
-  const bride = acc.bride_name && acc.bride_name.trim() !== "" ? acc.bride_name.trim() : null;
-  const groom = acc.groom_name && acc.groom_name.trim() !== "" ? acc.groom_name.trim() : null;
-  const venue =
-    acc.venue_address && acc.venue_address.trim() !== "" ? acc.venue_address.trim() : null;
-  const eventDate = acc.event_date && acc.event_date.trim() !== "" ? acc.event_date.trim() : null;
+  const bride = text(acc.bride_name);
+  const groom = text(acc.groom_name);
+  const venue = text(acc.venue_address);
+  const eventDate = text(acc.event_date);
 
-  let formattedDateLabel = "";
+  let formattedDateLabel: string | null = null;
   if (eventDate) {
-    if (eventDate.includes("-")) {
-      const parsed = new Date(eventDate);
-      formattedDateLabel = !isNaN(parsed.getTime())
+    const parsed = eventDate.includes("-") ? new Date(eventDate) : null;
+    formattedDateLabel =
+      parsed && !isNaN(parsed.getTime())
         ? parsed.toLocaleDateString(undefined, {
             weekday: "long",
             day: "numeric",
@@ -1410,75 +1425,49 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
             year: "numeric",
           })
         : eventDate;
-    } else {
-      formattedDateLabel = eventDate;
-    }
   }
 
   updatedDoc.sections = (updatedDoc.sections || []).map((sec: any) => {
+    const data = sec.data ?? {};
+
     if (sec.type === "HERO") {
-      const curA = sec.data?.nameA;
-      const curB = sec.data?.nameB;
-
-      const dateVal =
-        isPlaceholderDate(sec.data?.dateLabel) && formattedDateLabel
-          ? formattedDateLabel
-          : sec.data?.dateLabel || formattedDateLabel;
-
-      const venueVal =
-        isPlaceholderVenue(sec.data?.venueLine) && venue ? venue : sec.data?.venueLine || venue;
-
       return {
         ...sec,
         data: {
-          ...sec.data,
-          nameA: isPlaceholderName(curA) && bride ? bride : curA || bride || "Bride",
-          nameB: isPlaceholderName(curB) && groom ? groom : curB || groom || "Groom",
-          dateLabel: dateVal,
-          venueLine: venueVal,
+          ...data,
+          nameA: fill(data.nameA, bride, NAME_PROMPTS),
+          nameB: fill(data.nameB, groom, NAME_PROMPTS),
+          dateLabel: fill(data.dateLabel, formattedDateLabel, DATE_PROMPTS),
+          venueLine: fill(data.venueLine, venue, VENUE_PROMPTS),
         },
       };
     }
 
     if (sec.type === "COUNTDOWN") {
-      const curTarget = sec.data?.target;
-      return {
-        ...sec,
-        data: {
-          ...sec.data,
-          target: eventDate || curTarget || "2026-12-25",
-        },
-      };
+      // The countdown's own date wins; the account date only fills one that was never set.
+      return { ...sec, data: { ...data, target: text(data.target) ?? eventDate ?? "" } };
     }
 
     if (sec.type === "VENUE") {
       return {
         ...sec,
         data: {
-          ...sec.data,
-          venueName:
-            isPlaceholderVenue(sec.data?.venueName) && venue ? venue : sec.data?.venueName || venue,
-          address:
-            isPlaceholderVenue(sec.data?.address) && venue ? venue : sec.data?.address || venue,
+          ...data,
+          venueName: fill(data.venueName, venue, VENUE_PROMPTS),
+          address: fill(data.address, venue, VENUE_PROMPTS),
         },
       };
     }
 
-    if (sec.type === "COUPLE" && sec.data?.people) {
-      const finalBride = bride || "Bride";
-      const finalGroom = groom || "Groom";
-      const people = (sec.data.people || []).map((p: any, idx: number) => {
-        if (idx === 0 && (isPlaceholderName(p.name) || !p.name)) return { ...p, name: finalBride };
-        if (idx === 1 && (isPlaceholderName(p.name) || !p.name)) return { ...p, name: finalGroom };
-        return p;
-      });
-      return {
-        ...sec,
-        data: {
-          ...sec.data,
-          people,
-        },
-      };
+    if (sec.type === "COUPLE" && Array.isArray(data.people)) {
+      const people = data.people.map((p: any, idx: number) =>
+        idx === 0
+          ? { ...p, name: fill(p?.name, bride, NAME_PROMPTS) }
+          : idx === 1
+            ? { ...p, name: fill(p?.name, groom, NAME_PROMPTS) }
+            : p,
+      );
+      return { ...sec, data: { ...data, people } };
     }
 
     return sec;

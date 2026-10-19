@@ -1023,59 +1023,13 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       throw new Error("Forbidden — this invitation account belongs to another user");
     }
 
+    // Returned exactly as saved. This used to "heal" it here too, refilling any EMPTY hero/couple
+    // field from the account (or a literal "Bride"/"Groom"/"Enter Venue") — so a field the
+    // customer deliberately cleared came back every time they reopened the builder. The one
+    // remaining heal is syncDocumentWithAccount on the client, which only replaces known
+    // placeholder text and leaves cleared fields alone.
     if (acc?.builder_document) {
-      const doc = JSON.parse(JSON.stringify(acc.builder_document));
-      if (doc && doc.sections) {
-        doc.sections = doc.sections.map((sec: any) => {
-          if (sec.type === "HERO") {
-            const nameA = String(sec.data?.nameA || "").trim();
-            const nameB = String(sec.data?.nameB || "").trim();
-            const dateLabel = String(sec.data?.dateLabel || "").trim();
-            const venueLine = String(sec.data?.venueLine || "").trim();
-
-            if (!nameA || nameA === "Bride" || nameA === "Bride Name") {
-              if (sec.data) sec.data.nameA = acc.bride_name || "Bride";
-            }
-            if (!nameB || nameB === "Groom" || nameB === "Groom Name") {
-              if (sec.data) sec.data.nameB = acc.groom_name || "Groom";
-            }
-            if (
-              !dateLabel ||
-              dateLabel === "Select Wedding Date" ||
-              dateLabel === "Friday, November 20, 2026"
-            ) {
-              const formattedDate = acc.event_date
-                ? new Date(acc.event_date).toLocaleDateString(undefined, {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })
-                : "Select Wedding Date";
-              if (sec.data) sec.data.dateLabel = formattedDate;
-            }
-            if (
-              !venueLine ||
-              venueLine === "Enter Venue" ||
-              venueLine === "The Leela Palace, Bengaluru"
-            ) {
-              // A prompt, never a demo venue — prompts are stripped from the published page.
-              if (sec.data) sec.data.venueLine = acc.venue_address || "Enter Venue";
-            }
-          }
-          if (sec.type === "COUPLE") {
-            const people = sec.data?.people || [];
-            if (people[0] && (people[0].name === "Bride" || !people[0].name)) {
-              people[0].name = acc.bride_name || "Bride";
-            }
-            if (people[1] && (people[1].name === "Groom" || !people[1].name)) {
-              people[1].name = acc.groom_name || "Groom";
-            }
-          }
-          return sec;
-        });
-      }
-      return doc as any;
+      return JSON.parse(JSON.stringify(acc.builder_document)) as any;
     }
 
     const brideName =
@@ -1139,10 +1093,21 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
       updated_at: new Date().toISOString(),
     };
 
-    if (heroSec?.data?.nameA) updatePayload.bride_name = String(heroSec.data.nameA).trim();
-    if (heroSec?.data?.nameB) updatePayload.groom_name = String(heroSec.data.nameB).trim();
-    if (heroSec?.data?.venueLine)
-      updatePayload.venue_address = String(heroSec.data.venueLine).trim();
+    // Keep the account's name/venue columns an exact mirror of the hero — including when a field
+    // is cleared. They used to be written only when non-empty, so a cleared field kept its old
+    // value here and the load-time sync put it straight back on reopen. Placeholder prompts
+    // ("Bride", "Enter Venue") are stored as empty, never as if they were real data.
+    if (heroSec?.data) {
+      const { isPlaceholderValue } = await import("./publish-document");
+      const NAME_PROMPTS = ["bride", "bride name", "groom", "groom name"];
+      const realText = (v: unknown, prompts: string[] = []) => {
+        const t = typeof v === "string" ? v.trim() : "";
+        return !t || isPlaceholderValue(t) || prompts.includes(t.toLowerCase()) ? "" : t;
+      };
+      updatePayload.bride_name = realText(heroSec.data.nameA, NAME_PROMPTS);
+      updatePayload.groom_name = realText(heroSec.data.nameB, NAME_PROMPTS);
+      updatePayload.venue_address = realText(heroSec.data.venueLine) || null;
+    }
 
     if (countSec?.data?.target) {
       updatePayload.event_date = String(countSec.data.target).trim();

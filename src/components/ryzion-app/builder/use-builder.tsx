@@ -41,7 +41,7 @@ export interface BuilderState {
   future: BuilderDocument[];
 }
 
-type Action =
+export type Action =
   | { type: "loaded"; payload: { websiteId: string; doc: BuilderDocument } }
   | { type: "replace-doc"; doc: BuilderDocument; keepHistory?: boolean }
   | {
@@ -64,7 +64,8 @@ type Action =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "save-start" }
-  | { type: "save-done"; savedAt: string }
+  /** `savedDoc` is the document that was sent; omitted when the save failed. */
+  | { type: "save-done"; savedAt: string; savedDoc?: BuilderDocument }
   | { type: "published" };
 
 const HISTORY_LIMIT = 40;
@@ -86,7 +87,8 @@ function mutateSections(
   return withHistory(state, { ...state.doc, sections: fn(state.doc.sections) });
 }
 
-function reducer(state: BuilderState, action: Action): BuilderState {
+/** Exported for tests. */
+export function reducer(state: BuilderState, action: Action): BuilderState {
   switch (action.type) {
     case "loaded":
       return {
@@ -208,7 +210,12 @@ function reducer(state: BuilderState, action: Action): BuilderState {
       return {
         ...state,
         saving: false,
-        dirty: false,
+        // Only clean if nothing changed while the save was in flight. Every edit produces a new
+        // doc object, so this is an exact check. Clearing `dirty` unconditionally dropped any
+        // edit made during a save (saves take 1–2 s) — it was marked saved but never sent, so a
+        // deletion made right after typing came back on reopen. A failed save stays dirty and
+        // autosave retries it.
+        dirty: action.savedDoc ? state.doc !== action.savedDoc : state.dirty,
         savedAt: action.savedAt,
       };
     default:
@@ -378,12 +385,45 @@ export function BuilderProvider({
     dispatch({ type: "save-start" });
     try {
       await updateBuilderDocument({ data: { doc: docToSave, invitationId, site } });
-      dispatch({ type: "save-done", savedAt: new Date().toLocaleTimeString() });
+      dispatch({
+        type: "save-done",
+        savedAt: new Date().toLocaleTimeString(),
+        savedDoc: docToSave,
+      });
     } catch (err) {
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
     }
   }, [applyTemplate, invitationId, site, isPro]);
+
+  // Flush unsaved edits when the builder goes away — the back arrow, a sidebar link, switching
+  // Website 1/2, or closing the tab — instead of waiting up to AUTOSAVE_MS. Sends the latest doc
+  // directly so it also covers edits made while an earlier save is still in flight.
+  React.useEffect(() => {
+    const flush = () => {
+      const s = stateRef.current;
+      if (s.status !== "ready" || !s.dirty) return;
+      const pTplId = new URLSearchParams(window.location.search).get("previewTemplate");
+      if (pTplId) return; // preview edits are not saved implicitly (see saveNow)
+      void updateBuilderDocument({ data: { doc: s.doc, invitationId, site } }).catch(() => {});
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!stateRef.current.dirty) return;
+      flush();
+      // Standard unsaved-changes guard; the browser shows its own "leave site?" prompt.
+      e.preventDefault();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("visibilitychange", onHide);
+      flush(); // unmount: in-app navigation away from the builder
+    };
+  }, [invitationId, site]);
 
   // Autosave when dirty
   React.useEffect(() => {
