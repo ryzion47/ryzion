@@ -1181,19 +1181,14 @@ export const getInvitationGuests = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
 
-    const { data: acc } = await supabaseAdmin
-      .from("invitation_accounts")
-      .select("id")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (!acc) return [];
-
-    const { data: guests, error } = await supabaseAdmin
+    // One query: scope guests to the caller's account through the FK join
+    // rather than looking the account up first.
+    const { data: rows, error } = await supabaseAdmin
       .from("wedding_guests")
-      .select("*")
-      .eq("invitation_account_id", acc.id)
+      .select("*, invitation_accounts!inner(user_id)")
+      .eq("invitation_accounts.user_id", userId)
       .order("created_at", { ascending: false });
+    const guests = rows?.map(({ invitation_accounts: _owner, ...guest }) => guest);
 
     if (error) {
       console.warn(

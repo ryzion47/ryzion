@@ -1321,15 +1321,19 @@ export function InvitationGuests() {
   const addGuest = useServerFn(addInvitationGuest);
   const deleteGuest = useServerFn(deleteInvitationGuest);
   const getAccount = useServerFn(getInvitationAccount);
+  const { user } = useSessionUser();
 
   const { data: guests, isLoading } = useQuery({
     queryKey: ["invitation-guests"],
     queryFn: () => getGuests(),
   });
 
+  // Same key as the /invitations layout, so this reads the account it already
+  // loaded instead of fetching it again.
   const { data: account } = useQuery({
-    queryKey: ["invitation-account"],
-    queryFn: () => getAccount(),
+    queryKey: ["invitation-account", user?.id],
+    queryFn: () => getAccount({ data: user?.id }),
+    enabled: !!user,
   });
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -1380,6 +1384,11 @@ export function InvitationGuests() {
     try {
       await deleteGuest({ data: { id } });
       toast.success("Guest removed.");
+      // Drop the row now; the refetch below is a server round-trip, and
+      // until it lands the deleted guest would still be listed.
+      queryClient.setQueryData(["invitation-guests"], (prev: unknown) =>
+        Array.isArray(prev) ? prev.filter((g: { id?: string }) => g.id !== id) : prev,
+      );
       queryClient.invalidateQueries({ queryKey: ["invitation-guests"] });
     } catch (err: any) {
       toast.error(err.message || "Failed to delete guest");

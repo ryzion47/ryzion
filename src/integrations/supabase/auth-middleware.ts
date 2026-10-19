@@ -119,91 +119,109 @@ async function resolveAuthContext(enforceSubscription: boolean) {
     throw new Error("Unauthorized: Token validation failed");
   }
 
-  // Active session lookup and revocation validation.
-  // Keyed on the GoTrue session_id claim, which is stable across token
-  // refreshes. The previous key was token.slice(-32) — a slice of the
-  // signature, which changes on every refresh, so a revocation only held
-  // until the next refresh and user_sessions grew a row per refresh.
-  // No session_id claim (e.g. a non-GoTrue token) means there is nothing
-  // stable to key on, so skip tracking rather than invent an identifier.
-  try {
-    const sessionTokenId = sessionId;
-    const { data: dbSession } = sessionTokenId
-      ? await supabase
-          .from("user_sessions")
-          .select("revoked")
-          .eq("session_id", sessionTokenId)
-          .maybeSingle()
-      : { data: null };
+  // The checks below are independent of each other, so they run concurrently.
+  // Each is a network round-trip to Supabase, and run one after another they
+  // were the bulk of every server function's latency.
+  const sessionCheck = (async () => {
+    // Active session lookup and revocation validation.
+    // Keyed on the GoTrue session_id claim, which is stable across token
+    // refreshes. The previous key was token.slice(-32) — a slice of the
+    // signature, which changes on every refresh, so a revocation only held
+    // until the next refresh and user_sessions grew a row per refresh.
+    // No session_id claim (e.g. a non-GoTrue token) means there is nothing
+    // stable to key on, so skip tracking rather than invent an identifier.
+    try {
+      const sessionTokenId = sessionId;
+      const { data: dbSession } = sessionTokenId
+        ? await supabase
+            .from("user_sessions")
+            .select("revoked")
+            .eq("session_id", sessionTokenId)
+            .maybeSingle()
+        : { data: null };
 
-    if (dbSession && dbSession.revoked) {
-      throw new Error("Unauthorized: Session has been revoked");
+      if (dbSession && dbSession.revoked) {
+        throw new Error("Unauthorized: Session has been revoked");
+      }
+
+      if (sessionTokenId && !dbSession && request?.headers) {
+        const uaStr = request.headers.get("user-agent");
+        const ua = parseUserAgent(uaStr);
+        const ip = clientIpFromHeaders(request.headers);
+        const loc = clientLocationFromHeaders(request.headers);
+
+        await supabase.from("user_sessions").insert({
+          user_id: userId,
+          session_id: sessionTokenId,
+          device_name: ua.device,
+          browser: ua.browser,
+          os: ua.os,
+          ip_address: ip,
+          location: loc,
+          last_activity: new Date().toISOString(),
+        });
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Unauthorized:")) {
+        throw err;
+      }
+      // Ignore non-auth session tracking errors
     }
+  })();
 
-    if (sessionTokenId && !dbSession && request?.headers) {
-      const uaStr = request.headers.get("user-agent");
-      const ua = parseUserAgent(uaStr);
-      const ip = clientIpFromHeaders(request.headers);
-      const loc = clientLocationFromHeaders(request.headers);
+  const resolveActiveUserId = (async () => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
 
-      await supabase.from("user_sessions").insert({
-        user_id: userId,
-        session_id: sessionTokenId,
-        device_name: ua.device,
-        browser: ua.browser,
-        os: ua.os,
-        ip_address: ip,
-        location: loc,
-        last_activity: new Date().toISOString(),
-      });
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith("Unauthorized:")) {
-      throw err;
-    }
-    // Ignore non-auth session tracking errors
-  }
-
-  const realUserId = userId;
-  let activeUserId = userId;
-
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const admin = supabaseAdmin as any;
-
-    // Check if the user is a superadmin
-    const { data: roleData } = await admin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("role", "superadmin")
-      .maybeSingle();
-
-    if (roleData) {
-      // Check for active impersonation log
-      const { data: impLog } = await admin
-        .from("impersonation_logs")
-        .select("target_user_id")
-        .eq("impersonator_id", userId)
-        .is("ended_at", null)
-        .order("started_at", { ascending: false })
-        .limit(1)
+      // Check if the user is a superadmin
+      const { data: roleData } = await admin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("role", "superadmin")
         .maybeSingle();
 
-      if (impLog?.target_user_id) {
-        activeUserId = impLog.target_user_id;
+      if (roleData) {
+        // Check for active impersonation log
+        const { data: impLog } = await admin
+          .from("impersonation_logs")
+          .select("target_user_id")
+          .eq("impersonator_id", userId)
+          .is("ended_at", null)
+          .order("started_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (impLog?.target_user_id) return impLog.target_user_id as string;
       }
+    } catch (err) {
+      console.error("[Auth Middleware] Impersonation check error:", err);
     }
-  } catch (err) {
-    console.error("[Auth Middleware] Impersonation check error:", err);
-  }
+    return userId;
+  })();
+
+  // Warm the subscription-state cache for the caller while the other checks
+  // run. In the common case (no impersonation) the assert below is then a
+  // cache hit; when impersonating it looks up the target as before.
+  const subscriptionModule = enforceSubscription ? import("@/lib/subscription.server") : null;
+  const subscriptionPrefetch = subscriptionModule
+    ? subscriptionModule.then((m) => m.getSubscriptionState(userId)).catch(() => undefined)
+    : null;
+
+  const [, activeUserId] = await Promise.all([
+    sessionCheck,
+    resolveActiveUserId,
+    subscriptionPrefetch,
+  ]);
+  const realUserId = userId;
 
   // The FREE-trial lock. Placed here, after impersonation resolves, so a
   // superadmin impersonating a locked tenant is judged on the *target*
   // account — assertSubscriptionActive exempts superadmins by their own role,
   // not by whoever they are currently acting as.
-  if (enforceSubscription) {
-    const { assertSubscriptionActive } = await import("@/lib/subscription.server");
+  if (subscriptionModule) {
+    const { assertSubscriptionActive } = await subscriptionModule;
     await assertSubscriptionActive(activeUserId);
   }
 
