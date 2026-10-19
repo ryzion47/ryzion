@@ -39,7 +39,7 @@ export function toDecisions(purposes: ConsentPurpose[], state: ConsentState) {
   return purposes.map((p) => ({ purpose: p, granted: state[p] === true }));
 }
 
-type Tone = "light" | "dark";
+type Tone = "light" | "dark" | "site";
 
 const TONES = {
   light: {
@@ -53,6 +53,14 @@ const TONES = {
     detail: "text-white/40",
     box: "border-white/25 bg-transparent text-[#4A5BE0] focus-visible:ring-[#4A5BE0]/50",
     optional: "text-white/30",
+  },
+  // Invitation websites: follow the site theme's own colours (--site-text / --site-muted /
+  // --site-primary), so consent text stays readable on light and dark templates alike.
+  site: {
+    label: "text-[color:color-mix(in_srgb,var(--site-text)_85%,transparent)]",
+    detail: "text-[color:var(--site-muted)]",
+    box: "border-[color:color-mix(in_srgb,var(--site-text)_35%,transparent)] bg-transparent accent-[color:var(--site-primary)] focus-visible:ring-[color:var(--site-primary)]",
+    optional: "text-[color:var(--site-muted)]",
   },
 } as const;
 

@@ -951,10 +951,10 @@ function RsvpSection({ data, style, editing, slug }: Ctx) {
               purposes={purposes}
               value={consent}
               onChange={setConsent}
-              tone="light"
+              tone="site"
               idPrefix="rsvp"
             />
-            <ConsentFootnote tone="light" />
+            <ConsentFootnote tone="site" />
           </div>
           <SiteButton type="submit" disabled={busy || !consentGiven}>
             Send RSVP

@@ -10,6 +10,7 @@ import {
   SECTION_TYPES,
   THEME_PRESETS,
   WEBSITE_TEMPLATES,
+  roleFromLabel,
 } from "@/lib/builder-types";
 import { getEventTypeConfig } from "@/lib/event-types";
 
@@ -76,5 +77,18 @@ describe("THEME_PRESETS", () => {
   test.each(Object.entries(THEME_PRESETS))("%s uses fonts the builder offers", (_name, theme) => {
     expect(DISPLAY_FONTS as readonly string[]).toContain(theme.fonts.display);
     expect(BODY_FONTS as readonly string[]).toContain(theme.fonts.body);
+  });
+});
+
+describe("roleFromLabel", () => {
+  test.each([
+    ["Bride Name", "Bride"],
+    ["Groom-to-be Name", "Groom-to-be"],
+    ["Partner A Name", "Partner A"],
+    ["Host / Family Name", "Host / Family"],
+    ["Birthday Person", "Birthday Person"],
+    ["Partner", "Partner"],
+  ])("%s → %s", (label, role) => {
+    expect(roleFromLabel(label)).toBe(role);
   });
 });

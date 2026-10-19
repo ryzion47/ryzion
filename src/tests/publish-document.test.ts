@@ -174,6 +174,40 @@ describe("toPublishedDocument", () => {
     expect(ev).toMatchObject({ name: "Wedding Ceremony", date: "27-Dec", time: "", dressCode: "" });
   });
 
+  test("hides the seeded event when it never got a date or venue", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("EVENTS", {
+          items: [
+            {
+              name: "Wedding Ceremony",
+              date: "Select Date",
+              time: "10:00 AM",
+              venue: "Enter Venue",
+              dressCode: "Traditional",
+            },
+          ],
+        }),
+      ),
+    );
+    expect(visible(out, "EVENTS")).toBe(false);
+  });
+
+  test("turns form-label roles like 'Bride Name' into display roles", () => {
+    const out = toPublishedDocument(
+      docWith(
+        section("COUPLE", {
+          people: [
+            { name: "Asha", role: "Bride Name", bio: "", image: "" },
+            { name: "Rohan", role: "The Groom", bio: "", image: "" },
+          ],
+        }),
+      ),
+    );
+    const people = (out.sections.find((s) => s.type === "COUPLE")!.data as any).people;
+    expect(people.map((p: any) => p.role)).toEqual(["Bride", "The Groom"]);
+  });
+
   test("never mutates the editor document", () => {
     const doc = docWith(section("HERO"), section("VENUE"));
     const snapshot = JSON.stringify(doc);

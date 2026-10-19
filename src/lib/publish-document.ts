@@ -10,7 +10,12 @@
  * Only the public route calls this. The editor keeps rendering the raw document, so the prompts
  * stay visible while the couple is still filling things in. It never mutates its input.
  */
-import { DEFAULT_CONTENT, type BuilderDocument, type BuilderSection } from "./builder-types";
+import {
+  DEFAULT_CONTENT,
+  roleFromLabel,
+  type BuilderDocument,
+  type BuilderSection,
+} from "./builder-types";
 
 /** Exact default values that are prompts rather than content. */
 const PLACEHOLDER_VALUES = new Set(
@@ -99,7 +104,8 @@ function cleanSection(type: string, input: D): D | null {
 
     case "COUPLE": {
       data.people = (data.people ?? [])
-        .map((p: D) => ({ ...p, bio: real(p.bio) }))
+        // Sites created before roleFromLabel stored the form label ("Bride Name") as the role.
+        .map((p: D) => ({ ...p, bio: real(p.bio), role: roleFromLabel(String(p.role ?? "")) }))
         .filter((p: D) => real(p.name));
       return data.people.length ? data : null;
     }
@@ -141,7 +147,10 @@ function cleanSection(type: string, input: D): D | null {
           }
           return out;
         })
-        .filter((e: D) => real(e.name));
+        // The seeded event with no real date or venue is just a name on a card — never filled in.
+        .filter(
+          (e: D) => real(e.name) && !(sameOn(e, DEFAULT_EVENT, ["name"]) && !e.date && !e.venue),
+        );
       return data.items.length ? data : null;
     }
 

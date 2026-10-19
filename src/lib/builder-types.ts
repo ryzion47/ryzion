@@ -1028,6 +1028,20 @@ export function defaultDocument(): BuilderDocument {
   return instantiateTemplate(WEBSITE_TEMPLATES[0]!);
 }
 
+/**
+ * A person's displayed role from an event type's form label: "Bride Name" → "Bride",
+ * "Mother-to-be Name" → "Mother-to-be", "Partner A Name" → "Partner A". The labels name input
+ * fields; shown under a person on the site they read as "BRIDE NAME".
+ */
+export function roleFromLabel(label: string): string {
+  return (
+    label
+      .replace(/\s*\bName\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim() || label
+  );
+}
+
 export function createDocumentForAccount(acc: any): BuilderDocument {
   const doc = defaultDocument();
   if (!acc) return doc;
@@ -1068,15 +1082,27 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
           ...sec.data,
           people: evtCfg.showSecondPerson
             ? [
-                { name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" },
+                {
+                  name: bride,
+                  role: roleFromLabel(evtCfg.nameALabel),
+                  bio: "Tell your story...",
+                  image: "",
+                },
                 {
                   name: groom,
-                  role: evtCfg.nameBLabel || "Partner",
+                  role: roleFromLabel(evtCfg.nameBLabel || "Partner"),
                   bio: "Tell your story...",
                   image: "",
                 },
               ]
-            : [{ name: bride, role: evtCfg.nameALabel, bio: "Tell your story...", image: "" }],
+            : [
+                {
+                  name: bride,
+                  role: roleFromLabel(evtCfg.nameALabel),
+                  bio: "Tell your story...",
+                  image: "",
+                },
+              ],
         },
       };
     }
