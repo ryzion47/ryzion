@@ -17,6 +17,8 @@ import {
   canUseThemePreset,
   defaultDocument,
   isInvitationPro,
+  canUsePremiumDesigns,
+  usesPremiumDesign,
 } from "@/lib/builder-types";
 import { getEventTypeConfig } from "@/lib/event-types";
 
@@ -129,5 +131,28 @@ describe("Premium designs are Invitation Pro only", () => {
     expect(defaultDocument().theme.preset).toBe(
       THEME_PRESETS[DEFAULT_TEMPLATE.themePreset]!.preset,
     );
+  });
+});
+
+describe("pay-at-publish: building with Pro designs vs paying for them", () => {
+  test("choosing Pro (paid or not yet) opens Premium designs while building", () => {
+    expect(canUsePremiumDesigns({ selected_plan: "PREMIUM" })).toBe(true);
+    expect(canUsePremiumDesigns({ selected_plan: "STANDARD" })).toBe(false);
+    expect(canUsePremiumDesigns(null)).toBe(false);
+  });
+
+  test("a site on a Premium template or Premium-only theme counts as using a Premium design", () => {
+    const premium = WEBSITE_TEMPLATES.find((t) => t.isPremium)!;
+    const standard = WEBSITE_TEMPLATES.find((t) => !t.isPremium)!;
+    expect(usesPremiumDesign({ template_id: premium.id })).toBe(true);
+    expect(usesPremiumDesign({ template_id: standard.id })).toBe(false);
+    const premiumOnlyPreset = [...PREMIUM_ONLY_THEME_PRESETS][0]!;
+    expect(
+      usesPremiumDesign({
+        template_id: standard.id,
+        builder_document: { theme: { preset: premiumOnlyPreset } },
+      }),
+    ).toBe(true);
+    expect(usesPremiumDesign({})).toBe(false);
   });
 });

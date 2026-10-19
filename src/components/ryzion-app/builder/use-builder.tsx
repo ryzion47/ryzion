@@ -15,7 +15,7 @@ import {
   WEBSITE_TEMPLATES,
   DEFAULT_TEMPLATE,
   canUseTemplate,
-  isInvitationPro,
+  canUsePremiumDesigns,
 } from "@/lib/builder-types";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
@@ -334,7 +334,8 @@ export function BuilderProvider({
   // Premium designs are an Invitation Pro feature. Every way the builder applies a design
   // (Templates tab, preview banner, auto-apply on save) goes through applyTemplate, so the gate
   // lives here once. The server enforces it too (selectInvitationTemplate).
-  const isPro = isInvitationPro(account as any);
+  // Chose Invitation Pro (payment comes at publish) — see canUsePremiumDesigns.
+  const isPro = canUsePremiumDesigns(account as any);
 
   const applyTemplate = React.useCallback(
     async (templateId: string) => {

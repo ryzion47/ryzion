@@ -1046,6 +1046,28 @@ export const PREMIUM_ONLY_THEME_PRESETS: ReadonlySet<string> = new Set(
     .filter((preset) => !WEBSITE_TEMPLATES.some((t) => !t.isPremium && t.themePreset === preset)),
 );
 
+/**
+ * Whether an account may *build* with Premium designs: it chose Invitation Pro (paid or not yet).
+ * Customers pay when they publish, so someone building their Pro site hasn't paid yet. The price
+ * is protected at checkout instead: createInvitationOrder refuses the cheaper Invitation plan
+ * while a Premium design is in use (usesPremiumDesign).
+ */
+export function canUsePremiumDesigns(
+  acc: { selected_plan?: string | null } | null | undefined,
+): boolean {
+  return acc?.selected_plan === "PREMIUM";
+}
+
+/** Whether an account's website is currently on a Premium design (template or Premium-only theme). */
+export function usesPremiumDesign(
+  acc: { template_id?: string | null; builder_document?: any } | null | undefined,
+): boolean {
+  const tpl = WEBSITE_TEMPLATES.find((t) => t.id === acc?.template_id);
+  if (tpl?.isPremium) return true;
+  const preset = acc?.builder_document?.theme?.preset;
+  return typeof preset === "string" && PREMIUM_ONLY_THEME_PRESETS.has(preset);
+}
+
 export function canUseTemplate(
   tpl: Pick<WebsiteTemplateDef, "isPremium">,
   isPro: boolean,

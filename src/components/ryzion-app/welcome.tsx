@@ -24,7 +24,6 @@ import {
 import { resolvePromotion } from "@/lib/promotion";
 import { getPublicPricingData } from "@/lib/platform-admin.functions";
 import { STORAGE_TIERS, storageChargePrice } from "@/lib/pricing.config";
-import { createInvitationOrder, verifyInvitationPayment } from "@/lib/invitation.functions";
 import { toast } from "sonner";
 
 function loadRazorpay() {
@@ -65,8 +64,6 @@ export function WelcomeSelectionPage() {
   const executeOnboardStudio = useServerFn(onboardStudio);
   const executeOnboardInvitation = useServerFn(onboardInvitation);
   const createOrder = useServerFn(createGoogleStudioOnboardingOrder);
-  const createInvitationOrderFn = useServerFn(createInvitationOrder);
-  const verifyInvitationPaymentFn = useServerFn(verifyInvitationPayment);
   const fetchPricing = useServerFn(getPublicPricingData);
   const completeGoogleOnboarding = useServerFn(completeGoogleStudioOnboarding);
 
@@ -173,9 +170,6 @@ export function WelcomeSelectionPage() {
   const [brideName, setBrideName] = useState("");
   const [groomName, setGroomName] = useState("");
   const [eventDate, setEventDate] = useState("");
-  // Set once the invitation account exists but its payment didn't complete (window closed or
-  // payment failed) — the form then offers "Pay now" without re-submitting the details.
-  const [paymentPending, setPaymentPending] = useState(false);
 
   /**
    * Redirect logic for already-onboarded users:
@@ -355,76 +349,6 @@ export function WelcomeSelectionPage() {
     }
   }
 
-  /**
-   * Charge for the plan chosen at signup. Uses the same order/verify pair as the Publish page:
-   * the order (plan + amount) is created server-side and the Razorpay signature binds the
-   * payment to exactly that order, so what is granted is what was paid for.
-   */
-  async function startInvitationPayment(plan: "STARTER" | "PREMIUM") {
-    setError(null);
-    setSubmitting(true);
-    try {
-      if (!(await loadRazorpay())) throw new Error("Couldn't load the payment window. Try again.");
-      const order = await createInvitationOrderFn({
-        data: { plan: plan === "PREMIUM" ? "PREMIUM" : "STANDARD" },
-      });
-      const { data: auth } = await supabase.auth.getUser();
-      const names = [brideName, groomName]
-        .map((n) => n.trim())
-        .filter(Boolean)
-        .join(" & ");
-
-      const rzp = new (window as any).Razorpay({
-        key: (order as any).razorpayKeyId,
-        amount: Math.round(Number(order.amount) * 100),
-        currency: "INR",
-        name: "Ryzion OS",
-        description: plan === "PREMIUM" ? "Invitation Pro" : "Invitation",
-        order_id: order.razorpay_order_id,
-        prefill: { name: names || undefined, email: auth.user?.email || undefined },
-        method: { emi: false, paylater: false },
-        theme: { color: "#4A5BE0" },
-        handler: async (response: any) => {
-          try {
-            setSubmitting(true);
-            if (!response.razorpay_payment_id || !response.razorpay_signature) {
-              throw new Error("Razorpay did not return a valid payment id / signature.");
-            }
-            await verifyInvitationPaymentFn({
-              data: {
-                orderId: order.id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              },
-            });
-            clearPendingSignup();
-            toast.success(`Payment received — welcome to ${invitePlanName}!`);
-            navigate({ to: "/invitations/templates" });
-          } catch (err: any) {
-            setPaymentPending(true);
-            setError(
-              err?.message ||
-                "We couldn't confirm the payment. Contact support if you were charged.",
-            );
-            setSubmitting(false);
-          }
-        },
-        modal: {
-          // Closed without paying: keep the details, offer to pay again.
-          ondismiss: () => {
-            setPaymentPending(true);
-            setSubmitting(false);
-          },
-        },
-      });
-      rzp.open();
-    } catch (err: any) {
-      setPaymentPending(true);
-      setError(err?.message || "Couldn't start the payment.");
-      setSubmitting(false);
-    }
-  }
-
   async function handleInvitationSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!brideName.trim() || !eventDate) {
@@ -447,16 +371,12 @@ export function WelcomeSelectionPage() {
         },
       });
 
-      // 2. The plan was chosen at signup — take payment now, in the same flow, rather than
-      //    leaving the customer to discover an unpaid draft later.
-      if (invitePlan) {
-        await startInvitationPayment(invitePlan);
-        return;
-      }
-
+      // 2. Straight on to choosing a design. Payment for the chosen plan happens once, when they
+      //    publish (Publish page) — not here. The plan chosen at signup is kept on the account
+      //    as intent, so Publish offers exactly that plan and Pro designs are open while building.
       clearPendingSignup();
-      toast.success("Your invitation is ready to design.");
-      navigate({ to: "/invitations" });
+      toast.success("Saved — now choose a design.");
+      navigate({ to: "/invitations/templates" });
     } catch (err: any) {
       setSubmitting(false);
       setError(err?.message || "Failed to create invitation");
@@ -686,15 +606,15 @@ export function WelcomeSelectionPage() {
                   <li aria-hidden>›</li>
                   <li className="text-white">Event details</li>
                   <li aria-hidden>›</li>
-                  <li>Payment</li>
-                  <li aria-hidden>›</li>
                   <li>Choose a design</li>
+                  <li aria-hidden>›</li>
+                  <li>Publish &amp; pay</li>
                 </ol>
               )}
               <h2 className="text-2xl font-bold tracking-tight mb-2">Tell us about your event</h2>
               <p className="text-sm text-white/50 mb-4">
                 {invitePlan
-                  ? `Next you'll pay ₹${pricing.finalPrice} for ${invitePlanName}, then choose a design.`
+                  ? `Next, choose a design and build your site. You'll pay ₹${pricing.finalPrice} for ${invitePlanName} only when you publish.`
                   : "Set up the basics. You'll choose a design next and can change everything later."}
               </p>
 
@@ -747,36 +667,6 @@ export function WelcomeSelectionPage() {
                   : "You'll pick your web address when you publish — we'll check it's available first."}
               </p>
 
-              {paymentPending && invitePlan && (
-                <div className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
-                  <p>
-                    Your details are saved, but the payment wasn't completed. Pay ₹
-                    {pricing.finalPrice} to finish setting up {invitePlanName}.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startInvitationPayment(invitePlan)}
-                      disabled={submitting}
-                      className="inline-flex items-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-60"
-                    >
-                      {submitting ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        `Pay ₹${pricing.finalPrice} now`
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate({ to: "/invitations" })}
-                      className="rounded-lg border border-white/15 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/5"
-                    >
-                      Do this later
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {error && (
                 <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
                   {error}
@@ -800,7 +690,7 @@ export function WelcomeSelectionPage() {
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : invitePlan ? (
                     <>
-                      Continue to payment · ₹{pricing.finalPrice} <ArrowRight className="h-4 w-4" />
+                      Continue to designs <ArrowRight className="h-4 w-4" />
                     </>
                   ) : (
                     "Create & Continue"

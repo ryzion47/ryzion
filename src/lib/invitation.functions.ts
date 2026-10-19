@@ -225,12 +225,24 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
 
     const { data: acc, error: accErr } = await supabaseAdmin
       .from("invitation_accounts")
-      .select("id")
+      .select("id, template_id, builder_document")
       .eq("user_id", userId)
       .single();
 
     if (accErr || !acc) {
       throw new Error("No invitation account found. Please onboard first.");
+    }
+
+    // Customers can build with Premium designs before paying (they chose Pro), and pay when they
+    // publish. So the cheaper plan can't be bought for a site that is on a Premium design —
+    // otherwise Pro's designs could be published for the Invitation price.
+    if (data.plan === "STANDARD") {
+      const { usesPremiumDesign } = await import("@/lib/builder-types");
+      if (usesPremiumDesign(acc)) {
+        throw new Error(
+          "Your website uses a Premium design, which comes with Invitation Pro. Choose Invitation Pro, or switch to a Standard design first.",
+        );
+      }
     }
 
     const planId = data.plan === "STANDARD" ? "starter" : "premium";
@@ -891,10 +903,10 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
 
     // Premium designs are an Invitation Pro feature. Checked here as well as in the UI so the
     // line holds for a request made outside the app.
-    const { WEBSITE_TEMPLATES, canUseTemplate, isInvitationPro } =
+    const { WEBSITE_TEMPLATES, canUseTemplate, canUsePremiumDesigns } =
       await import("@/lib/builder-types");
     const tpl = WEBSITE_TEMPLATES.find((t) => t.id === data.templateId);
-    if (tpl && !canUseTemplate(tpl, isInvitationPro(acc))) {
+    if (tpl && !canUseTemplate(tpl, canUsePremiumDesigns(acc))) {
       throw new Error("This is an Invitation Pro design. Upgrade to Invitation Pro to use it.");
     }
 

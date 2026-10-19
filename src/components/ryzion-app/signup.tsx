@@ -766,7 +766,7 @@ export function SignUpPage() {
                   {isFree
                     ? "No card required. Your workspace is ready as soon as you confirm your email."
                     : isOneTime
-                      ? "Create your account, add your event details, then pay once — no subscription."
+                      ? `Create your account and design your website — you pay ₹${pricing.finalPrice} once, only when you publish.`
                       : "Complete checkout to instant-onboard and unlock your studio workspace dashboard."}
                 </p>
               </div>
@@ -1016,7 +1016,7 @@ export function SignUpPage() {
               {isFree
                 ? "Free for 14 days. No card required, and nothing is charged unless you choose a paid plan."
                 : isOneTime
-                  ? "One-time payment, tax included. Secured by Razorpay. No subscription, nothing renews."
+                  ? "Paid once, when you publish. Tax included. Secured by Razorpay. No subscription, nothing renews."
                   : "Tax included. Secured and processed securely via Razorpay. Billed automatically depending on selected cycle."}
             </div>
           </motion.div>
@@ -1328,7 +1328,7 @@ export function SignUpPage() {
                       {isFree
                         ? "Start 14-Day Free Trial"
                         : isOneTime
-                          ? "Create Free Account & Design"
+                          ? "Create account & start designing"
                           : `Pay ₹${amount} & Launch Workspace`}
                     </>
                   )}

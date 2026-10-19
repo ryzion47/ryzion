@@ -70,7 +70,8 @@ import {
   applyTemplateToDocument,
   createDocumentForAccount,
   canUseTemplate,
-  isInvitationPro,
+  canUsePremiumDesigns,
+  usesPremiumDesign,
 } from "@/lib/builder-types";
 
 /**
@@ -482,7 +483,7 @@ export function InvitationTemplates() {
   const siteSearch = (site === 2 ? { site: 2 } : {}) as any;
   const activeTemplateId = site === 2 ? acc?.secondary_template_id : acc?.template_id;
   // Premium designs are an Invitation Pro feature (also enforced by selectInvitationTemplate).
-  const isPro = isInvitationPro(acc);
+  const isPro = canUsePremiumDesigns(acc);
   const isPaid = acc?.payment_status === "paid";
 
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -2266,7 +2267,13 @@ export function InvitationPublish() {
                 razorpaySignature: response.razorpay_signature,
               },
             });
-            setSuccess("Payment successful! You can now publish your website.");
+            // Payment happens at publish, so finish the job: paying publishes the site.
+            try {
+              await executePublish();
+              setSuccess("Paid and published! Your website is live.");
+            } catch {
+              setSuccess("Payment received. Click Publish to put your website live.");
+            }
             refresh();
           } catch (e: any) {
             setError(e.message || "Payment verification failed.");
@@ -2305,6 +2312,12 @@ export function InvitationPublish() {
   const isPublished = acc?.status === "published";
   const isPro = isPaid && acc?.selected_plan === "PREMIUM";
 
+  // The plan chosen at signup (kept as intent until they pay here), and whether the site is on a
+  // Premium design — in which case only Invitation Pro can be bought (createInvitationOrder
+  // enforces the same rule).
+  const chosenPlan: "STANDARD" | "PREMIUM" | null =
+    acc?.selected_plan === "PREMIUM" ? "PREMIUM" : acc?.selected_plan ? "STANDARD" : null;
+  const premiumDesignInUse = usesPremiumDesign(acc);
   const site1Slug = (acc?.public_slug || acc?.slug || "") as string;
   const site2Slug = (acc?.secondary_slug || "") as string;
   const site2Live = Boolean(acc?.secondary_published_at);
@@ -2397,14 +2410,33 @@ export function InvitationPublish() {
 
           {!isPaid ? (
             <div className="space-y-4 border-t border-white/5 pt-6">
-              <h4 className="text-sm font-semibold text-white/80">Choose a plan to go live</h4>
+              <h4 className="text-sm font-semibold text-white/80">Pay once to publish</h4>
+              <p className="-mt-2 text-xs text-white/45">
+                One-time payment. Your website goes live as soon as it's paid.
+              </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => handleCheckout("STANDARD")}
-                  disabled={loading}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-white/[0.01] p-5 text-left transition hover:border-rose-400/50 hover:bg-white/[0.03]"
+                  disabled={loading || premiumDesignInUse}
+                  title={
+                    premiumDesignInUse
+                      ? "Your website uses a Premium design, which comes with Invitation Pro."
+                      : undefined
+                  }
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-white/[0.01] p-5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    chosenPlan === "STANDARD"
+                      ? "border-rose-400/60 ring-1 ring-rose-400/30"
+                      : "border-white/10 hover:border-rose-400/50 hover:bg-white/[0.03]"
+                  }`}
                 >
+                  {chosenPlan === "STANDARD" && (
+                    <div className="absolute right-3 top-3">
+                      <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
+                        Your plan
+                      </span>
+                    </div>
+                  )}
                   <div>
                     <span className="block text-xs font-extrabold uppercase tracking-wider text-white/60">
                       Invitation
@@ -2432,7 +2464,9 @@ export function InvitationPublish() {
                     </ul>
                   </div>
                   <span className="mt-5 block text-xs font-bold text-rose-400 transition-transform group-hover:translate-x-1">
-                    Choose Invitation →
+                    {premiumDesignInUse
+                      ? "Needs a Standard design"
+                      : `Pay ₹${starterPricing.finalPrice} & publish →`}
                   </span>
                 </button>
 
@@ -2444,7 +2478,7 @@ export function InvitationPublish() {
                 >
                   <div className="absolute right-3 top-3">
                     <span className="rounded-full bg-purple-500 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
-                      Recommended
+                      {chosenPlan === "PREMIUM" ? "Your plan" : "Recommended"}
                     </span>
                   </div>
                   <div>
@@ -2475,10 +2509,20 @@ export function InvitationPublish() {
                     </ul>
                   </div>
                   <span className="mt-5 block text-xs font-bold text-purple-300 transition-transform group-hover:translate-x-1">
-                    Choose Invitation Pro →
+                    Pay ₹{premiumPricing.finalPrice} & publish →
                   </span>
                 </button>
               </div>
+              {premiumDesignInUse && (
+                <p className="text-[11px] leading-relaxed text-white/45">
+                  Your website uses a Premium design, so it publishes with Invitation Pro. To
+                  publish with Invitation instead,{" "}
+                  <Link to="/invitations/templates" className="text-indigo-300 hover:underline">
+                    switch to a Standard design
+                  </Link>{" "}
+                  first.
+                </p>
+              )}
             </div>
           ) : !isPublished || site2NeedsPublish ? (
             <button
