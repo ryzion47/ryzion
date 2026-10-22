@@ -89,8 +89,9 @@ const TABS: Array<{ id: Tab; label: string; icon: LucideIcon }> = [
 import { getEventTypeConfig } from "@/lib/event-types";
 
 function SectionsTab() {
-  const { state, dispatch } = useBuilder();
-  const evtCfg = getEventTypeConfig(state.doc.settings?.seoTitle);
+  const { state, dispatch, eventType } = useBuilder();
+  // The account's event type. This used to pass the page's SEO title, which never names one.
+  const evtCfg = getEventTypeConfig(eventType);
   const supportedTypes = SECTION_TYPES.filter((t) => evtCfg.supportedSections.includes(t));
 
   return (
@@ -135,7 +136,13 @@ function OutlineTab() {
           )}
         >
           <button
-            onClick={() => dispatch({ type: "select", id: s.id })}
+            onClick={() => {
+              dispatch({ type: "select", id: s.id });
+              // Bring it into view on the canvas; picking a section far down used to do nothing visible.
+              document
+                .querySelector(`[data-section-id="${CSS.escape(s.id)}"]`)
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
             className="flex min-w-0 flex-1 items-center gap-2 text-left"
           >
             <span className="w-5 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">

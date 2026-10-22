@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import {
   BODY_FONTS,
+  DEFAULT_CONTENT,
   DISPLAY_FONTS,
   EVENT_ICONS,
   ORNAMENT_LABELS,
@@ -42,17 +43,60 @@ const MEDIA_KEYS = /image|qrimage|poster|photo/i;
 
 import { getEventTypeConfig } from "@/lib/event-types";
 
+/** Plain names for fields whose keys read like code ("CTA HREF", "Q", "Embed query"). */
+const FIELD_LABELS: Record<string, string> = {
+  ctaLabel: "Button text",
+  ctaHref: "Button link",
+  eyebrow: "Small heading",
+  joiner: "Between the names",
+  q: "Question",
+  a: "Answer",
+  embedQuery: "Place to show on the map",
+  mapsUrl: "Google Maps link",
+  upiId: "UPI ID",
+  qrImage: "QR code image",
+  dressCode: "Dress code",
+  collectFood: "Ask for meal preference",
+  collectTravel: "Ask about travel",
+  hashtag: "Hashtag",
+  credit: "Show “Made with Ryzion OS”",
+};
+
 function labelize(key: string, eventType?: string): string {
   const cfg = getEventTypeConfig(eventType);
   if (key === "nameA") return cfg.nameALabel;
   if (key === "nameB") return cfg.nameBLabel || "Partner B Name";
   if (key === "dateLabel") return cfg.dateLabel;
   if (key === "venueLine") return cfg.venueLabel;
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
   return key
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[_-]/g, " ")
     .replace(/^./, (c) => c.toUpperCase());
 }
+
+/**
+ * An object's fields in the order its defaults list them (unknown fields after, as they were).
+ * Postgres `jsonb` stores keys shortest-first, so after any reload the forms came back shuffled:
+ * the FAQ showed Answer above Question, the hero's image field jumped to the top.
+ */
+function orderedEntries(obj: Record<string, unknown>, reference: unknown): [string, unknown][] {
+  const ref =
+    reference && typeof reference === "object" && !Array.isArray(reference)
+      ? Object.keys(reference)
+      : [];
+  const rank = (k: string) => {
+    const i = ref.indexOf(k);
+    return i === -1 ? ref.length : i;
+  };
+  return Object.entries(obj)
+    .map((e, i) => [e, i] as const)
+    .sort(([a, ai], [b, bi]) => rank(a[0]) - rank(b[0]) || ai - bi)
+    .map(([e]) => e);
+}
+
+/** First element of a reference list, used as the field order for that list's items. */
+const firstOf = (v: unknown) => (Array.isArray(v) ? v[0] : undefined);
 
 function PrimitiveField({
   k,
@@ -63,12 +107,29 @@ function PrimitiveField({
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
+  const { eventType } = useBuilder();
+  const label = labelize(k, eventType);
   if (typeof value === "boolean") {
-    return <ToggleControl value={value} onChange={onChange} label={labelize(k)} />;
+    return <ToggleControl value={value} onChange={onChange} label={label} />;
+  }
+  // The gallery renders only these two; a free-text box let anything else through.
+  if (k === "layout" && typeof value === "string") {
+    return (
+      <Field label="Layout">
+        <SelectControl
+          value={value === "masonry" ? "masonry" : "grid"}
+          onChange={(v) => onChange(v)}
+          options={[
+            { value: "grid", label: "Grid" },
+            { value: "masonry", label: "Masonry" },
+          ]}
+        />
+      </Field>
+    );
   }
   if (typeof value === "number") {
     return (
-      <Field label={labelize(k)}>
+      <Field label={label}>
         <NumberControl value={value} onChange={onChange} min={0} max={100} />
       </Field>
     );
@@ -83,14 +144,14 @@ function PrimitiveField({
   }
   if (typeof value === "string" && MEDIA_KEYS.test(k)) {
     return (
-      <Field label={labelize(k)}>
+      <Field label={label}>
         <MediaControl value={value} onChange={(v) => onChange(v)} />
       </Field>
     );
   }
   if (typeof value === "string") {
     return (
-      <Field label={labelize(k)}>
+      <Field label={label}>
         <TextControl
           value={value}
           onChange={(v) => onChange(v)}
@@ -105,18 +166,22 @@ function PrimitiveField({
 function ItemEditor({
   item,
   onChange,
+  reference,
 }: {
   item: Record<string, unknown>;
   onChange: (item: Record<string, unknown>) => void;
+  /** A default item of this list: its field order. */
+  reference?: unknown;
 }) {
   return (
     <div className="space-y-2.5">
-      {Object.entries(item).map(([k, v]) => {
+      {orderedEntries(item, reference).map(([k, v]) => {
         if (Array.isArray(v)) {
           return (
             <ListEditor
               key={k}
               label={labelize(k)}
+              reference={firstOf((reference as Record<string, unknown> | undefined)?.[k])}
               items={v}
               onChange={(list) => onChange({ ...item, [k]: list })}
             />
@@ -139,10 +204,13 @@ function ListEditor({
   label,
   items,
   onChange,
+  reference,
 }: {
   label: string;
   items: unknown[];
   onChange: (items: unknown[]) => void;
+  /** A default item of this list: its field order. */
+  reference?: unknown;
 }) {
   const isStringList = items.every((i) => typeof i === "string");
 
@@ -197,6 +265,7 @@ function ListEditor({
               <div className="pr-5">
                 <ItemEditor
                   item={item as Record<string, unknown>}
+                  reference={reference}
                   onChange={(ni) => onChange(items.map((x, j) => (j === i ? ni : x)))}
                 />
               </div>
@@ -476,10 +545,11 @@ function ContentTab({ section }: { section: BuilderSection }) {
   const { dispatch } = useBuilder();
   const patch = (data: Record<string, unknown>) =>
     dispatch({ type: "patch-data", id: section.id, data });
+  const defaults = DEFAULT_CONTENT[section.type] as Record<string, unknown> | undefined;
 
   return (
     <div className="space-y-4 py-4">
-      {Object.entries(section.data).map(([k, v]) => {
+      {orderedEntries(section.data, defaults).map(([k, v]) => {
         if (section.type === "EVENTS" && k === "items" && Array.isArray(v)) {
           return <EventsListEditor key={k} items={v} onChange={(list) => patch({ [k]: list })} />;
         }
@@ -488,6 +558,7 @@ function ContentTab({ section }: { section: BuilderSection }) {
             <ListEditor
               key={k}
               label={labelize(k)}
+              reference={firstOf(defaults?.[k])}
               items={v}
               onChange={(list) => patch({ [k]: list })}
             />

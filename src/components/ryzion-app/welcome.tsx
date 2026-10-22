@@ -409,7 +409,13 @@ export function WelcomeSelectionPage() {
             R
           </div>
           <h1 className="text-4xl font-semibold tracking-tight">Welcome to Ryzion OS</h1>
-          <p className="mt-2 text-sm text-white/50">How would you like to use Ryzion OS?</p>
+          <p className="mt-2 text-sm text-white/50">
+            {flow === "invitation_form"
+              ? "Tell us about your event."
+              : flow === "studio_form"
+                ? "Tell us about your studio."
+                : "How would you like to use Ryzion OS?"}
+          </p>
         </div>
 
         <AnimatePresence mode="wait">

@@ -33,6 +33,7 @@ function CanvasSection({ section, device }: { section: BuilderSection; device: D
         role="button"
         tabIndex={0}
         aria-label={`Edit ${section.title || SECTION_META[section.type].label} section`}
+        data-section-id={section.id}
         onClick={() => dispatch({ type: "select", id: section.id })}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {

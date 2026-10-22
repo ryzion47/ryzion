@@ -561,7 +561,7 @@ export const publishInvitation = createServerFn({ method: "POST" })
     }
 
     if (acc.payment_status !== "paid") {
-      throw new Error("Payment required to publish wedding invitation website.");
+      throw new Error("Please complete payment to publish your website.");
     }
 
     const now = new Date().toISOString();

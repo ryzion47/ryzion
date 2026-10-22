@@ -728,8 +728,12 @@ export function InvitationTemplates() {
                       <h4 className="text-base font-bold text-white transition-colors group-hover:text-amber-300">
                         {t.name}
                       </h4>
-                      <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-white/60">
-                        {t.sectionTypes.length} sections
+                      {/* "Up to": guests only see the sections the couple fills in. */}
+                      <span
+                        className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-white/60"
+                        title="Guests only see the sections you fill in"
+                      >
+                        Up to {t.sectionTypes.length} sections
                       </span>
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-white/50">
@@ -2291,8 +2295,12 @@ export function InvitationPublish() {
             });
             // Payment happens at publish, so finish the job: paying publishes the site.
             try {
-              await executePublish();
-              setSuccess("Paid and published! Your website is live.");
+              const res = await executePublish();
+              setSuccess(
+                res?.secondPublished
+                  ? "Paid and published! Both your websites are live."
+                  : "Paid and published! Your website is live.",
+              );
             } catch {
               // Paying already published website 1 (verifyInvitationPayment); only a second
               // website can still be waiting, and the page shows its own Publish button.
@@ -2326,8 +2334,12 @@ export function InvitationPublish() {
     setLoading(true);
     setError(null);
     try {
-      await executePublish();
-      setSuccess("Published! Your website is live.");
+      const res = await executePublish();
+      setSuccess(
+        res?.secondPublished
+          ? "Published! Both your websites are live."
+          : "Published! Your website is live.",
+      );
       refresh();
     } catch (e: any) {
       setError(e.message);
@@ -2528,7 +2540,6 @@ export function InvitationPublish() {
                         "2 separate websites",
                         "Own address & design for each",
                         "Premium designs",
-                        "Unlimited editing",
                       ].map((f) => (
                         <li key={f} className="flex items-center gap-1.5">
                           <Check className="h-3.5 w-3.5 shrink-0 text-purple-400" /> {f}

@@ -98,6 +98,9 @@ export function ConsentCheckboxes({
               checked={value[purpose] === true}
               onChange={(e) => onChange({ ...value, [purpose]: e.target.checked })}
               disabled={disabled}
+              // Named directly, not only through <label htmlFor>: with the id repeated on a page
+              // (the same form rendered twice) screen readers announced these boxes as just "on".
+              aria-label={`${spec.label}${spec.required ? "" : " (optional)"}`}
               aria-describedby={detailId}
               className={`mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${t.box}`}
             />

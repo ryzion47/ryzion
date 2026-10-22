@@ -241,6 +241,8 @@ interface BuilderApi {
   isPro: boolean;
   /** Built-in + published imported templates. */
   templates: WebsiteTemplateDef[];
+  /** The account's event type (WEDDING, BIRTHDAY…): drives field labels and section names. */
+  eventType: string | undefined;
   findTemplate: (id: string | null | undefined) => WebsiteTemplateDef | undefined;
 }
 
@@ -509,6 +511,8 @@ export function BuilderProvider({
   }, [saveNow]);
 
   const selected = state.doc.sections.find((s) => s.id === state.selectedId) ?? null;
+  const eventType =
+    (account as { event_type?: string | null } | undefined)?.event_type ?? undefined;
 
   const value = React.useMemo<BuilderApi>(
     () => ({
@@ -522,8 +526,9 @@ export function BuilderProvider({
       isPro,
       templates: catalog.templates,
       findTemplate: catalog.find,
+      eventType,
     }),
-    [state, selected, saveNow, applyTemplate, site, hasSecondSite, isPro, catalog],
+    [state, selected, saveNow, applyTemplate, site, hasSecondSite, isPro, catalog, eventType],
   );
 
   return <BuilderContext.Provider value={value}>{children}</BuilderContext.Provider>;

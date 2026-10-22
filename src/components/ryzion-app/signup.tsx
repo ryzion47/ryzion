@@ -580,7 +580,9 @@ export function SignUpPage() {
           window.sessionStorage.setItem("ryzion.pending_signup_plan", plan);
         }
         toast.success("Account created — now tell us about your event.");
-        window.location.href = `/app/welcome?plan=${plan}`;
+        // "STARTER" is this page's internal name for the ₹499 Invitation plan; everywhere else
+        // (and in the database) it is STANDARD, which onboarding also accepts.
+        window.location.href = `/app/welcome?plan=${plan === "STARTER" ? "STANDARD" : plan}`;
       } catch (err: any) {
         setError(err.message || "Registration failed.");
         setLoading(false);
@@ -1030,8 +1032,11 @@ export function SignUpPage() {
           >
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/40">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#737FEA]" /> Secure Checkout & Account
-                Creation
+                <ShieldCheck className="h-3.5 w-3.5 text-[#737FEA]" />{" "}
+                {/* Invitations and the free plan aren't charged here (invitations pay at publish). */}
+                {isOneTime || plan === "FREE"
+                  ? "Create your account"
+                  : "Secure checkout & account creation"}
               </div>
               <Link to="/login" className="text-xs text-[#737FEA] hover:underline">
                 Sign in instead →

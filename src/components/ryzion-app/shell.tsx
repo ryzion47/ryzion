@@ -1024,10 +1024,11 @@ function Sidebar({ activePath }: { activePath: string }) {
           </div>
           <div>
             <div className="text-[13px] font-bold text-white leading-none">
-              {user.organization_name || "Bride & Groom"}
+              {user.organization_name || "Your invitation"}
             </div>
+            {/* Event-neutral: invitations are bought for birthdays and more, not only weddings. */}
             <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">
-              Wedding Portal
+              Invitation portal
             </div>
           </div>
         </div>
@@ -1379,7 +1380,8 @@ function Topbar({
           className="ml-4 hidden md:flex items-center gap-2 rounded-full border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5 text-[12.5px] text-white/50 hover:text-white/80 hover:bg-white/[0.06] transition"
         >
           <Search className="h-3.5 w-3.5" />
-          <span>Search clients, projects, invoices…</span>
+          {/* Invitation customers have no clients, projects or invoices to search. */}
+          <span>{isInvitation ? "Jump to…" : "Search clients, projects, invoices…"}</span>
           <span className="ml-2 flex items-center gap-1 text-[10.5px] text-white/40">
             <kbd className="rounded bg-white/10 px-1.5 py-0.5">⌘K</kbd>
           </span>
@@ -1571,6 +1573,8 @@ function UserChip() {
     await performSignOutRedirect(navigate);
   }
   if (loading || !user) return null;
+  // An invitation customer is stored with the "client" role (a studio term); show what they bought.
+  const roleLabel = user.user_type === "INVITATION" ? "Invitation" : user.role;
   return (
     <div className="relative">
       <button
@@ -1582,7 +1586,7 @@ function UserChip() {
         </span>
         <span className="hidden md:flex flex-col items-start leading-tight">
           <span className="text-[12px] text-white/90">{user.full_name}</span>
-          <span className="text-[10px] uppercase tracking-widest text-[#9BA5F4]">{user.role}</span>
+          <span className="text-[10px] uppercase tracking-widest text-[#9BA5F4]">{roleLabel}</span>
         </span>
       </button>
       {open && (
@@ -1591,7 +1595,7 @@ function UserChip() {
             <div className="text-[12px] font-medium text-white/90">{user.full_name}</div>
             <div className="text-[11px] text-white/40">{user.email}</div>
             <div className="mt-1.5 inline-flex rounded bg-[var(--op-brand)]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9BA5F4]">
-              {user.role}
+              {roleLabel}
             </div>
           </div>
           <div className="my-1 h-px bg-white/5" />
@@ -2440,6 +2444,10 @@ function StatusPill({
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const listProjectsFn = useServerFn(listProjects);
+  // Invitation customers get their own pages. They used to be offered studio actions (New lead,
+  // New invoice, Go to CRM…) that only led to "Feature locked" screens.
+  const { user } = useSessionUser();
+  const isInvitation = user?.user_type === "INVITATION";
 
   // Projects are searched live so typing a project name actually finds it. The palette used to
   // match only the six static commands below, so "search clients, projects, invoices…" never
@@ -2448,34 +2456,64 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
   const { data: projects = [] } = useQuery({
     queryKey: ["projects"],
     queryFn: () => listProjectsFn(),
-    enabled: open,
+    enabled: open && !isInvitation,
   });
 
   const commands = useMemo(
-    () => [
-      { icon: Plus, label: "New lead", to: "/app/crm", keywords: "crm client contact add" },
-      {
-        icon: Briefcase,
-        label: "New project",
-        to: "/app/projects",
-        keywords: "shoot event wedding job",
-      },
-      {
-        icon: Wallet,
-        label: "New invoice",
-        to: "/app/finance",
-        keywords: "payment bill finance money",
-      },
-      { icon: Users, label: "Go to CRM", to: "/app/crm", keywords: "leads pipeline clients" },
-      {
-        icon: ImageIcon,
-        label: "Upload gallery",
-        to: "/app/gallery",
-        keywords: "photos album delivery media",
-      },
-      { icon: Sparkles, label: "Ask AI Copilot", to: "/app/ai", keywords: "assistant chat help" },
-    ],
-    [],
+    () =>
+      isInvitation
+        ? [
+            { icon: Sparkles, label: "Dashboard", to: "/invitations", keywords: "home overview" },
+            {
+              icon: Palette,
+              label: "Templates",
+              to: "/invitations/templates",
+              keywords: "design theme look",
+            },
+            {
+              icon: Briefcase,
+              label: "Builder",
+              to: "/invitations/builder",
+              keywords: "edit website page",
+            },
+            { icon: Users, label: "Guests", to: "/invitations/guests", keywords: "list invite" },
+            { icon: Mail, label: "RSVP", to: "/invitations/rsvp", keywords: "replies responses" },
+            {
+              icon: Rocket,
+              label: "Publish",
+              to: "/invitations/publish",
+              keywords: "live pay address url",
+            },
+          ]
+        : [
+            { icon: Plus, label: "New lead", to: "/app/crm", keywords: "crm client contact add" },
+            {
+              icon: Briefcase,
+              label: "New project",
+              to: "/app/projects",
+              keywords: "shoot event wedding job",
+            },
+            {
+              icon: Wallet,
+              label: "New invoice",
+              to: "/app/finance",
+              keywords: "payment bill finance money",
+            },
+            { icon: Users, label: "Go to CRM", to: "/app/crm", keywords: "leads pipeline clients" },
+            {
+              icon: ImageIcon,
+              label: "Upload gallery",
+              to: "/app/gallery",
+              keywords: "photos album delivery media",
+            },
+            {
+              icon: Sparkles,
+              label: "Ask AI Copilot",
+              to: "/app/ai",
+              keywords: "assistant chat help",
+            },
+          ],
+    [isInvitation],
   );
 
   const [query, setQuery] = useState("");

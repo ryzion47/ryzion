@@ -215,10 +215,18 @@ export function Topbar() {
         {/* Save state */}
         <button
           onClick={() => void saveNow()}
-          className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] text-white/50 transition-colors hover:bg-white/10 hover:text-white md:flex"
-          title="Save now (⌘S) — autosaves every 3s"
+          disabled={previewLocked}
+          className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] text-white/50 transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none md:flex"
+          title={
+            previewLocked ? "Preview only — nothing is saved" : "Save now (⌘S) — autosaves every 3s"
+          }
         >
-          {state.saving ? (
+          {previewLocked ? (
+            // Locked Premium previews never save (saveNow returns early), so don't claim autosave.
+            <>
+              <Eye className="h-3 w-3" /> Preview only · not saved
+            </>
+          ) : state.saving ? (
             <>
               <Loader2 className="h-3 w-3 animate-spin text-rose-400" /> Saving…
             </>
