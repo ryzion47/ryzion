@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-10-19_
+_Last updated: 2026-10-22_
 
 ---
 
@@ -53,6 +53,27 @@ editor placeholders (`src/lib/publish-document.ts`).
 ---
 
 ## 3. Done
+
+### 2026-10-22 — Critical invitation fixes C1–C4 (on `develop`, not yet committed)
+- **C1** builder uploads go straight to Backblaze (`requestInvitationMediaUpload` → signed PUT); the
+  document stores a permanent `/api/public/invitation-media/<key>` link that 302s to a fresh signed
+  CDN URL (`src/routes/api/public/invitation-media.$.ts`, keys in `src/lib/invitation-media.ts`).
+  Photos over 1.5 MB are shrunk to 2560 px in the browser; HEIC converted. CSP gained `media-src`
+  so uploaded videos/music play.
+- **C2** `updateBuilderDocument` throws on DB error / 0 rows; the builder shows a toast and keeps
+  retrying. `event_date` mirrored only via `toIsoDate` (`src/lib/date-parse.ts`); ambiguous
+  `06/12/2026` is skipped, not guessed. Countdown renders typed dates (no NaN).
+- **C3** built-in designs now produce exactly their own sections in order; same-type sections keep
+  the customer's content; sections they wrote in that the new design lacks go before the footer.
+- **C4** `getPublicInvitation` returns an empty stub when a site isn't live.
+- Tests: `src/tests/invitation-critical.test.ts` (53). Verified on the local prod build against dev.
+
+### 2026-10-22 — Invitations QA (report only, no code changes)
+Full QA of Invitation ₹499 and Invitation Pro ₹899 (signup → design → builder → images → publish →
+live page → RSVP → Website 2): **38 issues** — 4 critical, 8 high, 12 medium, 14 low. Report:
+**`docs/QA_INVITATIONS_2026-10-22.md`**. QA accounts `qa.std.oct22@` / `qa.pro.oct22@ryzion.site`
+(dev; creds in gitignored `qa-accounts.local`; payment simulated because local Razorpay test keys
+fail auth). Local prod build recipe: `.claude/launch.json` → `ryzion-prodlocal`.
 
 ### 2026-10-19 — Invitation & Invitation Pro overhaul (all on `develop`)
 
@@ -113,6 +134,14 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ---
 
 ## 6. Next (prioritised)
+
+**From the 2026-10-22 QA** (details + repro in `docs/QA_INVITATIONS_2026-10-22.md`)
+- [x] C2 · `updateBuilderDocument` swallows DB errors and returns `{ok:true}` → builder says "Saved", edits lost.
+- [x] C1 · Builder "uploads" embed base64 in the document → one phone photo pushes saves past Vercel's 4.5 MB (413 on dev). Upload to storage instead.
+- [x] C3 · `applyTemplateToDocument` (built-in path) only appends sections → 17/18 designs give the wrong count/order, footer mid-page; "replace" never shrinks.
+- [x] C4 · `getPublicInvitation` returns full drafts/names/photos while not live.
+- [ ] H1 "& Groom" on no-partner sites · H2 hero image never rendered · H3 publish strips text starting "Enter/Select" or ending "…" · H4 countdown TARGET free text → wrong `event_date` / failed saves (save + `event_date` part fixed with C2) · H5 hero names clipped on phones · H6 builder design switch doesn't update `template_id` (₹499 blocked) · H7 paid = live while "Not published" · H8 heavy pages.
+- [ ] Delete the QA accounts and their dev data after review.
 
 **Before promoting to testing / main**
 - [ ] Run `20261019120000_invitation_secondary_site.sql` on **testing**, then **prod**.
