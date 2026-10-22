@@ -54,6 +54,27 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-10-22 — Medium invitation fixes M1–M12 (on `develop`, not yet committed)
+- **M1/M8** account venue fills the Venue section's `name` and the Map query (stray `venueName`
+  key removed); the map never searches for "Enter Venue".
+- **M2** a cleared hero date/venue stays cleared after switching design.
+- **M3** sample "Parking available" / "Room block available" / "Near venue" aren't published.
+- **M4** payment errors are plain language and sit under the Pay buttons (no raw Razorpay JSON).
+- **M5** unknown `template_id`s ('classic', 'premium-gold') no longer pick the design: badges and
+  labels use `activeTemplateIdOf`, an unsaved site renders like the builder (default Standard
+  design, not Royal Gold). Admin grants now set `selected_plan` (they wrote the plan into
+  `template_id`, so a granted Pro couldn't use Premium designs and lost their chosen design).
+- **M6** one date format everywhere: `formatEventDate` → "Sunday, 6 December 2026".
+- **M7** onboarding copy says the address is reserved now and can be changed before publishing.
+- **M9** public RSVPs store no side (needs the migration; falls back to 'Both' until then).
+- **M10** Assets tab list lives in the document (`settings.assets`), so it follows the account.
+- **M11** section background URLs are quoted/escaped.
+- **M12** saves validate the document's shape (≤ 60 sections); `selectInvitationTemplate` rejects
+  unknown ids and unpublished drafts (unless already the site's design).
+- Migration **`20261022120000_invitation_qa_fixes.sql`** (side nullable; template_id default +
+  legacy ids) — apply per env in the dashboard SQL editor. Code works before it runs.
+- Tests: `src/tests/invitation-medium.test.ts` (15) + 1 in invitation.test.ts.
+
 ### 2026-10-22 — High invitation fixes H1–H8 (on `develop`, not yet committed)
 - **H1** no invented partner: name prompts from every event type (`isNamePrompt`) never reach
   guests; hero hides "&" without a second name; hashtags from real names (`hashtagFor`), old
@@ -159,6 +180,7 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 - [x] C3 · `applyTemplateToDocument` (built-in path) only appends sections → 17/18 designs give the wrong count/order, footer mid-page; "replace" never shrinks.
 - [x] C4 · `getPublicInvitation` returns full drafts/names/photos while not live.
 - [x] H1 "& Groom" on no-partner sites · H2 hero image never rendered · H3 publish strips text starting "Enter/Select" or ending "…" · H4 countdown TARGET free text → wrong `event_date` / failed saves (save + `event_date` part fixed with C2) · H5 hero names clipped on phones · H6 builder design switch doesn't update `template_id` (₹499 blocked) · H7 paid = live while "Not published" · H8 heavy pages.
+- [ ] Apply `20261022120000_invitation_qa_fixes.sql` on **dev**, **testing**, then **prod** (dashboard SQL editor).
 - [ ] Run `scripts/backfill-invitation-media.mjs` on **testing** then **prod** (preview first, then `--apply`).
 - [ ] Delete the QA accounts and their dev data after review.
 
