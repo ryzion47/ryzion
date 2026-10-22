@@ -4546,7 +4546,7 @@ export type Database = {
           name: string;
           notes: string | null;
           rsvp_status: string;
-          side: string;
+          side: string | null;
           updated_at: string;
         };
         Insert: {
@@ -4558,7 +4558,7 @@ export type Database = {
           name: string;
           notes?: string | null;
           rsvp_status?: string;
-          side?: string;
+          side?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -4570,7 +4570,7 @@ export type Database = {
           name?: string;
           notes?: string | null;
           rsvp_status?: string;
-          side?: string;
+          side?: string | null;
           updated_at?: string;
         };
         Relationships: [

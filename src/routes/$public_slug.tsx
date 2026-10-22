@@ -4,11 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getPublicInvitation, type PublicInvitationSite } from "@/lib/invitation.functions";
 import { SiteShell } from "@/components/ryzion-app/builder/site-shell";
 import { SectionList } from "@/components/ryzion-app/builder/section-renderer";
-import {
-  WEBSITE_TEMPLATES,
-  instantiateTemplate,
-  syncDocumentWithAccount,
-} from "@/lib/builder-types";
+import { createDocumentForAccount, syncDocumentWithAccount } from "@/lib/builder-types";
 import { toPublishedDocument } from "@/lib/publish-document";
 import { Sparkles, ArrowRight } from "lucide-react";
 import { getHostname, detectDomainContext, getDomainUrl, shouldUseSubdomains } from "../lib/domain";
@@ -119,8 +115,10 @@ function PublicInvitationPage() {
 
   let doc = site.builder_document as any;
   if (!doc || !doc.sections || doc.sections.length === 0) {
-    const tpl = WEBSITE_TEMPLATES.find((t) => t.id === site.template_id) || WEBSITE_TEMPLATES[0];
-    doc = instantiateTemplate(tpl!);
+    // Never saved: show what the builder opens with — the account's names on the default design
+    // (getBuilderDocument). This used to fall back to WEBSITE_TEMPLATES[0], Royal Gold, a Premium
+    // design, for any unknown template_id such as the old 'classic' — on a ₹499 site.
+    doc = createDocumentForAccount(site);
   }
 
   // Website 1 is kept in step with the account's saved names, date and venue. Website 2 is an

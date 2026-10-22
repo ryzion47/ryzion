@@ -1515,7 +1515,10 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
             slug: `invitation-${Date.now().toString().slice(-4)}`,
             payment_status: data.paymentStatus,
             status: data.status || "published",
-            template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+            selected_plan: data.plan,
+            // A real design: the one a new site starts from. ('classic'/'premium-gold' were never
+            // templates; the plan lives in selected_plan.)
+            template_id: (await import("@/lib/builder-types")).DEFAULT_TEMPLATE.id,
           })
           .select()
           .single();
@@ -1531,7 +1534,10 @@ export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
 
     const updatePayload: any = {
       payment_status: data.paymentStatus,
-      template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+      // The plan is selected_plan — what canUsePremiumDesigns and checkout read. This used to
+      // write the plan into template_id instead, which left a granted Pro account unable to use
+      // Premium designs and reset the customer's chosen design on every grant.
+      selected_plan: data.plan,
       updated_at: new Date().toISOString(),
     };
 
@@ -1680,7 +1686,8 @@ export const adminCreateInvitationUser = createServerFn({ method: "POST" })
         slug,
         status: data.status || "draft",
         payment_status: data.paymentStatus,
-        template_id: data.plan === "PREMIUM" ? "premium-gold" : "classic",
+        selected_plan: data.plan,
+        template_id: (await import("@/lib/builder-types")).DEFAULT_TEMPLATE.id,
         organization_id: org?.id,
       })
       .select()

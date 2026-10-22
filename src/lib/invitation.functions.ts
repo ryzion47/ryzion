@@ -216,6 +216,10 @@ const CreateOrderInput = z.object({
   promoCode: z.string().optional(),
 });
 
+/** What a customer sees when the payment gateway can't start a payment. */
+const PAYMENT_UNAVAILABLE =
+  "We couldn't start the payment just now. Please try again in a few minutes — you haven't been charged.";
+
 export const createInvitationOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) => CreateOrderInput.parse(d))
@@ -288,13 +292,15 @@ export const createInvitationOrder = createServerFn({ method: "POST" })
           razorpayOrderId = rzpOrder.id;
         }
       } else {
+        // The details stay in the server log. Customers used to see Razorpay's raw JSON
+        // ({"error":{"description":"Authentication failed",…}}).
         const errText = await response.text();
         console.warn("[razorpay] Failed to create Razorpay server order:", errText);
-        throw new Error(`Razorpay order creation failed: ${errText}`);
+        throw new Error(PAYMENT_UNAVAILABLE);
       }
     } catch (err: any) {
       console.error("[razorpay] Error calling Razorpay API:", err.message);
-      throw err;
+      throw new Error(PAYMENT_UNAVAILABLE);
     }
 
     const { data: order, error: orderErr } = await supabaseAdmin
@@ -947,7 +953,7 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
     // Check if account exists
     const { data: acc, error: fetchErr } = await supabaseAdmin
       .from("invitation_accounts")
-      .select("id, selected_plan, payment_status")
+      .select("*")
       .eq("user_id", userId)
       .single();
 
@@ -955,14 +961,31 @@ export const selectInvitationTemplate = createServerFn({ method: "POST" })
       throw new Error("No invitation account found.");
     }
 
+    // Only real, published designs. This used to accept any id (an unknown one was stored as is)
+    // and unpublished drafts. A draft is still accepted when it is already this site's design, so
+    // a template unpublished after the customer chose it doesn't lock them out of saving.
+    const { canUseTemplate, canUsePremiumDesigns, WEBSITE_TEMPLATES } =
+      await import("@/lib/builder-types");
+    const { fetchCustomTemplateRows } = await import("./invitation-templates.server");
+    const { rowToTemplateDef } = await import("./template-format");
+    const row = WEBSITE_TEMPLATES.some((t) => t.id === data.templateId)
+      ? undefined
+      : (await fetchCustomTemplateRows(supabaseAdmin, { includeDrafts: true })).find(
+          (r) => r.id === data.templateId,
+        );
+    const tpl =
+      WEBSITE_TEMPLATES.find((t) => t.id === data.templateId) ??
+      (row ? rowToTemplateDef(row) : undefined);
+    const a = acc as { template_id?: string | null; secondary_template_id?: string | null };
+    const currentId = data.site === 2 ? a.secondary_template_id : a.template_id;
+    if (!tpl) throw new Error("That design isn't available.");
+    if (row && row.status !== "published" && currentId !== data.templateId) {
+      throw new Error("That design isn't available yet.");
+    }
+
     // Premium designs are an Invitation Pro feature. Checked here as well as in the UI so the
     // line holds for a request made outside the app.
-    const { canUseTemplate, canUsePremiumDesigns } = await import("@/lib/builder-types");
-    const { fetchTemplateCatalog } = await import("./invitation-templates.server");
-    const tpl = (await fetchTemplateCatalog(supabaseAdmin, { includeDrafts: true })).find(
-      (t) => t.id === data.templateId,
-    );
-    if (tpl && !canUseTemplate(tpl, canUsePremiumDesigns(acc))) {
+    if (!canUseTemplate(tpl, canUsePremiumDesigns(acc))) {
       throw new Error("This is an Invitation Pro design. Upgrade to Invitation Pro to use it.");
     }
 
@@ -1105,15 +1128,48 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
     });
   });
 
+/**
+ * The shape a saved website document must have. This used to be `z.any()`, so a request could store
+ * anything — including thousands of sections. Deliberately structural and lenient (unknown keys
+ * pass through untouched, older documents without a `style` still save): it rejects what the
+ * builder could never produce, not documents customers already have.
+ */
+const SavedSection = z
+  .object({
+    id: z.string().min(1).max(100),
+    type: z.string().min(1).max(40),
+    isVisible: z.boolean().optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+    style: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
+const SavedDocument = z
+  .object({
+    theme: z.record(z.string(), z.unknown()),
+    sections: z.array(SavedSection).max(60, "A website can have at most 60 sections."),
+    settings: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
+
 const UpdateBuilderDocumentInput = z.object({
-  doc: z.any(),
+  doc: SavedDocument,
   invitationId: z.string().optional(),
   site: SiteSchema,
 });
 
 export const updateBuilderDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => UpdateBuilderDocumentInput.parse(d))
+  .validator((d: unknown) => {
+    const parsed = UpdateBuilderDocumentInput.safeParse(d);
+    if (parsed.success) return parsed.data;
+    // The builder shows this message; a raw validation dump would mean nothing to a customer.
+    const tooMany = parsed.error.issues.some((i) => i.message.includes("at most 60 sections"));
+    throw new Error(
+      tooMany
+        ? "A website can have at most 60 sections. Remove a few and it will save."
+        : "This website couldn't be saved because its content is in an unexpected format.",
+    );
+  })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { userId } = context;
@@ -1435,13 +1491,21 @@ export const submitWeddingRsvp = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     } else {
       const nameVal = data.name?.trim() || "Anonymous Guest";
-      const { error } = await supabaseAdmin.from("wedding_guests").insert({
+      const guest = {
         invitation_account_id: acc.id,
         name: nameVal,
         rsvp_status: mappedStatus,
         food_preference: data.foodPreference || null,
         notes: data.notes || null,
-      });
+      };
+      // The guest never says which side they're from, so none is recorded. Leaving it out used to
+      // store the column default, 'Bride', for every guest (meaningless for a birthday too).
+      let { error } = await supabaseAdmin.from("wedding_guests").insert({ ...guest, side: null });
+      // Until migration 20261022120000 makes `side` nullable, NOT NULL rejects that (23502).
+      // 'Both' is the neutral answer the old schema allows; an RSVP must never fail over it.
+      if (error?.code === "23502") {
+        ({ error } = await supabaseAdmin.from("wedding_guests").insert({ ...guest, side: "Both" }));
+      }
 
       if (error) throw new Error(error.message);
     }

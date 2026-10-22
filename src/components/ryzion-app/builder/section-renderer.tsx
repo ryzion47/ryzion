@@ -15,6 +15,7 @@ import {
   QrCode,
 } from "lucide-react";
 import {
+  isVenuePrompt,
   readEventSlots,
   resolveEventIcon,
   type BuilderSection,
@@ -81,6 +82,14 @@ const SHADOWS: Record<NonNullable<SectionStyle["shadow"]>, string> = {
   glow: "0 0 48px -6px color-mix(in srgb, var(--site-primary) 55%, transparent)",
 };
 
+/**
+ * A CSS `url()` value, quoted and escaped. Unquoted, a URL containing a space, quote or bracket
+ * broke the declaration and the background never showed.
+ */
+function cssUrl(url: string): string {
+  return `url("${url.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c))}")`;
+}
+
 function outerStyle(style: SectionStyle): React.CSSProperties {
   const css: React.CSSProperties = {
     paddingTop: style.paddingY ?? 96,
@@ -95,7 +104,7 @@ function outerStyle(style: SectionStyle): React.CSSProperties {
   if (style.background) css.background = style.background;
   if (style.gradient) css.backgroundImage = style.gradient;
   if (style.backgroundImage) {
-    css.backgroundImage = `url(${style.backgroundImage})`;
+    css.backgroundImage = cssUrl(style.backgroundImage);
     css.backgroundSize = "cover";
     css.backgroundPosition = "center";
     if (style.parallax) css.backgroundAttachment = "fixed";
@@ -939,13 +948,19 @@ function VenueSection({ data, style, editing }: Ctx) {
 }
 
 function MapSection({ data, style, editing }: Ctx) {
-  const src = `https://maps.google.com/maps?q=${encodeURIComponent(String(data.embedQuery ?? ""))}&z=${data.zoom ?? 15}&output=embed`;
+  const query = String(data.embedQuery ?? "").trim();
+  // An unset venue ("Enter Venue") is not a place: searching for it showed a random real venue.
+  const hasPlace = Boolean(query) && !isVenuePrompt(query);
+  const src = `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=${data.zoom ?? 15}&output=embed`;
   return (
     <div className="mx-auto max-w-4xl">
       <Heading text={data.heading} style={style} />
       <div className="mt-8 overflow-hidden" style={{ borderRadius: 18 }}>
-        {editing ? (
-          <MediaPlaceholder label={`Google Map — ${data.embedQuery}`} ratio="16/9" />
+        {editing || !hasPlace ? (
+          <MediaPlaceholder
+            label={hasPlace ? `Google Map — ${query}` : "Add your venue to show the map"}
+            ratio="16/9"
+          />
         ) : (
           <iframe
             src={src}

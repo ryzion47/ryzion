@@ -104,6 +104,13 @@ type D = Record<string, any>;
 const DEFAULT_SCHEDULE_ITEMS = DEFAULT_CONTENT.SCHEDULE.days.flatMap((d: D) => d.items ?? []);
 const DEFAULT_FAQ_ITEMS = DEFAULT_CONTENT.FAQ.items as D[];
 const DEFAULT_EVENT = DEFAULT_CONTENT.EVENTS.items[0] as D;
+const DEFAULT_HOTEL = DEFAULT_CONTENT.ACCOMMODATION.hotels[0] as D;
+
+/** "" when `value` is still the builder's sample text for that field (a claim nobody made). */
+const unlessSample = (value: unknown, sample: unknown): string => {
+  const v = real(value);
+  return v && v === String(sample ?? "").trim() ? "" : v;
+};
 
 const sameOn = (a: D, b: D, keys: string[]) =>
   keys.every((k) => String(a?.[k] ?? "").trim() === String(b?.[k] ?? "").trim());
@@ -214,6 +221,8 @@ function cleanSection(type: string, input: D): D | null {
       data.name = real(data.name);
       data.city = real(data.city);
       data.address = real(data.address);
+      // The seeded "Parking available" is an invented promise unless the couple kept it on purpose.
+      data.note = unlessSample(data.note, DEFAULT_CONTENT.VENUE.note);
       return data.name || data.address ? data : null;
     }
 
@@ -223,7 +232,13 @@ function cleanSection(type: string, input: D): D | null {
     case "ACCOMMODATION": {
       data.hotels = (data.hotels ?? [])
         .filter((h: D) => real(h.name))
-        .map((h: D) => ({ ...h, phone: real(h.phone) }));
+        // Sample "Room block available" / "Near venue" are invented details; drop them.
+        .map((h: D) => ({
+          ...h,
+          phone: real(h.phone),
+          note: unlessSample(h.note, DEFAULT_HOTEL.note),
+          distance: unlessSample(h.distance, DEFAULT_HOTEL.distance),
+        }));
       return data.hotels.length ? data : null;
     }
 

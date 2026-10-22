@@ -302,31 +302,42 @@ interface Asset {
   at: string;
 }
 
+const LEGACY_ASSETS_KEY = "ei-builder-assets";
+
 function AssetsTab() {
-  const [assets, setAssets] = React.useState<Asset[]>([]);
+  const { state, dispatch } = useBuilder();
+  // Kept in the website document, so the list is the same on every device and saves with the site.
+  // It used to live in this browser's localStorage only.
+  const assets: Asset[] = state.doc.settings?.assets ?? [];
   const [busy, setBusy] = React.useState(false);
   const [copied, setCopied] = React.useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
+  // One-time move of a list kept by the old per-browser version. Embedded (data:) entries are
+  // left behind: they are what made documents too large to save.
   React.useEffect(() => {
+    if (state.status !== "ready" || assets.length) return;
+    let legacy: Asset[] = [];
     try {
-      setAssets(JSON.parse(localStorage.getItem("ei-builder-assets") ?? "[]"));
+      legacy = JSON.parse(localStorage.getItem(LEGACY_ASSETS_KEY) ?? "[]");
+      localStorage.removeItem(LEGACY_ASSETS_KEY);
     } catch {
-      /* fresh start */
+      return;
     }
-  }, []);
+    const keep = (Array.isArray(legacy) ? legacy : [])
+      .filter((a) => typeof a?.url === "string" && !a.url.startsWith("data:"))
+      .slice(0, 40);
+    if (keep.length) dispatch({ type: "patch-settings", patch: { assets: keep } });
+    // Runs once when the document is ready.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status]);
 
   async function add(file: File) {
     setBusy(true);
     try {
       const url = await uploadBuilderAsset(file);
       const next = [{ url, name: file.name, at: new Date().toISOString() }, ...assets].slice(0, 40);
-      setAssets(next);
-      try {
-        localStorage.setItem("ei-builder-assets", JSON.stringify(next));
-      } catch {
-        /* the list is a convenience; the file itself is already uploaded */
-      }
+      dispatch({ type: "patch-settings", patch: { assets: next } });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Upload failed. Please try again.");
     } finally {

@@ -1151,7 +1151,9 @@ export function AdminPanel() {
                       {invitationAccounts.map((acc: any) => {
                         const isPaid = acc.payment_status === "paid";
                         const isPub = acc.status === "published";
-                        const isPrem = acc.template_id?.includes("premium");
+                        // selected_plan is the plan; older admin grants stored it in template_id.
+                        const isPrem =
+                          acc.selected_plan === "PREMIUM" || acc.template_id?.includes("premium");
                         return (
                           <tr key={acc.id} className="hover:bg-white/[0.02] transition-colors">
                             <td className="px-6 py-4">

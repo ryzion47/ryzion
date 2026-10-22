@@ -708,6 +708,11 @@ export const builderDocumentSchema = z.object({
     whiteLabelEnabled: z.boolean().optional(),
     /** The design last applied. The builder syncs it to the account's template_id. */
     templateId: z.string().max(120).optional(),
+    /** The Assets tab's uploads. Kept in the document so they follow the account to any device. */
+    assets: z
+      .array(z.object({ url: z.string().max(1000), name: z.string().max(200), at: z.string() }))
+      .max(40)
+      .optional(),
   }),
 });
 
@@ -1323,6 +1328,20 @@ export function canUseThemePreset(preset: string, isPro: boolean): boolean {
 export const DEFAULT_TEMPLATE: WebsiteTemplateDef =
   WEBSITE_TEMPLATES.find((t) => !t.isPremium) ?? WEBSITE_TEMPLATES[0]!;
 
+/**
+ * The design an account's website is on, for "Active" badges and the Publish page. The stored id
+ * when it names a real template. Accounts were created with the column default 'classic', which
+ * doesn't exist, so for a site not built yet this is the design it will start from.
+ */
+export function activeTemplateIdOf(
+  storedId: string | null | undefined,
+  hasDocument: boolean,
+  catalog: readonly Pick<WebsiteTemplateDef, "id">[] = WEBSITE_TEMPLATES,
+): string | null {
+  if (storedId && catalog.some((t) => t.id === storedId)) return storedId;
+  return hasDocument ? null : DEFAULT_TEMPLATE.id;
+}
+
 export function defaultDocument(): BuilderDocument {
   return instantiateTemplate(DEFAULT_TEMPLATE);
 }
@@ -1340,6 +1359,62 @@ export function roleFromLabel(label: string): string {
       .trim() || label
   );
 }
+
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/**
+ * An event date as guests read it: "Sunday, 6 December 2026". Built by hand, not with
+ * toLocaleDateString(undefined, …), so it is identical on every device and on the server — Website 2
+ * (made on the server) used to say "December 20, 2026" while Website 1 said "20 December 2026".
+ * Returns null when the value isn't one clear date.
+ */
+export function formatEventDate(value: unknown): string | null {
+  const iso = toIsoDate(value);
+  if (!iso) return null;
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${WEEKDAY_NAMES[weekday]}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
+}
+
+const lowerSet = (values: string[]) => new Set(values.map((v) => v.trim().toLowerCase()));
+const DATE_PROMPTS = lowerSet([
+  "Select Wedding Date",
+  "Friday, November 20, 2026", // demo date an older editor injected
+  ...Object.values(EVENT_TYPE_CONFIGS).map((c) => `Select ${c.dateLabel}`),
+]);
+const VENUE_PROMPTS = lowerSet([
+  "Enter Venue",
+  "The Leela Palace, Bengaluru", // demo venue an older editor injected
+  ...Object.values(EVENT_TYPE_CONFIGS).map((c) => `Enter ${c.venueLabel}`),
+]);
+/** The builder's date prompt for any event type ("Select Birthday Date"…). */
+export const isDatePrompt = (v: unknown) =>
+  typeof v === "string" && DATE_PROMPTS.has(v.trim().toLowerCase());
+/** The builder's venue prompt for any event type ("Enter Party Venue"…). */
+export const isVenuePrompt = (v: unknown) =>
+  typeof v === "string" && VENUE_PROMPTS.has(v.trim().toLowerCase());
 
 /**
  * Every name prompt the builder can seed: "Bride", "Groom", "Groom-to-be", "Birthday Person Name"…
@@ -1389,14 +1464,7 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
   const bride = acc.bride_name?.trim() || evtCfg.nameAPlaceholder;
   const groom =
     acc.groom_name?.trim() || (evtCfg.showSecondPerson ? evtCfg.nameBPlaceholder || "" : "");
-  const dateStr = acc.event_date
-    ? new Date(acc.event_date).toLocaleDateString(undefined, {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
-    : `Select ${evtCfg.dateLabel}`;
+  const dateStr = formatEventDate(acc.event_date) ?? `Select ${evtCfg.dateLabel}`;
   const venue = acc.venue_address?.trim() || `Enter ${evtCfg.venueLabel}`;
   // Built from real names only: a blank partner used to give "#AshaAndGroom".
   const hashtag = hashtagFor(acc.bride_name, acc.groom_name) || PLACEHOLDERS.HASHTAG;
@@ -1514,6 +1582,9 @@ function resolveHeroValue(
   isPlaceholder: (value: string | undefined) => boolean,
   fallback: string,
 ): string {
+  // Empty means the customer cleared it, and it stays cleared. Switching design used to refill a
+  // cleared date or venue from the account (the date as raw "2026-12-06").
+  if (typeof heroValue === "string" && heroValue.trim() === "") return "";
   if (heroValue && !isPlaceholder(heroValue)) return heroValue;
   return accValue || heroValue || fallback;
 }
@@ -1668,10 +1739,9 @@ export function applyTemplateToDocument(
   const heroVenue = readString(heroSec?.data, "venueLine");
 
   const isPlaceholderName = (n?: string) => isNamePrompt(n);
-  const isPlaceholderDate = (d?: string) =>
-    !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
-  const isPlaceholderVenue = (v?: string) =>
-    !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
+  const isPlaceholderDate = (d?: string) => !d || isDatePrompt(d);
+  const isPlaceholderVenue = (v?: string) => !v || isVenuePrompt(v);
+  const evtCfg = getEventTypeConfig(accContext?.event_type);
 
   const bride = resolveHeroValue(heroNameA, accContext?.bride_name, isPlaceholderName, "Bride");
   // No "Groom" fallback: the partner is optional, and single-person events (birthdays…) have none.
@@ -1679,15 +1749,15 @@ export function applyTemplateToDocument(
   const groom = resolveHeroValue(heroNameB, accContext?.groom_name, isPlaceholderName, "");
   const dateVal = resolveHeroValue(
     heroDate,
-    accContext?.event_date,
+    formatEventDate(accContext?.event_date),
     isPlaceholderDate,
-    "Select Wedding Date",
+    `Select ${evtCfg.dateLabel}`,
   );
   const venue = resolveHeroValue(
     heroVenue,
     accContext?.venue_address,
     isPlaceholderVenue,
-    "Enter Venue",
+    `Enter ${evtCfg.venueLabel}`,
   );
 
   // Imported templates come with designed sample content — lay that out instead.
@@ -1791,16 +1861,15 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
   if (!doc) return doc;
   if (!acc) return doc;
 
-  const NAME_PROMPTS = ["Bride", "Bride Name", "Groom", "Groom Name"];
-  const DATE_PROMPTS = ["Select Wedding Date", "Friday, November 20, 2026"];
-  const VENUE_PROMPTS = ["Enter Venue", "The Leela Palace, Bengaluru"];
-
   const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
-  /** Replace `cur` with the account value only if `cur` is missing or is a known prompt. */
-  const fill = (cur: unknown, accVal: string | null, prompts: string[]) => {
+  /**
+   * Replace `cur` with the account value only if `cur` is missing or is a known prompt. An empty
+   * string is a field the customer cleared and is never refilled.
+   */
+  const fill = (cur: unknown, accVal: string | null, isPrompt: (v: string) => boolean) => {
     const missing = cur === undefined || cur === null;
-    const isPrompt = typeof cur === "string" && prompts.includes(cur.trim());
-    if ((missing || isPrompt) && accVal) return accVal;
+    const prompt = typeof cur === "string" && cur.trim() !== "" && isPrompt(cur);
+    if ((missing || prompt) && accVal) return accVal;
     return missing ? "" : cur;
   };
 
@@ -1810,20 +1879,7 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
   const groom = text(acc.groom_name);
   const venue = text(acc.venue_address);
   const eventDate = text(acc.event_date);
-
-  let formattedDateLabel: string | null = null;
-  if (eventDate) {
-    const parsed = eventDate.includes("-") ? new Date(eventDate) : null;
-    formattedDateLabel =
-      parsed && !isNaN(parsed.getTime())
-        ? parsed.toLocaleDateString(undefined, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })
-        : eventDate;
-  }
+  const dateLabel = formatEventDate(eventDate);
 
   updatedDoc.sections = (updatedDoc.sections || []).map((sec: any) => {
     const data = sec.data ?? {};
@@ -1833,10 +1889,10 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
         ...sec,
         data: {
           ...data,
-          nameA: fill(data.nameA, bride, NAME_PROMPTS),
-          nameB: fill(data.nameB, groom, NAME_PROMPTS),
-          dateLabel: fill(data.dateLabel, formattedDateLabel, DATE_PROMPTS),
-          venueLine: fill(data.venueLine, venue, VENUE_PROMPTS),
+          nameA: fill(data.nameA, bride, isNamePrompt),
+          nameB: fill(data.nameB, groom, isNamePrompt),
+          dateLabel: fill(data.dateLabel, dateLabel, isDatePrompt),
+          venueLine: fill(data.venueLine, venue, isVenuePrompt),
         },
       };
     }
@@ -1847,22 +1903,28 @@ export function syncDocumentWithAccount(doc: BuilderDocument, acc?: any): Builde
     }
 
     if (sec.type === "VENUE") {
+      // The Venue section's field is `name`. This used to write a `venueName` key nothing reads,
+      // so the account's venue never appeared and the section stayed on prompts (hidden when
+      // published). The stray key is removed so it stops showing up as an extra editor field.
+      const { venueName: _stray, ...rest } = data;
+      void _stray;
+      return { ...sec, data: { ...rest, name: fill(rest.name, venue, isVenuePrompt) } };
+    }
+
+    if (sec.type === "MAP") {
+      // Without this the map searched for the literal "Enter Venue" and showed a random place.
       return {
         ...sec,
-        data: {
-          ...data,
-          venueName: fill(data.venueName, venue, VENUE_PROMPTS),
-          address: fill(data.address, venue, VENUE_PROMPTS),
-        },
+        data: { ...data, embedQuery: fill(data.embedQuery, venue, isVenuePrompt) },
       };
     }
 
     if (sec.type === "COUPLE" && Array.isArray(data.people)) {
       const people = data.people.map((p: any, idx: number) =>
         idx === 0
-          ? { ...p, name: fill(p?.name, bride, NAME_PROMPTS) }
+          ? { ...p, name: fill(p?.name, bride, isNamePrompt) }
           : idx === 1
-            ? { ...p, name: fill(p?.name, groom, NAME_PROMPTS) }
+            ? { ...p, name: fill(p?.name, groom, isNamePrompt) }
             : p,
       );
       return { ...sec, data: { ...data, people } };

@@ -660,11 +660,12 @@ export function WelcomeSelectionPage() {
                 </div>
               </label>
 
-              {/* The web address is chosen at publish time, where availability is checked. */}
+              {/* A web address is reserved from the names at signup (the account needs one); it can be
+                  changed on the Publish page, where availability is checked. */}
               <p className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 text-[11px] leading-relaxed text-white/40">
                 {invitePlan === "PREMIUM"
-                  ? "You'll pick your web addresses when you publish — Invitation Pro includes two separate websites."
-                  : "You'll pick your web address when you publish — we'll check it's available first."}
+                  ? "We'll reserve a web address from your names now. You can change it before you publish, and set up your second website's address then too."
+                  : "We'll reserve a web address from your names now. You can change it any time before you publish."}
               </p>
 
               {error && (

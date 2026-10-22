@@ -174,9 +174,15 @@ describe("Invitation Website Identity & URL Slug Tests", () => {
 
   describe("selectInvitationTemplate server action", () => {
     test("succeeds and returns selected template ID", async () => {
-      const res = await selectInvitationTemplate({ data: { templateId: "royal" } });
+      const res = await selectInvitationTemplate({ data: { templateId: "tpl-minimal-wedding" } });
       expect(res.ok).toBe(true);
-      expect(res.templateId).toBe("royal");
+      expect(res.templateId).toBe("tpl-minimal-wedding");
+    });
+
+    test("rejects a design that doesn't exist (M12)", async () => {
+      await expect(selectInvitationTemplate({ data: { templateId: "classic" } })).rejects.toThrow(
+        "That design isn't available.",
+      );
     });
   });
 

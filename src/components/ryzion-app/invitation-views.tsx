@@ -75,6 +75,7 @@ import {
   canUsePremiumDesigns,
   usesPremiumDesign,
   isInvitationLive,
+  activeTemplateIdOf,
 } from "@/lib/builder-types";
 
 /**
@@ -484,7 +485,6 @@ export function InvitationTemplates() {
   // Which website "Use this design" applies to. Website 2 only exists on Invitation Pro.
   const site: 1 | 2 = search?.site === 2 && hasSecondSite ? 2 : 1;
   const siteSearch = (site === 2 ? { site: 2 } : {}) as any;
-  const activeTemplateId = site === 2 ? acc?.secondary_template_id : acc?.template_id;
   // Premium designs are an Invitation Pro feature (also enforced by selectInvitationTemplate).
   const isPro = canUsePremiumDesigns(acc);
   const isPaid = acc?.payment_status === "paid";
@@ -492,6 +492,11 @@ export function InvitationTemplates() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("ALL");
   const { templates } = useTemplateCatalog();
+  const activeTemplateId = activeTemplateIdOf(
+    site === 2 ? acc?.secondary_template_id : acc?.template_id,
+    Boolean(site === 2 ? acc?.secondary_builder_document : acc?.builder_document),
+    templates,
+  );
 
   // Load every template's display font once, so each card previews in its own typeface.
   useEffect(() => {
@@ -1472,7 +1477,9 @@ export function InvitationGuests() {
                   <tr key={g.id} className="hover:bg-white/[0.01] transition">
                     <td className="p-4 font-medium text-white">{g.name}</td>
                     <td className="p-4 text-white/50">{g.email || "N/A"}</td>
-                    <td className="p-4">{g.side}</td>
+                    <td className="p-4">
+                      {g.side ?? <span className="text-white/40">Not set</span>}
+                    </td>
                     <td className="p-4 capitalize">
                       <span
                         className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${
@@ -1746,7 +1753,9 @@ export function InvitationRsvp() {
                       <div className="font-semibold text-white">{g.name}</div>
                       {g.email && <div className="text-[10px] text-white/40 mt-0.5">{g.email}</div>}
                     </td>
-                    <td className="p-4">{g.side} Side</td>
+                    <td className="p-4">
+                      {g.side ? `${g.side} Side` : <span className="text-white/40">Not set</span>}
+                    </td>
                     <td className="p-4">
                       <span
                         className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold border ${
@@ -2213,6 +2222,16 @@ function WebsiteCard({
   );
 }
 
+/**
+ * A payment message a customer can act on. Raw gateway output (JSON, HTTP codes) never reaches
+ * the screen — it used to show Razorpay's {"error":{"description":"Authentication failed"…}}.
+ */
+function paymentErrorMessage(e: unknown, fallback: string): string {
+  const msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  if (!msg || /[{}]|razorpay|status code|fetch failed|network/i.test(msg)) return fallback;
+  return msg;
+}
+
 export function InvitationPublish() {
   const { user } = useSessionUser();
   const queryClient = useQueryClient();
@@ -2281,7 +2300,12 @@ export function InvitationPublish() {
             }
             refresh();
           } catch (e: any) {
-            setError(e.message || "Payment verification failed.");
+            setError(
+              paymentErrorMessage(
+                e,
+                "We couldn't confirm your payment yet. If you were charged, refresh this page in a few minutes. If your site still isn't live, contact support with your Razorpay payment ID.",
+              ),
+            );
           }
         },
         // The signed-in customer's own details — never a made-up address.
@@ -2294,7 +2318,7 @@ export function InvitationPublish() {
       setLoading(false);
     } catch (e: any) {
       setLoading(false);
-      setError(e.message || "Checkout failed");
+      setError(paymentErrorMessage(e, "We couldn't start the payment. Please try again."));
     }
   }
 
@@ -2360,17 +2384,6 @@ export function InvitationPublish() {
             </span>
           </div>
 
-          {error && (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200">
-              {success}
-            </div>
-          )}
-
           {/* Your websites */}
           {site1Slug && (
             <div className="space-y-3">
@@ -2382,7 +2395,11 @@ export function InvitationPublish() {
                 name={acc?.website_name ?? null}
                 slug={site1Slug}
                 live={isPublished}
-                templateId={acc?.template_id ?? null}
+                templateId={activeTemplateIdOf(
+                  acc?.template_id,
+                  Boolean(acc?.builder_document),
+                  templates,
+                )}
                 urlEditor={
                   <SiteUrlEditor
                     site={1}
@@ -2399,7 +2416,11 @@ export function InvitationPublish() {
                     name={acc?.secondary_website_name ?? null}
                     slug={site2Slug}
                     live={isPublished && site2Live}
-                    templateId={acc?.secondary_template_id ?? null}
+                    templateId={activeTemplateIdOf(
+                      acc?.secondary_template_id,
+                      Boolean(acc?.secondary_builder_document),
+                      templates,
+                    )}
                     urlEditor={
                       <SiteUrlEditor
                         site={2}
@@ -2556,6 +2577,25 @@ export function InvitationPublish() {
             >
               Go to Dashboard
             </Link>
+          )}
+
+          {/* Right under the Pay / Publish buttons, where the customer is looking. These used to
+              sit at the top of the card, out of sight after clicking Pay. */}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300"
+            >
+              {error}
+            </div>
+          )}
+          {success && (
+            <div
+              role="status"
+              className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-200"
+            >
+              {success}
+            </div>
           )}
         </div>
       </div>
