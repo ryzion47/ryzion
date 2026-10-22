@@ -36,6 +36,7 @@ import {
 } from "@/components/ryzion/consent-checkboxes";
 import type { ConsentPurpose } from "@/lib/consent";
 import { getDomainUrl } from "@/lib/domain";
+import { toIsoDate } from "@/lib/date-parse";
 import {
   ArchFrame,
   DateBadge,
@@ -285,10 +286,28 @@ function Surface({ children, className }: { children: React.ReactNode; className
   );
 }
 
+/**
+ * The countdown's target as an instant. A date-and-time ("2026-12-20T18:00") keeps its time; a
+ * typed date ("20th December 2026", "Dec 20-21, 2026") counts to local midnight that day. Plain
+ * `new Date(text)` showed NaN for the first and counted to 2021 for the second.
+ */
+function countdownTarget(target: string): Date | null {
+  if (/^\d{4}-\d{2}-\d{2}T/.test(target)) {
+    const d = new Date(target);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const iso = toIsoDate(target);
+  return iso ? new Date(`${iso}T00:00:00`) : null;
+}
+
 function ThemedCountdown({ target }: { target?: string }) {
   const [parts, setParts] = React.useState<{ label: string; value: number }[] | null>(null);
   React.useEffect(() => {
-    const t = target ? new Date(target) : new Date(Date.now() + 42 * 86_400_000);
+    const t = target ? countdownTarget(target) : new Date(Date.now() + 42 * 86_400_000);
+    if (!t) {
+      setParts(null); // unreadable date: show "--" rather than NaN
+      return;
+    }
     const compute = () => {
       const ms = Math.max(0, t.getTime() - Date.now());
       setParts([

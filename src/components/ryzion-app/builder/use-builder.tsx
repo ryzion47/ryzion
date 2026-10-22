@@ -252,6 +252,9 @@ export function useBuilder(): BuilderApi {
 }
 
 const AUTOSAVE_MS = 3000; // Autosave faster for smoother UX
+/** Stay under Vercel's 4.5 MB request-body limit, with room for the request envelope. */
+const MAX_DOC_CHARS = 4_000_000;
+const SAVE_FAILED_TOAST = "builder-save-failed";
 
 export function BuilderProvider({
   invitationId,
@@ -394,15 +397,29 @@ export function BuilderProvider({
 
     dispatch({ type: "save-start" });
     try {
+      // The server rejects request bodies over 4.5 MB with a bare 413. Catch it here with a
+      // message that says what to do. Only a site with photos embedded before uploads moved to
+      // storage can get this big.
+      if (JSON.stringify(docToSave).length > MAX_DOC_CHARS) {
+        throw new Error(
+          "This website is too large to save. Remove a photo or video and upload it again.",
+        );
+      }
       await updateBuilderDocument({ data: { doc: docToSave, invitationId, site } });
       dispatch({
         type: "save-done",
         savedAt: new Date().toLocaleTimeString(),
         savedDoc: docToSave,
       });
+      toast.dismiss(SAVE_FAILED_TOAST);
     } catch (err) {
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
+      // One toast, updated in place: autosave retries every few seconds and must not stack them.
+      toast.error(
+        err instanceof Error && err.message ? err.message : "Couldn't save your changes.",
+        { id: SAVE_FAILED_TOAST, description: "Your edits are kept here and we'll keep retrying." },
+      );
     }
   }, [applyTemplate, invitationId, site, isPro]);
 

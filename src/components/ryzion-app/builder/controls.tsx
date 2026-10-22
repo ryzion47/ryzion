@@ -3,16 +3,7 @@
 import * as React from "react";
 import { Loader2, Upload, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-// Local file-to-base64 asset uploader
-async function uploadAsset(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
+import { uploadBuilderAsset } from "./upload-asset";
 
 /** Compact labeled row used throughout the properties panel. */
 export function Field({
@@ -207,7 +198,7 @@ export function ToggleControl({
   );
 }
 
-/** URL input + Cloudinary/direct upload for images, video, audio. */
+/** URL input + upload to storage for images, video, audio. */
 export function MediaControl({
   value,
   onChange,
@@ -227,7 +218,7 @@ export function MediaControl({
     setBusy(true);
     setError(null);
     try {
-      onChange(await uploadAsset(file));
+      onChange(await uploadBuilderAsset(file));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
     } finally {

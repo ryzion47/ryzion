@@ -45,18 +45,10 @@ import {
   canUseThemePreset,
   type SectionType,
 } from "@/lib/builder-types";
+import { toast } from "sonner";
 import { useBuilder } from "./use-builder";
+import { uploadBuilderAsset } from "./upload-asset";
 import { cn } from "@/lib/utils";
-
-// Local file-to-base64 asset uploader
-async function uploadAsset(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 const SECTION_ICONS: Record<string, LucideIcon> = {
   sparkles: Sparkles,
@@ -181,7 +173,8 @@ function TemplatesTab() {
   return (
     <div className="space-y-2.5 p-3">
       <p className="px-1 text-[11px] text-muted-foreground">
-        Applying a template replaces your current layout. A restore point is saved first.
+        Applying a template switches to its layout. Anything you&apos;ve written is kept, and a
+        restore point is saved first.
       </p>
       {templates.map((tpl) => {
         const theme = templateTheme(tpl);
@@ -326,12 +319,16 @@ function AssetsTab() {
   async function add(file: File) {
     setBusy(true);
     try {
-      const url = await uploadAsset(file);
+      const url = await uploadBuilderAsset(file);
       const next = [{ url, name: file.name, at: new Date().toISOString() }, ...assets].slice(0, 40);
       setAssets(next);
-      localStorage.setItem("ei-builder-assets", JSON.stringify(next));
-    } catch {
-      /* surfaced by MediaControl elsewhere; keep quiet here */
+      try {
+        localStorage.setItem("ei-builder-assets", JSON.stringify(next));
+      } catch {
+        /* the list is a convenience; the file itself is already uploaded */
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Upload failed. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -389,8 +386,8 @@ function AssetsTab() {
       </div>
       {assets.length === 0 && (
         <p className="mt-3 px-1 text-[11px] text-muted-foreground">
-          Uploads land in Cloudinary when connected; small files are kept locally in demo mode.
-          Click any asset to copy its URL into a field.
+          Photos, videos and songs you upload are stored with your website. Click any asset to copy
+          its link, then paste it into a field.
         </p>
       )}
     </div>

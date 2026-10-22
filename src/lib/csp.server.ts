@@ -64,6 +64,9 @@ export function buildCsp(nonce: string): string {
     `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval' blob: https://*.supabase.co https://*.razorpay.com https://static.cloudflareinsights.com https://www.googletagmanager.com https://accounts.google.com/gsi/client`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https://*.supabase.co https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://*.unsplash.com",
+    // Invitation background videos and music. Without this, media fell back to default-src 'self',
+    // so a song or video uploaded in the builder (served from our storage via the CDN) was blocked.
+    "media-src 'self' blob: https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com",
     "font-src 'self' https://fonts.gstatic.com",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.backblazeb2.com https://cdn.ryzionos.com https://cdn-dev.ryzionos.com https://openrouter.ai https://static.cloudflareinsights.com https://www.google-analytics.com https://accounts.google.com/gsi/",
     // Invitation sites embed a Google Map (MAP section) and YouTube/Vimeo films (VIDEOS section).

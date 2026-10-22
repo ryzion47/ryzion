@@ -848,6 +848,36 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
     if (!found) return null;
     const { row, site } = found;
 
+    // Website 2 exists only for Invitation Pro, and only once it has been created.
+    if (site === 2 && (row.selected_plan !== "PREMIUM" || !row.secondary_builder_document)) {
+      return null;
+    }
+
+    const live =
+      site === 2
+        ? Boolean(row.secondary_published_at) && row.payment_status === "paid"
+        : // Unchanged rule for website 1: visible once published or paid.
+          row.status === "published" || row.payment_status === "paid";
+
+    // A site that isn't live returns nothing but the fact that it exists. This endpoint is public
+    // and slugs are first names, so it used to hand the whole draft (names, date, venue, story,
+    // photos) to anyone who guessed one, while the page itself only said "Coming soon".
+    if (!live) {
+      return {
+        site,
+        slug: data.slug,
+        websiteName: null,
+        live: false,
+        bride_name: "",
+        groom_name: "",
+        event_date: "",
+        venue_address: null,
+        story: null,
+        template_id: null,
+        builder_document: null,
+      };
+    }
+
     const shared = {
       slug: data.slug,
       bride_name: row.bride_name,
@@ -858,13 +888,11 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
     };
 
     if (site === 2) {
-      // Website 2 exists only for Invitation Pro, and only once it has been created.
-      if (row.selected_plan !== "PREMIUM" || !row.secondary_builder_document) return null;
       return {
         ...shared,
         site: 2,
         websiteName: row.secondary_website_name ?? null,
-        live: Boolean(row.secondary_published_at) && row.payment_status === "paid",
+        live: true,
         template_id: row.secondary_template_id ?? null,
         builder_document: row.secondary_builder_document,
       };
@@ -874,8 +902,7 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
       ...shared,
       site: 1,
       websiteName: row.website_name ?? null,
-      // Unchanged rule for website 1: visible once published or paid.
-      live: row.status === "published" || row.payment_status === "paid",
+      live: true,
       template_id: row.template_id ?? null,
       builder_document: row.builder_document,
     };
@@ -1114,15 +1141,13 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
       updatePayload.venue_address = realText(heroSec.data.venueLine) || null;
     }
 
-    if (countSec?.data?.target) {
-      updatePayload.event_date = String(countSec.data.target).trim();
-    } else if (heroSec?.data?.dateLabel) {
-      const rawDateStr = String(heroSec.data.dateLabel).trim();
-      const parsedDate = new Date(rawDateStr);
-      if (!isNaN(parsedDate.getTime())) {
-        updatePayload.event_date = parsedDate.toISOString().slice(0, 10);
-      }
-    }
+    // Mirror the date onto the account only when it reads as one clear calendar day. The raw
+    // countdown text used to be written straight into the DATE column, so "20th December 2026"
+    // made Postgres reject the whole update — and the builder still said "Saved". A date we
+    // can't read with certainty is left out; the document itself is always saved.
+    const { toIsoDate } = await import("./date-parse");
+    const isoDate = toIsoDate(countSec?.data?.target) ?? toIsoDate(heroSec?.data?.dateLabel);
+    if (isoDate) updatePayload.event_date = isoDate;
 
     let updated = false;
 
@@ -1137,17 +1162,26 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
         .eq("id", data.invitationId)
         .eq("user_id", userId)
         .select("id");
-      if (!error && rows && rows.length > 0) updated = true;
+      if (error) {
+        console.error("updateBuilderDocument failed for invitation id:", error.message);
+        throw new Error("Couldn't save your changes. Please try again.");
+      }
+      if (rows && rows.length > 0) updated = true;
     }
 
+    // Any failure here must reach the builder. This used to log and return { ok: true }, so the
+    // builder showed "Saved" while every edit was being thrown away.
     if (!updated) {
-      const { error } = await supabaseAdmin
+      const { data: rows, error } = await supabaseAdmin
         .from("invitation_accounts")
         .update(updatePayload)
-        .eq("user_id", userId);
+        .eq("user_id", userId)
+        .select("id");
       if (error) {
         console.error("updateBuilderDocument failed for user_id:", error.message);
+        throw new Error("Couldn't save your changes. Please try again.");
       }
+      if (!rows || rows.length === 0) throw new Error("No invitation account found.");
     }
 
     try {
@@ -1163,6 +1197,58 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     }
 
     return { ok: true };
+  });
+
+/**
+ * Signed PUT for a photo, video or song added in the invitation builder, straight to storage.
+ *
+ * The key is built here from the caller's own invitation account and never taken from the
+ * request, so it can't be aimed anywhere else. The builder stores the permanent
+ * `/api/public/invitation-media/<key>` link, not the signed URL (that expires in minutes).
+ */
+export const requestInvitationMediaUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        contentType: z.string().max(100),
+        size: z.number().int().positive(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const {
+      INVITATION_MEDIA_PREFIX,
+      INVITATION_MEDIA_TYPES,
+      INVITATION_MEDIA_MAX_BYTES,
+      invitationMediaKind,
+      invitationMediaUrl,
+    } = await import("./invitation-media");
+
+    const kind = invitationMediaKind(data.contentType);
+    if (!kind) throw new Error("Use a JPG, PNG, WebP or GIF photo, an MP4 video or an MP3 song.");
+    const max = INVITATION_MEDIA_MAX_BYTES[kind];
+    if (data.size > max) {
+      throw new Error(`That file is too large. The limit is ${Math.round(max / 1024 / 1024)} MB.`);
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: acc } = await supabaseAdmin
+      .from("invitation_accounts")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!acc) throw new Error("No invitation account found.");
+
+    const { randomBytes } = await import("node:crypto");
+    const ext = INVITATION_MEDIA_TYPES[data.contentType];
+    const key = `${INVITATION_MEDIA_PREFIX}${acc.id}/${Date.now()}-${randomBytes(8).toString("hex")}.${ext}`;
+
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    const signed = await provider.signPut(key, data.contentType, 900);
+
+    return { uploadUrl: signed.url, contentType: data.contentType, url: invitationMediaUrl(key) };
   });
 
 /* ───────────────────────────────────────────────────────────── Wedding Guests & RSVPs */

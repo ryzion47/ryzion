@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { PLACEHOLDERS } from "./placeholders";
 import { getEventTypeConfig } from "./event-types";
+import { toIsoDate } from "./date-parse";
+import { INVITATION_MEDIA_ROUTE } from "./invitation-media";
 export * from "./placeholders";
 export * from "./event-types";
 
@@ -1488,16 +1490,38 @@ function seededStrings(accContext: Parameters<typeof applyTemplateToDocument>[2]
   return out;
 }
 
+/**
+ * An editor prompt the builder seeds, like "Enter Venue", "Select Wedding Date" or "Tell your
+ * story...". Kept narrow on purpose: this used to skip ANY text starting with "Enter"/"Select" or
+ * ending in "…", so a customer's own "Enter the celebrations with us" or a story ending in an
+ * ellipsis counted as empty, and the section was dropped when they switched design.
+ */
+function isPromptText(t: string): boolean {
+  if (/^(enter|select)(\s+[a-z&'-]+){1,3}$/i.test(t)) return true;
+  return t.length <= 40 && /(\.\.\.|…)$/.test(t);
+}
+
 /** Whether the customer has actually written anything in this section (or added a photo). */
 function hasOwnContent(sec: BuilderSection, seeded: Set<string>): boolean {
+  // A background they uploaded themselves is their work too.
+  for (const bg of [sec.style?.backgroundImage, sec.style?.backgroundVideo]) {
+    if (typeof bg === "string" && (bg.startsWith(INVITATION_MEDIA_ROUTE) || bg.startsWith("data:")))
+      return true;
+  }
   const strings = new Set<string>();
   collectStrings(sec.data, strings);
   for (const t of strings) {
-    if (seeded.has(t)) continue;
-    if (/^(enter|select)\s/i.test(t) || /(\.\.\.|…)$/.test(t)) continue;
+    if (seeded.has(t) || isPromptText(t)) continue;
     return true;
   }
   return false;
+}
+
+/** Customer sections go in before the footer, so the footer stays the last thing on the page. */
+function insertBeforeFooter(sections: BuilderSection[], extra: BuilderSection[]): void {
+  if (!extra.length) return;
+  const footerAt = sections.findIndex((s) => s.type === "FOOTER");
+  sections.splice(footerAt === -1 ? sections.length : footerAt, 0, ...extra);
 }
 
 /**
@@ -1561,11 +1585,12 @@ function mergeContentTemplate(
     return section;
   });
 
-  for (const s of current) {
-    if (used.has(s.id) || s.type === "HERO") continue;
-    if (!hasOwnContent(s, seeded)) continue;
-    out.splice(Math.max(out.length - 1, 0), 0, { ...s, style: { ...s.style, ...fonts } });
-  }
+  insertBeforeFooter(
+    out,
+    current
+      .filter((s) => !used.has(s.id) && s.type !== "HERO" && hasOwnContent(s, seeded))
+      .map((s) => ({ ...s, style: { ...s.style, ...fonts } })),
+  );
   return out;
 }
 
@@ -1626,93 +1651,63 @@ export function applyTemplateToDocument(
     };
   }
 
-  // 2. Loop through sections, apply fonts AND enforce that they have the custom names/dates prefilled
-  const updatedSections: BuilderSection[] = (currentDoc.sections || []).map((sec) => {
-    const updatedSec = {
-      ...sec,
-      style: {
-        ...sec.style,
-        headingFont: newTheme.fonts.display,
-        bodyFont: newTheme.fonts.body,
-      },
-    };
+  // Built-in templates: the site takes exactly the template's sections, in the template's order.
+  // This used to keep every current section where it was and only append the types the template
+  // was missing, so 17 of 18 designs came out with the wrong sections (the footer mid-page), and
+  // switching to a smaller design never removed anything.
+  //
+  // Content carries over: a section of the same type keeps the customer's text, photos and style
+  // (with the new design's fonts). Sections the new design doesn't have are kept, before the
+  // footer, only if the customer actually wrote something in them; untouched seeded ones go.
+  const seeded = seededStrings(accContext);
+  const current = currentDoc.sections || [];
+  const used = new Set<string>();
+  const fonts = { headingFont: newTheme.fonts.display, bodyFont: newTheme.fonts.body };
+  const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+  const hashtag = `#${String(bride).replace(/\s+/g, "")}${
+    groom ? `And${String(groom).replace(/\s+/g, "")}` : ""
+  }`;
+  // The countdown needs a real date, not the hero's display text ("Sunday, 20 December 2026").
+  const countdownDate = toIsoDate(accContext?.event_date ?? undefined) ?? toIsoDate(dateVal) ?? "";
 
-    // If it's a HERO section, ensure names/date are populated
-    if (updatedSec.type === "HERO") {
-      updatedSec.data = {
-        ...updatedSec.data,
-        nameA: bride,
-        nameB: groom,
-        dateLabel: dateVal,
-        venueLine: venue,
-      };
+  const sections: BuilderSection[] = tpl.sectionTypes.map((type) => {
+    const mine = current.find((s) => s.type === type && !used.has(s.id));
+    if (mine) used.add(mine.id);
+    const sec: BuilderSection = mine ? clone(mine) : createSection(type);
+    sec.style = { ...sec.style, ...fonts };
+    const data = sec.data as Record<string, unknown>;
+
+    if (type === "HERO") {
+      Object.assign(data, { nameA: bride, nameB: groom, dateLabel: dateVal, venueLine: venue });
     }
-
-    // If it's a COUPLE section, ensure bio/names are populated
-    if (updatedSec.type === "COUPLE") {
-      const people = readPeople(updatedSec.data);
+    if (type === "COUPLE") {
+      const people = readPeople(data);
       if (people[0]) people[0].name = bride;
       if (people[1]) people[1].name = groom;
-      updatedSec.data = {
-        ...updatedSec.data,
-        people,
-      };
+      data.people = people;
     }
-
-    // If it's a COUNTDOWN section, ensure target is set to the event_date
-    if (updatedSec.type === "COUNTDOWN") {
-      updatedSec.data = {
-        ...updatedSec.data,
-        target: dateVal || "",
-      };
+    if (type === "COUNTDOWN") {
+      // A target the customer set (possibly with a time) stands; otherwise use the event date.
+      data.target = readString(data, "target")?.trim() || countdownDate;
     }
-
-    // If it's a FOOTER section, ensure hashtag is set
-    if (updatedSec.type === "FOOTER") {
-      const cleanBride = String(bride).replace(/\s+/g, "");
-      const cleanGroom = String(groom).replace(/\s+/g, "");
-      updatedSec.data = {
-        ...updatedSec.data,
-        hashtag: `#${cleanBride}And${cleanGroom}`,
-      };
+    if (type === "FOOTER") {
+      const own = readString(data, "hashtag")?.trim();
+      if (!mine || !own || seeded.has(own)) data.hashtag = hashtag;
     }
-
-    return updatedSec;
+    return sec;
   });
 
-  // 3. For any missing sections in the template, instantiate them with the resolved names/dates
-  const existingTypes = new Set(updatedSections.map((s) => s.type));
-  for (const type of tpl.sectionTypes) {
-    if (!existingTypes.has(type)) {
-      const newSec = createSection(type);
-      if (type === "HERO") {
-        newSec.data.nameA = bride;
-        newSec.data.nameB = groom;
-        newSec.data.dateLabel = dateVal;
-        newSec.data.venueLine = venue;
-      }
-      if (type === "COUNTDOWN") {
-        newSec.data.target = dateVal || "";
-      }
-      if (type === "COUPLE") {
-        const people = readPeople(newSec.data);
-        if (people[0]) people[0].name = bride;
-        if (people[1]) people[1].name = groom;
-        newSec.data.people = people;
-      }
-      if (type === "FOOTER") {
-        const cleanBride = String(bride).replace(/\s+/g, "");
-        const cleanGroom = String(groom).replace(/\s+/g, "");
-        newSec.data.hashtag = `#${cleanBride}And${cleanGroom}`;
-      }
-      updatedSections.push(newSec);
-    }
-  }
+  insertBeforeFooter(
+    sections,
+    current
+      .filter((s) => !used.has(s.id) && s.type !== "HERO" && hasOwnContent(s, seeded))
+      .map((s) => ({ ...clone(s), style: { ...s.style, ...fonts } })),
+  );
 
   return {
     ...currentDoc,
     theme: newTheme,
-    sections: updatedSections,
+    sections,
     // Guarantee settings exists. This spread only carries it through when the incoming
     // document already had one, and a document arriving without it crashed template
     // selection outright: the builder topbar, left sidebar and right sidebar all read
