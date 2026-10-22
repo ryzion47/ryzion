@@ -54,6 +54,19 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-10-22 — Low/UX invitation fixes L1–L14 (on `develop`, not yet committed)
+- Copy: signup header says "Create your account" when nothing is charged (L1); ₹499 signup lands on
+  `?plan=STANDARD` (L2); welcome subtitle follows the step (L3); "Unlimited editing" removed from
+  the Pro card (L6); "Both your websites are live" (L11); event-neutral payment error (L12);
+  marketplace says "Up to N sections" (L13).
+- Invitation portal (L4): "Invitation portal" label, "Jump to…" search, role shows INVITATION, and
+  ⌘K offers the invitation pages instead of studio actions (no studio project lookup).
+- Consent checkboxes carry an explicit accessible name (L5).
+- Builder: locked Premium preview says "Preview only · not saved" (L7); forms keep the defaults'
+  field order — jsonb stores keys shortest-first, which put Answer above Question (L8); plain field
+  labels and a Grid/Masonry select for gallery layout (L9); picking a section in the Page outline
+  scrolls the canvas to it (L10); "Add section" uses the account's event type (L14).
+
 ### 2026-10-22 — Medium invitation fixes M1–M12 (on `develop`, not yet committed)
 - **M1/M8** account venue fills the Venue section's `name` and the Map query (stray `venueName`
   key removed); the map never searches for "Enter Venue".

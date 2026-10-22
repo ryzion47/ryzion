@@ -39,8 +39,8 @@ through*, *image placement*, *new users*, *both plans*. Nothing was fixed.
 | 🟡 Medium | 12 |
 | ⚪ Low / UX / copy | 14 |
 
-> **Status (22 Oct, later):** C1–C4, H1–H8 and M1–M12 fixed on `develop` — see `docs/HANDOFF.md`
-> → Done. Low / UX items are still open.
+> **Status (22 Oct, later):** every item in this report (C1–C4, H1–H8, M1–M12, L1–L14) is fixed on
+> `develop` — see `docs/HANDOFF.md` → Done.
 
 **Fix first**
 
