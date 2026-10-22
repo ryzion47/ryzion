@@ -335,7 +335,7 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
     // Get the order
     const { data: order, error: orderErr } = await supabaseAdmin
       .from("invitation_orders")
-      .select("*, invitation_accounts(user_id)")
+      .select("*, invitation_accounts(user_id, status)")
       .eq("id", data.orderId)
       .single();
 
@@ -377,12 +377,25 @@ export const verifyInvitationPayment = createServerFn({ method: "POST" })
 
     if (updErr) throw updErr;
 
-    // Update account
+    // Update account. Customers pay at publish, so paying publishes website 1 — exactly what the
+    // Razorpay webhook already does. This used to set only payment_status, so if the separate
+    // publish call that follows failed, the site was live for guests (a paid site is live) while
+    // the dashboard said "Not published".
+    const joined = (order as unknown as { invitation_accounts?: { status?: string | null } | null })
+      .invitation_accounts;
+    const alreadyPublished = joined?.status === "published";
     const { error: accErr } = await supabaseAdmin
       .from("invitation_accounts")
       .update({
         payment_status: "paid",
         selected_plan: order.plan,
+        ...(alreadyPublished
+          ? {}
+          : {
+              status: "published",
+              slug_status: "published",
+              published_at: new Date().toISOString(),
+            }),
       })
       .eq("id", order.invitation_account_id);
 
@@ -853,11 +866,11 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
       return null;
     }
 
+    const { isInvitationLive } = await import("@/lib/builder-types");
     const live =
       site === 2
         ? Boolean(row.secondary_published_at) && row.payment_status === "paid"
-        : // Unchanged rule for website 1: visible once published or paid.
-          row.status === "published" || row.payment_status === "paid";
+        : isInvitationLive(row);
 
     // A site that isn't live returns nothing but the fact that it exists. This endpoint is public
     // and slugs are first names, so it used to hand the whole draft (names, date, venue, story,
@@ -878,6 +891,17 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
       };
     }
 
+    // Hidden sections never render for guests, so they aren't sent (they can hold unfinished
+    // drafts). If every section is hidden, the document goes as is and the page falls back as before.
+    const visibleOnly = <T>(doc: T): T => {
+      const sections = (doc as { sections?: unknown } | null)?.sections;
+      if (!Array.isArray(sections)) return doc;
+      const shown = sections.filter(
+        (sec) => (sec as { isVisible?: boolean } | null)?.isVisible !== false,
+      );
+      return shown.length ? ({ ...(doc as object), sections: shown } as T) : doc;
+    };
+
     const shared = {
       slug: data.slug,
       bride_name: row.bride_name,
@@ -894,7 +918,7 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
         websiteName: row.secondary_website_name ?? null,
         live: true,
         template_id: row.secondary_template_id ?? null,
-        builder_document: row.secondary_builder_document,
+        builder_document: visibleOnly(row.secondary_builder_document),
       };
     }
 
@@ -904,7 +928,7 @@ export const getPublicInvitation = createServerFn({ method: "GET" })
       websiteName: row.website_name ?? null,
       live: true,
       template_id: row.template_id ?? null,
-      builder_document: row.builder_document,
+      builder_document: visibleOnly(row.builder_document),
     };
   });
 
@@ -1131,13 +1155,15 @@ export const updateBuilderDocument = createServerFn({ method: "POST" })
     // ("Bride", "Enter Venue") are stored as empty, never as if they were real data.
     if (heroSec?.data) {
       const { isPlaceholderValue } = await import("./publish-document");
-      const NAME_PROMPTS = ["bride", "bride name", "groom", "groom name"];
-      const realText = (v: unknown, prompts: string[] = []) => {
+      const { isNamePrompt } = await import("./builder-types");
+      const realText = (v: unknown) => {
         const t = typeof v === "string" ? v.trim() : "";
-        return !t || isPlaceholderValue(t) || prompts.includes(t.toLowerCase()) ? "" : t;
+        return !t || isPlaceholderValue(t) ? "" : t;
       };
-      updatePayload.bride_name = realText(heroSec.data.nameA, NAME_PROMPTS);
-      updatePayload.groom_name = realText(heroSec.data.nameB, NAME_PROMPTS);
+      // Any event's name prompt ("Groom-to-be", "Birthday Person Name") is stored as empty.
+      const realName = (v: unknown) => (isNamePrompt(v) ? "" : realText(v));
+      updatePayload.bride_name = realName(heroSec.data.nameA);
+      updatePayload.groom_name = realName(heroSec.data.nameB);
       updatePayload.venue_address = realText(heroSec.data.venueLine) || null;
     }
 

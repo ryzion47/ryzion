@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PLACEHOLDERS } from "./placeholders";
-import { getEventTypeConfig } from "./event-types";
+import { EVENT_TYPE_CONFIGS, getEventTypeConfig } from "./event-types";
 import { toIsoDate } from "./date-parse";
 import { INVITATION_MEDIA_ROUTE } from "./invitation-media";
 export * from "./placeholders";
@@ -706,6 +706,8 @@ export const builderDocumentSchema = z.object({
     ogImageUrl: z.string().max(1000).optional(),
     locale: z.string().max(8).optional(),
     whiteLabelEnabled: z.boolean().optional(),
+    /** The design last applied. The builder syncs it to the account's template_id. */
+    templateId: z.string().max(120).optional(),
   }),
 });
 
@@ -1240,6 +1242,18 @@ export function instantiateTemplate(tpl: WebsiteTemplateDef): BuilderDocument {
  * Whether an invitation account may use Premium designs: a paid Invitation Pro account. Shared by
  * the marketplace, the builder and the server so all three draw the line in the same place.
  */
+/**
+ * Whether guests can see website 1. Paying is publishing (customers pay at publish, and the
+ * Razorpay webhook marks the site published), so a paid site is live even if the separate publish
+ * step never ran. Every screen must use this one rule: the dashboard used to read `status` alone
+ * and said "Not published" about a site guests could already open.
+ */
+export function isInvitationLive(
+  acc: { status?: string | null; payment_status?: string | null } | null | undefined,
+): boolean {
+  return acc?.status === "published" || acc?.payment_status === "paid";
+}
+
 export function isInvitationPro(
   acc: { selected_plan?: string | null; payment_status?: string | null } | null | undefined,
 ): boolean {
@@ -1327,6 +1341,46 @@ export function roleFromLabel(label: string): string {
   );
 }
 
+/**
+ * Every name prompt the builder can seed: "Bride", "Groom", "Groom-to-be", "Birthday Person Name"…
+ * from every event type. Never a real name, so it must never reach guests (it used to: a couple who
+ * left the optional partner blank got "Asha & Groom" and #AshaAndGroom on their live site).
+ */
+const NAME_PROMPTS: ReadonlySet<string> = new Set(
+  [
+    "Bride",
+    "Groom",
+    "Bride Name",
+    "Groom Name",
+    "Partner",
+    "Partner B Name",
+    ...Object.values(EVENT_TYPE_CONFIGS).flatMap((c) => [
+      c.nameAPlaceholder,
+      c.nameBPlaceholder ?? "",
+      c.nameALabel,
+      c.nameBLabel ?? "",
+    ]),
+  ]
+    .filter(Boolean)
+    .map((n) => n.trim().toLowerCase()),
+);
+
+/** True for an empty name or one of the builder's name prompts. */
+export function isNamePrompt(value: unknown): boolean {
+  if (typeof value !== "string") return true;
+  const t = value.trim();
+  return !t || NAME_PROMPTS.has(t.toLowerCase());
+}
+
+/** The footer hashtag for these names, ignoring prompts: "#AshaAndRohan", or "#Asha" alone. */
+export function hashtagFor(nameA: unknown, nameB: unknown): string {
+  const clean = (v: unknown) => (isNamePrompt(v) ? "" : String(v).replace(/\s+/g, ""));
+  const a = clean(nameA);
+  const b = clean(nameB);
+  if (!a && !b) return "";
+  return `#${a}${a && b ? "And" : ""}${b}`;
+}
+
 export function createDocumentForAccount(acc: any): BuilderDocument {
   const doc = defaultDocument();
   if (!acc) return doc;
@@ -1344,7 +1398,8 @@ export function createDocumentForAccount(acc: any): BuilderDocument {
       })
     : `Select ${evtCfg.dateLabel}`;
   const venue = acc.venue_address?.trim() || `Enter ${evtCfg.venueLabel}`;
-  const hashtag = `#${bride.replace(/\s+/g, "")}${groom ? "And" + groom.replace(/\s+/g, "") : "Event"}`;
+  // Built from real names only: a blank partner used to give "#AshaAndGroom".
+  const hashtag = hashtagFor(acc.bride_name, acc.groom_name) || PLACEHOLDERS.HASHTAG;
 
   doc.sections = doc.sections.map((sec) => {
     if (sec.type === "HERO") {
@@ -1578,9 +1633,7 @@ function mergeContentTemplate(
       data.target = ctx.accContext?.event_date || (mine ? data.target : "") || "";
     }
     if (section.type === "FOOTER") {
-      const a = String(ctx.bride).replace(/\s+/g, "");
-      const b = String(ctx.groom).replace(/\s+/g, "");
-      data.hashtag = `#${a}${b ? `And${b}` : ""}`;
+      data.hashtag = hashtagFor(ctx.bride, ctx.groom) || data.hashtag;
     }
     return section;
   });
@@ -1602,6 +1655,7 @@ export function applyTemplateToDocument(
     groom_name?: string | null;
     event_date?: string | null;
     venue_address?: string | null;
+    event_type?: string | null;
   },
 ): BuilderDocument {
   const newTheme: WebsiteTheme = JSON.parse(JSON.stringify(templateTheme(tpl)));
@@ -1613,15 +1667,16 @@ export function applyTemplateToDocument(
   const heroDate = readString(heroSec?.data, "dateLabel");
   const heroVenue = readString(heroSec?.data, "venueLine");
 
-  const isPlaceholderName = (n?: string) =>
-    !n || n === "Bride" || n === "Bride Name" || n === "Groom" || n === "Groom Name";
+  const isPlaceholderName = (n?: string) => isNamePrompt(n);
   const isPlaceholderDate = (d?: string) =>
     !d || d === "Select Wedding Date" || d === "Friday, November 20, 2026";
   const isPlaceholderVenue = (v?: string) =>
     !v || v === "Enter Venue" || v === "The Leela Palace, Bengaluru";
 
   const bride = resolveHeroValue(heroNameA, accContext?.bride_name, isPlaceholderName, "Bride");
-  const groom = resolveHeroValue(heroNameB, accContext?.groom_name, isPlaceholderName, "Groom");
+  // No "Groom" fallback: the partner is optional, and single-person events (birthdays…) have none.
+  // A wedding hero still holding the "Groom" prompt keeps it for the editor; publish removes it.
+  const groom = resolveHeroValue(heroNameB, accContext?.groom_name, isPlaceholderName, "");
   const dateVal = resolveHeroValue(
     heroDate,
     accContext?.event_date,
@@ -1647,7 +1702,7 @@ export function applyTemplateToDocument(
         venue,
         accContext,
       }),
-      settings: currentDoc.settings ?? {},
+      settings: { ...(currentDoc.settings ?? {}), templateId: tpl.id },
     };
   }
 
@@ -1664,9 +1719,7 @@ export function applyTemplateToDocument(
   const used = new Set<string>();
   const fonts = { headingFont: newTheme.fonts.display, bodyFont: newTheme.fonts.body };
   const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-  const hashtag = `#${String(bride).replace(/\s+/g, "")}${
-    groom ? `And${String(groom).replace(/\s+/g, "")}` : ""
-  }`;
+  const hashtag = hashtagFor(bride, groom) || PLACEHOLDERS.HASHTAG;
   // The countdown needs a real date, not the hero's display text ("Sunday, 20 December 2026").
   const countdownDate = toIsoDate(accContext?.event_date ?? undefined) ?? toIsoDate(dateVal) ?? "";
 
@@ -1681,10 +1734,17 @@ export function applyTemplateToDocument(
       Object.assign(data, { nameA: bride, nameB: groom, dateLabel: dateVal, venueLine: venue });
     }
     if (type === "COUPLE") {
-      const people = readPeople(data);
+      // A new section takes this event's people (one card for a birthday, roles like "Bride"),
+      // not the generic Bride/Groom pair.
+      const people = mine
+        ? readPeople(data)
+        : readPeople(
+            createDocumentForAccount(accContext ?? {}).sections.find((x) => x.type === "COUPLE")
+              ?.data,
+          );
       if (people[0]) people[0].name = bride;
       if (people[1]) people[1].name = groom;
-      data.people = people;
+      data.people = mine || groom ? people : people.slice(0, 1);
     }
     if (type === "COUNTDOWN") {
       // A target the customer set (possibly with a time) stands; otherwise use the event date.
@@ -1713,7 +1773,8 @@ export function applyTemplateToDocument(
     // selection outright: the builder topbar, left sidebar and right sidebar all read
     // `settings.seoTitle` unguarded, so preview and builder both died with
     // "Cannot read properties of undefined (reading 'seoTitle')".
-    settings: currentDoc.settings ?? {},
+    // templateId records the design so the builder can keep the account's template_id in step.
+    settings: { ...(currentDoc.settings ?? {}), templateId: tpl.id },
   };
 }
 

@@ -19,12 +19,13 @@ import {
   type WebsiteTemplateDef,
 } from "@/lib/builder-types";
 import { toast } from "sonner";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTemplateCatalog } from "@/hooks/use-template-catalog";
 import {
   getBuilderDocument,
   updateBuilderDocument,
   getInvitationAccount,
+  selectInvitationTemplate,
 } from "@/lib/invitation.functions";
 
 export type Device = "desktop" | "tablet" | "mobile";
@@ -292,6 +293,17 @@ export function BuilderProvider({
   const catalogRef = React.useRef(catalog);
   catalogRef.current = catalog;
 
+  // The account's template_id, as last written. The Publish page's "Design" label and the Premium
+  // checkout lock read it, and switching design here never updated it: a site moved from a
+  // Premium design to a Standard one stayed locked out of the ₹499 plan.
+  const queryClient = useQueryClient();
+  const syncedTemplateRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!account) return;
+    const a = account as { template_id?: string | null; secondary_template_id?: string | null };
+    syncedTemplateRef.current = (site === 2 ? a.secondary_template_id : a.template_id) ?? null;
+  }, [account, site]);
+
   // Initial load
   React.useEffect(() => {
     // Wait for the catalogue too: ?previewTemplate may name an imported template.
@@ -412,6 +424,20 @@ export function BuilderProvider({
         savedDoc: docToSave,
       });
       toast.dismiss(SAVE_FAILED_TOAST);
+
+      // Keep template_id in step with the design actually in the document. Runs only when it
+      // changed (including an undone switch), through the server fn that checks Premium access.
+      const templateId = docToSave.settings?.templateId;
+      if (templateId && templateId !== syncedTemplateRef.current) {
+        try {
+          await selectInvitationTemplate({ data: { templateId, site } });
+          syncedTemplateRef.current = templateId;
+          // Not the builder's own account query: refetching that reloads the document.
+          void queryClient.invalidateQueries({ queryKey: ["invitation-account"] });
+        } catch (err) {
+          console.error("Couldn't record the design change; will retry on next save:", err);
+        }
+      }
     } catch (err) {
       console.error("Save failed:", err);
       dispatch({ type: "save-done", savedAt: "Save failed" });
@@ -421,7 +447,7 @@ export function BuilderProvider({
         { id: SAVE_FAILED_TOAST, description: "Your edits are kept here and we'll keep retrying." },
       );
     }
-  }, [applyTemplate, invitationId, site, isPro]);
+  }, [applyTemplate, invitationId, site, isPro, queryClient]);
 
   // Flush unsaved edits when the builder goes away — the back arrow, a sidebar link, switching
   // Website 1/2, or closing the tab — instead of waiting up to AUTOSAVE_MS. Sends the latest doc

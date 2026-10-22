@@ -12,11 +12,18 @@
  */
 import {
   DEFAULT_CONTENT,
+  isNamePrompt,
   readEventSlots,
   roleFromLabel,
   type BuilderDocument,
   type BuilderSection,
 } from "./builder-types";
+import { EVENT_TYPE_CONFIGS } from "./event-types";
+
+/** Case- and ellipsis-insensitive form for comparing against the prompts ("…" vs "..."). */
+function normalize(v: string): string {
+  return v.trim().toLowerCase().replace(/…/g, "...");
+}
 
 /** Exact default values that are prompts rather than content. */
 const PLACEHOLDER_VALUES = new Set(
@@ -41,23 +48,34 @@ const PLACEHOLDER_VALUES = new Set(
     "#YourWedding",
     // A demo venue an older editor load used to inject as a fallback.
     "The Leela Palace, Bengaluru",
-  ].map((v) => v.toLowerCase()),
+    // Generic time-slot prompts.
+    "Select Label",
+    "Enter Label",
+    "Select Time",
+    "Enter Time",
+    // The date and venue prompts every event type seeds ("Select Birthday Date", "Enter Party Venue").
+    ...Object.values(EVENT_TYPE_CONFIGS).flatMap((c) => [
+      `Select ${c.dateLabel}`,
+      `Enter ${c.venueLabel}`,
+    ]),
+  ].map((v) => normalize(v)),
 );
 
 /**
- * True for a value that should never reach a guest: blank, a known prompt, an event-type prompt
- * built as "Enter <field>" / "Select <field>" (see getEventPlaceholders), or a trailing-ellipsis
- * "type here…" hint.
+ * True for a value that should never reach a guest: blank, or exactly one of the prompts the
+ * builder seeds (including each event type's "Select <date>" / "Enter <venue>").
+ *
+ * Exact matches only. This used to also drop ANY text starting with "Enter "/"Select " or ending
+ * in "…", which deleted real content on publish: "Enter from Gate 2 on Banjara Road" took its
+ * whole FAQ with it, a venue called "Select Citywalk, Saket" was blanked, and story chapters or
+ * bios ending in an ellipsis disappeared.
  */
 export function isPlaceholderValue(value: unknown): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value !== "string") return false;
   const t = value.trim();
   if (!t) return true;
-  if (PLACEHOLDER_VALUES.has(t.toLowerCase())) return true;
-  if (/^(enter|select)\s/i.test(t)) return true;
-  if (/(\.\.\.|…)$/.test(t)) return true;
-  return false;
+  return PLACEHOLDER_VALUES.has(normalize(t));
 }
 
 /** The value, or "" when it is still a placeholder. */
@@ -106,6 +124,9 @@ function cleanSection(type: string, input: D): D | null {
 
   switch (type) {
     case "HERO":
+      // Name prompts ("Groom" when the optional partner was left blank) are not names.
+      if (isNamePrompt(data.nameA)) data.nameA = "";
+      if (isNamePrompt(data.nameB)) data.nameB = "";
       data.dateLabel = real(data.dateLabel);
       data.venueLine = real(data.venueLine);
       return data;
@@ -117,7 +138,7 @@ function cleanSection(type: string, input: D): D | null {
       data.people = (data.people ?? [])
         // Sites created before roleFromLabel stored the form label ("Bride Name") as the role.
         .map((p: D) => ({ ...p, bio: real(p.bio), role: roleFromLabel(String(p.role ?? "")) }))
-        .filter((p: D) => real(p.name));
+        .filter((p: D) => real(p.name) && !isNamePrompt(p.name));
       return data.people.length ? data : null;
     }
 
@@ -253,7 +274,25 @@ function cleanSection(type: string, input: D): D | null {
   }
 }
 
+/**
+ * A hashtag the builder generated from a name prompt ("#AshaAndGroom" when the partner was left
+ * blank) loses the prompt: "#Asha". A hashtag the couple wrote themselves is left alone.
+ */
+function cleanHashtag(hashtag: string, hero: D | undefined): string {
+  const squash = (v: unknown) => String(v ?? "").replace(/\s+/g, "");
+  const nameA = squash(hero?.nameA);
+  if (!nameA || isNamePrompt(hero?.nameA)) return hashtag;
+  const m = hashtag.match(
+    new RegExp(`^#${nameA.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}And(.+)$`, "i"),
+  );
+  if (!m) return hashtag;
+  const suffix = m[1]!;
+  const spaced = suffix.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return isNamePrompt(suffix) || isNamePrompt(spaced) ? `#${nameA}` : hashtag;
+}
+
 export function toPublishedDocument(doc: BuilderDocument): BuilderDocument {
+  const hero = (doc.sections ?? []).find((s) => s.type === "HERO")?.data as D | undefined;
   const sections = (doc.sections ?? []).map((section) => {
     if (!section.isVisible) return section;
     if (!ALWAYS_KEEP.has(section.type) && isUntouchedDefault(section)) {
@@ -261,6 +300,9 @@ export function toPublishedDocument(doc: BuilderDocument): BuilderDocument {
     }
     const cleaned = cleanSection(section.type, section.data as D);
     if (!cleaned) return { ...section, isVisible: false };
+    if (section.type === "FOOTER" && cleaned.hashtag) {
+      cleaned.hashtag = cleanHashtag(cleaned.hashtag, hero);
+    }
     return { ...section, data: cleaned };
   });
   return { ...doc, sections };

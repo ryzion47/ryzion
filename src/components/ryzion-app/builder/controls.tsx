@@ -4,6 +4,7 @@ import * as React from "react";
 import { Loader2, Upload, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { uploadBuilderAsset } from "./upload-asset";
+import { toIsoDate } from "@/lib/date-parse";
 
 /** Compact labeled row used throughout the properties panel. */
 export function Field({
@@ -195,6 +196,51 @@ export function ToggleControl({
         />
       </span>
     </button>
+  );
+}
+
+/**
+ * A date with an optional time, stored as "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm". Replaces a free-text
+ * box where "06/12/2026" was read month-first and counted down to the wrong day. A value typed
+ * before this control existed is shown when it can be read, and flagged when it can't.
+ */
+export function DateTimeControl({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const raw = value.trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/);
+  const date = iso?.[1] ?? toIsoDate(raw) ?? "";
+  const time = iso?.[2] ?? "";
+  const emit = (d: string, t: string) => onChange(d ? (t ? `${d}T${t}` : d) : "");
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input
+          type="date"
+          value={date}
+          onChange={(e) => emit(e.target.value, time)}
+          className={cn(inputCls, "min-w-0 flex-1")}
+          aria-label="Date"
+        />
+        <input
+          type="time"
+          value={time}
+          disabled={!date}
+          onChange={(e) => emit(date, e.target.value)}
+          className={cn(inputCls, "w-28 shrink-0 disabled:opacity-50")}
+          aria-label="Time (optional)"
+        />
+      </div>
+      {raw && !date && (
+        <p className="mt-1 text-[11px] text-amber-500">
+          Couldn&apos;t read &ldquo;{raw}&rdquo;. Pick the date above.
+        </p>
+      )}
+    </div>
   );
 }
 

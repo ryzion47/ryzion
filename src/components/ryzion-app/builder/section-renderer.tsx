@@ -395,6 +395,11 @@ interface Ctx {
   whiteLabelEnabled?: boolean;
 }
 
+/** Alt text for the hero photo: the couple's names. */
+function heroAlt(data: D): string {
+  return [data.nameA, data.nameB].filter(Boolean).join(" & ") || "Cover photo";
+}
+
 /**
  * Hero of an ornate theme: lanterns (or bell garlands) hanging from the top of the page, and the
  * names inside an arched frame — first name in the primary colour, the joiner in gold, the second
@@ -413,6 +418,14 @@ function OrnateHero({ data, style, ornament }: Ctx & { ornament: SiteOrnament })
     <div className="@container relative mx-auto flex min-h-[70vh] max-w-3xl flex-col items-center justify-center">
       <HangingPair ornament={ornament} top={-(style.paddingY ?? 96)} />
       <ArchFrame ornament={ornament} className="w-[86%] max-w-2xl @xl:w-full">
+        {data.image && (
+          <img
+            src={data.image}
+            alt={heroAlt(data)}
+            className="mx-auto mb-5 aspect-square w-[34cqw] max-w-40 rounded-full object-cover"
+            style={{ boxShadow: "0 0 0 3px var(--site-metallic), 0 0 0 7px var(--site-bg)" }}
+          />
+        )}
         {data.eyebrow && <Eyebrow style={style}>{data.eyebrow}</Eyebrow>}
         <h1
           className="mt-4 text-balance font-normal leading-[1.15]"
@@ -474,21 +487,36 @@ function HeroSection(ctx: Ctx) {
   if (ornament !== "none") return <OrnateHero {...ctx} ornament={ornament} />;
   const { data, style } = ctx;
   const typing = style.animation === "typing";
+  const scale = (style.headingScale ?? 100) / 100;
   return (
-    <div className="relative mx-auto flex min-h-[70vh] max-w-4xl flex-col items-center justify-center">
+    <div className="@container relative mx-auto flex min-h-[70vh] max-w-4xl flex-col items-center justify-center">
+      {data.image && (
+        <img
+          src={data.image}
+          alt={heroAlt(data)}
+          className="mb-8 aspect-[4/5] w-[min(18rem,62cqw)] rounded-t-full object-cover"
+          style={{ boxShadow: SHADOWS.lg }}
+        />
+      )}
       <Eyebrow style={style}>{data.eyebrow}</Eyebrow>
       <h1
-        className="mt-6 font-bold leading-tight"
+        className="mt-6 text-balance font-bold leading-tight [overflow-wrap:anywhere]"
         style={{
           ...headingStyle(style),
-          fontSize: `${((style.headingScale ?? 100) / 100) * 4.5}rem`,
+          // Scales with the container (so the builder's phone preview matches a real phone). A
+          // fixed 4.5rem clipped names on phones: guests saw "sha & Groon".
+          fontSize: `calc(${scale} * clamp(2.25rem, 11cqw, 4.5rem))`,
         }}
       >
         {data.nameA}
-        <span className="mx-4" style={{ color: accent(style) }}>
-          {data.joiner || "&"}
-        </span>
-        {data.nameB}
+        {data.nameB && (
+          <>
+            <span className="mx-[0.3em]" style={{ color: accent(style) }}>
+              {data.joiner || "&"}
+            </span>
+            {data.nameB}
+          </>
+        )}
       </h1>
       {data.tagline && (
         <p

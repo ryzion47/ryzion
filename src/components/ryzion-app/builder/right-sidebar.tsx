@@ -22,6 +22,7 @@ import { EventIllustration, ORNAMENT_VARS } from "./ornaments";
 import { themeVars } from "./site-shell";
 import {
   ColorControl,
+  DateTimeControl,
   Field,
   MediaControl,
   NumberControl,
@@ -69,6 +70,14 @@ function PrimitiveField({
     return (
       <Field label={labelize(k)}>
         <NumberControl value={value} onChange={onChange} min={0} max={100} />
+      </Field>
+    );
+  }
+  // The countdown's date: a picker, not free text (typed dates were misread — see DateTimeControl).
+  if (k === "target" && typeof value === "string") {
+    return (
+      <Field label="Counts down to" hint="Add a time to count down to the minute.">
+        <DateTimeControl value={value} onChange={(v) => onChange(v)} />
       </Field>
     );
   }

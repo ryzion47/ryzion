@@ -74,6 +74,7 @@ import {
   canUseTemplate,
   canUsePremiumDesigns,
   usesPremiumDesign,
+  isInvitationLive,
 } from "@/lib/builder-types";
 
 /**
@@ -405,13 +406,13 @@ export function InvitationDashboard() {
             </span>
             <div className="mt-2 flex items-center gap-2">
               <span
-                className={`inline-block h-2 w-2 rounded-full ${(account as any)?.status === "published" ? "bg-emerald-400" : "bg-yellow-400"}`}
+                className={`inline-block h-2 w-2 rounded-full ${isInvitationLive(account as any) ? "bg-emerald-400" : "bg-yellow-400"}`}
               />
-              <span className="text-lg font-semibold capitalize">
-                {(account as any)?.status || "Draft"}
+              <span className="text-lg font-semibold">
+                {isInvitationLive(account as any) ? "Published" : "Draft"}
               </span>
             </div>
-            {(account as any)?.status === "published" && (
+            {isInvitationLive(account as any) && (
               <a
                 href={`/${(account as any)?.public_slug || (account as any)?.slug}`}
                 target="_blank"
@@ -2274,7 +2275,9 @@ export function InvitationPublish() {
               await executePublish();
               setSuccess("Paid and published! Your website is live.");
             } catch {
-              setSuccess("Payment received. Click Publish to put your website live.");
+              // Paying already published website 1 (verifyInvitationPayment); only a second
+              // website can still be waiting, and the page shows its own Publish button.
+              setSuccess("Payment received. Your website is live.");
             }
             refresh();
           } catch (e: any) {
@@ -2311,7 +2314,8 @@ export function InvitationPublish() {
 
   const acc = account as any;
   const isPaid = acc?.payment_status === "paid";
-  const isPublished = acc?.status === "published";
+  // Same rule guests get: a paid site is live (see isInvitationLive).
+  const isPublished = isInvitationLive(acc);
   const isPro = isPaid && acc?.selected_plan === "PREMIUM";
 
   // The plan chosen at signup (kept as intent until they pay here), and whether the site is on a
