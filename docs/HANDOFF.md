@@ -54,6 +54,24 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-10-22 — High invitation fixes H1–H8 (on `develop`, not yet committed)
+- **H1** no invented partner: name prompts from every event type (`isNamePrompt`) never reach
+  guests; hero hides "&" without a second name; hashtags from real names (`hashtagFor`), old
+  `#AshaAndGroom` cleaned on publish; no "Groom" fallback when switching design.
+- **H2** hero photo renders (arched portrait; round in ornate designs).
+- **H3** publish strips only exact prompts (incl. each event type's "Select <date>"/"Enter <venue>");
+  text starting "Enter"/"Select" or ending "…" is kept.
+- **H4** countdown has a date + optional time picker (`DateTimeControl`), stores ISO.
+- **H5** hero names scale with the container and wrap — no clipping on phones.
+- **H6** documents record `settings.templateId`; the builder syncs it to `template_id` through
+  `selectInvitationTemplate` when it changes (also after undo).
+- **H7** paying publishes website 1 (`verifyInvitationPayment`, same as the webhook); dashboard and
+  Publish page use `isInvitationLive` (same rule guests get). Nothing live was taken offline.
+- **H8** public response drops hidden sections; `scripts/backfill-invitation-media.mjs` moves
+  base64 media already in documents to storage (preview by default, `--apply`, `--only=<id>`).
+  Dev: 2 sites / 7.8 MB embedded; applied to the QA site `asha` only (7.6 MB → 5.5 KB doc).
+- Tests: `src/tests/invitation-high.test.ts` (40). Verified on the local prod build against dev.
+
 ### 2026-10-22 — Critical invitation fixes C1–C4 (on `develop`, not yet committed)
 - **C1** builder uploads go straight to Backblaze (`requestInvitationMediaUpload` → signed PUT); the
   document stores a permanent `/api/public/invitation-media/<key>` link that 302s to a fresh signed
@@ -140,7 +158,8 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 - [x] C1 · Builder "uploads" embed base64 in the document → one phone photo pushes saves past Vercel's 4.5 MB (413 on dev). Upload to storage instead.
 - [x] C3 · `applyTemplateToDocument` (built-in path) only appends sections → 17/18 designs give the wrong count/order, footer mid-page; "replace" never shrinks.
 - [x] C4 · `getPublicInvitation` returns full drafts/names/photos while not live.
-- [ ] H1 "& Groom" on no-partner sites · H2 hero image never rendered · H3 publish strips text starting "Enter/Select" or ending "…" · H4 countdown TARGET free text → wrong `event_date` / failed saves (save + `event_date` part fixed with C2) · H5 hero names clipped on phones · H6 builder design switch doesn't update `template_id` (₹499 blocked) · H7 paid = live while "Not published" · H8 heavy pages.
+- [x] H1 "& Groom" on no-partner sites · H2 hero image never rendered · H3 publish strips text starting "Enter/Select" or ending "…" · H4 countdown TARGET free text → wrong `event_date` / failed saves (save + `event_date` part fixed with C2) · H5 hero names clipped on phones · H6 builder design switch doesn't update `template_id` (₹499 blocked) · H7 paid = live while "Not published" · H8 heavy pages.
+- [ ] Run `scripts/backfill-invitation-media.mjs` on **testing** then **prod** (preview first, then `--apply`).
 - [ ] Delete the QA accounts and their dev data after review.
 
 **Before promoting to testing / main**
