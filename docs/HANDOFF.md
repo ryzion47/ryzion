@@ -54,13 +54,17 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
-### 2026-11-05 — Project photos "Download Selected (ZIP)" fixed (on `develop`)
+### 2026-11-05 — Project photos "Download Selected (ZIP)" fixed — hotfixed to prod
 Looked stuck on prod: originals were fetched one at a time into memory with no progress, and a
 missing original (a "ghost" row from a failed upload — 404) went into the ZIP as a broken file.
 New `src/lib/zip-download.ts` streams the archive to disk (Save-as on Chrome/Edge, Blob parts
 elsewhere), fetches 3 at a time, shows progress, skips + names missing files, re-signs expired
 links. Tests: `src/tests/zip-download.test.ts`; e2e on dev CDN 12 photos / 71 MB in 46 s.
 Open: ghost rows (etag null, no object) still show as blank tiles — needs a safe cleanup job.
+Released as a hotfix (`hotfix/zip-download`, commit 4aacf766 on top of main): merged into develop
+(f54a1832), testing (8cc973fa) and main (d75ba83c). Main did NOT take testing's 27 unreleased
+commits (face indexing, camera ingest, CI/pricing tweaks) — those still go out with the next normal
+testing → main merge, along with the 22 Oct invitation fixes still only on develop.
 
 ### 2026-10-22 — Low/UX invitation fixes L1–L14 (on `develop`, not yet committed)
 - Copy: signup header says "Create your account" when nothing is charged (L1); ₹499 signup lands on
