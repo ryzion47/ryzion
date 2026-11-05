@@ -126,6 +126,8 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
         // freezes the client. The UI pages through the rest with `offset`.
         limit: z.number().min(1).max(200).default(40),
         offset: z.number().min(0).default(0),
+        /** Only the client's selections — used to gather every starred photo for the ZIP. */
+        starredOnly: z.boolean().optional(),
       })
       .parse(d),
   )
@@ -147,6 +149,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     if (data.albumId) {
       q = q.or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
     }
+    if (data.starredOnly) q = q.eq("starred", true);
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
     return rows ?? [];

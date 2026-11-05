@@ -18,10 +18,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install pg_dump (client 17 — dumps Supabase PG 15/16/17)
+        # --batch --yes: GitHub's runner image now ships this key file, so gpg stopped to ask
+        # "overwrite?" with no terminal to answer and every backup failed (from ~31 Oct 2026).
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-            | sudo gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+            | sudo gpg --batch --yes --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update

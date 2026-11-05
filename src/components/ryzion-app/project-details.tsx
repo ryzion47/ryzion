@@ -76,6 +76,9 @@ function parseProjectNotes(notesStr: string | null) {
   return null;
 }
 
+/** Photos fetched per page in a folder. */
+const ASSET_PAGE_SIZE = 100;
+
 export function ProjectDetailsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId" });
   const qc = useQueryClient();
@@ -126,6 +129,14 @@ export function ProjectDetailsPage() {
   const [activeAlbum, setActiveAlbum] = useState<any | null>(null);
   const [assets, setAssets] = useState<any[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  // The folder is loaded a page at a time. It used to load the first 100 photos and stop, so a
+  // 144-photo folder showed 100 in the studio while the client portal showed all 144.
+  const [hasMoreAssets, setHasMoreAssets] = useState(false);
+  const [loadingMoreAssets, setLoadingMoreAssets] = useState(false);
+  const assetsRef = useRef(assets);
+  assetsRef.current = assets;
+  const loadingMoreRef = useRef(false);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [newAlbumModal, setNewAlbumModal] = useState(false);
   const [creatingAlbum, setCreatingAlbum] = useState(false);
@@ -229,7 +240,12 @@ export function ProjectDetailsPage() {
   const activeAlbumIdRef = useRef<string | null>(null);
 
   // Only the fields the thumbnail helpers read off a gallery asset row.
-  type GalleryAssetRow = { id: string; thumb_status?: string | null };
+  type GalleryAssetRow = {
+    id: string;
+    thumb_status?: string | null;
+    original_name?: string | null;
+    starred?: boolean | null;
+  };
 
   // Sign a downscaled thumb URL for every asset in one batched request (vs. one round-trip per
   // photo). Runs on folder open and again after a background thumbnail pass, so the grid swaps
@@ -245,7 +261,49 @@ export function ProjectDetailsPage() {
         width: 400,
       },
     });
-    if (activeAlbumIdRef.current === albumId) setUrls(signed ?? {});
+    // Merge: later pages add their tiles' URLs to the ones already on screen.
+    if (activeAlbumIdRef.current === albumId) setUrls((prev) => ({ ...prev, ...(signed ?? {}) }));
+  };
+
+  /** `count` photos of a folder from `offset`, newest first, in requests of at most 200. */
+  const fetchAssetRange = async (
+    albumId: string,
+    offset: number,
+    count: number,
+    starredOnly = false,
+  ) => {
+    const rows: GalleryAssetRow[] = [];
+    while (rows.length < count) {
+      const limit = Math.min(200, count - rows.length);
+      const page = await listAssetsFn({
+        data: { albumId, limit, offset: offset + rows.length, starredOnly },
+      });
+      rows.push(...page);
+      if (page.length < limit) break;
+    }
+    return rows;
+  };
+
+  const loadMoreAssets = async () => {
+    const albumId = activeAlbumIdRef.current;
+    if (!albumId || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMoreAssets(true);
+    try {
+      const page = await fetchAssetRange(albumId, assetsRef.current.length, ASSET_PAGE_SIZE);
+      if (activeAlbumIdRef.current !== albumId) return;
+      setAssets((prev) => {
+        const seen = new Set(prev.map((a) => a.id));
+        return [...prev, ...page.filter((a) => !seen.has(a.id))];
+      });
+      setHasMoreAssets(page.length === ASSET_PAGE_SIZE);
+      await signThumbUrls(albumId, page);
+    } catch (err) {
+      toast.error("Couldn't load more photos: " + (err instanceof Error ? err.message : err));
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMoreAssets(false);
+    }
   };
 
   // NOTE: thumbnails are NOT generated from the browser on folder open. Draining the derivative
@@ -268,10 +326,12 @@ export function ProjectDetailsPage() {
     // one instead of briefly flashing the old folder's photos.
     setAssets([]);
     setUrls({});
+    setHasMoreAssets(false);
     try {
-      const list = await listAssetsFn({ data: { albumId, limit: 100 } });
+      const list = await fetchAssetRange(albumId, 0, ASSET_PAGE_SIZE);
       if (activeAlbumIdRef.current !== albumId) return; // user switched folders mid-load
       setAssets(list);
+      setHasMoreAssets(list.length === ASSET_PAGE_SIZE);
       await signThumbUrls(albumId, list);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -286,14 +346,34 @@ export function ProjectDetailsPage() {
   // incremental refresh.
   const refreshAssetsQuiet = async (albumId: string) => {
     try {
-      const list = await listAssetsFn({ data: { albumId, limit: 100 } });
+      // As many as are already on screen (at least a page), so a refresh never drops pages the
+      // user has scrolled through.
+      const want = Math.max(assetsRef.current.length, ASSET_PAGE_SIZE);
+      const list = await fetchAssetRange(albumId, 0, want);
       if (activeAlbumIdRef.current !== albumId) return;
       setAssets(list);
+      setHasMoreAssets(list.length === want);
       await signThumbUrls(albumId, list);
     } catch {
       // Keep showing whatever is already on screen.
     }
   };
+
+  // Load the next page as the user nears the end of the grid (the button below is the fallback).
+  useEffect(() => {
+    const el = loadMoreSentinelRef.current;
+    if (!el || !hasMoreAssets) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMoreAssets();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+    // loadMoreAssets reads refs, so re-observing on these is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasMoreAssets, assets.length]);
 
   useEffect(() => {
     if (activeAlbum) {
@@ -420,13 +500,25 @@ export function ProjectDetailsPage() {
   };
 
   const handleDownloadSelected = async () => {
-    const starred = assets.filter((a) => a.starred);
+    const toastId = "zip-download";
+    setZipping(true);
+    // Every starred photo in the folder — not only the pages loaded on screen, which used to
+    // leave out selections past the first 100 photos.
+    let starred: GalleryAssetRow[];
+    try {
+      starred = await fetchAssetRange(activeAlbum.id, 0, 10_000, true);
+    } catch (err) {
+      setZipping(false);
+      toast.error(
+        "Couldn't read the selected photos: " + (err instanceof Error ? err.message : err),
+      );
+      return;
+    }
     if (starred.length === 0) {
+      setZipping(false);
       toast.error("No selected/starred images to download.");
       return;
     }
-    setZipping(true);
-    const toastId = "zip-download";
     const mb = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`;
     try {
       const result = await downloadZip(
@@ -1280,6 +1372,21 @@ export function ProjectDetailsPage() {
                         )}
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {hasMoreAssets && assets.length > 0 && (
+                  <div ref={loadMoreSentinelRef} className="mt-6 flex justify-center">
+                    <button
+                      onClick={() => void loadMoreAssets()}
+                      disabled={loadingMoreAssets}
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs text-white hover:bg-white/10 disabled:opacity-60"
+                    >
+                      {loadingMoreAssets && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {loadingMoreAssets
+                        ? "Loading more photos…"
+                        : `Showing ${assets.length} — load more photos`}
+                    </button>
                   </div>
                 )}
               </div>
