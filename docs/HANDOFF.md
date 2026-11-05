@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-10-22_
+_Last updated: 2026-11-05_
 
 ---
 
@@ -53,6 +53,14 @@ editor placeholders (`src/lib/publish-document.ts`).
 ---
 
 ## 3. Done
+
+### 2026-11-05 — Project photos "Download Selected (ZIP)" fixed (on `develop`)
+Looked stuck on prod: originals were fetched one at a time into memory with no progress, and a
+missing original (a "ghost" row from a failed upload — 404) went into the ZIP as a broken file.
+New `src/lib/zip-download.ts` streams the archive to disk (Save-as on Chrome/Edge, Blob parts
+elsewhere), fetches 3 at a time, shows progress, skips + names missing files, re-signs expired
+links. Tests: `src/tests/zip-download.test.ts`; e2e on dev CDN 12 photos / 71 MB in 46 s.
+Open: ghost rows (etag null, no object) still show as blank tiles — needs a safe cleanup job.
 
 ### 2026-10-22 — Low/UX invitation fixes L1–L14 (on `develop`, not yet committed)
 - Copy: signup header says "Create your account" when nothing is charged (L1); ₹499 signup lands on
