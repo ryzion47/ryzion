@@ -59,6 +59,8 @@ editor placeholders (`src/lib/publish-document.ts`).
   scroll + "load more". ZIP download gathers every starred photo via `listGalleryAssets({ starredOnly })`.
 - `DB Backup (Supabase prod)` had failed daily since ~31 Oct (gpg prompt with no TTY on the new
   runner image); `gpg --batch --yes` in `.github/workflows/db-backup.yml`.
+- Manual run after the fix: install step passes, but the repo has NO Actions secrets, so the
+  backup has never succeeded (0 of the last 60 runs). See Next: add the backup secrets.
 
 ### 2026-11-05 — Project photos "Download Selected (ZIP)" fixed — hotfixed to prod
 Looked stuck on prod: originals were fetched one at a time into memory with no progress, and a
@@ -204,6 +206,12 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ---
 
 ## 6. Next (prioritised)
+
+**Prod database backup — never worked (found 2026-11-05)**
+- [ ] Add GitHub Actions repo secrets on `ryzion47/ryzion`: `SUPABASE_DB_URL` (prod, Session pooler
+  or Direct URI on port 5432 — not 6543), `BACKBLAZE_KEY_ID`, `BACKBLAZE_APPLICATION_KEY`,
+  `BACKBLAZE_ENDPOINT`, `BACKUP_BUCKET` (a separate private bucket is recommended). Then run
+  "DB Backup (Supabase prod)" from the Actions tab and confirm a dump lands in the bucket.
 
 **From the 2026-10-22 QA** (details + repro in `docs/QA_INVITATIONS_2026-10-22.md`)
 - [x] C2 · `updateBuilderDocument` swallows DB errors and returns `{ok:true}` → builder says "Saved", edits lost.
