@@ -54,6 +54,12 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-11-05 — Photos tab paging + prod DB backup fixed — hotfixed to prod
+- Studio Photos tab capped folders at 100 photos (no paging); now 100 per page with auto-load on
+  scroll + "load more". ZIP download gathers every starred photo via `listGalleryAssets({ starredOnly })`.
+- `DB Backup (Supabase prod)` had failed daily since ~31 Oct (gpg prompt with no TTY on the new
+  runner image); `gpg --batch --yes` in `.github/workflows/db-backup.yml`.
+
 ### 2026-11-05 — Project photos "Download Selected (ZIP)" fixed — hotfixed to prod
 Looked stuck on prod: originals were fetched one at a time into memory with no progress, and a
 missing original (a "ghost" row from a failed upload — 404) went into the ZIP as a broken file.
