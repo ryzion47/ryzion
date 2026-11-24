@@ -54,6 +54,21 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-11-12 — Full retest of the 22 Oct invitation fixes (local prod build, dev DB)
+Re-verified on screen: H3, H7, H8, M2, M3, M5, M9, L1, L5, L6, L7, L11, L13, plus the handoff checks
+(builder clear-and-reload, Events editor, ₹499 Premium lock / "Needs a Standard design").
+Earlier sessions covered C1–C4, H1, H2, H4–H6, M1, M4, M8, M10, L4, L8–L10. Code/unit only: M6,
+M7, M11, M12, L2, L3, L12, L14 (onboarding screens need a brand-new account; payment can't
+complete locally). Dev already has migration 20261022120000 (RSVP side saved as null).
+New fixes (uncommitted):
+- **Sign-in sent every invitation customer to the studio Client Portal** (prod since 1 Oct,
+  0048abad): their own workspace defaults to business_type photography + role client, matching
+  the "photography studio's client" rule. `isPhotographyStudioClient` now requires
+  company_type ≠ invitation (src/lib/domain.ts).
+- Dashboard heading and "Save the Date" card no longer invent "& Groom".
+- Publish always puts the footer last (sites rearranged by the old C3 bug had it mid-page).
+
+
 ### 2026-11-05 — Photos tab paging + prod DB backup fixed — hotfixed to prod
 - Studio Photos tab capped folders at 100 photos (no paging); now 100 per page with auto-load on
   scroll + "load more". ZIP download gathers every starred photo via `listGalleryAssets({ starredOnly })`.
@@ -206,6 +221,20 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ---
 
 ## 6. Next (prioritised)
+
+**Auth email outage 2026-11-24 — resolved:** Zoho CPaaS payment was unpaid, so ZeptoMail refused
+Supabase's mail (password reset + signup codes failed on dev and prod). Prod reset works after payment.
+If it recurs, check CPaaS billing first.
+- [ ] DNS: ryzionos.com has two SPF records — merge into one:
+  `v=spf1 include:secureserver.net include:zoho.in include:zohomail.com include:zcsend.net ~all`.
+- [ ] The `ryzion-test` Supabase project is paused (INACTIVE) — restore it before using testing.
+
+**From the 2026-11-12 retest**
+- [ ] Ship the sign-in routing fix to prod (hotfix) — every invitation customer lands in the wrong place.
+- [ ] Builder phone/tablet preview is wrong for plain designs: 18 `sm:/md:/lg:` rules in
+  section-renderer follow the window, not the preview (ornate designs use container queries).
+  Real phones are fine. Fix: make the site shell a container and switch to `@…:` breakpoints.
+- [ ] Renaming the seeded "Wedding Ceremony" keeps its sample "Dress code: Traditional" on the live page.
 
 **Prod database backup — never worked (found 2026-11-05)**
 - [ ] Add GitHub Actions repo secrets on `ryzion47/ryzion`: `SUPABASE_DB_URL` (prod, Session pooler
