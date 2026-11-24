@@ -243,6 +243,28 @@ export function isRedirectAllowed(url: string): boolean {
 /**
  * Centrally manages role-based redirects after login, signup, or password reset.
  */
+
+/**
+ * Whether an INVITATION user is a photography studio's client, who belongs in the studio's photo
+ * portal rather than the invitation-website product.
+ *
+ * The workspace must be a real studio. Every self-serve invitation customer also gets their own
+ * workspace (company_type "invitation") in which they are a "client", and business_type defaults
+ * to "photography" — so without the company_type check every invitation customer was sent to the
+ * studio Client Portal ("Add an upcoming wedding in CRM…") after signing in.
+ */
+export function isPhotographyStudioClient(ws: {
+  isClientRole: boolean;
+  businessType?: string | null;
+  companyType?: string | null;
+}): boolean {
+  return (
+    ws.isClientRole &&
+    (ws.businessType ?? "").toLowerCase() === "photography" &&
+    (ws.companyType ?? "").toLowerCase() !== "invitation"
+  );
+}
+
 export async function performRoleBasedRedirect(
   uid: string,
   navigate: any,
@@ -289,14 +311,19 @@ export async function performRoleBasedRedirect(
       supabase.from("organization_members").select("role").eq("user_id", uid),
       supabase
         .from("organizations")
-        .select("business_type")
+        .select("business_type, company_type")
         .eq("id", profile.current_organization_id)
         .maybeSingle(),
     ]);
     const members = (orgMembers ?? []) as Array<{ role: string | null }>;
-    const isClientRole = members.some((o) => o.role === "client");
-    const businessType = (org as { business_type?: string | null } | null)?.business_type ?? "";
-    if (isClientRole && businessType.toLowerCase() === "photography") {
+    const o = org as { business_type?: string | null; company_type?: string | null } | null;
+    if (
+      isPhotographyStudioClient({
+        isClientRole: members.some((m) => m.role === "client"),
+        businessType: o?.business_type,
+        companyType: o?.company_type,
+      })
+    ) {
       photographyClientHome = "/app/client-portal";
     }
   }

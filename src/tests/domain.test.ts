@@ -1,5 +1,6 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, test, expect, afterEach, vi } from "vitest";
 import {
+  isPhotographyStudioClient,
   detectDomainContext,
   getBaseDomain,
   getDomainUrl,
@@ -207,5 +208,51 @@ describe("portfolioTargetFromHost", () => {
       kind: "custom",
       domain: "www.myphotos.co.uk",
     });
+  });
+});
+
+describe("isPhotographyStudioClient (post-login routing)", () => {
+  test("a studio's converted client goes to the photo portal", () => {
+    expect(
+      isPhotographyStudioClient({
+        isClientRole: true,
+        businessType: "photography",
+        companyType: "studio",
+      }),
+    ).toBe(true);
+    expect(
+      isPhotographyStudioClient({
+        isClientRole: true,
+        businessType: "Photography",
+        companyType: null,
+      }),
+    ).toBe(true);
+  });
+
+  test("a self-serve invitation customer does not (their own workspace defaults to photography)", () => {
+    expect(
+      isPhotographyStudioClient({
+        isClientRole: true,
+        businessType: "photography",
+        companyType: "invitation",
+      }),
+    ).toBe(false);
+  });
+
+  test("other verticals and non-clients keep the invitation product", () => {
+    expect(
+      isPhotographyStudioClient({
+        isClientRole: true,
+        businessType: "planner",
+        companyType: "studio",
+      }),
+    ).toBe(false);
+    expect(
+      isPhotographyStudioClient({
+        isClientRole: false,
+        businessType: "photography",
+        companyType: "studio",
+      }),
+    ).toBe(false);
   });
 });
