@@ -237,12 +237,17 @@ export function WeddingRenderer({
           className={`text-4xl sm:text-5xl md:text-6xl font-serif mt-6 tracking-tight ${isRoyal ? "font-light italic" : ""}`}
         >
           {brideName || "Bride"}
-          <span
-            className={`mx-3 font-serif font-light text-2xl ${isRoyal ? "text-[#D4AF37]" : isFloral ? "text-[#E68A9E]" : "text-[#8C8275]"}`}
-          >
-            &
-          </span>
-          {groomName || "Groom"}
+          {/* The partner is optional: no invented "Groom" when it was left blank. */}
+          {groomName && (
+            <>
+              <span
+                className={`mx-3 font-serif font-light text-2xl ${isRoyal ? "text-[#D4AF37]" : isFloral ? "text-[#E68A9E]" : "text-[#8C8275]"}`}
+              >
+                &
+              </span>
+              {groomName}
+            </>
+          )}
         </h1>
 
         <div className={`h-px w-24 mx-auto my-8 ${dividerClass}`} />
@@ -353,7 +358,9 @@ export function InvitationDashboard() {
                 <Heart className="h-3 w-3 fill-rose-400 text-rose-400" /> Digital Invitation Website
               </div>
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight">
-                {account?.bride_name || "Bride"} & {account?.groom_name || "Groom"}
+                {/* Real names only: a blank optional partner used to read "Asha & Groom". */}
+                {[account?.bride_name, account?.groom_name].filter(Boolean).join(" & ") ||
+                  "Your invitation"}
               </h1>
               <p className="mt-3 text-sm text-white/50 flex items-center gap-1.5">
                 <Calendar className="h-4 w-4" />
