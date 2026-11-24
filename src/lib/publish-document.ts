@@ -320,5 +320,12 @@ export function toPublishedDocument(doc: BuilderDocument): BuilderDocument {
     }
     return { ...section, data: cleaned };
   });
-  return { ...doc, sections };
+  // The footer is the closing line of the page. Sites saved while the old template switch only
+  // appended sections have it mid-page with content below it (C3 fixed new switches, not the
+  // documents it had already rearranged), so guests always get it last.
+  const ordered = [
+    ...sections.filter((s) => s.type !== "FOOTER"),
+    ...sections.filter((s) => s.type === "FOOTER"),
+  ];
+  return { ...doc, sections: ordered };
 }

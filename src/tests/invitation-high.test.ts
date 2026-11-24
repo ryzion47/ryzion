@@ -151,3 +151,17 @@ describe("H7 — one rule for 'live'", () => {
     expect(isInvitationLive(acc)).toBe(live);
   });
 });
+
+describe("publish keeps the footer last", () => {
+  test("a footer left mid-page by the old template switch is moved to the end", () => {
+    const doc = createDocumentForAccount({ bride_name: "Asha", groom_name: "Rohan" });
+    const footer = doc.sections.find((s) => s.type === "FOOTER")!;
+    const rest = doc.sections.filter((s) => s.type !== "FOOTER");
+    doc.sections = [rest[0]!, footer, ...rest.slice(1)];
+    const pub = toPublishedDocument(doc);
+    expect(pub.sections.at(-1)!.type).toBe("FOOTER");
+    expect(pub.sections.map((s) => s.type).filter((t) => t !== "FOOTER")).toEqual(
+      rest.map((s) => s.type),
+    );
+  });
+});
