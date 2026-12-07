@@ -271,3 +271,31 @@ describe("upload engine", () => {
     expect(batches.at(-1)).toMatchObject({ done: 1, failed: 0 });
   });
 });
+
+describe("client gallery: tiles and signed pages use the same order", () => {
+  test("the tile list sorted for display matches the order pages are signed in", async () => {
+    // Uploaded out of order (4 lanes, two batches): created_at no longer follows the file names.
+    const rows: FileOrderRow[] = [
+      row("a", "DSC_0003.jpg", "2026-12-08T10:00:01Z"),
+      row("b", "DSC_0001.jpg", "2026-12-08T10:00:03Z"),
+      row("c", "DSC_0010.jpg", "2026-12-08T09:00:00Z"),
+      row("d", "DSC_0002.jpg", "2026-12-08T10:00:02Z"),
+    ];
+    const tiles = [...rows].sort(compareFileOrder).map((r) => r.id); // getClientPortalData
+    const admin = {
+      from: () => ({
+        select: () => {
+          const q = {
+            eq: () => q,
+            order: () => q,
+            range: async () => ({ data: rows, error: null }),
+          };
+          return q;
+        },
+      }),
+    };
+    const pages = await assetIdsInFileOrder(admin, (q) => q.eq("album_id", "x")); // getClientAlbumPhotos
+    expect(tiles).toEqual(pages);
+    expect(tiles).toEqual(["b", "d", "a", "c"]);
+  });
+});
