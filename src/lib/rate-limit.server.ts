@@ -138,9 +138,10 @@ export const RL_POLICIES = {
     windowSeconds: num(process.env.RL_USER_CREATE_WINDOW, 3600),
   }, //  10 / hour
   upload: {
-    limit: num(process.env.RL_UPLOAD_LIMIT, 120),
+    // Gallery uploads run 4 at a time; small photos on fast internet pass 120/min legitimately.
+    limit: num(process.env.RL_UPLOAD_LIMIT, 300),
     windowSeconds: num(process.env.RL_UPLOAD_WINDOW, 60),
-  }, // 120 / min
+  }, // 300 / min
   upload_daily: {
     limit: num(process.env.RL_UPLOAD_DAILY_LIMIT, 2000),
     windowSeconds: num(process.env.RL_UPLOAD_DAILY_WINDOW, 86400),

@@ -359,6 +359,66 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     };
   });
 
+/**
+ * A fresh upload link for a photo already reserved by requestUploadUrl, when the first link
+ * expired (15 minutes) before the browser could send the file — a slow connection, or a laptop
+ * that went to sleep mid-upload. Re-signs the SAME object, so a retry never creates a second row
+ * (that is what left blank "ghost" tiles behind). Only the uploader's own, unfinished reservation.
+ */
+export const renewUploadUrl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: asset } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id,path,mime,etag,owner_id")
+      .eq("id", data.assetId)
+      .eq("owner_id", context.userId)
+      .maybeSingle();
+    if (!asset) throw new Response("Not found", { status: 404 });
+    if (asset.etag) throw new Response("This upload is already complete", { status: 409 });
+
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const provider = await getStorageProvider();
+    const signed = await provider.signPut(asset.path, asset.mime ?? "application/octet-stream");
+    return { uploadUrl: signed.url, expiresAt: signed.expiresAt };
+  });
+
+/**
+ * Drop a reservation whose upload gave up, so it doesn't sit in the gallery as a blank tile.
+ * Only the uploader's own row, and only while unfinished (etag is set by finalizeUpload) — a
+ * finished photo is never touched here.
+ */
+export const cancelUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: asset } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id,path,etag")
+      .eq("id", data.assetId)
+      .eq("owner_id", context.userId)
+      .maybeSingle();
+    if (!asset || asset.etag) return { removed: false };
+
+    // The object may hold a partial upload; removing a missing object is harmless.
+    try {
+      const { getStorageProvider } = await import("../storage/storage.service");
+      await (await getStorageProvider()).delete(asset.path);
+    } catch {
+      /* the row still goes; an orphaned partial object is invisible and tiny */
+    }
+    const { error } = await supabaseAdmin
+      .from("storage_assets")
+      .delete()
+      .eq("id", asset.id)
+      .eq("owner_id", context.userId)
+      .is("etag", null);
+    return { removed: !error };
+  });
+
 export const finalizeUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) =>
