@@ -441,7 +441,11 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
         .in("album_id", albumIds)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true });
-      assets = (assetsRes.data ?? []) as ClientPhotoMeta[];
+      // Camera file order (DSC_0001, DSC_0002 …) — the SAME order getClientAlbumPhotos signs its
+      // pages in. If the two differ, a tile on screen waits for a page that isn't loaded yet and
+      // shimmers until the client scrolls further.
+      const { compareFileOrder } = await import("./storage/file-order");
+      assets = ((assetsRes.data ?? []) as ClientPhotoMeta[]).sort(compareFileOrder);
     }
 
     // Whose studio this is. The client reached this page through the studio's own link and
