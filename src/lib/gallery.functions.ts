@@ -138,17 +138,38 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     // service role scoped explicitly to `context.userId` (the active identity) — same owner-only
     // visibility, correct identity. A caller still only ever sees assets their identity owns.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const columns =
+      "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at";
+
+    // A folder is shown in camera file order (DSC_0001, DSC_0002 …), not upload order — see
+    // storage/file-order.ts. The ordered id list is built first, then only this page is fetched.
+    if (data.albumId) {
+      const albumId = data.albumId;
+      const { assetIdsInFileOrder, inIdOrder } = await import("./storage/file-order");
+      const ids = await assetIdsInFileOrder(supabaseAdmin, (q) => {
+        let f = q
+          .eq("owner_id", context.userId)
+          .or(`album_id.eq.${albumId},entity_id.eq.${albumId}`);
+        if (data.starredOnly) f = f.eq("starred", true);
+        return f;
+      });
+      const pageIds = ids.slice(data.offset, data.offset + data.limit);
+      if (pageIds.length === 0) return [];
+      const { data: rows, error } = await supabaseAdmin
+        .from("storage_assets")
+        .select(columns)
+        .in("id", pageIds);
+      if (error) throw new Error(error.message);
+      return inIdOrder(pageIds, rows ?? []);
+    }
+
+    // No folder: the studio's "Recent uploads", newest first.
     let q = supabaseAdmin
       .from("storage_assets")
-      .select(
-        "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at",
-      )
+      .select(columns)
       .eq("owner_id", context.userId)
       .order("created_at", { ascending: false })
       .range(data.offset, data.offset + data.limit - 1);
-    if (data.albumId) {
-      q = q.or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
-    }
     if (data.starredOnly) q = q.eq("starred", true);
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);

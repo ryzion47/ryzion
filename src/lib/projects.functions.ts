@@ -550,16 +550,19 @@ export const getClientAlbumPhotos = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!album) throw new Error("Album not found");
 
-    const { data: rows, count } = await supabaseAdmin
-      .from("storage_assets")
-      .select("id,path,mime,bytes,derivatives", { count: "exact" })
-      .eq("album_id", data.albumId)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(data.offset, data.offset + data.limit - 1);
+    // Camera file order (DSC_0001, DSC_0002 …), the same as the studio sees — not upload order.
+    const { assetIdsInFileOrder, inIdOrder } = await import("./storage/file-order");
+    const ids = await assetIdsInFileOrder(supabaseAdmin, (q) => q.eq("album_id", data.albumId));
+    const pageIds = ids.slice(data.offset, data.offset + data.limit);
+    const { data: rows } = pageIds.length
+      ? await supabaseAdmin
+          .from("storage_assets")
+          .select("id,path,mime,bytes,derivatives")
+          .in("id", pageIds)
+      : { data: [] };
 
-    const photos = await signClientPhotos((rows ?? []) as SignableAsset[]);
-    return { photos, total: count ?? 0, offset: data.offset };
+    const photos = await signClientPhotos(inIdOrder(pageIds, (rows ?? []) as SignableAsset[]));
+    return { photos, total: ids.length, offset: data.offset };
   });
 
 export const toggleClientPhotoStar = createServerFn({ method: "POST" })

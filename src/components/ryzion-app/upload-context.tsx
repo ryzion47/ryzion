@@ -1,8 +1,25 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Check, Loader2, X } from "lucide-react";
-import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
+import { Check, Loader2, RotateCw, WifiOff, X } from "lucide-react";
+import {
+  requestUploadUrl,
+  renewUploadUrl,
+  cancelUpload,
+  finalizeUpload,
+  processDerivativesNow,
+} from "@/lib/storage.functions";
+import { maybeConvertHeicToJpeg } from "@/lib/heic-to-jpeg";
+import { UploadQueue, type QueueEvents, type UploadDeps } from "@/lib/upload-queue";
 
 /**
  * App-wide photo upload state.
@@ -11,6 +28,17 @@ import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/s
  * page and the progress popup (and the in-flight uploads' UI) vanished. This provider is mounted
  * once at the /app layout (app.tsx), above the per-page shells, so an upload keeps running and its
  * progress stays visible no matter where the user navigates inside the app.
+ *
+ * How a batch runs (rebuilt after photographer feedback, Dec 2026 — "very slow", "errors when the
+ * screen sleeps"):
+ *  - Several files upload at once (UPLOAD_CONCURRENCY). One at a time, a single connection to the
+ *    storage region managed ~1.2 MB/s from India; four at once ~2.7 MB/s.
+ *  - Every step retries with growing pauses and waits for the internet to come back, so a Wi-Fi
+ *    blip or a short sleep no longer fails photos for good. An expired upload link is renewed for
+ *    the same photo rather than starting a new one.
+ *  - The screen is kept awake while uploads run (Screen Wake Lock), and leaving the page asks first.
+ *  - A photo that still fails is removed from the gallery (no blank tile) and can be retried with
+ *    one click; the batch ends with one summary instead of a red toast per photo.
  */
 
 export type UploadStatus = "pending" | "uploading" | "done" | "failed";
@@ -20,8 +48,13 @@ type UploadContextValue = {
   queue: UploadItem[];
   /** How many files are still pending or uploading. */
   uploading: number;
-  /** Upload files into a gallery album; runs independently of any page. */
-  startUpload: (files: File[], opts: { albumId: string }) => Promise<void>;
+  /**
+   * Upload files into the gallery; runs independently of any page so progress survives navigation.
+   * `albumId` targets a specific album; omit it to upload into the studio's general gallery (the
+   * albums-list "Recent uploads"). This is the single upload path for the whole app — both the
+   * Gallery module and a project's Photos tab go through it, so the UX is identical everywhere.
+   */
+  startUpload: (files: File[], opts?: { albumId?: string }) => Promise<void>;
 };
 
 const UploadContext = createContext<UploadContextValue | null>(null);
@@ -35,141 +68,199 @@ export function useUpload(): UploadContextValue {
 /** Fired when an album's uploads finish, so an open gallery can refresh that album. */
 export const GALLERY_UPLOADED_EVENT = "ryzion:gallery-uploaded";
 
+/** Files uploading at the same time. More than ~4 stops helping and starts competing for bandwidth. */
+const UPLOAD_CONCURRENCY = 4;
+
+/** Rows shown in the progress panel; a 2,000-photo batch must not render 2,000 rows. */
+const PANEL_ROWS = 40;
+
 let idSeq = 0;
 const nextId = () => `u${Date.now()}_${idSeq++}`;
 
-/**
- * Convert an iPhone HEIC/HEIF to JPEG in the browser before upload. HEIC can't be decoded in the
- * server (Vercel) derivative pipeline — libheif WASM won't bundle there — so we decode it at the
- * source. We use libheif-js (pure WebAssembly, no eval) so the CSP needs only 'wasm-unsafe-eval',
- * not 'unsafe-eval'. It's imported lazily so its WASM never weighs down the main bundle. If anything
- * fails we fall back to the original file (it just won't get a thumbnail) rather than block upload.
- */
-async function maybeConvertHeicToJpeg(file: File): Promise<File> {
-  const looksHeic = /\.(heic|heif)$/i.test(file.name) || /^image\/(heic|heif)/i.test(file.type);
-  if (!looksHeic) return file;
-  try {
-    const mod = await import("libheif-js/wasm-bundle");
-    const libheif = mod.default ?? (mod as unknown as typeof mod.default);
-    if (libheif.ready) await libheif.ready;
-
-    const decoder = new libheif.HeifDecoder();
-    const images = decoder.decode(new Uint8Array(await file.arrayBuffer()));
-    if (!images.length) throw new Error("no image in HEIC");
-    const img = images[0];
-    const width = img.get_width();
-    const height = img.get_height();
-    const rgba = await new Promise<Uint8ClampedArray>((resolve, reject) => {
-      img.display({ data: new Uint8ClampedArray(width * height * 4), width, height }, (d) =>
-        d ? resolve(d.data) : reject(new Error("HEIF decode failed")),
-      );
-    });
-    for (const i of images) i.free?.();
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("no 2d canvas context");
-    const imageData = ctx.createImageData(width, height);
-    imageData.data.set(rgba);
-    ctx.putImageData(imageData, 0, 0);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.92),
-    );
-    if (!blob) throw new Error("canvas.toBlob returned null");
-
-    const name = file.name.replace(/\.(heic|heif)$/i, ".jpg");
-    return new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified });
-  } catch (err) {
-    console.warn("[upload] HEIC→JPEG conversion failed; uploading original", err);
-    return file;
-  }
-}
-
 export function UploadProvider({ children }: { children: ReactNode }) {
   const reqUploadUrlFn = useServerFn(requestUploadUrl);
+  const renewUploadUrlFn = useServerFn(renewUploadUrl);
+  const cancelUploadFn = useServerFn(cancelUpload);
   const finalizeUploadFn = useServerFn(finalizeUpload);
   const processDerivativesFn = useServerFn(processDerivativesNow);
 
   const [queue, setQueue] = useState<UploadItem[]>([]);
+  const [online, setOnline] = useState(true);
+
+  const heicChain = useRef<Promise<unknown>>(Promise.resolve());
+  const draining = useRef(false);
+  const wakeLock = useRef<WakeLockSentinel | null>(null);
 
   const setStatus = useCallback((id: string, patch: Partial<UploadItem>) => {
     setQueue((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
   }, []);
 
+  const notifyGallery = useCallback((albumId?: string) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId } }));
+    }
+  }, []);
+
+  // ---- Keep the screen awake while uploading -------------------------------------------------
+  const keepAwake = useCallback(async () => {
+    if (wakeLock.current || typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      wakeLock.current = lock;
+      lock.addEventListener("release", () => {
+        if (wakeLock.current === lock) wakeLock.current = null;
+      });
+    } catch {
+      /* not allowed here (e.g. tab hidden) — uploads still run */
+    }
+  }, []);
+  const letSleep = useCallback(() => {
+    void wakeLock.current?.release().catch(() => {});
+    wakeLock.current = null;
+  }, []);
+
+  // ---- Thumbnails after uploads ----------------------------------------------------------------
+  // Drain the derivative queue in a bounded loop so thumbnails (~20 KB) stream into the open grid
+  // within seconds, rather than the grid holding full-size originals until the scheduled cron runs.
+  // Each pass is limited (under Cloudflare's 100s limit). The cron is the safety net. Guarded so a
+  // long batch (which kicks this periodically) never runs two drains at once.
+  const drainPipelines = useCallback(() => {
+    if (draining.current) return;
+    draining.current = true;
+    void (async () => {
+      try {
+        for (let pass = 0; pass < 24; pass++) {
+          let res: { rateLimited?: boolean; claimed?: number } | undefined;
+          try {
+            res = await processDerivativesFn({ data: { limit: 12 } });
+          } catch {
+            break;
+          }
+          notifyGallery();
+          if (res?.rateLimited || !res?.claimed) break;
+        }
+      } finally {
+        draining.current = false;
+      }
+    })();
+  }, [processDerivativesFn, notifyGallery]);
+
+  // ---- The engine (src/lib/upload-queue.ts) wired to the server and this UI -------------------
+  // Read through refs so the queue, created once, always calls the latest functions.
+  const depsRef = useRef<UploadDeps | null>(null);
+  depsRef.current = {
+    // iPhone HEIC can't be decoded server-side, so it's converted to JPEG here. One conversion
+    // at a time: decoding a HEIC holds the whole photo in memory.
+    convert: (file) => {
+      const converted = heicChain.current.then(() => maybeConvertHeicToJpeg(file));
+      heicChain.current = converted.catch(() => undefined);
+      return converted;
+    },
+    reserve: (job, file, contentType) =>
+      reqUploadUrlFn({
+        data: {
+          module: "gallery",
+          // No album → a general-gallery upload (albums-list "Recent uploads").
+          entity: job.albumId ? "album" : undefined,
+          entityId: job.albumId,
+          filename: file.name,
+          contentType,
+          size: file.size,
+        },
+      }) as ReturnType<UploadDeps["reserve"]>,
+    renew: async (assetId) => (await renewUploadUrlFn({ data: { assetId } })).uploadUrl,
+    finalize: (assetId) => finalizeUploadFn({ data: { assetId } }),
+    cancel: (assetId) => cancelUploadFn({ data: { assetId } }),
+  };
+  const eventsRef = useRef<QueueEvents>({});
+  eventsRef.current = {
+    onStart: (id) => setStatus(id, { status: "uploading", error: undefined }),
+    onDone: (id, job, doneInBatch) => {
+      setStatus(id, { status: "done" });
+      // New photos appear progressively; thumbnails are generated as a long batch goes.
+      if (doneInBatch % 5 === 0) notifyGallery(job.albumId);
+      if (doneInBatch % 50 === 0) drainPipelines();
+    },
+    onFailed: (id, message) => setStatus(id, { status: "failed", error: message }),
+    onIdle: ({ done, failed, albums }) => {
+      letSleep();
+      for (const albumId of albums) notifyGallery(albumId);
+      drainPipelines();
+      if (failed > 0) {
+        toast.error(`${failed} photo${failed === 1 ? "" : "s"} couldn't upload`, {
+          description: done
+            ? `${done} uploaded. Use "Retry failed" in the upload panel.`
+            : 'Use "Retry failed" in the upload panel.',
+        });
+      } else if (done > 0) {
+        toast.success(`${done} photo${done === 1 ? "" : "s"} uploaded`);
+      }
+    },
+  };
+  const engine = useRef<UploadQueue | null>(null);
+  if (!engine.current) {
+    engine.current = new UploadQueue(
+      () => depsRef.current!,
+      () => eventsRef.current,
+      UPLOAD_CONCURRENCY,
+    );
+  }
+
+  useEffect(() => {
+    // The browser drops the wake lock when the tab is hidden; take it back on return.
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && engine.current?.busy) void keepAwake();
+    };
+    // Leaving mid-upload would abandon the rest; the browser asks first.
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (engine.current?.busy) e.preventDefault();
+    };
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    setOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [keepAwake]);
+
   const startUpload = useCallback(
-    async (files: File[], opts: { albumId: string }) => {
-      if (!files.length || !opts.albumId) return;
+    async (files: File[], opts?: { albumId?: string }) => {
+      if (!files.length) return;
       const items: UploadItem[] = files.map((f) => ({
         id: nextId(),
         name: f.name,
         status: "pending",
       }));
-      setQueue((prev) => [...prev, ...items]);
-
-      const notifyGallery = () => {
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(
-            new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId: opts.albumId } }),
-          );
-        }
-      };
-
-      let completed = 0;
-      for (let i = 0; i < files.length; i++) {
-        const item = items[i];
-        setStatus(item.id, { status: "uploading" });
-        try {
-          // iPhone HEIC can't be decoded server-side (no bundleable decoder on Vercel), so convert
-          // it to JPEG here in the browser before upload. Everything downstream — storage, the
-          // derivative pipeline, the galleries — then deals only with JPEG.
-          const file = await maybeConvertHeicToJpeg(files[i]);
-          const uploadRes = await reqUploadUrlFn({
-            data: {
-              module: "gallery",
-              entity: "album",
-              entityId: opts.albumId,
-              filename: file.name,
-              contentType: file.type || "image/jpeg",
-              size: file.size,
-            },
-          });
-          // A rejected intent (402 quota / missing storage plan) resolves without an assetId.
-          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
-            throw new Error(
-              (uploadRes as { message?: string })?.message ??
-                "The studio's storage plan rejected this upload. Check the storage limit in Settings → Billing.",
-            );
-          }
-          const putRes = await fetch(uploadRes.uploadUrl, {
-            method: "PUT",
-            headers: { "content-type": file.type || "image/jpeg" },
-            body: file,
-          });
-          if (!putRes.ok) throw new Error("Upload failed");
-          await finalizeUploadFn({ data: { assetId: uploadRes.assetId } });
-          setStatus(item.id, { status: "done" });
-          completed++;
-          // Refresh the open gallery every few files so new photos appear progressively (like
-          // Google Drive), instead of all at once when the whole batch finishes.
-          if (completed % 5 === 0) notifyGallery();
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          setStatus(item.id, { status: "failed", error: msg });
-          toast.error(`Failed to upload ${files[i].name}: ${msg}`);
-        }
-      }
-
-      // Small derivative kick (limit 4 ≈ <40s so it finishes under Cloudflare's 100s limit — bigger
-      // batches 524'd). Fire-and-forget; the scheduled cron picks up whatever this didn't.
-      void processDerivativesFn({ data: { limit: 4 } }).catch(() => {});
-
-      // Final refresh so the last (< 5) files land too.
-      notifyGallery();
+      // A new batch clears the last batch's finished rows; files added mid-batch just join it.
+      const continuing = engine.current!.busy;
+      setQueue((prev) => [
+        ...(continuing ? prev : prev.filter((u) => u.status !== "done")),
+        ...items,
+      ]);
+      void keepAwake();
+      engine.current!.add(
+        items.map((item, i) => ({ id: item.id, job: { file: files[i]!, albumId: opts?.albumId } })),
+      );
     },
-    [reqUploadUrlFn, finalizeUploadFn, processDerivativesFn, setStatus],
+    [keepAwake],
   );
+
+  const retryFailed = useCallback(() => {
+    const ids = queue
+      .filter((u) => u.status === "failed" && engine.current!.canRetry(u.id))
+      .map((u) => u.id);
+    if (!ids.length) return;
+    ids.forEach((id) => setStatus(id, { status: "pending", error: undefined }));
+    void keepAwake();
+    engine.current!.retry(ids);
+  }, [queue, setStatus, keepAwake]);
 
   const uploading = useMemo(
     () => queue.filter((u) => u.status === "pending" || u.status === "uploading").length,
@@ -182,29 +273,49 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   );
 
   const doneCount = queue.filter((u) => u.status === "done").length;
+  const failedCount = queue.filter((u) => u.status === "failed").length;
+  // Failures and in-flight files first, then what's next; finished rows only if there's room.
+  const panelRows = useMemo(() => {
+    const rank = { failed: 0, uploading: 1, pending: 2, done: 3 } as const;
+    return [...queue].sort((a, b) => rank[a.status] - rank[b.status]).slice(0, PANEL_ROWS);
+  }, [queue]);
 
   return (
     <UploadContext.Provider value={value}>
       {children}
-      {/* App-wide progress popup — stays up after the last file so failures remain readable. */}
+      {/* App-wide progress panel — stays up after the last file so failures remain readable. */}
       {queue.length > 0 && (
         <div className="fixed bottom-6 right-6 z-50 w-80 overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/95 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
             <span className="text-xs font-semibold text-white/80">
               {uploading > 0
                 ? `Uploading ${doneCount}/${queue.length}`
                 : `${doneCount} of ${queue.length} uploaded`}
+              {failedCount > 0 && <span className="text-rose-300"> · {failedCount} failed</span>}
             </span>
-            {uploading === 0 && (
-              <button
-                onClick={() => setQueue([])}
-                className="rounded-lg p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {uploading === 0 && failedCount > 0 && (
+                <button
+                  onClick={retryFailed}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-medium text-white transition hover:bg-white/20"
+                >
+                  <RotateCw className="h-3 w-3" /> Retry failed
+                </button>
+              )}
+              {uploading === 0 && (
+                <button
+                  onClick={() => {
+                    engine.current!.forget(queue.map((u) => u.id));
+                    setQueue([]);
+                  }}
+                  aria-label="Close upload panel"
+                  className="rounded-lg p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
-
           <div className="h-1 w-full bg-white/5">
             <div
               className="h-full bg-emerald-400 transition-all duration-300"
@@ -212,8 +323,28 @@ export function UploadProvider({ children }: { children: ReactNode }) {
             />
           </div>
 
+          {uploading > 0 && (
+            <p
+              className={`flex items-center gap-1.5 border-b border-white/5 px-4 py-2 text-[11px] ${
+                online ? "text-white/45" : "text-amber-300"
+              }`}
+            >
+              {online ? (
+                <>
+                  {UPLOAD_CONCURRENCY} at a time · keep this tab open — the screen stays on while
+                  uploading.
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3 w-3" /> No internet — uploads continue when you&apos;re
+                  back online.
+                </>
+              )}
+            </p>
+          )}
+
           <div className="max-h-56 overflow-y-auto p-2">
-            {queue.map((item) => (
+            {panelRows.map((item) => (
               <div key={item.id} className="flex items-center gap-2.5 px-2 py-1.5">
                 <span className="shrink-0">
                   {item.status === "done" ? (
@@ -236,6 +367,11 @@ export function UploadProvider({ children }: { children: ReactNode }) {
                 </span>
               </div>
             ))}
+            {queue.length > PANEL_ROWS && (
+              <p className="px-2 py-1.5 text-[11px] text-white/35">
+                + {queue.length - PANEL_ROWS} more
+              </p>
+            )}
           </div>
         </div>
       )}
