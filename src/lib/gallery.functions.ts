@@ -139,7 +139,19 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     // visibility, correct identity. A caller still only ever sees assets their identity owns.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const columns =
-      "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at";
+      "id,original_name,bytes,mime,path,bucket_id,starred,album_id,entity_id,thumb_status,webp_status,created_at,width,height,derivatives";
+    // Each photo carries its shape so the grid can show it uncropped; the derivative map itself
+    // (internal object keys) isn't needed by the page.
+    const { aspectRatioOf } = await import("./storage/aspect");
+    const withRatio = <
+      R extends { derivatives?: unknown; width?: number | null; height?: number | null },
+    >(
+      rows: R[],
+    ) =>
+      rows.map(({ derivatives, ...rest }) => ({
+        ...rest,
+        ratio: aspectRatioOf({ derivatives, width: rest.width, height: rest.height }),
+      }));
 
     // A folder is shown in camera file order (DSC_0001, DSC_0002 …), not upload order — see
     // storage/file-order.ts. The ordered id list is built first, then only this page is fetched.
@@ -160,7 +172,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
         .select(columns)
         .in("id", pageIds);
       if (error) throw new Error(error.message);
-      return inIdOrder(pageIds, rows ?? []);
+      return withRatio(inIdOrder(pageIds, rows ?? []));
     }
 
     // No folder: the studio's "Recent uploads", newest first.
@@ -173,7 +185,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     if (data.starredOnly) q = q.eq("starred", true);
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
-    return rows ?? [];
+    return withRatio(rows ?? []);
   });
 
 export const toggleStar = createServerFn({ method: "POST" })
