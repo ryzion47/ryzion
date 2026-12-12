@@ -16,6 +16,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
+import { JustifiedGrid } from "@/components/ui/justified-grid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -739,22 +740,26 @@ function AssetGrid({
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-        {shown.map((a, i) => (
+      {/* Justified rows: each photo in its own shape (no square crops). */}
+      <JustifiedGrid
+        items={shown}
+        density="compact"
+        renderTile={(a, tile, i) => (
           <motion.div
             key={a.id}
+            {...tile}
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             // Only stagger the first window; later pages appear on scroll and a per-index delay
             // there would leave tiles blank for seconds after they're already on screen.
             transition={{ delay: i < GRID_PAGE ? i * 0.015 : 0 }}
-            className="group relative aspect-square overflow-hidden rounded-xl border border-white/5 bg-white/[0.03]"
+            className="group relative overflow-hidden rounded-md bg-white/[0.03]"
           >
             {urls[a.id] && !failed[a.id] ? (
               <img
                 src={urls[a.id]}
                 alt={a.original_name ?? ""}
-                className="h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-cover"
                 loading="lazy"
                 decoding="async"
                 // A signed URL can expire or 404 between signing and load; without this the tile
@@ -762,7 +767,7 @@ function AssetGrid({
                 onError={() => setFailed((f) => ({ ...f, [a.id]: true }))}
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-white/20">
+              <div className="absolute inset-0 flex items-center justify-center text-white/20">
                 <ImageIcon className="h-5 w-5" />
               </div>
             )}
@@ -789,8 +794,8 @@ function AssetGrid({
               </span>
             </div>
           </motion.div>
-        ))}
-      </div>
+        )}
+      />
       {visible < assets.length && (
         <div ref={sentinelRef} className="flex items-center justify-center py-8 text-white/30">
           <Loader2 className="h-4 w-4 animate-spin" />

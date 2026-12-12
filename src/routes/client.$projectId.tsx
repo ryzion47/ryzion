@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { LazyImage } from "@/components/ui/lazy-image";
+import { JustifiedGrid } from "@/components/ui/justified-grid";
 
 export const Route = createFileRoute("/client/$projectId")({
   head: () => ({ meta: [{ title: "Client Portal · Ryzion OS" }] }),
@@ -311,8 +312,9 @@ function ClientProjectPortalPage() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-12">
-      <div className="mx-auto max-w-6xl">
+    <div className="min-h-screen bg-neutral-950 text-white p-4 sm:p-6 md:p-10">
+      {/* Photos get the width of the screen (up to 1600px); the other tabs stay readable. */}
+      <div className={`mx-auto ${activeTab === "photos" ? "max-w-[1600px]" : "max-w-6xl"}`}>
         {/* Whose studio this is. The client came here through the studio's own link, so the
             studio is named above their event rather than Ryzion OS being named at all. */}
         {studio?.name && (
@@ -429,8 +431,11 @@ function ClientProjectPortalPage() {
                       <p className="text-sm">No photos inside this folder.</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                      {filteredAssets.slice(0, visibleCount).map((asset, idx) => {
+                    // Justified rows: every photo keeps its own shape (portraits used to be cropped
+                    // to squares, cutting off faces) — see components/ui/justified-grid.tsx.
+                    <JustifiedGrid
+                      items={filteredAssets.slice(0, visibleCount)}
+                      renderTile={(asset, tile, idx) => {
                         // Three tile states: a thumbnail is signed and ready; the photo's page is
                         // still being fetched (shimmer); or a derivative genuinely doesn't exist yet
                         // — a big file or camera RAW the pipeline hasn't processed — which shows
@@ -439,7 +444,8 @@ function ClientProjectPortalPage() {
                         return (
                           <div
                             key={asset.id}
-                            className="group relative aspect-square cursor-pointer overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
+                            {...tile}
+                            className="group relative cursor-pointer overflow-hidden rounded-md bg-white/5"
                             onClick={() => setLightboxIndex(idx)}
                           >
                             {s?.thumbUrl ? (
@@ -471,10 +477,10 @@ function ClientProjectPortalPage() {
                               title={
                                 asset.starred ? "Deselect this photo" : "Select for your album"
                               }
-                              className={`absolute top-3 left-3 rounded-lg p-1.5 shadow-md transition ${
+                              className={`absolute top-2 left-2 rounded-md p-1.5 shadow-md backdrop-blur transition ${
                                 asset.starred
-                                  ? "bg-amber-400/20 text-amber-400"
-                                  : "bg-neutral-900/80 text-white hover:bg-neutral-800"
+                                  ? "bg-black/40 text-amber-400"
+                                  : "bg-black/35 text-white/90 opacity-80 hover:bg-black/60 group-hover:opacity-100"
                               }`}
                             >
                               <Star
@@ -483,8 +489,8 @@ function ClientProjectPortalPage() {
                             </button>
                           </div>
                         );
-                      })}
-                    </div>
+                      }}
+                    />
                   )}
 
                   {/* Sentinel: as it nears the viewport the next page is signed and revealed. */}

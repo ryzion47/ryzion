@@ -401,6 +401,8 @@ type ClientPhotoMeta = {
   width: number | null;
   height: number | null;
   created_at: string | null;
+  /** Display width ÷ height for the uncropped gallery; null until the thumbnail exists. */
+  ratio?: number | null;
 };
 
 /** The columns signClientPhotos needs to produce a photo's thumb/preview/original URLs. */
@@ -437,7 +439,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
     if (albumIds.length > 0) {
       const assetsRes = await supabaseAdmin
         .from("storage_assets")
-        .select("id,album_id,starred,original_name,mime,width,height,created_at")
+        .select("id,album_id,starred,original_name,mime,width,height,created_at,derivatives")
         .in("album_id", albumIds)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true });
@@ -445,7 +447,15 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       // pages in. If the two differ, a tile on screen waits for a page that isn't loaded yet and
       // shimmers until the client scrolls further.
       const { compareFileOrder } = await import("./storage/file-order");
-      assets = ((assetsRes.data ?? []) as ClientPhotoMeta[]).sort(compareFileOrder);
+      const { aspectRatioOf } = await import("./storage/aspect");
+      // Each photo's shape for the uncropped gallery. The derivative map (internal storage keys)
+      // is dropped: this response goes to an anonymous, PIN-only visitor.
+      assets = ((assetsRes.data ?? []) as (ClientPhotoMeta & { derivatives?: unknown })[])
+        .map(({ derivatives, ...rest }) => ({
+          ...rest,
+          ratio: aspectRatioOf({ derivatives, ...rest }),
+        }))
+        .sort(compareFileOrder);
     }
 
     // Whose studio this is. The client reached this page through the studio's own link and

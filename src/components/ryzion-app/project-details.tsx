@@ -53,6 +53,7 @@ import { downloadZip } from "@/lib/zip-download";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { LazyImage } from "@/components/ui/lazy-image";
+import { JustifiedGrid } from "@/components/ui/justified-grid";
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -1326,11 +1327,15 @@ export function ProjectDetailsPage() {
                     <p className="text-sm">No images in this folder yet.</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                    {assets.map((asset: any) => (
+                  // Justified rows: each photo in its own shape (no square crops).
+                  <JustifiedGrid
+                    items={assets}
+                    density="compact"
+                    renderTile={(asset: any, tile) => (
                       <div
                         key={asset.id}
-                        className="group relative aspect-square overflow-hidden rounded-2xl border border-white/5 bg-white/5 hover:border-white/20"
+                        {...tile}
+                        className="group relative overflow-hidden rounded-md bg-white/5"
                       >
                         {urls[asset.id] ? (
                           <LazyImage src={urls[asset.id]} alt={asset.original_name} />
@@ -1355,7 +1360,7 @@ export function ProjectDetailsPage() {
                         {asset.starred && (
                           <div
                             title="Selected by the client"
-                            className="absolute top-3 left-3 rounded-lg bg-amber-400/20 p-1.5 text-amber-400 shadow-md"
+                            className="absolute top-2 left-2 rounded-md bg-black/40 p-1.5 text-amber-400 shadow-md backdrop-blur"
                           >
                             <Star className="h-3.5 w-3.5 fill-amber-400" />
                           </div>
@@ -1371,8 +1376,8 @@ export function ProjectDetailsPage() {
                           </div>
                         )}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  />
                 )}
 
                 {hasMoreAssets && assets.length > 0 && (
