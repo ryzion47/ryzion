@@ -30,10 +30,10 @@ import {
   signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { requestUploadUrl, finalizeUpload, processDerivativesNow } from "@/lib/storage.functions";
 import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
+import { useUpload, GALLERY_UPLOADED_EVENT } from "./upload-context";
 
 type Album = Awaited<ReturnType<typeof listAlbums>>[number];
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
@@ -70,9 +70,6 @@ export function GalleryPage() {
   const _register = useServerFn(registerUploadedAsset);
   const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
-  const _requestUploadUrl = useServerFn(requestUploadUrl);
-  const _finalizeUpload = useServerFn(finalizeUpload);
-  const _processDerivatives = useServerFn(processDerivativesNow);
   const _triggerFaceIndex = useServerFn(triggerAlbumFaceIndex);
 
   const [albums, setAlbums] = useState<Album[]>([]);
@@ -83,7 +80,10 @@ export function GalleryPage() {
   const [modal, setModal] = useState(false);
   const [shareModal, setShareModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [uploading, setUploading] = useState(0);
+  // Uploads run in the app-wide engine (upload-context), the same one a project's Photos tab
+  // uses: several files at a time, retries, screen kept awake, and the shared progress panel.
+  // `uploading` counts down as files land.
+  const { startUpload, uploading } = useUpload();
   const [indexingAI, setIndexingAI] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -140,6 +140,57 @@ export function GalleryPage() {
     }
   };
 
+  // The upload listener below is registered once, so it reads the open view and loaded tiles
+  // through refs rather than the values captured when it was registered.
+  const activeAlbumIdRef = useRef<string | null>(null);
+  const assetsRef = useRef<Asset[]>([]);
+  const urlsRef = useRef<Record<string, string>>({});
+  useEffect(() => {
+    activeAlbumIdRef.current = activeAlbum?.id ?? null;
+  }, [activeAlbum]);
+  useEffect(() => {
+    assetsRef.current = assets;
+  }, [assets]);
+  useEffect(() => {
+    urlsRef.current = urls;
+  }, [urls]);
+
+  // Refresh the open view while uploads land, without disturbing it: keep as many tiles as are
+  // already loaded, and sign only tiles that are new or whose thumbnail just became ready, so the
+  // photos already on screen don't all reload every few seconds.
+  const refreshAssetsQuiet = async (albumId: string | null) => {
+    const loaded = assetsRef.current.length;
+    if (loaded > 200) return; // scrolled deep; the listing caps a page at 200
+    const limit = Math.max(PAGE_SIZE, loaded);
+    const list = await _assets({ data: { albumId: albumId ?? undefined, limit, offset: 0 } });
+    if (activeAlbumIdRef.current !== albumId) return; // the user opened another view meanwhile
+    const before = new Map(assetsRef.current.map((a) => [a.id, a.thumb_status]));
+    const changed = list.filter(
+      (a) => !urlsRef.current[a.id] || before.get(a.id) !== a.thumb_status,
+    );
+    setAssets(list);
+    setHasMore(list.length === limit);
+    void signInto(changed, true);
+  };
+
+  // The upload engine fires this every few files and after each thumbnail pass, so new photos
+  // (and then their thumbnails) appear while a batch is still uploading, as in a project's Photos
+  // tab. It used to refresh only once the whole batch had finished, so a 62-photo upload showed
+  // "0 photos" until the end.
+  useEffect(() => {
+    const onUploaded = (e: Event) => {
+      const albumId = (e as CustomEvent<{ albumId?: string }>).detail?.albumId;
+      void refreshAlbums(); // photo counts and sizes
+      // A batch of files names its album (none = the general gallery); a thumbnail pass names
+      // none and may have finished tiles in whichever view is open.
+      const view = activeAlbumIdRef.current;
+      if (albumId === undefined || albumId === view) void refreshAssetsQuiet(view);
+    };
+    window.addEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    return () => window.removeEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     (async () => {
       setLoading(true);
@@ -179,96 +230,14 @@ export function GalleryPage() {
     return { bytes, count, starred };
   }, [albums]);
 
-  const handleUpload = async (files: FileList | null) => {
+  const handleUpload = (files: FileList | null) => {
     if (!files || !files.length) return;
-    setUploading(files.length);
-    try {
-      for (const file of Array.from(files)) {
-        try {
-          // 1. Get presigned upload URL from storage provider (Backblaze B2 / active provider)
-          const uploadRes = await _requestUploadUrl({
-            data: {
-              module: "gallery",
-              entity: activeAlbum?.id ? "album" : undefined,
-              entityId: activeAlbum?.id ?? undefined,
-              filename: file.name,
-              contentType: file.type || "image/jpeg",
-              size: file.size,
-            },
-          });
-
-          // A rejected intent (402 for quota or a missing storage plan) resolves without an
-          // assetId rather than rejecting, so check before using it — otherwise the failure
-          // surfaces as a zod complaint about `assetId` several steps later.
-          if (!uploadRes?.uploadUrl || !uploadRes?.assetId) {
-            throw new Error(
-              (uploadRes as { message?: string })?.message ??
-                "NO_STORAGE_PLAN: the storage plan rejected this upload.",
-            );
-          }
-
-          // 2. Direct upload to B2 / storage provider
-          const putRes = await fetch(uploadRes.uploadUrl, {
-            method: "PUT",
-            headers: {
-              "content-type": file.type || "image/jpeg",
-            },
-            body: file,
-          });
-
-          if (!putRes.ok) {
-            console.error("Direct upload failed:", putRes.statusText);
-            continue;
-          }
-
-          // 3. Confirm upload & record metadata
-          await _finalizeUpload({
-            data: {
-              assetId: uploadRes.assetId,
-            },
-          });
-        } catch (err: any) {
-          console.error("Upload error for file:", file.name, err);
-          const msg = err?.message || String(err);
-          if (msg.includes("NO_STORAGE_PLAN") || msg.includes("0 GB")) {
-            toast.error(
-              "No active storage plan (0 GB). Add a storage plan under Studio → Storage to upload media.",
-            );
-            break;
-          } else if (msg.includes("QUOTA_EXCEEDED") || msg.includes("quota exceeded")) {
-            toast.error(`Storage quota exceeded. ${msg} Visit Studio → Storage to upgrade.`);
-            break;
-          } else {
-            toast.error(`Upload failed for ${file.name}: ${msg}`);
-          }
-        }
-      }
-      await Promise.all([refreshAlbums(), refreshAssets(activeAlbum?.id ?? null)]);
-
-      // finalizeUpload only *queues* the derivative jobs; until a worker renders them the
-      // grid falls back to full-size originals (thumb_status !== "ready"), and the scheduled
-      // drain can be as sparse as daily on a Hobby plan. So we drain the queue right here in
-      // a bounded loop, refreshing after each pass, until it reports nothing left to claim —
-      // thumbnails (~20 KB) then stream into the grid within seconds of the upload finishing.
-      // Fire-and-forget so the uploader is never blocked; the cron remains the safety net for
-      // whatever a very large burst leaves behind (the loop is capped so it can't run forever).
-      void (async () => {
-        for (let pass = 0; pass < 24; pass++) {
-          let res: Awaited<ReturnType<typeof _processDerivatives>> | undefined;
-          try {
-            res = await _processDerivatives({ data: { limit: 12 } });
-          } catch {
-            break; // transient failure — the scheduled drain will catch these up
-          }
-          await refreshAssets(activeAlbum?.id ?? null);
-          // Stop once the queue is empty or the limiter asks us to back off.
-          if (res?.rateLimited || !res?.claimed) break;
-        }
-      })();
-    } finally {
-      setUploading(0);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+    // Hand the files to the app-wide upload engine: it uploads several at a time with retries,
+    // keeps the screen awake, shows the progress panel, makes thumbnails, and fires
+    // GALLERY_UPLOADED_EVENT as files land so the grid fills in during the upload. Not awaited:
+    // the upload carries on if the user opens another page.
+    void startUpload(Array.from(files), { albumId: activeAlbum?.id });
+    if (fileRef.current) fileRef.current.value = "";
   };
 
   const onToggleStar = async (a: Asset) => {
