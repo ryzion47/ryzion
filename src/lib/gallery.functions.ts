@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
@@ -20,16 +21,59 @@ export function assetStoragePaths(asset: {
   return paths;
 }
 
+/** Rows per request: the API returns at most 1000 rows for one select (Supabase "max rows"). */
+const STATS_PAGE = 1000;
+
+/**
+ * Every album photo's album and size, for the album cards' counts. Read in pages, a few at a time:
+ * a single select stops at 1000 rows, so once a studio had more photos than that the counts were
+ * silently cut short (a new 62-photo album showed "1 photo · 3.6 MB"). Only album photos are read
+ * (album_id set, or uploaded with entity "album"), not every file the studio has.
+ */
+async function readAlbumPhotoStats(supabase: SupabaseClient): Promise<
+  {
+    album_id: string | null;
+    entity_id: string | null;
+    bytes: number | null;
+    starred: boolean | null;
+  }[]
+> {
+  const page = (from: number, withCount: boolean) =>
+    supabase
+      .from("storage_assets")
+      .select("album_id,entity_id,bytes,starred", withCount ? { count: "exact" } : undefined)
+      .or("album_id.not.is.null,entity.eq.album")
+      .order("id", { ascending: true })
+      .range(from, from + STATS_PAGE - 1);
+
+  const first = await page(0, true);
+  if (first.error) {
+    console.error("[listAlbums] album photo stats:", first.error);
+    return [];
+  }
+  const rows = [...(first.data ?? [])];
+  const total: number = first.count ?? rows.length;
+  const starts: number[] = [];
+  for (let from = STATS_PAGE; from < total; from += STATS_PAGE) starts.push(from);
+  for (let i = 0; i < starts.length; i += 6) {
+    const pages = await Promise.all(starts.slice(i, i + 6).map((from) => page(from, false)));
+    for (const p of pages) {
+      if (p.error) console.error("[listAlbums] album photo stats:", p.error);
+      else rows.push(...(p.data ?? []));
+    }
+  }
+  return rows;
+}
+
 export const listAlbums = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase } = context;
-    const [albumsRes, assetsRes] = await Promise.all([
+    const [albumsRes, assets] = await Promise.all([
       supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
-      supabase.from("storage_assets").select("id,album_id,entity_id,bytes,starred"),
+      readAlbumPhotoStats(supabase),
     ]);
     const albums = albumsRes.data ?? [];
-    const assets = assetsRes.data ?? [];
     const stats = new Map<string, { count: number; bytes: number; starred: number }>();
     for (const a of assets) {
       const albumKey = a.album_id || a.entity_id;
