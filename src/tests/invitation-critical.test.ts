@@ -110,9 +110,7 @@ describe("applyTemplateToDocument, built-in designs (C3)", () => {
 
   test("switching to a smaller design shrinks the site", () => {
     const big = builtIn.reduce((a, b) => (b.sectionTypes.length > a.sectionTypes.length ? b : a));
-    const small = builtIn.reduce((a, b) =>
-      b.sectionTypes.length < a.sectionTypes.length ? b : a,
-    );
+    const small = builtIn.reduce((a, b) => (b.sectionTypes.length < a.sectionTypes.length ? b : a));
     const first = applyTemplateToDocument(createDocumentForAccount(account), big, account);
     const second = applyTemplateToDocument(first, small, account);
     expect(types(second)).toEqual(small.sectionTypes);
