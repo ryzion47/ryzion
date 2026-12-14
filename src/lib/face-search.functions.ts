@@ -46,7 +46,20 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
       );
     }
 
-    // 3. Enqueue every not-yet-indexed photo into the shared face-index queue, then kick the
+    // 3. The album must be one this user can see (their own RLS-scoped client, the same access
+    //    the gallery page lists albums with). Everything below runs on the admin client, queues
+    //    paid GPU work and writes face data for the album, so it must never run on someone
+    //    else's album id.
+    const { data: ownAlbum } = await supabase
+      .from("gallery_albums")
+      .select("id")
+      .eq("id", data.albumId)
+      .maybeSingle();
+    if (!ownAlbum) {
+      throw new Error("Album not found.");
+    }
+
+    // 4. Enqueue every not-yet-indexed photo into the shared face-index queue, then kick the
     //    worker. This replaces the old delete-all-and-reindex: the queue + worker
     //    (storage/face-index.server.ts) index incrementally — the same path live uploads take —
     //    so a re-run only pays the GPU for photos that are not already 'done', and a guest
@@ -110,7 +123,7 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
       if (insErr) console.error("[face-index] job insert error:", insErr);
     }
 
-    // 4. Index a first batch now. The gallery page keeps draining with processFaceIndexNow
+    // 5. Index a first batch now. The gallery page keeps draining with processFaceIndexNow
     //    until the album is done; the daily cron (/api/public/process-face-index) is the
     //    safety net for anything left over.
     const { drainFaceIndexQueue, isFaceIndexConfigured } =

@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-11-05_
+_Last updated: 2026-12-14_
 
 ---
 
@@ -53,6 +53,15 @@ editor placeholders (`src/lib/publish-document.ts`).
 ---
 
 ## 3. Done
+
+### 2026-12-14 — AI Face Scan: album must belong to the caller (on `develop`, not yet committed)
+`triggerAlbumFaceIndex` checked only the caller's org and Growth/Enterprise plan, then queued
+indexing for any `albumId` with the admin client, so a Growth studio could queue GPU indexing
+(and face data) for another studio's album. It now reads the album with the caller's RLS client
+first and throws "Album not found." if it isn't theirs; same check main got in hotfix 9e627cac
+(merged into develop record-only, so develop never had the code). `processFaceIndexNow` takes no
+ids (it drains the shared queue) and the guest/public fns are public by design, so no other
+change. Test: `src/tests/face-index.album-scope.test.ts` (fails on the old code).
 
 ### 2026-11-12 — Full retest of the 22 Oct invitation fixes (local prod build, dev DB)
 Re-verified on screen: H3, H7, H8, M2, M3, M5, M9, L1, L5, L6, L7, L11, L13, plus the handoff checks
