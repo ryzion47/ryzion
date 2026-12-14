@@ -50,6 +50,8 @@ const TINTS = [
   "from-teal-300 via-sky-300 to-blue-400",
 ];
 
+const photoCount = (n: number) => `${n.toLocaleString()} photo${n === 1 ? "" : "s"}`;
+
 const fmtBytes = (b: number) => {
   if (b < 1024) return `${b} B`;
   if (b < 1024 ** 2) return `${(b / 1024).toFixed(1)} KB`;
@@ -180,6 +182,23 @@ export function GalleryPage() {
     void signInto(changed, true);
   };
 
+  // Album counts are recounted at most every few seconds while a batch uploads: the engine fires
+  // an event every few files, and recounting reads every album photo.
+  const albumsRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshAlbumsSoon = () => {
+    if (albumsRefreshTimer.current) return;
+    albumsRefreshTimer.current = setTimeout(() => {
+      albumsRefreshTimer.current = null;
+      void refreshAlbums();
+    }, 3000);
+  };
+  useEffect(
+    () => () => {
+      if (albumsRefreshTimer.current) clearTimeout(albumsRefreshTimer.current);
+    },
+    [],
+  );
+
   // The upload engine fires this every few files and after each thumbnail pass, so new photos
   // (and then their thumbnails) appear while a batch is still uploading, as in a project's Photos
   // tab. It used to refresh only once the whole batch had finished, so a 62-photo upload showed
@@ -187,7 +206,7 @@ export function GalleryPage() {
   useEffect(() => {
     const onUploaded = (e: Event) => {
       const albumId = (e as CustomEvent<{ albumId?: string }>).detail?.albumId;
-      void refreshAlbums(); // photo counts and sizes
+      refreshAlbumsSoon(); // photo counts and sizes
       // A batch of files names its album (none = the general gallery); a thumbnail pass names
       // none and may have finished tiles in whichever view is open.
       const view = activeAlbumIdRef.current;
@@ -382,10 +401,11 @@ export function GalleryPage() {
           </h1>
           <p className="mt-2 text-sm text-white/50">
             {activeAlbum
-              ? // The album total, not assets.length: the grid loads 40 at a time, so that was the
-                // page size ("40 photos") for any bigger album.
-                `${albums.find((a) => a.id === activeAlbum.id)?.count ?? activeAlbum.count} photos in this album`
-              : `${totals.count.toLocaleString()} photos · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
+              ? // The album's real total, not the page of tiles loaded so far (that said "40").
+                photoCount(
+                  albums.find((a) => a.id === activeAlbum.id)?.count ?? activeAlbum.count,
+                ) + " in this album"
+              : `${photoCount(totals.count)} · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
           </p>
         </div>
         <div className="flex items-center gap-2">
