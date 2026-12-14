@@ -147,6 +147,57 @@ export function GalleryPage() {
     }
   };
 
+  // The upload listener below is registered once, so it reads the open view and loaded tiles
+  // through refs rather than the values captured when it was registered.
+  const activeAlbumIdRef = useRef<string | null>(null);
+  const assetsRef = useRef<Asset[]>([]);
+  const urlsRef = useRef<Record<string, string>>({});
+  useEffect(() => {
+    activeAlbumIdRef.current = activeAlbum?.id ?? null;
+  }, [activeAlbum]);
+  useEffect(() => {
+    assetsRef.current = assets;
+  }, [assets]);
+  useEffect(() => {
+    urlsRef.current = urls;
+  }, [urls]);
+
+  // Refresh the open view while uploads land, without disturbing it: keep as many tiles as are
+  // already loaded, and sign only tiles that are new or whose thumbnail just became ready, so the
+  // photos already on screen don't all reload every few seconds.
+  const refreshAssetsQuiet = async (albumId: string | null) => {
+    const loaded = assetsRef.current.length;
+    if (loaded > 200) return; // scrolled deep; the listing caps a page at 200
+    const limit = Math.max(PAGE_SIZE, loaded);
+    const list = await _assets({ data: { albumId: albumId ?? undefined, limit, offset: 0 } });
+    if (activeAlbumIdRef.current !== albumId) return; // the user opened another view meanwhile
+    const before = new Map(assetsRef.current.map((a) => [a.id, a.thumb_status]));
+    const changed = list.filter(
+      (a) => !urlsRef.current[a.id] || before.get(a.id) !== a.thumb_status,
+    );
+    setAssets(list);
+    setHasMore(list.length === limit);
+    void signInto(changed, true);
+  };
+
+  // The upload engine fires this every few files and after each thumbnail pass, so new photos
+  // (and then their thumbnails) appear while a batch is still uploading, as in a project's Photos
+  // tab. It used to refresh only once the whole batch had finished, so a 62-photo upload showed
+  // "0 photos" until the end.
+  useEffect(() => {
+    const onUploaded = (e: Event) => {
+      const albumId = (e as CustomEvent<{ albumId?: string }>).detail?.albumId;
+      void refreshAlbums(); // photo counts and sizes
+      // A batch of files names its album (none = the general gallery); a thumbnail pass names
+      // none and may have finished tiles in whichever view is open.
+      const view = activeAlbumIdRef.current;
+      if (albumId === undefined || albumId === view) void refreshAssetsQuiet(view);
+    };
+    window.addEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    return () => window.removeEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     (async () => {
       setLoading(true);
@@ -156,31 +207,6 @@ export function GalleryPage() {
         setLoading(false);
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Keep the on-screen album id in a ref so the upload-complete listener (registered once) always
-  // refreshes the view actually showing, not the one captured when the listener was registered.
-  const activeAlbumIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    activeAlbumIdRef.current = activeAlbum?.id ?? null;
-  }, [activeAlbum]);
-
-  // The app-wide UploadProvider fires this as files land (every few files) and after each
-  // thumbnail-drain pass, so new photos and their thumbnails stream into the grid while uploading,
-  // instead of appearing only once the whole batch finishes.
-  useEffect(() => {
-    const onUploaded = (e: Event) => {
-      const albumId = (e as CustomEvent<{ albumId?: string }>).detail?.albumId ?? null;
-      // Album counts/sizes can change for any album, so always refresh the album list.
-      void refreshAlbums();
-      // Only refresh the photo grid when the upload targeted the album (or general gallery) on screen.
-      if (albumId === activeAlbumIdRef.current) {
-        void refreshAssets(activeAlbumIdRef.current);
-      }
-    };
-    window.addEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
-    return () => window.removeEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
