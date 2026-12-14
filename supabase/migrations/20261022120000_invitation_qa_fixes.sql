@@ -1,6 +1,8 @@
 -- Invitation QA fixes (22 Oct 2026, docs/QA_INVITATIONS_2026-10-22.md). Safe to re-run.
 -- The app works before this runs (it falls back where needed); this makes the data right.
 
+BEGIN;
+
 -- M9 · A guest who RSVPs on the public page never chooses a side, so `side` must allow "not set".
 -- It was NOT NULL DEFAULT 'Bride', which recorded every such guest as the bride's — meaningless
 -- for a birthday, and wrong for half a wedding. The CHECK constraint still limits real values to
@@ -19,3 +21,5 @@ ALTER TABLE public.invitation_accounts ALTER COLUMN template_id SET DEFAULT 'tpl
 UPDATE public.invitation_accounts
 SET template_id = CASE WHEN builder_document IS NULL THEN 'tpl-minimal-wedding' ELSE NULL END
 WHERE template_id IN ('classic', 'premium-gold');
+
+COMMIT;

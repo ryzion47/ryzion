@@ -9,6 +9,8 @@
 -- nothing for current accounts. The app reads these columns defensively and treats their absence
 -- as "no second site", so code can ship ahead of the migration without breaking anything.
 
+BEGIN;
+
 ALTER TABLE public.invitation_accounts
   ADD COLUMN IF NOT EXISTS secondary_slug TEXT UNIQUE,
   ADD COLUMN IF NOT EXISTS secondary_website_name TEXT,
@@ -59,3 +61,5 @@ CREATE TRIGGER trg_invitation_slug_cross_check
   ON public.invitation_accounts
   FOR EACH ROW
   EXECUTE FUNCTION public.invitation_slug_cross_check();
+
+COMMIT;
