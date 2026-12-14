@@ -13,8 +13,12 @@
 --
 -- No GRANT to authenticated/anon: like storage_gb (20260808000000) this column is written only
 -- as service_role, so an owner cannot forge their own storage expiry.
+BEGIN;
+
 ALTER TABLE public.studios
   ADD COLUMN IF NOT EXISTS storage_expires_at timestamptz;
 
 COMMENT ON COLUMN public.studios.storage_expires_at IS
   'When the purchased storage add-on lapses. NULL = never expires (grandfathered / included-only). Service-role write only.';
+
+COMMIT;

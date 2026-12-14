@@ -5,6 +5,7 @@
 -- The charge is priced from pricing.config BUSINESS_PLANS (list) and the founder custom_price;
 -- these DB rows drive the pricing-page display and the server's DB-backed promotions, so they
 -- must move together or the page quotes one number and the checkout charges another.
+BEGIN;
 
 -- 1. Creator list price (plans table feeds the pricing-page merge). price_yearly = 12× list.
 UPDATE public.plans SET price_monthly = 599, price_yearly = 7188 WHERE code = 'CREATOR';
@@ -31,3 +32,5 @@ WHERE code IN ('100GB', '250GB', '500GB', '1TB', '2TB');
 UPDATE public.storage_pricing_packs
 SET price_yearly = round(price_monthly * 0.75) * 12
 WHERE price_monthly > 0;
+
+COMMIT;
