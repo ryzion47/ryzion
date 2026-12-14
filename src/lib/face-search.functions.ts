@@ -3,8 +3,15 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
 /**
- * 1. Studio Server Function: Trigger AI Batch Indexing for an Album
+ * 1. Studio Server Function: index an album's faces for AI Face Scan
  * (Restricted to Growth Plan and Studio Roles)
+ *
+ * Works a page at a time: the studio's button calls it with offset 0, then again with each
+ * returned `nextOffset` until `done`, showing progress in between. One page is a single round of
+ * worker batches, so every call stays well inside the platform's time limit however big the
+ * album is. (It used to send the whole album, as full-size originals, in one call, and reported
+ * "Successfully indexed N photos and detected 0 faces" even when the worker wasn't configured or
+ * failed.) The GPU part lives in storage/face-index-core.ts.
  */
 export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -12,6 +19,7 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
     z
       .object({
         albumId: z.string().uuid(),
+        offset: z.number().int().min(0).default(0),
       })
       .parse(d),
   )
@@ -46,124 +54,181 @@ export const triggerAlbumFaceIndex = createServerFn({ method: "POST" })
       );
     }
 
-    // 3. Mark Album as Processing
-    await admin
+    // 3. The album must be one this user can see (their own RLS-scoped client, the same access
+    //    the gallery page lists albums with). Indexing rewrites the album's face data with the
+    //    admin client, so it must never run on someone else's album id.
+    const { data: ownAlbum } = await supabase
       .from("gallery_albums")
-      .update({
-        ai_indexing_status: "processing",
-      })
-      .eq("id", data.albumId);
+      .select("id")
+      .eq("id", data.albumId)
+      .maybeSingle();
+    if (!ownAlbum) {
+      throw new Error("Album not found.");
+    }
 
-    // 4. Fetch Album Assets to index
-    const { data: assets, error: assetsErr } = await admin
+    // 4. The GPU worker. Env-only, fail closed — never fall back to a hardcoded personal Modal
+    //    account URL. Missing config is an error, not a "0 faces" success.
+    const modalIndexUrl =
+      process.env.MODAL_AI_INDEX_URL ||
+      (process.env.MODAL_AI_WORKER_URL
+        ? `${process.env.MODAL_AI_WORKER_URL.replace(/\/+$/, "")}/index_batch`
+        : "");
+    if (!modalIndexUrl) {
+      console.error("[face-index] MODAL_AI_INDEX_URL (or MODAL_AI_WORKER_URL) is not set");
+      throw new Error("AI Face Scan isn't available right now. Please try again later.");
+    }
+
+    // 5. This page of the album's photos, in a stable order so offsets line up between calls.
+    const { FACE_INDEX_PAGE, indexFaces, parseWorkerReply } =
+      await import("./storage/face-index-core");
+    const {
+      data: rows,
+      count,
+      error: assetsErr,
+    } = await admin
       .from("storage_assets")
-      .select("id, path, derivatives, album_id, entity_id")
-      .or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`);
+      .select("id, path, derivatives, mime", { count: "exact" })
+      .or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(data.offset, data.offset + FACE_INDEX_PAGE - 1);
 
     if (assetsErr) {
       console.error("[face-index] Asset fetch error:", assetsErr);
+      throw new Error("Couldn't load this album's photos. Please try again.");
     }
 
-    if (!assets || assets.length === 0) {
+    const total: number = count ?? 0;
+    const pageRows = (rows ?? []) as {
+      id: string;
+      path: string;
+      derivatives: unknown;
+      mime: string | null;
+    }[];
+
+    if (data.offset === 0 && total === 0) {
       await admin
         .from("gallery_albums")
         .update({ ai_indexing_status: "idle" })
         .eq("id", data.albumId);
       return {
         ok: true,
-        message: "No photos found in this album to index.",
-        photosCount: 0,
+        done: true,
+        nextOffset: 0,
+        processed: 0,
+        total: 0,
         facesExtracted: 0,
+        message: "No photos found in this album to index.",
       };
     }
 
-    // 5. Generate signed URLs for Modal worker to fetch preview images
+    if (data.offset === 0) {
+      await admin
+        .from("gallery_albums")
+        .update({ ai_indexing_status: "processing" })
+        .eq("id", data.albumId);
+    }
+
+    // Videos and other files have no faces to find.
+    const photos = pageRows.filter((a) => !a.mime || a.mime.startsWith("image/"));
+
     const { getStorageProvider } = await import("../storage/storage.service");
+    const { resolveVariantPath } = await import("../storage/provider");
     const provider = await getStorageProvider();
 
-    const batchList: { asset_id: string; url: string }[] = [];
-    for (const a of assets) {
-      try {
-        const signed = await provider.signGet(a.path, 1800);
-        if (signed?.url) {
-          batchList.push({ asset_id: a.id, url: signed.url });
-        }
-      } catch (err) {
-        console.error("Failed to sign URL for asset:", a.id, err);
+    let facesExtracted = 0;
+    try {
+      const faces = await indexFaces(photos, {
+        previewKey: (a) => resolveVariantPath(a.path, a.derivatives, "webp"),
+        sign: async (key) => (await provider.signGet(key, 900)).url,
+        callWorker: async (batch) => {
+          const res = await fetch(modalIndexUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photos: batch }),
+          });
+          const body = await res.json().catch(() => null);
+          return parseWorkerReply(res.status, body);
+        },
+      });
+
+      // Replace this page's photos' faces (delete-then-insert per photo: re-running is safe and
+      // guests searching meanwhile never see the whole album wiped).
+      const ids = photos.map((p) => p.id);
+      if (ids.length > 0) {
+        const { error: delErr } = await admin
+          .from("gallery_face_embeddings")
+          .delete()
+          .eq("album_id", data.albumId)
+          .in("asset_id", ids);
+        if (delErr) throw delErr;
       }
+      const rowsToInsert = faces.map((f) => ({
+        organization_id: organizationId,
+        album_id: data.albumId,
+        asset_id: f.asset_id,
+        bounding_box: f.bounding_box,
+        embedding: f.embedding,
+        confidence: f.confidence,
+      }));
+      for (let i = 0; i < rowsToInsert.length; i += 100) {
+        const { error: insErr } = await admin
+          .from("gallery_face_embeddings")
+          .insert(rowsToInsert.slice(i, i + 100));
+        if (insErr) throw insErr;
+      }
+      facesExtracted = rowsToInsert.length;
+    } catch (err) {
+      console.error("[face-index] Indexing failed:", err);
+      await admin
+        .from("gallery_albums")
+        .update({ ai_indexing_status: "failed" })
+        .eq("id", data.albumId);
+      throw new Error("AI Face Scan couldn't finish indexing this album. Please try again.");
     }
 
-    // Env-only, fail closed — never fall back to a hardcoded personal Modal account URL.
-    const modalIndexUrl =
-      process.env.MODAL_AI_INDEX_URL ||
-      (process.env.MODAL_AI_WORKER_URL
-        ? `${process.env.MODAL_AI_WORKER_URL.replace(/\/+$/, "")}/index_batch`
-        : "");
+    const nextOffset = data.offset + pageRows.length;
+    const done = pageRows.length < FACE_INDEX_PAGE || nextOffset >= total;
 
-    let totalFacesExtracted = 0;
-
-    if (modalIndexUrl && batchList.length > 0) {
-      try {
-        // Send batch to Modal GPU worker
-        const res = await fetch(modalIndexUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            photos: batchList,
-          }),
-        });
-
-        const result = await res.json();
-        if (result.success && Array.isArray(result.faces)) {
-          // Format rows for database insertion
-          const rowsToInsert = result.faces.map((f: any) => ({
-            organization_id: organizationId,
-            album_id: data.albumId,
-            asset_id: f.asset_id,
-            bounding_box: f.bounding_box,
-            embedding: f.embedding,
-            confidence: f.confidence,
-          }));
-
-          if (rowsToInsert.length > 0) {
-            // Delete old embeddings for this album first to avoid duplication
-            await admin.from("gallery_face_embeddings").delete().eq("album_id", data.albumId);
-
-            // Insert new embeddings in chunks of 100
-            for (let i = 0; i < rowsToInsert.length; i += 100) {
-              const chunk = rowsToInsert.slice(i, i + 100);
-              await admin.from("gallery_face_embeddings").insert(chunk);
-            }
-          }
-          totalFacesExtracted = rowsToInsert.length;
-        }
-      } catch (modalErr) {
-        console.error("Modal AI indexing error:", modalErr);
-        await admin
-          .from("gallery_albums")
-          .update({ ai_indexing_status: "failed" })
-          .eq("id", data.albumId);
-        throw new Error("AI face indexing service encountered an error.");
-      }
+    if (!done) {
+      return {
+        ok: true,
+        done: false,
+        nextOffset,
+        processed: nextOffset,
+        total,
+        facesExtracted,
+        message: `Indexed ${nextOffset} of ${total} photos…`,
+      };
     }
 
-    // 6. Mark Album as Completed
+    // 6. Finished: album totals from the stored faces (covers every page of this run).
+    const { count: totalFaces } = await admin
+      .from("gallery_face_embeddings")
+      .select("id", { count: "exact", head: true })
+      .eq("album_id", data.albumId);
+
     await admin
       .from("gallery_albums")
       .update({
         ai_indexing_status: "completed",
-        ai_indexed_photos_count: assets.length,
-        ai_total_faces_count: totalFacesExtracted,
+        ai_indexed_photos_count: total,
+        ai_total_faces_count: totalFaces ?? 0,
         ai_last_scanned_at: new Date().toISOString(),
       })
       .eq("id", data.albumId);
 
     return {
       ok: true,
-      message: `Successfully indexed ${assets.length} photos and detected ${totalFacesExtracted} faces!`,
-      status: "completed",
-      photosCount: assets.length,
-      facesExtracted: totalFacesExtracted,
+      done: true,
+      nextOffset,
+      processed: total,
+      total,
+      facesExtracted: totalFaces ?? 0,
+      message:
+        (totalFaces ?? 0) > 0
+          ? `Indexed ${total} photos and found ${totalFaces} faces. Guests can now find their photos.`
+          : `Indexed ${total} photos but found no faces. Check the photos show people's faces clearly, then try again.`,
     };
   });
 
@@ -176,7 +241,9 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
     z
       .object({
         albumId: z.string().uuid(),
-        selfieBase64: z.string().min(50).max(15_000_000),
+        // The guest pages downscale selfies to ~1024px (a few hundred KB). Capped well under
+        // Vercel's 4.5 MB request-body limit, which rejects anything larger before this runs.
+        selfieBase64: z.string().min(50).max(4_000_000),
         // Lower bound is a privacy floor, not a convenience knob: a low threshold makes the
         // matcher return other guests' faces too, defeating the "only your photos" guarantee.
         threshold: z.number().min(0.5).max(0.9).default(0.5),
@@ -286,32 +353,77 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
       );
     }
 
-    // 3. Generate signed URLs for the matched photos so the guest can view/download them
+    // 3. Sign URLs for the matched photos. Three per photo, the same split the studio gallery and
+    //    client portal use: a small THUMB for the grid, a screen-sized PREVIEW for the lightbox,
+    //    and the ORIGINAL only for download. The grid used to load every original — 56 matches of
+    //    ~10 MB each is over half a gigabyte on a guest's phone, so tiles sat blank.
     const { getStorageProvider } = await import("../storage/storage.service");
+    const { resolveVariantPath, canCdnResize } = await import("../storage/provider");
     const provider = await getStorageProvider();
 
-    const photos: {
-      assetId: string;
-      similarity: number;
-      boundingBox: any;
-      viewUrl: string;
-    }[] = [];
+    // A photo can match more than once (two faces in it both close to the selfie). Rows arrive
+    // best match first, so keep the first row per photo.
+    const seen = new Set<string>();
+    const uniqueRows = (matchedRows || []).filter((row) => {
+      if (seen.has(row.asset_id)) return false;
+      seen.add(row.asset_id);
+      return true;
+    });
 
-    for (const row of matchedRows || []) {
-      try {
-        const signed = await provider.signGet(row.original_path, 3600);
-        if (signed?.url) {
-          photos.push({
-            assetId: row.asset_id,
+    const { data: assetRows } = uniqueRows.length
+      ? await admin
+          .from("storage_assets")
+          .select("id, mime, derivatives")
+          .in(
+            "id",
+            uniqueRows.map((r) => r.asset_id),
+          )
+      : { data: [] };
+    type MatchedAsset = { id: string; mime: string | null; derivatives: unknown };
+    const assetById = new Map<string, MatchedAsset>(
+      ((assetRows ?? []) as MatchedAsset[]).map((a) => [a.id, a]),
+    );
+
+    // Prefer the pre-rendered derivative; else a CDN downscale of the original (width must stay
+    // on the media proxy's ALLOWED_WIDTHS list); else null and the page falls back.
+    const signVariant = async (
+      path: string,
+      asset: { mime: string | null; derivatives: unknown } | undefined,
+      variant: "thumb" | "webp",
+      width: number,
+    ): Promise<string | null> => {
+      const derived = resolveVariantPath(path, asset?.derivatives, variant);
+      if (derived !== path) return (await provider.signGet(derived, 3600)).url;
+      if (canCdnResize(asset?.mime)) return (await provider.signGet(path, 3600, { width })).url;
+      return null;
+    };
+
+    const signed = await Promise.all(
+      uniqueRows.map(async (row) => {
+        try {
+          const asset = assetById.get(row.asset_id);
+          const [original, thumbUrl, previewUrl] = await Promise.all([
+            provider.signGet(row.original_path, 3600),
+            signVariant(row.original_path, asset, "thumb", 400).catch(() => null),
+            signVariant(row.original_path, asset, "webp", 1600).catch(() => null),
+          ]);
+          if (!original?.url) return null;
+          return {
+            assetId: row.asset_id as string,
             similarity: Math.round(row.similarity * 100),
             boundingBox: row.bounding_box,
-            viewUrl: signed.url,
-          });
+            // Full-resolution original — for download only.
+            viewUrl: original.url,
+            thumbUrl,
+            previewUrl,
+          };
+        } catch (err) {
+          console.error("Failed to sign URLs for matched photo:", row.asset_id, err);
+          return null;
         }
-      } catch (err) {
-        console.error("Failed to sign view URL for matched photo:", row.asset_id, err);
-      }
-    }
+      }),
+    );
+    const photos = signed.filter((p): p is NonNullable<typeof p> => p !== null);
 
     return {
       ok: true,

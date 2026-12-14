@@ -307,18 +307,34 @@ export function GalleryPage() {
       return;
     }
     setIndexingAI(true);
+    const toastId = toast.loading("AI Face Scan: indexing photos…");
     try {
-      const res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id } });
-      toast.success(`✨ ${res.message}`);
+      // The server indexes a page per call; keep calling until the whole album is done. The cap
+      // only guards against a server that never reports done.
+      let offset = 0;
+      let res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id, offset } });
+      for (let pass = 0; !res.done && res.nextOffset > offset && pass < 1000; pass++) {
+        toast.loading(`AI Face Scan: indexed ${res.processed} of ${res.total} photos…`, {
+          id: toastId,
+        });
+        offset = res.nextOffset;
+        res = await _triggerFaceIndex({ data: { albumId: activeAlbum.id, offset } });
+      }
+      if (res.facesExtracted > 0 || res.total === 0) {
+        toast.success(`✨ ${res.message}`, { id: toastId });
+      } else {
+        toast.warning(res.message, { id: toastId });
+      }
       await refreshAlbums();
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes("Growth Plan") || msg.includes("exclusively available")) {
         toast.error(
           "AI Face Scan is exclusive to the Growth Plan. Upgrade under Studio → Settings → Plan & Billing.",
+          { id: toastId },
         );
       } else {
-        toast.error(`Face Scan notice: ${msg}`);
+        toast.error(`Face Scan notice: ${msg}`, { id: toastId });
       }
     } finally {
       setIndexingAI(false);
