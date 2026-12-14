@@ -212,19 +212,28 @@ export const unlockGuestPhotosBySelfie = createServerFn({ method: "POST" })
         body: JSON.stringify({ image_base64: data.selfieBase64 }),
       });
 
-      const modalData = await modalRes.json();
-      if (!modalData.success || !modalData.embedding) {
+      const modalData = await modalRes.json().catch(() => null);
+      const { interpretSelfieReply, endpointTail } = await import("./storage/selfie-reply");
+      const reply = interpretSelfieReply(modalRes.status, modalData);
+      if (!reply.ok) {
+        if (reply.kind !== "no_face") {
+          // Not the guest's photo: a setup or worker problem. Say which endpoint answered.
+          console.error("[face-scan] selfie worker returned no embedding", {
+            kind: reply.kind,
+            status: modalRes.status,
+            error: reply.error,
+            endpoint: endpointTail(modalSelfieUrl),
+          });
+        }
         return {
           ok: false,
-          error: modalData.error || "NO_FACE_DETECTED",
-          message:
-            modalData.message ||
-            "No clear face was detected in your selfie. Please try again with good lighting.",
+          error: reply.error,
+          message: reply.message,
           photos: [],
           matchedCount: 0,
         };
       }
-      queryEmbedding = modalData.embedding;
+      queryEmbedding = reply.embedding;
     } catch (err: any) {
       console.error("Modal AI Worker error:", err);
       throw new Error(
