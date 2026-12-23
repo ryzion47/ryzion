@@ -54,7 +54,7 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
-### 2026-12-23 — Client photo selection shows every photo (branch `hotfix/selection-all-photos`, not merged)
+### 2026-12-23 — Client photo selection shows every photo (merged into `develop` as 1c0450ea, not pushed)
 The logged-in client's selection page (`getAlbumPhotos` in `storage.functions.ts`) read its photos
 in one select, so a wedding over 1000 photos silently lost the rest, and it signed 2–3 URLs per
 photo up front. It now returns metadata for every photo (paged with `selectAllPages`, folder by
@@ -66,8 +66,8 @@ client's own albums (it used to accept any `photoPath`). Selections stay keyed b
 `client_album_selections.photo_url`, which has always held the storage path, never a signed URL,
 so existing selections keep working with no migration. `signClientPhotos` moved to
 `src/lib/storage/sign-client-photos.ts` and is shared with the PIN portal, so the selection page
-also gets the no-12 MB-cap thumbnails. Branched from 114afc7d (the client-portal-folders merge),
-which was not yet on `origin/develop` when this was written. Tests: `src/tests/client-selection.test.ts`.
+also gets the no-12 MB-cap thumbnails. `develop` was fast-forwarded to 114afc7d (the
+client-portal-folders merge) first, so pushing develop ships both. Tests: `src/tests/client-selection.test.ts`.
 Not checked in a browser: dev has one client lead and it has no photos.
 
 ### 2026-12-14 — AI Face Scan: album must belong to the caller (on `develop`, not yet committed)
