@@ -26,7 +26,13 @@ export const getStudioSettings = createServerFn({ method: "GET" })
       .eq("id", context.userId)
       .maybeSingle();
     if (error) throw new Response(error.message, { status: 400 });
-    return data;
+    if (!data) return data;
+    // Show the name clients actually see. The field used to show the profile's own copy, so
+    // editing it looked saved while the portal kept the old workspace name.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readWorkspace } = await import("./workspace-name.server");
+    const ws = await readWorkspace(supabaseAdmin, context.userId).catch(() => null);
+    return ws?.name ? { ...data, studio: ws.name } : data;
   });
 
 export const updateStudioSettings = createServerFn({ method: "POST" })
@@ -52,7 +58,18 @@ export const updateStudioSettings = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (error) throw new Response(error.message, { status: 400 });
-    return row;
+
+    // The studio name is the workspace's name too: that is what the client portal, shared-link
+    // previews and the sidebar show. Saving only the profile left clients seeing the old name.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { renameWorkspace } = await import("./workspace-name.server");
+    let workspaceRenamed: boolean | null;
+    try {
+      workspaceRenamed = await renameWorkspace(supabaseAdmin, context.userId, data.studio);
+    } catch (e) {
+      throw new Response((e as Error).message, { status: 400 });
+    }
+    return { ...row, workspaceRenamed };
   });
 
 export const updatePreferences = createServerFn({ method: "POST" })

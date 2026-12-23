@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
+/** Fired after the active workspace changes (e.g. renamed in Settings) so every useOrganizations reloads. */
+export const ORG_CHANGED_EVENT = "ryzion:org-changed";
+
 export type Organization = {
   id: string;
   name: string;
@@ -55,6 +58,9 @@ export function useOrganizations() {
 
   useEffect(() => {
     load();
+    const onChanged = () => void load();
+    window.addEventListener(ORG_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(ORG_CHANGED_EVENT, onChanged);
   }, [load]);
 
   const switchOrg = useCallback(async (orgId: string) => {
