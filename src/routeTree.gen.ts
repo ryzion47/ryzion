@@ -80,6 +80,7 @@ import { Route as AppFinanceIndexRouteImport } from './routes/app.finance.index'
 import { Route as AppProjectsIndexRouteImport } from './routes/app.projects.index'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/app.projects.$projectId'
 import { Route as EventsGalleryAlbumIdRouteImport } from './routes/events.gallery.$albumId'
+import { Route as ApiPublicClientCoverProjectIdRouteImport } from './routes/api/public/client-cover.$projectId'
 import { Route as ApiPublicWebhooksRazorpayRouteImport } from './routes/api/public/webhooks.razorpay'
 import { Route as AppFinanceInvoicesInvoiceIdRouteImport } from './routes/app.finance.invoices.$invoiceId'
 
@@ -441,6 +442,12 @@ const EventsGalleryAlbumIdRoute = EventsGalleryAlbumIdRouteImport.update({
   path: '/$albumId',
   getParentRoute: () => EventsGalleryRoute,
 } as any)
+const ApiPublicClientCoverProjectIdRoute =
+  ApiPublicClientCoverProjectIdRouteImport.update({
+    id: '/api/public/client-cover/$projectId',
+    path: '/api/public/client-cover/$projectId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicWebhooksRazorpayRoute =
   ApiPublicWebhooksRazorpayRouteImport.update({
     id: '/api/public/webhooks/razorpay',
@@ -526,6 +533,7 @@ export interface FileRoutesByFullPath {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
+  '/api/public/client-cover/$projectId': typeof ApiPublicClientCoverProjectIdRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -597,6 +605,7 @@ export interface FileRoutesByTo {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance': typeof AppFinanceIndexRoute
   '/app/projects': typeof AppProjectsIndexRoute
+  '/api/public/client-cover/$projectId': typeof ApiPublicClientCoverProjectIdRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -673,6 +682,7 @@ export interface FileRoutesById {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
+  '/api/public/client-cover/$projectId': typeof ApiPublicClientCoverProjectIdRoute
   '/api/public/webhooks/razorpay': typeof ApiPublicWebhooksRazorpayRoute
   '/app/finance/invoices/$invoiceId': typeof AppFinanceInvoicesInvoiceIdRoute
 }
@@ -750,6 +760,7 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
+    | '/api/public/client-cover/$projectId'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   fileRoutesByTo: FileRoutesByTo
@@ -821,6 +832,7 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance'
     | '/app/projects'
+    | '/api/public/client-cover/$projectId'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   id:
@@ -896,6 +908,7 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
+    | '/api/public/client-cover/$projectId'
     | '/api/public/webhooks/razorpay'
     | '/app/finance/invoices/$invoiceId'
   fileRoutesById: FileRoutesById
@@ -936,6 +949,7 @@ export interface RootRouteChildren {
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
+  ApiPublicClientCoverProjectIdRoute: typeof ApiPublicClientCoverProjectIdRoute
   ApiPublicWebhooksRazorpayRoute: typeof ApiPublicWebhooksRazorpayRoute
 }
 
@@ -1438,6 +1452,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsGalleryAlbumIdRouteImport
       parentRoute: typeof EventsGalleryRoute
     }
+    '/api/public/client-cover/$projectId': {
+      id: '/api/public/client-cover/$projectId'
+      path: '/api/public/client-cover/$projectId'
+      fullPath: '/api/public/client-cover/$projectId'
+      preLoaderRoute: typeof ApiPublicClientCoverProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/razorpay': {
       id: '/api/public/webhooks/razorpay'
       path: '/api/public/webhooks/razorpay'
@@ -1613,6 +1634,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,
+  ApiPublicClientCoverProjectIdRoute: ApiPublicClientCoverProjectIdRoute,
   ApiPublicWebhooksRazorpayRoute: ApiPublicWebhooksRazorpayRoute,
 }
 export const routeTree = rootRouteImport
