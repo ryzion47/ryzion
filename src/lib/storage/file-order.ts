@@ -24,6 +24,28 @@ export function compareFileOrder(a: FileOrderRow, b: FileOrderRow): number {
   );
 }
 
+/**
+ * Photos from several folders in one list, the way the client's selection page shows them: folder
+ * by folder ("1- Haldi", "2- Mehendi" … "10- Reception", by name, numbers compared as numbers), and
+ * camera file order inside each folder. Sorting file names alone would interleave the folders,
+ * since every camera restarts at DSC_0001.
+ */
+export function inFolderFileOrder<T extends FileOrderRow & { album_id: string | null }>(
+  rows: T[],
+  albums: { id: string; name: string | null }[],
+): T[] {
+  const rank = new Map(
+    [...albums]
+      .sort((a, b) => collator.compare(a.name ?? "", b.name ?? "") || a.id.localeCompare(b.id))
+      .map((a, i) => [a.id, i]),
+  );
+  const rankOf = (id: string | null) =>
+    id === null ? albums.length : (rank.get(id) ?? albums.length);
+  return [...rows].sort(
+    (a, b) => rankOf(a.album_id) - rankOf(b.album_id) || compareFileOrder(a, b),
+  );
+}
+
 /** Rows a PostgREST query can return in one request. */
 const PAGE = 1000;
 
