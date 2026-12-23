@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -60,13 +60,24 @@ import {
 } from "@/lib/auth.functions";
 import {
   getAlbumPhotos,
+  getSelectionPhotoUrls,
   togglePhotoSelection,
   submitAlbumSelection,
 } from "@/lib/storage.functions";
+import type { SignedClientPhoto } from "@/lib/storage/sign-client-photos";
 import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 import { getClientTasks, CLIENT_TASK_COLUMNS, type ClientTask } from "@/lib/tasks.functions";
 import { getStudioBranding } from "@/lib/branding.functions";
 import { LazyImage } from "@/components/ui/lazy-image";
+
+/** Photos revealed and signed per scroll step on the selection page (the server allows up to 60). */
+const SELECTION_PAGE_SIZE = 24;
+
+/**
+ * Re-sign a photo before opening it in the lightbox / compare view once its URLs are this old.
+ * They're signed for 15 minutes, and a client can spend much longer than that choosing.
+ */
+const RESIGN_AFTER_MS = 10 * 60 * 1000;
 
 function useCountdown(date: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
@@ -152,6 +163,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const unlockFn = useServerFn(unlockClientFeatures);
 
   const photosFn = useServerFn(getAlbumPhotos);
+  const photoUrlsFn = useServerFn(getSelectionPhotoUrls);
   const clientTasksFn = useServerFn(getClientTasks);
   const brandingFn = useServerFn(getStudioBranding);
   const togglePhotoSelectionFn = useServerFn(togglePhotoSelection);
@@ -184,11 +196,46 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
     queryFn: () => clientLeadFn(),
   });
 
+  // Every photo of the client's event, as metadata only (id, file name, selected). Thumbnails and
+  // previews are signed a screenful at a time, as the client scrolls (ensureSigned below): signing
+  // two URLs for each of a wedding's thousands of photos up front made the page slow.
+  const queryClient = useQueryClient();
   const { data: albumData, refetch: refetchPhotos } = useQuery({
     queryKey: ["album-photos"],
     queryFn: () => photosFn(),
     enabled: !!sessionUser.current_organization_id,
   });
+
+  // Signed URLs, keyed by asset id, merged in as each screenful comes back. Requests go by id
+  // rather than page number, so a refetch that reorders the list can never sign the wrong photos.
+  const [signed, setSigned] = useState<Record<string, SignedClientPhoto>>({});
+  const requestedAt = useRef<Map<string, number>>(new Map());
+  const ensureSigned = useCallback(
+    (ids: string[], maxAgeMs = Infinity) => {
+      const now = Date.now();
+      const due = ids.filter((id) => {
+        const at = requestedAt.current.get(id);
+        return at === undefined || now - at > maxAgeMs;
+      });
+      for (let i = 0; i < due.length; i += SELECTION_PAGE_SIZE) {
+        const chunk = due.slice(i, i + SELECTION_PAGE_SIZE);
+        for (const id of chunk) requestedAt.current.set(id, now);
+        photoUrlsFn({ data: { assetIds: chunk } })
+          .then((res) => {
+            setSigned((prev) => {
+              const next = { ...prev };
+              for (const p of res.photos) next[p.id] = p;
+              return next;
+            });
+          })
+          .catch(() => {
+            // Let the next scroll (or opening the photo) retry rather than leave a permanent gap.
+            for (const id of chunk) requestedAt.current.delete(id);
+          });
+      }
+    },
+    [photoUrlsFn],
+  );
 
   // Thumbnails are generated server-side (per-upload trigger + scheduled cron), not from the
   // client's browser: draining the derivative queue renders images and takes ~110s, which blew past
@@ -216,8 +263,10 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   const [activeTab, setActiveTab] = useState<"dashboard" | "photos" | "tasks">("dashboard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCompareMode, setIsCompareMode] = useState(false);
-  const [comparePaths, setComparePaths] = useState<string[]>([]);
-  const [previewPhoto, setPreviewPhoto] = useState<any>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(SELECTION_PAGE_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   // Mutations
   const unlockMutation = useMutation({
@@ -231,13 +280,28 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
     },
   });
 
+  // Flip the tick straight away in the cached list, and put it back if the save fails. It used to
+  // refetch the whole gallery after every tap, which re-signed every photo.
+  type AlbumData = NonNullable<typeof albumData>;
+  const setPhotoSelected = (assetId: string, isSelected: boolean) =>
+    queryClient.setQueryData<AlbumData>(["album-photos"], (prev) =>
+      prev
+        ? {
+            ...prev,
+            photos: prev.photos.map((p) => (p.id === assetId ? { ...p, isSelected } : p)),
+          }
+        : prev,
+    );
   const toggleSelectionMutation = useMutation({
-    mutationFn: (v: { photoPath: string; fileName: string; isSelected: boolean }) =>
+    mutationFn: (v: { assetId: string; isSelected: boolean }) =>
       togglePhotoSelectionFn({ data: v }),
-    onSuccess: () => {
-      refetchPhotos();
+    onMutate: async (v) => {
+      // A refetch already in flight (e.g. on window focus) would land with the old tick.
+      await queryClient.cancelQueries({ queryKey: ["album-photos"] });
+      setPhotoSelected(v.assetId, v.isSelected);
     },
-    onError: (err: any) => {
+    onError: (err: any, v) => {
+      setPhotoSelected(v.assetId, !v.isSelected);
       toast.error("Failed to update selection", { description: err?.message ?? String(err) });
     },
   });
@@ -321,29 +385,84 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   }
 
   // Photo Selection statistics
-  const photosList = albumData?.photos ?? [];
-  const selectedPhotos = photosList.filter((p) => p.isSelected);
+  // Each photo's metadata with whatever URLs have been signed for it so far (null until then).
+  const photosList = useMemo(
+    () =>
+      (albumData?.photos ?? []).map((p) => {
+        const s = signed[p.id];
+        return {
+          ...p,
+          signed: Boolean(s),
+          url: s?.url ?? null,
+          thumbUrl: s?.thumbUrl ?? null,
+          previewUrl: s?.previewUrl ?? null,
+        };
+      }),
+    [albumData, signed],
+  );
+  type SelectionTile = (typeof photosList)[number];
+  const selectedPhotosCount = photosList.filter((p) => p.isSelected).length;
   const totalPhotosCount = photosList.length;
-  const selectedPhotosCount = selectedPhotos.length;
   const isSubmitted = albumData?.isSubmitted ?? false;
+  const visiblePhotos = photosList.slice(0, visibleCount);
 
-  const comparePhotos = useMemo(() => {
-    return comparePaths.map((path) => photosList.find((p) => p.path === path)).filter(Boolean);
-  }, [comparePaths, photosList]);
+  const comparePhotos = useMemo(
+    () =>
+      compareIds
+        .map((id) => photosList.find((p) => p.id === id))
+        .filter((p): p is SelectionTile => Boolean(p)),
+    [compareIds, photosList],
+  );
+  const previewPhoto = previewId ? (photosList.find((p) => p.id === previewId) ?? null) : null;
 
-  const handlePhotoClick = (photo: any) => {
+  // Sign the tiles on screen. Only the ids change this effect's input, so ticking a photo (which
+  // rebuilds photosList) doesn't re-run it; already-signed ids are skipped either way.
+  const visibleIdsKey = visiblePhotos.map((p) => p.id).join(",");
+  useEffect(() => {
+    if (activeTab !== "photos" || !visibleIdsKey) return;
+    ensureSigned(visibleIdsKey.split(","));
+  }, [activeTab, visibleIdsKey, ensureSigned]);
+
+  // Photos opened in the lightbox or compare view get fresh URLs if theirs are close to expiring.
+  const openIdsKey = [previewId, ...compareIds].filter(Boolean).join(",");
+  useEffect(() => {
+    if (openIdsKey) ensureSigned(openIdsKey.split(","), RESIGN_AFTER_MS);
+  }, [openIdsKey, ensureSigned]);
+
+  // Infinite scroll: as the sentinel under the grid nears the viewport, reveal (and so sign) the
+  // next screenful of photos.
+  useEffect(() => {
+    if (activeTab !== "photos") return;
+    const el = loadMoreRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((c) => Math.min(c + SELECTION_PAGE_SIZE, totalPhotosCount));
+        }
+      },
+      { rootMargin: "600px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [activeTab, totalPhotosCount, visibleCount]);
+
+  const toggleSelected = (photo: SelectionTile) =>
+    toggleSelectionMutation.mutate({ assetId: photo.id, isSelected: !photo.isSelected });
+
+  const handlePhotoClick = (photo: SelectionTile) => {
     if (isCompareMode) {
-      setComparePaths((prev) => {
-        if (prev.includes(photo.path)) {
-          return prev.filter((p) => p !== photo.path);
+      setCompareIds((prev) => {
+        if (prev.includes(photo.id)) {
+          return prev.filter((id) => id !== photo.id);
         }
         if (prev.length >= 2) {
-          return [prev[1], photo.path];
+          return [prev[1], photo.id];
         }
-        return [...prev, photo.path];
+        return [...prev, photo.id];
       });
     } else {
-      setPreviewPhoto(photo);
+      setPreviewId(photo.id);
     }
   };
 
@@ -815,7 +934,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               <button
                 onClick={() => {
                   setIsCompareMode(!isCompareMode);
-                  setComparePaths([]);
+                  setCompareIds([]);
                 }}
                 className={`h-9 px-4 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${isCompareMode ? "bg-white text-black border-white" : "border-white/10 bg-white/[0.03] text-white hover:bg-white/5"}`}
               >
@@ -859,7 +978,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {comparePhotos.map((p: any) => (
+                  {comparePhotos.map((p) => (
                     <div
                       key={p.id}
                       className="relative rounded-2xl overflow-hidden border border-white/10 bg-black/40 group aspect-[4/3]"
@@ -867,13 +986,16 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                       {p.previewUrl ? (
                         <img
                           src={p.previewUrl}
-                          alt={p.fileName}
+                          alt={p.fileName ?? ""}
                           className="w-full h-full object-contain"
                         />
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/30">
                           <Loader2 className="h-5 w-5 animate-spin" />
-                          <span className="text-[10px] uppercase tracking-wide">Processing</span>
+                          {/* Not signed yet: just the spinner. Signed but no preview: still processing. */}
+                          {p.signed && (
+                            <span className="text-[10px] uppercase tracking-wide">Processing</span>
+                          )}
                         </div>
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent flex flex-end p-4 items-end justify-between">
@@ -882,13 +1004,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                         </span>
                         <button
                           disabled={isSubmitted}
-                          onClick={() =>
-                            toggleSelectionMutation.mutate({
-                              photoPath: p.path,
-                              fileName: p.fileName,
-                              isSelected: !p.isSelected,
-                            })
-                          }
+                          onClick={() => toggleSelected(p)}
                           className={`h-7 px-3 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition ${p.isSelected ? "bg-emerald-500 text-black" : "bg-black/60 text-white hover:bg-black/80"}`}
                         >
                           <Check className="h-3 w-3" />
@@ -915,8 +1031,8 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {photosList.map((p) => {
-                const isCompared = comparePaths.includes(p.path);
+              {visiblePhotos.map((p) => {
+                const isCompared = compareIds.includes(p.id);
                 return (
                   <div
                     key={p.id}
@@ -930,9 +1046,12 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                     {p.thumbUrl ? (
                       <LazyImage
                         src={p.thumbUrl}
-                        alt={p.fileName}
+                        alt={p.fileName ?? ""}
                         className="group-hover:scale-[1.02]"
                       />
+                    ) : !p.signed ? (
+                      // This screenful's URLs are still being signed: shimmer, not "Processing".
+                      <div className="absolute inset-0 animate-pulse bg-white/[0.04]" />
                     ) : (
                       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/[0.03] text-white/30">
                         <Loader2 className="h-5 w-5 animate-spin" />
@@ -949,11 +1068,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                           disabled={isSubmitted}
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleSelectionMutation.mutate({
-                              photoPath: p.path,
-                              fileName: p.fileName,
-                              isSelected: !p.isSelected,
-                            });
+                            toggleSelected(p);
                           }}
                           className={`h-7 w-7 rounded-full flex items-center justify-center backdrop-blur shadow-md transition ${p.isSelected ? "bg-emerald-500 text-black" : "bg-black/60 text-white hover:bg-black/80"}`}
                         >
@@ -964,9 +1079,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                           <span
                             className={`text-[10px] px-2 py-0.5 rounded backdrop-blur ${isCompared ? "bg-amber-400 text-black font-semibold" : "bg-black/60 text-white/80"}`}
                           >
-                            {isCompared
-                              ? `Compare #${comparePaths.indexOf(p.path) + 1}`
-                              : "Compare"}
+                            {isCompared ? `Compare #${compareIds.indexOf(p.id) + 1}` : "Compare"}
                           </span>
                         )}
                       </div>
@@ -983,7 +1096,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
                     )}
                     {isCompared && (
                       <div className="absolute top-3 right-3 h-6 px-2 rounded bg-amber-400 text-black text-[10px] font-bold flex items-center justify-center shadow-md">
-                        Compare #{comparePaths.indexOf(p.path) + 1}
+                        Compare #{compareIds.indexOf(p.id) + 1}
                       </div>
                     )}
                   </div>
@@ -991,17 +1104,19 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               })}
             </div>
           )}
+          {/* Sentinel: as it nears the viewport the next screenful is revealed and signed. */}
+          {visibleCount < totalPhotosCount && <div ref={loadMoreRef} className="h-px" />}
         </main>
       )}
 
       {/* Lightbox / Preview Modal */}
       {previewPhoto && (
         <div
-          onClick={() => setPreviewPhoto(null)}
+          onClick={() => setPreviewId(null)}
           className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-6"
         >
           <button
-            onClick={() => setPreviewPhoto(null)}
+            onClick={() => setPreviewId(null)}
             className="absolute top-6 right-6 h-10 w-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white"
           >
             <X className="h-5 w-5" />
@@ -1013,17 +1128,20 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
             {previewPhoto.previewUrl ? (
               <img
                 src={previewPhoto.previewUrl}
-                alt={previewPhoto.fileName}
+                alt={previewPhoto.fileName ?? ""}
                 className="max-w-full max-h-[75vh] object-contain rounded-lg"
               />
             ) : (
               <div className="flex h-64 w-80 max-w-[90vw] flex-col items-center justify-center gap-3 rounded-lg bg-white/5 px-6 text-center text-white/50">
                 <Loader2 className="h-7 w-7 animate-spin text-white/40" />
-                <p className="text-sm">A web preview for this photo is still being generated.</p>
-                {previewPhoto.photoUrl && (
+                {/* Until this photo's URLs are signed, only the spinner. */}
+                {previewPhoto.signed && (
+                  <p className="text-sm">A web preview for this photo is still being generated.</p>
+                )}
+                {previewPhoto.url && (
                   <a
-                    href={previewPhoto.photoUrl}
-                    download={previewPhoto.fileName}
+                    href={previewPhoto.url}
+                    download={previewPhoto.fileName ?? undefined}
                     className="rounded-lg bg-white/10 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
                   >
                     Download original
@@ -1035,14 +1153,7 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
               <span className="font-mono">{previewPhoto.fileName}</span>
               <button
                 disabled={isSubmitted}
-                onClick={() => {
-                  toggleSelectionMutation.mutate({
-                    photoPath: previewPhoto.path,
-                    fileName: previewPhoto.fileName,
-                    isSelected: !previewPhoto.isSelected,
-                  });
-                  setPreviewPhoto((prev: any) => ({ ...prev, isSelected: !prev.isSelected }));
-                }}
+                onClick={() => toggleSelected(previewPhoto)}
                 className={`h-8 px-4 rounded-xl font-semibold flex items-center gap-1.5 transition ${previewPhoto.isSelected ? "bg-emerald-500 text-black" : "bg-white/10 text-white hover:bg-white/20"}`}
               >
                 <Check className="h-4 w-4" />

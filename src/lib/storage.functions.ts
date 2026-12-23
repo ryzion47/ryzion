@@ -676,199 +676,190 @@ export const retierAsset = createServerFn({ method: "POST" })
     return updated;
   });
 
+/** One photo on the logged-in client's selection page: metadata only, no signed URLs. */
+export type SelectionPhoto = {
+  id: string;
+  fileName: string | null;
+  isSelected: boolean;
+};
+
+/**
+ * The signed-in client's studio, their own CRM lead, and the gallery albums of the project(s)
+ * linked to that lead. Every photo-selection fn starts here, so a client only ever sees, signs or
+ * selects photos of their own event. Photos hang off project -> gallery_albums (project_id) ->
+ * storage_assets (album_id), and a project is linked to its lead (projects.lead_id, set at
+ * conversion + backfilled). A client with no linked project gets no albums, never the studio's
+ * whole library (which is how one couple once saw every other couple's private gallery).
+ */
+async function clientSelectionScope(userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const { data: profile } = await supabaseAdmin
+    .from("profiles")
+    .select("current_organization_id")
+    .eq("id", userId)
+    .single();
+  if (!profile?.current_organization_id) {
+    throw new Error("Client is not linked to a studio.");
+  }
+
+  // crm_leads.client_user_id / is_album_submitted aren't in the generated types yet.
+  const { data: lead } = (await (supabaseAdmin as any)
+    .from("crm_leads")
+    .select("id, is_album_submitted")
+    .eq("client_user_id", userId)
+    .maybeSingle()) as { data: { id: string; is_album_submitted: boolean | null } | null };
+  if (!lead) {
+    throw new Error("No linked CRM lead found for this client.");
+  }
+
+  const { data: projects } = await supabaseAdmin
+    .from("projects")
+    .select("id")
+    .eq("lead_id", lead.id);
+  const projectIds = (projects ?? []).map((p) => p.id);
+  const { data: albums } = projectIds.length
+    ? await supabaseAdmin.from("gallery_albums").select("id,name").in("project_id", projectIds)
+    : { data: [] as { id: string; name: string }[] };
+
+  return {
+    supabaseAdmin,
+    organizationId: profile.current_organization_id,
+    lead,
+    albums: albums ?? [],
+    albumIds: (albums ?? []).map((a) => a.id),
+  };
+}
+
+/**
+ * Every photo of the client's own event, for the selection page, with whether they've selected
+ * it. Metadata only: a wedding has thousands of photos, and signing two URLs for each one up
+ * front made the page slow. The page signs a screenful at a time, as the client scrolls, via
+ * getSelectionPhotoUrls.
+ */
 export const getAlbumPhotos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { userId } = context;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { z } = await import("zod");
+    const scope = await clientSelectionScope(userId);
+    const { supabaseAdmin, albumIds } = scope;
+    const { selectAllPages } = await import("./storage/select-all");
 
-    // 1. Get client profile
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("current_organization_id")
-      .eq("id", userId)
-      .single();
-
-    if (!profile?.current_organization_id) {
-      throw new Error("Client is not linked to a studio.");
-    }
-
-    // 2. Get client lead
-    const { data: lead } = await (supabaseAdmin as any)
-      .from("crm_leads")
-      .select("id, is_album_submitted")
-      .eq("client_user_id", userId)
-      .maybeSingle();
-
-    if (!lead) {
-      throw new Error("No linked CRM lead found for this client.");
-    }
-
-    // 3. Get image assets scoped to THIS client's own project(s).
-    //    Previously this returned every image in the studio's organization, so one couple could
-    //    see every other couple's private gallery. Photos hang off project -> gallery_albums
-    //    (project_id) -> storage_assets (album_id), and a project is linked to its lead
-    //    (projects.lead_id, set at conversion + backfilled). Walk that chain; if this client
-    //    has no linked project, return no photos rather than leak the whole org.
-    let assets: { id: string; original_name: string | null; path: string; bytes: number }[] = [];
-    const { data: clientProjects } = await supabaseAdmin
-      .from("projects")
-      .select("id")
-      .eq("lead_id", lead.id);
-    const projectIds = (clientProjects ?? []).map((p: { id: string }) => p.id);
-
-    if (projectIds.length > 0) {
-      const { data: albums } = await supabaseAdmin
-        .from("gallery_albums")
-        .select("id")
-        .in("project_id", projectIds);
-      const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
-
-      if (albumIds.length > 0) {
-        const { data: scoped } = await supabaseAdmin
+    // Every photo, a page at a time: one select stops at 1000 rows, so a wedding with more photos
+    // than that silently lost the rest. Stable order (created_at, then id) so no page skips or
+    // repeats a row; the display order is set below.
+    type Row = {
+      id: string;
+      album_id: string | null;
+      original_name: string | null;
+      path: string;
+      created_at: string | null;
+    };
+    const readPhotos = () =>
+      selectAllPages<Row>((from, to, withCount) =>
+        supabaseAdmin
           .from("storage_assets")
-          .select("id, original_name, path, bytes, mime, derivatives")
+          .select(
+            "id,album_id,original_name,path,created_at",
+            withCount ? { count: "exact" } : undefined,
+          )
           .in("album_id", albumIds)
-          .like("mime", "image/%");
-        assets = scoped ?? [];
-      }
-    }
+          .like("mime", "image/%")
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
-    // 4. Get current client selections
-    const { data: selections } = await (supabaseAdmin as any)
-      .from("client_album_selections")
-      .select("photo_url, is_selected")
-      .eq("client_user_id", userId);
+    // The client's selections, keyed by the photo's storage path (photo_url has always held the
+    // path, never a signed URL, so it's stable however the URLs are signed). Paged too: a client
+    // can toggle more than 1000 photos. Read alongside the photos; neither needs the other.
+    const readSelections = () =>
+      selectAllPages<{ photo_url: string; is_selected: boolean }>((from, to, withCount) =>
+        (supabaseAdmin as any)
+          .from("client_album_selections")
+          .select("photo_url, is_selected", withCount ? { count: "exact" } : undefined)
+          .eq("client_user_id", userId)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
-    const selectionMap = new Map<string, boolean>();
-    (selections ?? []).forEach((s: any) => {
-      selectionMap.set(s.photo_url, s.is_selected);
-    });
+    const [rows, selections] = await Promise.all([
+      albumIds.length ? readPhotos() : Promise.resolve([] as Row[]),
+      readSelections(),
+    ]);
+    const selected = new Map(selections.map((s) => [s.photo_url, s.is_selected]));
 
-    // 5. Sign URLs for rendering.
-    // Two URLs per photo: a small, CDN-downscaled THUMB for the gallery grid, and the full
-    // ORIGINAL only for the lightbox / compare / download. The grid used to load every original
-    // at full resolution, so a large album (10–15 GB) made the client's browser download and
-    // decode gigabytes at once and froze their laptop. The thumb variant is a fraction of the
-    // size and falls back to the original automatically while a derivative is still queued;
-    // width= also tells the CDN media proxy to downscale even that fallback.
-    const { resolveVariantPath, canInlineOriginal } = await import("../storage/provider");
-    const { getStorageProvider } = await import("../storage/storage.service");
-    const provider = await getStorageProvider();
-
-    const photos = await Promise.all(
-      (assets ?? []).map(async (asset: any) => {
-        let photoUrl = "";
-        let thumbUrl: string | null = null;
-        let previewUrl: string | null = null;
-        let hasThumb = false;
-        const inlineable = canInlineOriginal(asset.mime, asset.bytes);
-        try {
-          const signed = await provider.signGet(asset.path, 900);
-          photoUrl = signed.url;
-        } catch {
-          // Fallback or ignore — the tile just renders empty.
-        }
-        try {
-          const thumbPath = resolveVariantPath(asset.path, asset.derivatives, "thumb");
-          hasThumb = thumbPath !== asset.path;
-          if (hasThumb) {
-            // A real thumb derivative is already ~480px WebP — serve it untouched.
-            thumbUrl = (await provider.signGet(thumbPath, 900)).url;
-          } else if (inlineable) {
-            // No derivative yet, but a small, resizable JPEG/PNG is safe to downscale on the fly.
-            // 400 must stay on the media proxy's ALLOWED_WIDTHS allowlist.
-            thumbUrl = (await provider.signGet(asset.path, 900, { width: 400 })).url;
-          }
-          // Otherwise leave thumbUrl null (big file or camera RAW): the UI shows a "Processing"
-          // tile rather than downloading the full original, which is what froze the gallery.
-        } catch {
-          thumbUrl = null;
-        }
-        try {
-          // Screen-sized preview for the lightbox / compare view. Prefer the pre-generated webp
-          // derivative; else a safe on-the-fly downscale; else null (never the raw original).
-          const webpPath = resolveVariantPath(asset.path, asset.derivatives, "webp");
-          if (webpPath !== asset.path) {
-            previewUrl = (await provider.signGet(webpPath, 900)).url;
-          } else if (inlineable) {
-            previewUrl = (await provider.signGet(asset.path, 900, { width: 1600 })).url;
-          }
-        } catch {
-          previewUrl = null;
-        }
-        return {
-          id: asset.id,
-          path: asset.path,
-          fileName: asset.original_name,
-          photoUrl,
-          // null = no safe thumbnail yet; the portal renders a placeholder instead of the original.
-          thumbUrl,
-          // Screen-sized preview for lightbox/compare; null when only a raw original exists.
-          previewUrl,
-          // Lets the client portal detect photos still missing a thumbnail and generate them in
-          // the background on open, so a client's gallery becomes fast with zero manual steps.
-          hasThumb,
-          bytes: asset.bytes,
-          isSelected: selectionMap.get(asset.path) ?? false,
-        };
-      }),
-    );
+    // Folder by folder, camera file order inside each (DSC_0001, DSC_0002 …), not upload order.
+    const { inFolderFileOrder } = await import("./storage/file-order");
+    const photos: SelectionPhoto[] = inFolderFileOrder(rows, scope.albums).map((r) => ({
+      id: r.id,
+      fileName: r.original_name,
+      isSelected: selected.get(r.path) ?? false,
+    }));
 
     return {
       photos,
-      leadId: lead.id,
-      organizationId: profile.current_organization_id,
-      isSubmitted: lead.is_album_submitted ?? false,
+      leadId: scope.lead.id,
+      organizationId: scope.organizationId,
+      isSubmitted: scope.lead.is_album_submitted ?? false,
     };
+  });
+
+/**
+ * Signed URLs for a screenful of the client's selection photos (at most 60), by asset id. Ids that
+ * aren't photos of the client's own event are dropped, never signed.
+ */
+export const getSelectionPhotoUrls = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z.object({ assetIds: z.array(z.string().uuid()).min(1).max(60) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin, albumIds } = await clientSelectionScope(context.userId);
+    if (albumIds.length === 0) return { photos: [] };
+
+    const { data: rows, error } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id,path,mime,bytes,derivatives")
+      .in("id", data.assetIds)
+      .in("album_id", albumIds)
+      .like("mime", "image/%");
+    if (error) throw new Error(error.message);
+
+    const { inIdOrder } = await import("./storage/file-order");
+    const { signClientPhotos } = await import("./storage/sign-client-photos");
+    return { photos: await signClientPhotos(inIdOrder(data.assetIds, rows ?? [])) };
   });
 
 export const togglePhotoSelection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
-    z
-      .object({
-        photoPath: z.string(),
-        fileName: z.string(),
-        isSelected: z.boolean(),
-      })
-      .parse(d),
+    z.object({ assetId: z.string().uuid(), isSelected: z.boolean() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     const { userId } = context;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin, albumIds, lead, organizationId } = await clientSelectionScope(userId);
 
-    // 1. Get client profile
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("current_organization_id")
-      .eq("id", userId)
-      .single();
+    // The photo must be one of the client's own event. The page sends only its id; the path and
+    // file name come from the database, never from the request.
+    const { data: asset } = albumIds.length
+      ? await supabaseAdmin
+          .from("storage_assets")
+          .select("id,path,original_name")
+          .eq("id", data.assetId)
+          .in("album_id", albumIds)
+          .maybeSingle()
+      : { data: null };
+    if (!asset) throw new Error("Photo not found in your gallery.");
 
-    if (!profile?.current_organization_id) {
-      throw new Error("Client is not linked to a studio.");
-    }
-
-    // 2. Get client lead
-    const { data: lead } = await (supabaseAdmin as any)
-      .from("crm_leads")
-      .select("id")
-      .eq("client_user_id", userId)
-      .maybeSingle();
-
-    if (!lead) {
-      throw new Error("No linked CRM lead found for this client.");
-    }
-
-    // 3. Upsert selection
     const { error } = await (supabaseAdmin as any).from("client_album_selections").upsert(
       {
-        organization_id: profile.current_organization_id,
+        organization_id: organizationId,
         client_user_id: userId,
         lead_id: lead.id,
-        photo_url: data.photoPath,
-        file_name: data.fileName,
+        // Keyed by storage path, as every existing selection row is.
+        photo_url: asset.path,
+        file_name: asset.original_name ?? asset.path.split("/").pop() ?? "photo",
         is_selected: data.isSelected,
         selected_at: new Date().toISOString(),
       },

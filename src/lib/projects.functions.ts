@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { generateClientPin, isWeakClientPin, pinsEqual } from "@/lib/client-pin";
+import type { SignableAsset } from "./storage/sign-client-photos";
 
 /**
  * Ensures the notes JSON carries a strong, server-generated client_pin.
@@ -405,15 +406,6 @@ type ClientPhotoMeta = {
   ratio?: number | null;
 };
 
-/** The columns signClientPhotos needs to produce a photo's thumb/preview/original URLs. */
-type SignableAsset = {
-  id: string;
-  path: string;
-  mime: string | null;
-  bytes: number | null;
-  derivatives: unknown;
-};
-
 export const getClientProjectDetails = createServerFn({ method: "POST" })
   .validator((i: { projectId: string; pin?: string }) =>
     z.object({ projectId: z.string().uuid(), pin: z.string().optional() }).parse(i),
@@ -517,64 +509,6 @@ export const getClientPortalPreview = createServerFn({ method: "GET" })
   });
 
 /**
- * Sign a page of gallery photos for the client portal. Each photo gets a small THUMB (grid), a
- * screen-sized PREVIEW (lightbox) and the full ORIGINAL `url` (download only). Signing only the
- * photos actually scrolled into view is what keeps a thousand-photo wedding loading instantly —
- * the whole album is never signed at once. Shared by nothing else; kept beside the page fn below.
- */
-async function signClientPhotos(rows: SignableAsset[]) {
-  const { resolveVariantPath, canCdnResize } = await import("../storage/provider");
-  const { getStorageProvider } = await import("../storage/storage.service");
-  const provider = await getStorageProvider();
-
-  return Promise.all(
-    rows.map(async (a) => {
-      let url: string | null = null;
-      let thumbUrl: string | null = null;
-      let previewUrl: string | null = null;
-      let hasThumb = false;
-      try {
-        url = (await provider.signGet(a.path, 900)).url;
-      } catch {
-        /* ignore — tile renders its placeholder */
-      }
-      // Whether the original may be pulled on the fly via a CDN downscale when no derivative exists
-      // yet. Gated on FORMAT only (not byte size) to match the studio grid: a `width=`-resized URL
-      // only ever hands the browser the small image, so a 20–40 MB wedding JPEG resizes fine. Camera
-      // RAW/TIFF/HEIC aren't CDN-resizable, so they stay a "Processing…" placeholder — never the raw
-      // original in an <img>. A 12 MB cap here is what made large JPEGs blank in the client portal
-      // while the studio showed them.
-      const inlineable = canCdnResize(a.mime);
-      try {
-        const thumbPath = resolveVariantPath(a.path, a.derivatives, "thumb");
-        hasThumb = thumbPath !== a.path;
-        if (hasThumb) {
-          thumbUrl = (await provider.signGet(thumbPath, 900)).url;
-        } else if (inlineable) {
-          thumbUrl = (await provider.signGet(a.path, 900, { width: 400 })).url;
-        }
-      } catch {
-        thumbUrl = null;
-      }
-      try {
-        // Prefer the PRE-GENERATED 1800px webp derivative (served directly: no cold CDN transform,
-        // no transformation cost). Fall back to a CDN-downscaled original only when safe to inline.
-        const webpPath = resolveVariantPath(a.path, a.derivatives, "webp");
-        const hasWebp = webpPath !== a.path;
-        if (hasWebp) {
-          previewUrl = (await provider.signGet(webpPath, 900)).url;
-        } else if (inlineable) {
-          previewUrl = (await provider.signGet(a.path, 900, { width: 1600 })).url;
-        }
-      } catch {
-        previewUrl = null;
-      }
-      return { id: a.id, url, thumbUrl, previewUrl, hasThumb };
-    }),
-  );
-}
-
-/**
  * One page of signed photo URLs for an album in the client portal. The grid calls this as the
  * viewer scrolls (offset/limit), so only the photos on screen are ever signed — the whole album is
  * never loaded up front. Re-proves the PIN (anonymous endpoint) and confirms the album belongs to
@@ -618,6 +552,7 @@ export const getClientAlbumPhotos = createServerFn({ method: "POST" })
           .in("id", pageIds)
       : { data: [] };
 
+    const { signClientPhotos } = await import("./storage/sign-client-photos");
     const photos = await signClientPhotos(inIdOrder(pageIds, (rows ?? []) as SignableAsset[]));
     return { photos, total: ids.length, offset: data.offset };
   });
