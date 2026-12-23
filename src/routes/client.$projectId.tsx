@@ -5,8 +5,10 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   getClientProjectDetails,
   getClientAlbumPhotos,
+  getClientPortalPreview,
   toggleClientPhotoStar,
 } from "@/lib/projects.functions";
+import { clientPortalMeta } from "@/lib/client-portal-meta";
 import { computePaymentBreakdown } from "@/lib/gst";
 import {
   Heart,
@@ -27,7 +29,23 @@ import { LazyImage } from "@/components/ui/lazy-image";
 import { JustifiedGrid } from "@/components/ui/justified-grid";
 
 export const Route = createFileRoute("/client/$projectId")({
-  head: () => ({ meta: [{ title: "Client Portal · Ryzion OS" }] }),
+  // The link-preview card (couple's names, studio, a cover photo) is read from the server-rendered
+  // head, so it has to be loaded before render. A failure only costs the card, never the page.
+  loader: async ({ params, context }) => {
+    const host = (context as { host?: string } | undefined)?.host;
+    const origin = host ? `https://${host}` : null;
+    const preview = await getClientPortalPreview({ data: { projectId: params.projectId } }).catch(
+      () => null,
+    );
+    return { preview, origin };
+  },
+  head: ({ loaderData, params }) => ({
+    meta: clientPortalMeta(
+      loaderData?.preview ?? null,
+      loaderData?.origin ?? null,
+      params.projectId,
+    ),
+  }),
   component: ClientProjectPortalPage,
 });
 

@@ -81,6 +81,7 @@ import { Route as AppFinanceIndexRouteImport } from './routes/app.finance.index'
 import { Route as AppProjectsIndexRouteImport } from './routes/app.projects.index'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/app.projects.$projectId'
 import { Route as EventsGalleryAlbumIdRouteImport } from './routes/events.gallery.$albumId'
+import { Route as ApiPublicClientCoverProjectIdRouteImport } from './routes/api/public/client-cover.$projectId'
 import { Route as ApiPublicIngestFinalizeRouteImport } from './routes/api/public/ingest/finalize'
 import { Route as ApiPublicIngestProcessRouteImport } from './routes/api/public/ingest/process'
 import { Route as ApiPublicIngestSignRouteImport } from './routes/api/public/ingest/sign'
@@ -452,6 +453,12 @@ const EventsGalleryAlbumIdRoute = EventsGalleryAlbumIdRouteImport.update({
   path: '/$albumId',
   getParentRoute: () => EventsGalleryRoute,
 } as any)
+const ApiPublicClientCoverProjectIdRoute =
+  ApiPublicClientCoverProjectIdRouteImport.update({
+    id: '/api/public/client-cover/$projectId',
+    path: '/api/public/client-cover/$projectId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicIngestFinalizeRoute = ApiPublicIngestFinalizeRouteImport.update({
   id: '/api/public/ingest/finalize',
   path: '/api/public/ingest/finalize',
@@ -559,6 +566,7 @@ export interface FileRoutesByFullPath {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
+  '/api/public/client-cover/$projectId': typeof ApiPublicClientCoverProjectIdRoute
   '/api/public/ingest/finalize': typeof ApiPublicIngestFinalizeRoute
   '/api/public/ingest/process': typeof ApiPublicIngestProcessRoute
   '/api/public/ingest/sign': typeof ApiPublicIngestSignRoute
@@ -635,6 +643,7 @@ export interface FileRoutesByTo {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance': typeof AppFinanceIndexRoute
   '/app/projects': typeof AppProjectsIndexRoute
+  '/api/public/client-cover/$projectId': typeof ApiPublicClientCoverProjectIdRoute
   '/api/public/ingest/finalize': typeof ApiPublicIngestFinalizeRoute
   '/api/public/ingest/process': typeof ApiPublicIngestProcessRoute
   '/api/public/ingest/sign': typeof ApiPublicIngestSignRoute
@@ -716,6 +725,7 @@ export interface FileRoutesById {
   '/events/gallery/$albumId': typeof EventsGalleryAlbumIdRoute
   '/app/finance/': typeof AppFinanceIndexRoute
   '/app/projects/': typeof AppProjectsIndexRoute
+  '/api/public/client-cover/$projectId': typeof ApiPublicClientCoverProjectIdRoute
   '/api/public/ingest/finalize': typeof ApiPublicIngestFinalizeRoute
   '/api/public/ingest/process': typeof ApiPublicIngestProcessRoute
   '/api/public/ingest/sign': typeof ApiPublicIngestSignRoute
@@ -798,6 +808,7 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
+    | '/api/public/client-cover/$projectId'
     | '/api/public/ingest/finalize'
     | '/api/public/ingest/process'
     | '/api/public/ingest/sign'
@@ -874,6 +885,7 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance'
     | '/app/projects'
+    | '/api/public/client-cover/$projectId'
     | '/api/public/ingest/finalize'
     | '/api/public/ingest/process'
     | '/api/public/ingest/sign'
@@ -954,6 +966,7 @@ export interface FileRouteTypes {
     | '/events/gallery/$albumId'
     | '/app/finance/'
     | '/app/projects/'
+    | '/api/public/client-cover/$projectId'
     | '/api/public/ingest/finalize'
     | '/api/public/ingest/process'
     | '/api/public/ingest/sign'
@@ -999,6 +1012,7 @@ export interface RootRouteChildren {
   ApiPublicReadyRoute: typeof ApiPublicReadyRoute
   ApiPublicSeedDemoRoute: typeof ApiPublicSeedDemoRoute
   ApiPublicSeedDevAdminRoute: typeof ApiPublicSeedDevAdminRoute
+  ApiPublicClientCoverProjectIdRoute: typeof ApiPublicClientCoverProjectIdRoute
   ApiPublicIngestFinalizeRoute: typeof ApiPublicIngestFinalizeRoute
   ApiPublicIngestProcessRoute: typeof ApiPublicIngestProcessRoute
   ApiPublicIngestSignRoute: typeof ApiPublicIngestSignRoute
@@ -1512,6 +1526,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventsGalleryAlbumIdRouteImport
       parentRoute: typeof EventsGalleryRoute
     }
+    '/api/public/client-cover/$projectId': {
+      id: '/api/public/client-cover/$projectId'
+      path: '/api/public/client-cover/$projectId'
+      fullPath: '/api/public/client-cover/$projectId'
+      preLoaderRoute: typeof ApiPublicClientCoverProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ingest/finalize': {
       id: '/api/public/ingest/finalize'
       path: '/api/public/ingest/finalize'
@@ -1716,6 +1737,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicReadyRoute: ApiPublicReadyRoute,
   ApiPublicSeedDemoRoute: ApiPublicSeedDemoRoute,
   ApiPublicSeedDevAdminRoute: ApiPublicSeedDevAdminRoute,
+  ApiPublicClientCoverProjectIdRoute: ApiPublicClientCoverProjectIdRoute,
   ApiPublicIngestFinalizeRoute: ApiPublicIngestFinalizeRoute,
   ApiPublicIngestProcessRoute: ApiPublicIngestProcessRoute,
   ApiPublicIngestSignRoute: ApiPublicIngestSignRoute,
