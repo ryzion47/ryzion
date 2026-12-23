@@ -54,7 +54,15 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
-### 2026-12-23 — Client photo selection shows every photo (merged into `develop` as 1c0450ea, not pushed)
+### 2026-12-23 — Client portal folders + client photo selection — hotfixed to prod (main 85983f48)
+Released together: `hotfix/client-portal-folders` (32eb04d3: every folder shows its photos past the
+1000-row cap; shared portal links preview the couple, date, studio and a cover) merged as 84acf9e2,
+then the selection fix below, re-applied on main as `hotfix/selection-all-photos-main` (aaffcc77,
+cherry-pick of e0af9de7) and merged as 85983f48. aaffcc77 was merged into develop first (7c42bca7,
+no file changes) so main's pre-push hook accepts it. Checked on the main-based branch: tsc, 463
+tests, lint 588/607, Vercel build. Not yet checked on the live site.
+
+### 2026-12-23 — Client photo selection shows every photo (on develop 1c0450ea, pushed)
 The logged-in client's selection page (`getAlbumPhotos` in `storage.functions.ts`) read its photos
 in one select, so a wedding over 1000 photos silently lost the rest, and it signed 2–3 URLs per
 photo up front. It now returns metadata for every photo (paged with `selectAllPages`, folder by
