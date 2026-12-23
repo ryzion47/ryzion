@@ -437,12 +437,22 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
 
     let assets: ClientPhotoMeta[] = [];
     if (albumIds.length > 0) {
-      const assetsRes = await supabaseAdmin
-        .from("storage_assets")
-        .select("id,album_id,starred,original_name,mime,width,height,created_at,derivatives")
-        .in("album_id", albumIds)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true });
+      // Every photo, a page at a time: one select stops at 1000 rows, which left a wedding's later
+      // folders ("6- Pradhanam", "7- Wedding") showing 0 photos once the earlier ones held 1000.
+      const { selectAllPages } = await import("./storage/select-all");
+      const assetRows = await selectAllPages<ClientPhotoMeta & { derivatives?: unknown }>(
+        (from, to, withCount) =>
+          supabaseAdmin
+            .from("storage_assets")
+            .select(
+              "id,album_id,starred,original_name,mime,width,height,created_at,derivatives",
+              withCount ? { count: "exact" } : undefined,
+            )
+            .in("album_id", albumIds)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
+      );
       // Camera file order (DSC_0001, DSC_0002 …) — the SAME order getClientAlbumPhotos signs its
       // pages in. If the two differ, a tile on screen waits for a page that isn't loaded yet and
       // shimmers until the client scrolls further.
@@ -450,7 +460,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       const { aspectRatioOf } = await import("./storage/aspect");
       // Each photo's shape for the uncropped gallery. The derivative map (internal storage keys)
       // is dropped: this response goes to an anonymous, PIN-only visitor.
-      assets = ((assetsRes.data ?? []) as (ClientPhotoMeta & { derivatives?: unknown })[])
+      assets = assetRows
         .map(({ derivatives, ...rest }) => ({
           ...rest,
           ratio: aspectRatioOf({ derivatives, ...rest }),
@@ -470,6 +480,39 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       albums,
       assets,
       studio,
+    };
+  });
+
+/**
+ * What a shared client-portal link shows in a WhatsApp/iMessage card before the PIN: the
+ * project's name (usually the couple), type and date, the studio's name, and whether a cover
+ * photo exists (served by /api/public/client-cover/$projectId). Anonymous by design, like the
+ * link itself; it returns nothing else about the project: no PIN, notes, money or photo list.
+ */
+export const getClientPortalPreview = createServerFn({ method: "GET" })
+  .validator((i: { projectId: string }) => z.object({ projectId: z.string().uuid() }).parse(i))
+  .handler(async ({ data }): Promise<import("./client-portal-meta").ClientPortalPreview | null> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { pickClientCover } = await import("./storage/client-cover");
+    // The cover doesn't need the project row, so both start together; only the studio name waits.
+    const [{ data: proj }, cover] = await Promise.all([
+      supabaseAdmin
+        .from("projects")
+        .select("name,type,event_date,organization_id")
+        .eq("id", data.projectId)
+        .maybeSingle(),
+      pickClientCover(supabaseAdmin, data.projectId).catch(() => null),
+    ]);
+    if (!proj) return null;
+
+    const { resolveOrgBranding } = await import("./branding.functions");
+    const studio = await resolveOrgBranding(supabaseAdmin, proj.organization_id).catch(() => null);
+    return {
+      name: proj.name ?? null,
+      type: proj.type ?? null,
+      eventDate: proj.event_date ?? null,
+      studioName: studio?.name ?? null,
+      cover: cover ? { ratio: cover.ratio } : null,
     };
   });
 
