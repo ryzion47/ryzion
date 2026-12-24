@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  listAlbums,
+  listGalleryOverview,
   createAlbum,
   deleteAlbum,
   listGalleryAssets,
@@ -37,8 +37,28 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { useUpload, GALLERY_UPLOADED_EVENT } from "./upload-context";
 
-type Album = Awaited<ReturnType<typeof listAlbums>>[number];
+type Overview = Awaited<ReturnType<typeof listGalleryOverview>>;
+type Album = Overview["albums"][number];
+type ClientCard = Overview["projects"][number];
+type CoverRef = NonNullable<Album["cover"]>;
 type Asset = Awaited<ReturnType<typeof listGalleryAssets>>[number];
+
+/** The photos on screen: one folder's, or the unsorted ones. The front page has no photo grid. */
+type PhotoView = { albumId: string } | { unsorted: true };
+const viewKey = (v: PhotoView | null) => (!v ? null : "albumId" in v ? v.albumId : "unsorted");
+const assetQuery = (v: PhotoView) =>
+  "albumId" in v ? { albumId: v.albumId } : { unsorted: true as const };
+
+const UNSORTED_TINT = "from-zinc-300 via-slate-300 to-zinc-400";
+
+const eventDay = (d: string | null) =>
+  d
+    ? new Date(d + "T00:00:00").toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : null;
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -50,6 +70,7 @@ const TINTS = [
 ];
 
 const photoCount = (n: number) => `${n.toLocaleString()} photo${n === 1 ? "" : "s"}`;
+const folderCount = (n: number) => `${n} folder${n === 1 ? "" : "s"}`;
 
 const fmtBytes = (b: number) => {
   if (b < 1024) return `${b} B`;
@@ -66,7 +87,7 @@ const PAGE_SIZE = 40;
 export function GalleryPage() {
   const confirm = useConfirm();
   const isStaff = useIsStaff();
-  const _albums = useServerFn(listAlbums);
+  const _overview = useServerFn(listGalleryOverview);
   const _createAlbum = useServerFn(createAlbum);
   const _deleteAlbum = useServerFn(deleteAlbum);
   const _assets = useServerFn(listGalleryAssets);
@@ -93,6 +114,12 @@ export function GalleryPage() {
     );
 
   const [albums, setAlbums] = useState<Album[]>([]);
+  const [clients, setClients] = useState<ClientCard[]>([]);
+  const [looseAlbumIds, setLooseAlbumIds] = useState<string[]>([]);
+  const [unsorted, setUnsorted] = useState({ count: 0, bytes: 0 });
+  const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
+  const [activeClientId, setActiveClientId] = useState<string | null>(null);
+  const [unsortedOpen, setUnsortedOpen] = useState(false);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -109,9 +136,55 @@ export function GalleryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // Cover thumbnails, signed once per photo (again only when its thumbnail becomes ready). A cover
+  // that fails to load (its link expired while the page sat open) is re-signed once.
+  const coverSigned = useRef<Map<string, string>>(new Map());
+  const coverRetried = useRef<Set<string>>(new Set());
+  const signCovers = async (refs: CoverRef[]) => {
+    const items = new Map<string, "thumb" | "original">();
+    for (const r of refs) {
+      const variant = r.thumbReady ? "thumb" : "original";
+      if (coverSigned.current.get(r.id) !== variant) items.set(r.id, variant);
+    }
+    if (items.size === 0) return;
+    for (const [id, variant] of items) coverSigned.current.set(id, variant);
+    const all = [...items].map(([id, variant]) => ({ id, variant }));
+    for (let i = 0; i < all.length; i += 200) {
+      const chunk = all.slice(i, i + 200);
+      try {
+        const { urls: signed } = await _signMany({ data: { items: chunk, ttl: 900, width: 400 } });
+        setCoverUrls((prev) => ({ ...prev, ...signed }));
+      } catch (err) {
+        console.error("Failed to sign album covers:", err);
+        for (const it of chunk) coverSigned.current.delete(it.id);
+      }
+    }
+  };
+  const onCoverError = (cover: CoverRef) => {
+    setCoverUrls((prev) => {
+      const next = { ...prev };
+      delete next[cover.id];
+      return next;
+    });
+    if (coverRetried.current.has(cover.id)) return; // gradient from now on
+    coverRetried.current.add(cover.id);
+    coverSigned.current.delete(cover.id);
+    void signCovers([cover]);
+  };
+
   const refreshAlbums = async () => {
-    const list = await _albums();
-    setAlbums(list);
+    const o = await _overview();
+    setAlbums(o.albums);
+    setClients(o.projects);
+    // A client whose last folder was just deleted is gone: don't reopen it if it comes back.
+    setActiveClientId((prev) => (prev && o.projects.some((p) => p.id === prev) ? prev : null));
+    setLooseAlbumIds(o.looseAlbumIds);
+    setUnsorted(o.unsorted);
+    void signCovers(
+      [...o.projects.map((p) => p.cover), ...o.albums.map((a) => a.cover)].filter(
+        (c): c is CoverRef => Boolean(c),
+      ),
+    );
   };
 
   // Sign a page of tiles at ~400px in one batched round-trip. `merge` keeps the URLs already
@@ -134,11 +207,17 @@ export function GalleryPage() {
     }
   };
 
-  const refreshAssets = async (albumId: string | null) => {
+  const photoView: PhotoView | null = activeAlbum
+    ? { albumId: activeAlbum.id }
+    : unsortedOpen
+      ? { unsorted: true }
+      : null;
+
+  const refreshAssets = async (view: PhotoView) => {
     // Only the first page up front — the grid renders immediately and URLs stream in. The browser
     // then only has to download/decode a screenful of images instead of the entire album at once.
     const list = await _assets({
-      data: { albumId: albumId ?? undefined, limit: PAGE_SIZE, offset: 0 },
+      data: { ...assetQuery(view), limit: PAGE_SIZE, offset: 0 },
     });
     setAssets(list);
     setHasMore(list.length === PAGE_SIZE);
@@ -146,11 +225,11 @@ export function GalleryPage() {
   };
 
   const loadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || !photoView) return;
     setLoadingMore(true);
     try {
       const page = await _assets({
-        data: { albumId: activeAlbum?.id ?? undefined, limit: PAGE_SIZE, offset: assets.length },
+        data: { ...assetQuery(photoView), limit: PAGE_SIZE, offset: assets.length },
       });
       setAssets((prev) => [...prev, ...page]);
       setHasMore(page.length === PAGE_SIZE);
@@ -162,12 +241,13 @@ export function GalleryPage() {
 
   // The upload listener below is registered once, so it reads the open view and loaded tiles
   // through refs rather than the values captured when it was registered.
-  const activeAlbumIdRef = useRef<string | null>(null);
+  const viewKeyRef = useRef<string | null>(null);
   const assetsRef = useRef<Asset[]>([]);
   const urlsRef = useRef<Record<string, string>>({});
+  const currentViewKey = viewKey(photoView);
   useEffect(() => {
-    activeAlbumIdRef.current = activeAlbum?.id ?? null;
-  }, [activeAlbum]);
+    viewKeyRef.current = currentViewKey;
+  }, [currentViewKey]);
   useEffect(() => {
     assetsRef.current = assets;
   }, [assets]);
@@ -178,12 +258,12 @@ export function GalleryPage() {
   // Refresh the open view while uploads land, without disturbing it: keep as many tiles as are
   // already loaded, and sign only tiles that are new or whose thumbnail just became ready, so the
   // photos already on screen don't all reload every few seconds.
-  const refreshAssetsQuiet = async (albumId: string | null) => {
+  const refreshAssetsQuiet = async (view: PhotoView) => {
     const loaded = assetsRef.current.length;
     if (loaded > 200) return; // scrolled deep; the listing caps a page at 200
     const limit = Math.max(PAGE_SIZE, loaded);
-    const list = await _assets({ data: { albumId: albumId ?? undefined, limit, offset: 0 } });
-    if (activeAlbumIdRef.current !== albumId) return; // the user opened another view meanwhile
+    const list = await _assets({ data: { ...assetQuery(view), limit, offset: 0 } });
+    if (viewKeyRef.current !== viewKey(view)) return; // the user opened another view meanwhile
     const before = new Map(assetsRef.current.map((a) => [a.id, a.thumb_status]));
     const changed = list.filter(
       (a) => !urlsRef.current[a.id] || before.get(a.id) !== a.thumb_status,
@@ -217,11 +297,14 @@ export function GalleryPage() {
   useEffect(() => {
     const onUploaded = (e: Event) => {
       const albumId = (e as CustomEvent<{ albumId?: string }>).detail?.albumId;
-      refreshAlbumsSoon(); // photo counts and sizes
-      // A batch of files names its album (none = the general gallery); a thumbnail pass names
-      // none and may have finished tiles in whichever view is open.
-      const view = activeAlbumIdRef.current;
-      if (albumId === undefined || albumId === view) void refreshAssetsQuiet(view);
+      refreshAlbumsSoon(); // photo counts, sizes and covers
+      // A batch of files names its album (none = unsorted); a thumbnail pass names none and may
+      // have finished tiles in whichever view is open. The front page has no photo grid.
+      const key = viewKeyRef.current;
+      if (!key) return;
+      if (albumId === undefined || albumId === key) {
+        void refreshAssetsQuiet(key === "unsorted" ? { unsorted: true } : { albumId: key });
+      }
     };
     window.addEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
     return () => window.removeEventListener(GALLERY_UPLOADED_EVENT, onUploaded);
@@ -232,7 +315,7 @@ export function GalleryPage() {
     (async () => {
       setLoading(true);
       try {
-        await Promise.all([refreshAlbums(), refreshAssets(null)]);
+        await refreshAlbums();
       } finally {
         setLoading(false);
       }
@@ -240,32 +323,62 @@ export function GalleryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openAlbum = async (a: Album) => {
-    setActiveAlbum(a);
+  const openPhotos = async (view: PhotoView) => {
+    setAssets([]);
+    setUrls({});
     setLoading(true);
     try {
-      await refreshAssets(a.id);
+      await refreshAssets(view);
     } finally {
       setLoading(false);
     }
   };
 
-  const backToAll = async () => {
-    setActiveAlbum(null);
-    setLoading(true);
-    try {
-      await refreshAssets(null);
-    } finally {
-      setLoading(false);
-    }
+  const openAlbum = async (a: Album) => {
+    setUnsortedOpen(false);
+    setActiveAlbum(a);
+    await openPhotos({ albumId: a.id });
   };
+
+  const openUnsorted = async () => {
+    setActiveAlbum(null);
+    setUnsortedOpen(true);
+    await openPhotos({ unsorted: true });
+  };
+
+  // The client whose folders are open: picked on the front page, or the one an open folder belongs
+  // to. If its last folder was deleted it's no longer listed, and the front page shows instead.
+  const activeClient =
+    clients.find((c) => c.id === (activeAlbum ? activeAlbum.project_id : activeClientId)) ?? null;
+  const albumById = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
+  const clientFolders = activeClient
+    ? activeClient.albumIds.map((id) => albumById.get(id)).filter((a): a is Album => Boolean(a))
+    : [];
+  const looseAlbums = looseAlbumIds
+    .map((id) => albumById.get(id))
+    .filter((a): a is Album => Boolean(a));
+
+  // Back one level: folder → its client's folders (or the front page), client / unsorted → front.
+  const goBack = () => {
+    if (activeAlbum) {
+      setActiveClientId(activeClient ? activeClient.id : null);
+      setActiveAlbum(null);
+    } else {
+      setActiveClientId(null);
+      setUnsortedOpen(false);
+    }
+    setAssets([]);
+    setUrls({});
+    setHasMore(false);
+  };
+  const backLabel = activeAlbum && activeClient ? activeClient.name : "All clients";
 
   const totals = useMemo(() => {
-    const bytes = albums.reduce((s, a) => s + a.bytes, 0);
-    const count = albums.reduce((s, a) => s + a.count, 0);
+    const bytes = albums.reduce((s, a) => s + a.bytes, 0) + unsorted.bytes;
+    const count = albums.reduce((s, a) => s + a.count, 0) + unsorted.count;
     const starred = albums.reduce((s, a) => s + a.starred, 0);
     return { bytes, count, starred };
-  }, [albums]);
+  }, [albums, unsorted]);
 
   const handleUpload = (files: FileList | null) => {
     if (!files || !files.length) return;
@@ -304,6 +417,7 @@ export function GalleryPage() {
       return;
     await _deleteAlbum({ data: { id: a.id } });
     setAlbums((prev) => prev.filter((x) => x.id !== a.id));
+    await refreshAlbums(); // the client's totals and cover
   };
 
   const onAIFaceScan = async () => {
@@ -350,21 +464,32 @@ export function GalleryPage() {
   return (
     <Layout
       activePath="/app/gallery"
-      breadcrumb={activeAlbum ? ["Studio", "Gallery", activeAlbum.name] : ["Studio", "Gallery"]}
+      breadcrumb={[
+        "Studio",
+        "Gallery",
+        ...(activeClient ? [activeClient.name] : []),
+        ...(activeAlbum ? [activeAlbum.name] : unsortedOpen ? ["Unsorted photos"] : []),
+      ]}
     >
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          {activeAlbum && (
+          {(activeAlbum || activeClient || unsortedOpen) && (
             <button
-              onClick={backToAll}
-              className="mb-2 inline-flex items-center gap-1 text-xs text-white/50 hover:text-white"
+              onClick={goBack}
+              className="mb-2 inline-flex max-w-full items-center gap-1 text-xs text-white/50 hover:text-white"
             >
-              <ArrowLeft className="h-3 w-3" />
-              All albums
+              <ArrowLeft className="h-3 w-3 shrink-0" />
+              <span className="truncate">{backLabel}</span>
             </button>
           )}
           <h1 className="truncate text-4xl font-semibold tracking-tight">
-            {activeAlbum ? activeAlbum.name : "Gallery"}
+            {activeAlbum
+              ? activeAlbum.name
+              : activeClient
+                ? activeClient.name
+                : unsortedOpen
+                  ? "Unsorted photos"
+                  : "Gallery"}
           </h1>
           <p className="mt-2 text-sm text-white/50">
             {activeAlbum
@@ -372,7 +497,11 @@ export function GalleryPage() {
                 photoCount(
                   albums.find((a) => a.id === activeAlbum.id)?.count ?? activeAlbum.count,
                 ) + " in this album"
-              : `${photoCount(totals.count)} · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
+              : activeClient
+                ? `${photoCount(activeClient.count)} · ${fmtBytes(activeClient.bytes)} · ${folderCount(activeClient.albumIds.length)}`
+                : unsortedOpen
+                  ? `${photoCount(unsorted.count)} · ${fmtBytes(unsorted.bytes)} · not in any folder`
+                  : `${photoCount(totals.count)} · ${fmtBytes(totals.bytes)} · ${totals.starred} starred`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -415,13 +544,13 @@ export function GalleryPage() {
               </button>
             </>
           )}
-          {!activeAlbum && (
+          {!activeAlbum && !unsortedOpen && (
             <button
               onClick={() => setModal(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs text-white/70 hover:border-white/20"
             >
               <FolderPlus className="h-3.5 w-3.5" />
-              New album
+              {activeClient ? "New folder" : "New album"}
             </button>
           )}
           <input
@@ -432,23 +561,26 @@ export function GalleryPage() {
             className="hidden"
             onChange={(e) => handleUpload(e.target.files)}
           />
-          <button
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading > 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-60"
-          >
-            {uploading > 0 ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Uploading {uploading}…
-              </>
-            ) : (
-              <>
-                <Upload className="h-3.5 w-3.5" />
-                Upload
-              </>
-            )}
-          </button>
+          {/* A client's page lists folders: photos go into a folder, so open one to upload. */}
+          {(activeAlbum || !activeClient) && (
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading > 0}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-60"
+            >
+              {uploading > 0 ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Uploading {uploading}…
+                </>
+              ) : (
+                <>
+                  <Upload className="h-3.5 w-3.5" />
+                  Upload
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -458,9 +590,9 @@ export function GalleryPage() {
         </div>
       )}
 
-      {!loading && !activeAlbum && (
+      {!loading && !activeAlbum && !unsortedOpen && !activeClient && (
         <>
-          {albums.length === 0 && assets.length === 0 && (
+          {albums.length === 0 && unsorted.count === 0 && (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
               <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
               <div className="text-sm font-medium text-white/80">No photos yet</div>
@@ -486,84 +618,89 @@ export function GalleryPage() {
             </div>
           )}
 
-          {albums.length > 0 && (
+          {/* One card per client: a folder is named after the day ("Wedding", "Reception"), so the
+              front page shows whose photos they are, with a cover and how much they hold. */}
+          {clients.length > 0 && (
             <div className="mb-10">
-              <h2 className="mb-3 text-sm font-medium text-white/80">Albums</h2>
+              <h2 className="mb-3 text-sm font-medium text-white/80">Clients</h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {albums.map((a, i) => (
-                  <motion.div
-                    key={a.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.04 }}
-                    className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-4 backdrop-blur-xl transition hover:border-white/20"
-                  >
-                    <button onClick={() => openAlbum(a)} className="block w-full text-left">
-                      <div
-                        className={`relative h-40 overflow-hidden rounded-2xl bg-gradient-to-br ${a.cover_tint}`}
-                      >
-                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.35),transparent_60%)]" />
-                        <div className="absolute inset-0 grid grid-cols-3 gap-1 p-2">
-                          {Array.from({ length: 6 }).map((_, j) => (
-                            <div key={j} className="rounded-md bg-white/10 backdrop-blur-sm" />
-                          ))}
-                        </div>
-                        <span className="absolute right-2 top-2 rounded-full bg-black/40 px-2 py-0.5 text-[10px] text-white backdrop-blur">
-                          {a.count}
-                        </span>
-                      </div>
-                      <div className="mt-3">
-                        <div className="text-sm font-medium">{a.name}</div>
-                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-white/40">
-                          <span className="inline-flex items-center gap-1">
-                            <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
-                            {a.starred}
-                          </span>
-                          <span>·</span>
-                          <span>{fmtBytes(a.bytes)}</span>
-                        </div>
-                      </div>
-                    </button>
-                    {!isStaff && (
-                      <button
-                        onClick={() => onDeleteAlbum(a)}
-                        className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </motion.div>
-                ))}
+                {clients.map((c, i) => {
+                  const day = eventDay(c.event_date);
+                  return (
+                    <CoverCard
+                      key={c.id}
+                      index={i}
+                      title={c.name}
+                      meta={[day, photoCount(c.count), fmtBytes(c.bytes)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      badge={folderCount(c.albumIds.length)}
+                      tint={albumById.get(c.albumIds[0])?.cover_tint ?? TINTS[0]}
+                      coverUrl={c.cover ? coverUrls[c.cover.id] : undefined}
+                      onCoverError={c.cover ? () => onCoverError(c.cover!) : undefined}
+                      onOpen={() => setActiveClientId(c.id)}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {assets.length > 0 && (
-            <div>
-              <h2 className="mb-3 text-sm font-medium text-white/80">Recent uploads</h2>
-              <AssetGrid
-                assets={assets}
-                urls={urls}
-                onStar={onToggleStar}
-                onDelete={isStaff ? undefined : onDeleteAsset}
-              />
-              <LoadMore
-                hasMore={hasMore}
-                loading={loadingMore}
-                shown={assets.length}
-                onClick={loadMore}
-              />
+          {(looseAlbums.length > 0 || unsorted.count > 0) && (
+            <div className="mb-10">
+              <h2 className="mb-3 text-sm font-medium text-white/80">
+                {clients.length > 0 ? "Other albums" : "Albums"}
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {looseAlbums.map((a, i) => (
+                  <AlbumCard
+                    key={a.id}
+                    index={i}
+                    album={a}
+                    coverUrl={a.cover ? coverUrls[a.cover.id] : undefined}
+                    onCoverError={a.cover ? () => onCoverError(a.cover!) : undefined}
+                    onOpen={() => openAlbum(a)}
+                    onDelete={isStaff ? undefined : () => onDeleteAlbum(a)}
+                  />
+                ))}
+                {unsorted.count > 0 && (
+                  <CoverCard
+                    index={looseAlbums.length}
+                    title="Unsorted photos"
+                    meta={`${photoCount(unsorted.count)} · ${fmtBytes(unsorted.bytes)}`}
+                    tint={UNSORTED_TINT}
+                    onOpen={openUnsorted}
+                  />
+                )}
+              </div>
             </div>
           )}
         </>
       )}
 
-      {!loading && activeAlbum && (
+      {/* A client's folders, each with its own cover. */}
+      {!loading && !activeAlbum && activeClient && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {clientFolders.map((a, i) => (
+            <AlbumCard
+              key={a.id}
+              index={i}
+              album={a}
+              coverUrl={a.cover ? coverUrls[a.cover.id] : undefined}
+              onCoverError={a.cover ? () => onCoverError(a.cover!) : undefined}
+              onOpen={() => openAlbum(a)}
+              onDelete={isStaff ? undefined : () => onDeleteAlbum(a)}
+            />
+          ))}
+        </div>
+      )}
+
+      {!loading && photoView && (
         <>
           {assets.length === 0 &&
           uploadQueue.some(
             (u) =>
-              u.albumId === activeAlbum.id && (u.status === "pending" || u.status === "uploading"),
+              u.albumId === activeAlbum?.id && (u.status === "pending" || u.status === "uploading"),
           ) ? (
             // Its own photos are on the way: not an "Empty album" (QA ISSUE-008).
             <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center text-white/60">
@@ -573,9 +710,13 @@ export function GalleryPage() {
           ) : assets.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
               <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
-              <div className="text-sm font-medium text-white/80">Empty album</div>
+              <div className="text-sm font-medium text-white/80">
+                {activeAlbum ? "Empty album" : "No unsorted photos"}
+              </div>
               <div className="mt-1 text-xs text-white/40">
-                Upload photos into "{activeAlbum.name}".
+                {activeAlbum
+                  ? `Upload photos into "${activeAlbum.name}".`
+                  : "Photos uploaded here without choosing a folder show up in this list."}
               </div>
               <button
                 onClick={() => fileRef.current?.click()}
@@ -588,7 +729,7 @@ export function GalleryPage() {
           ) : (
             <>
               <AssetGrid
-                key={activeAlbum.id}
+                key={currentViewKey ?? "none"}
                 assets={assets}
                 urls={urls}
                 onStar={onToggleStar}
@@ -607,10 +748,12 @@ export function GalleryPage() {
 
       {modal && (
         <AlbumModal
+          title={activeClient ? `New folder for ${activeClient.name}` : "New album"}
           onClose={() => setModal(false)}
           onCreate={async (payload) => {
-            const row = await _createAlbum({ data: payload });
-            setAlbums((prev) => [{ ...row, count: 0, bytes: 0, starred: 0 } as Album, ...prev]);
+            // On a client's page the folder belongs to that client's project.
+            await _createAlbum({ data: { ...payload, project_id: activeClient?.id ?? null } });
+            await refreshAlbums();
             setModal(false);
           }}
         />
@@ -708,6 +851,108 @@ export function GalleryPage() {
 
 /** How many tiles to mount initially, and how many more each time the sentinel scrolls in. */
 const GRID_PAGE = 30;
+
+/**
+ * A Gallery card: a cover photo (the tint while there's none, or it's still being signed), a
+ * name, and what it holds.
+ */
+function CoverCard({
+  index,
+  title,
+  meta,
+  badge,
+  tint,
+  coverUrl,
+  onCoverError,
+  onOpen,
+  onDelete,
+}: {
+  index: number;
+  title: string;
+  meta: string;
+  badge?: string;
+  tint: string;
+  coverUrl?: string;
+  onCoverError?: () => void;
+  onOpen: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: Math.min(index, 12) * 0.04 }}
+      className="group relative overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-4 backdrop-blur-xl transition hover:border-white/20"
+    >
+      <button onClick={onOpen} className="block w-full text-left">
+        <div className={`relative h-40 overflow-hidden rounded-2xl bg-gradient-to-br ${tint}`}>
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={onCoverError}
+              className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+            />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.35),transparent_60%)]">
+              <ImageIcon className="h-7 w-7 text-black/25" />
+            </div>
+          )}
+          {badge && (
+            <span className="absolute left-2 top-2 rounded-full bg-black/50 px-2 py-0.5 text-[10px] text-white backdrop-blur">
+              {badge}
+            </span>
+          )}
+        </div>
+        <div className="mt-3 min-w-0">
+          <div className="truncate text-sm font-medium" title={title}>
+            {title}
+          </div>
+          <div className="mt-0.5 truncate text-[11px] text-white/40">{meta}</div>
+        </div>
+      </button>
+      {onDelete && (
+        <button
+          onClick={onDelete}
+          aria-label={`Delete ${title}`}
+          className="absolute right-3 top-3 rounded-lg border border-white/10 bg-black/40 p-1.5 text-white/60 opacity-0 backdrop-blur transition hover:border-rose-400/40 hover:text-rose-300 group-hover:opacity-100"
+        >
+          <Trash2 className="h-3 w-3" />
+        </button>
+      )}
+    </motion.div>
+  );
+}
+
+/** A folder's card: its name, photos and size (and starred count, when any). */
+function AlbumCard({
+  album,
+  ...rest
+}: {
+  album: Album;
+  index: number;
+  coverUrl?: string;
+  onCoverError?: () => void;
+  onOpen: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <CoverCard
+      {...rest}
+      title={album.name}
+      meta={[
+        photoCount(album.count),
+        fmtBytes(album.bytes),
+        album.starred > 0 ? `${album.starred} starred` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      tint={album.cover_tint || TINTS[0]}
+    />
+  );
+}
 
 function LoadMore({
   hasMore,
@@ -850,9 +1095,11 @@ function AssetGrid({
 }
 
 function AlbumModal({
+  title,
   onClose,
   onCreate,
 }: {
+  title: string;
   onClose: () => void;
   onCreate: (p: { name: string; cover_tint: string }) => Promise<void>;
 }) {
@@ -874,7 +1121,7 @@ function AlbumModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold">New album</h3>
+          <h3 className="truncate text-lg font-semibold">{title}</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
             <X className="h-4 w-4" />
           </button>
