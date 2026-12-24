@@ -187,11 +187,26 @@ export function GalleryPage() {
     setActiveClientId((prev) => (prev && o.projects.some((p) => p.id === prev) ? prev : null));
     setLooseAlbumIds(o.looseAlbumIds);
     setUnsorted(o.unsorted);
-    void signCovers(
-      [...o.projects.map((p) => p.cover), ...o.albums.map((a) => a.cover)].filter(
-        (c): c is CoverRef => Boolean(c),
-      ),
+    const refs = [...o.projects.map((p) => p.cover), ...o.albums.map((a) => a.cover)].filter(
+      (c): c is CoverRef => Boolean(c),
     );
+    // The covers come back already signed, so the cards show them in the same render. Only a
+    // cover that's new, or whose thumbnail has just become ready, takes the new link: an unchanged
+    // one keeps the link it has, so a refresh after an upload doesn't reload every cover image.
+    // No links at all (signing failed on the server): sign them here instead.
+    if (!o.coverUrls) {
+      void signCovers(refs);
+      return;
+    }
+    const fresh: Record<string, string> = {};
+    for (const r of refs) {
+      const variant = r.thumbReady ? "thumb" : "original";
+      if (coverSigned.current.get(r.id) === variant) continue;
+      coverSigned.current.set(r.id, variant);
+      const url = o.coverUrls[r.id];
+      if (url) fresh[r.id] = url;
+    }
+    setCoverUrls((prev) => ({ ...prev, ...fresh }));
   };
 
   // Sign a page of tiles at ~400px in one batched round-trip. `merge` keeps the URLs already

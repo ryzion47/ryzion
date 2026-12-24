@@ -30,7 +30,10 @@ const STATS_PAGE = 1000;
  * silently cut short (a new 62-photo album showed "1 photo · 3.6 MB"). Only album photos are read
  * (album_id set, or uploaded with entity "album"), not every file the studio has.
  */
-async function readAlbumPhotoStats(supabase: SupabaseClient): Promise<
+async function readAlbumPhotoStats(
+  supabase: SupabaseClient,
+  ownerId: string,
+): Promise<
   {
     album_id: string | null;
     entity_id: string | null;
@@ -38,19 +41,27 @@ async function readAlbumPhotoStats(supabase: SupabaseClient): Promise<
     starred: boolean | null;
   }[]
 > {
-  return readAlbumPhotoRows(supabase, "album_id,entity_id,bytes,starred");
+  return readAlbumPhotoRows(supabase, ownerId, "album_id,entity_id,bytes,starred");
 }
 
-/** Every album photo with the given columns, read the same paged way as readAlbumPhotoStats. */
+/**
+ * Every album photo of one owner with the given columns, read the same paged way as
+ * readAlbumPhotoStats. The explicit owner_id filter matters for speed, not only scope: the
+ * storage_assets read policy is `owner_id = auth.uid() OR has_role(…, 'admin')`, and that OR stops
+ * Postgres using the owner index, so without the filter every customer's files are scanned (and the
+ * policy run on each) just to find this studio's photos.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- column list decides the row shape
 async function readAlbumPhotoRows<T = any>(
   supabase: SupabaseClient,
+  ownerId: string,
   columns: string,
 ): Promise<T[]> {
   const page = (from: number, withCount: boolean) =>
     supabase
       .from("storage_assets")
       .select(columns, withCount ? { count: "exact" } : undefined)
+      .eq("owner_id", ownerId)
       .or("album_id.not.is.null,entity.eq.album")
       .order("id", { ascending: true })
       .range(from, from + STATS_PAGE - 1);
@@ -94,7 +105,7 @@ export const listAlbums = createServerFn({ method: "GET" })
     const { supabase } = context;
     const [albumsRes, assets] = await Promise.all([
       supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
-      readAlbumPhotoStats(supabase),
+      readAlbumPhotoStats(supabase, context.userId),
     ]);
     const albums = albumsRes.data ?? [];
     const stats = new Map<string, { count: number; bytes: number; starred: number }>();
@@ -119,31 +130,96 @@ export const listAlbums = createServerFn({ method: "GET" })
  * The Gallery front page: one card per client (project) with a cover, its folders, and loose
  * folders plus the unsorted photos. Counts and covers come from one paged read of every album
  * photo's small columns, so the page costs the same few queries however many clients there are.
+ *
+ * Read with the service role, scoped explicitly to the active identity, like listGalleryAssets:
+ * the same owner-only rows, but the owner index is used instead of every customer's files going
+ * through the storage_assets policy, and it stays right under superadmin impersonation (where the
+ * user-scoped client is the superadmin). The covers come back signed, so the page doesn't wait on a
+ * second request (each one pays the auth middleware again) before it can show them.
  */
 export const listGalleryOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase } = context;
-    const { selectAllPages } = await import("./storage/select-all");
-    const { buildGalleryOverview } = await import("./storage/gallery-overview");
-    const { chosenCoverId, isChosenCoverFormat } = await import("./storage/client-cover");
+    const owner = context.userId;
+    const [
+      { supabaseAdmin: db },
+      { selectAllPages },
+      { buildGalleryOverview },
+      { chosenCoverId, isChosenCoverFormat },
+    ] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./storage/select-all"),
+      import("./storage/gallery-overview"),
+      import("./storage/client-cover"),
+    ]);
     type Photo = import("./storage/gallery-overview").OverviewPhoto;
     type CoverRef = import("./storage/gallery-overview").CoverRef;
 
-    const [albumsRes, photos, unsortedRows] = await Promise.all([
-      supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
+    const albumsP = db
+      .from("gallery_albums")
+      .select("*")
+      .eq("owner_id", owner)
+      .order("created_at", { ascending: false })
+      .then((r) => {
+        if (r.error) throw new Error(r.error.message);
+        return r.data ?? [];
+      });
+
+    // Projects (names, dates, chosen covers) only need the albums, so they're read while the
+    // photo rows are still coming in rather than after them.
+    const projectsP = albumsP.then(async (albums) => {
+      const projectIds = [...new Set(albums.map((a) => a.project_id).filter(Boolean))] as string[];
+      if (projectIds.length === 0)
+        return { projects: [], chosenCovers: new Map<string, CoverRef>() };
+      const { data: projects } = await db
+        .from("projects")
+        .select("id,name,event_date,type,notes")
+        .in("id", projectIds);
+
+      // The cover the studio picked for a project's portal link, when it still belongs to that
+      // project (one of its folders' photos, or an upload made for it) and has finished uploading.
+      const chosenIds = new Map<string, string>();
+      for (const p of projects ?? []) {
+        const id = chosenCoverId(p.notes);
+        if (id) chosenIds.set(p.id, id);
+      }
+      const chosenCovers = new Map<string, CoverRef>();
+      if (chosenIds.size) {
+        const { data: rows } = await db
+          .from("storage_assets")
+          .select("id,album_id,entity,entity_id,etag,mime,thumb_status")
+          .eq("owner_id", owner)
+          .in("id", [...new Set(chosenIds.values())]);
+        const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+        for (const [projectId, assetId] of chosenIds) {
+          const r = byId.get(assetId);
+          if (!r?.etag || !isChosenCoverFormat(r.mime)) continue;
+          const inFolder = albums.some((a) => a.project_id === projectId && a.id === r.album_id);
+          const forProject = r.entity === "project" && r.entity_id === projectId;
+          if (inFolder || forProject) {
+            chosenCovers.set(projectId, { id: r.id, thumbReady: r.thumb_status === "ready" });
+          }
+        }
+      }
+      return { projects: projects ?? [], chosenCovers };
+    });
+
+    const [albums, photos, unsortedRows, { projects, chosenCovers }] = await Promise.all([
+      albumsP,
       // The thumbnail's width/height only, not the whole derivative map: a photo's shape decides
       // whether it can be a (landscape) cover, and browser uploads leave the asset's own empty.
       readAlbumPhotoRows<Photo>(
-        supabase,
+        db,
+        owner,
         "id,album_id,entity_id,bytes,starred,mime,original_name,created_at,thumb_status,width,height," +
           "thumb_width:derivatives->thumb->width,thumb_height:derivatives->thumb->height",
       ),
       selectAllPages<{ bytes: number | null }>((from, to, withCount) =>
         unsortedFilter(
-          supabase
+          db
             .from("storage_assets")
-            .select("bytes", withCount ? { count: "exact" } : undefined),
+            .select("bytes", withCount ? { count: "exact" } : undefined)
+            .eq("owner_id", owner),
         )
           .order("id", { ascending: true })
           .range(from, to),
@@ -151,56 +227,53 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
         console.error("[listGalleryOverview] unsorted photos:", err);
         return [] as { bytes: number | null }[];
       }),
+      projectsP,
     ]);
-    const albums = albumsRes.data ?? [];
-
-    const projectIds = [...new Set(albums.map((a) => a.project_id).filter(Boolean))] as string[];
-    const { data: projects } = projectIds.length
-      ? await supabase.from("projects").select("id,name,event_date,type,notes").in("id", projectIds)
-      : { data: [] };
-
-    // The cover the studio picked for a project's portal link, when it still belongs to that
-    // project (one of its folders' photos, or an upload made for it) and has finished uploading.
-    const chosenIds = new Map<string, string>();
-    for (const p of projects ?? []) {
-      const id = chosenCoverId(p.notes);
-      if (id) chosenIds.set(p.id, id);
-    }
-    const chosenCovers = new Map<string, CoverRef>();
-    if (chosenIds.size) {
-      const { data: rows } = await supabase
-        .from("storage_assets")
-        .select("id,album_id,entity,entity_id,etag,mime,thumb_status")
-        .in("id", [...new Set(chosenIds.values())]);
-      const byId = new Map((rows ?? []).map((r) => [r.id, r]));
-      for (const [projectId, assetId] of chosenIds) {
-        const r = byId.get(assetId);
-        if (!r?.etag || !isChosenCoverFormat(r.mime)) continue;
-        const inFolder = albums.some((a) => a.project_id === projectId && a.id === r.album_id);
-        const forProject = r.entity === "project" && r.entity_id === projectId;
-        if (inFolder || forProject) {
-          chosenCovers.set(projectId, { id: r.id, thumbReady: r.thumb_status === "ready" });
-        }
-      }
-    }
 
     const overview = buildGalleryOverview(
       albums,
-      (projects ?? []).map((p) => ({
-        id: p.id,
-        name: p.name,
-        event_date: p.event_date,
-        type: p.type,
-      })),
+      projects.map((p) => ({ id: p.id, name: p.name, event_date: p.event_date, type: p.type })),
       photos,
       chosenCovers,
     );
+
+    // Every card's cover, signed the way the page's own signAssetUrls call would (thumbnail when
+    // ready, else a 400px CDN downscale of a safe original). null = signing failed: the page then
+    // signs them itself, so a storage hiccup costs a moment, not the covers.
+    const covers = new Map<string, CoverRef>();
+    for (const c of [...overview.projects, ...overview.albums])
+      if (c.cover) covers.set(c.cover.id, c.cover);
+    let coverUrls: Record<string, string> | null = {};
+    if (covers.size) {
+      try {
+        const { data: rows, error } = await db
+          .from("storage_assets")
+          .select("id,path,derivatives,bytes,mime")
+          .eq("owner_id", owner)
+          .in("id", [...covers.keys()]);
+        if (error) throw new Error(error.message);
+        const { signVariantUrls } = await import("./storage/sign-variants");
+        coverUrls = await signVariantUrls(
+          rows ?? [],
+          [...covers.values()].map((c) => ({
+            id: c.id,
+            variant: c.thumbReady ? "thumb" : "original",
+          })),
+          { ttl: 900, width: 400 },
+        );
+      } catch (err) {
+        console.error("[listGalleryOverview] cover urls:", err);
+        coverUrls = null;
+      }
+    }
+
     return {
       ...overview,
       unsorted: {
         count: unsortedRows.length,
         bytes: unsortedRows.reduce((s, r) => s + Number(r.bytes || 0), 0),
       },
+      coverUrls,
     };
   });
 
@@ -506,45 +579,13 @@ export const signAssetUrls = createServerFn({ method: "POST" })
 
     const { data: rows } = await supabase
       .from("storage_assets")
-      .select("id,path,bucket_id,derivatives,bytes,mime")
+      .select("id,path,derivatives,bytes,mime")
       .in("id", ids);
-    const byId = new Map((rows ?? []).map((r) => [r.id, r]));
-
-    const { resolveVariantPath, canInlineOriginal } = await import("../storage/provider");
-    const { getStorageProvider } = await import("../storage/storage.service");
-    const provider = await getStorageProvider();
-
-    const urls: Record<string, string> = {};
-    await Promise.all(
-      data.items.map(async (item) => {
-        const asset = byId.get(item.id);
-        if (!asset) return;
-        const objectPath = resolveVariantPath(asset.path, asset.derivatives, item.variant);
-        // A real derivative is already downscaled: serve it directly, no CDN resize (which would
-        // bill a transformation and is pointless on an already-small file).
-        const hasDerivative = objectPath !== asset.path;
-        if (hasDerivative) {
-          const signed = await provider.signGet(objectPath, data.ttl);
-          if (signed.url) urls[item.id] = signed.url;
-          return;
-        }
-
-        // No derivative yet, so we'd fall back to the ORIGINAL. Only let the CDN resize it on the
-        // fly when that is actually safe and cheap:
-        //   - the format is one Cloudflare Image Resizing can decode (JPEG/PNG/WebP/GIF/AVIF) —
-        //     camera RAW (CR2/CR3/NEF/ARW/DNG) and TIFF are NOT, so a resize request just serves
-        //     the untouched original back, and
-        //   - the file is small enough that downloading it into an <img> won't stall the browser.
-        // A 100 MB RAW fails BOTH tests. Handing that to the grid is exactly what froze the tab, so
-        // we return no URL for it: the gallery shows a "Processing…" tile until the generator (which
-        // can extract a RAW's embedded preview) produces a real thumbnail. This keeps normal JPEG
-        // galleries fast while big/RAW files never download their original into the grid.
-        if (!data.width || !canInlineOriginal(asset.mime, asset.bytes)) return; // → "Processing…"
-
-        const signed = await provider.signGet(objectPath, data.ttl, { width: data.width });
-        if (signed.url) urls[item.id] = signed.url;
-      }),
-    );
+    const { signVariantUrls } = await import("./storage/sign-variants");
+    const urls = await signVariantUrls(rows ?? [], data.items, {
+      ttl: data.ttl,
+      width: data.width,
+    });
     return { urls };
   });
 
