@@ -6,7 +6,8 @@ export type ClientPortalPreview = {
   type: string | null;
   eventDate: string | null;
   studioName: string | null;
-  cover: { ratio: number } | null;
+  /** `version` changes with the photo, so WhatsApp and the CDN fetch a new cover afresh. */
+  cover: { ratio: number; version?: string } | null;
 };
 
 function formatEventDate(value: string): string | null {
@@ -57,7 +58,8 @@ export function clientPortalMeta(
   if (origin) meta.push({ property: "og:url", content: `${origin}/client/${projectId}` });
 
   if (preview?.cover && origin) {
-    const image = `${origin}/api/public/client-cover/${projectId}`;
+    const version = preview.cover.version ? `?v=${encodeURIComponent(preview.cover.version)}` : "";
+    const image = `${origin}/api/public/client-cover/${projectId}${version}`;
     meta.push(
       { property: "og:image", content: image },
       { property: "og:image:width", content: String(COVER_WIDTH) },
