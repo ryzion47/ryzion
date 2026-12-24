@@ -241,8 +241,9 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
-    // 0. Photo folders take photos only. The browser filters too; this stops a crafted request.
-    if (data.module === "gallery") {
+    // 0. Photo folders and link covers take photos only. The browser filters too; this stops a
+    // crafted request.
+    if (data.module === "gallery" || data.module === "portal-cover") {
       const { isPhotoUpload } = await import("./photo-files");
       if (!isPhotoUpload(data.filename, data.contentType)) {
         throw new Error(

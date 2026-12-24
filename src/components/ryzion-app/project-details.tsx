@@ -27,6 +27,8 @@ import {
   CreditCard,
   Edit2,
   PlusCircle,
+  ImagePlus,
+  RotateCcw,
 } from "lucide-react";
 import {
   getProjectDetails,
@@ -44,6 +46,8 @@ import {
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { useUpload, GALLERY_UPLOADED_EVENT } from "@/components/ryzion-app/upload-context";
+import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
+import { prepareCoverImage } from "@/lib/cover-image";
 import { getSubscriptionDetails } from "@/lib/settings.functions";
 import { createEvent, deleteEvent } from "@/lib/calendar.functions";
 // fflate instead of jszip: jszip pulls in the setimmediate polyfill, whose
@@ -77,6 +81,9 @@ function parseProjectNotes(notesStr: string | null) {
   }
   return null;
 }
+
+/** Formats a link cover can be made from (the cover endpoint turns them into a JPEG). */
+const isCoverable = (mime?: string | null) => /^image\/(jpeg|jpg|png|webp)$/i.test(mime ?? "");
 
 /** Photos fetched per page in a folder. */
 const ASSET_PAGE_SIZE = 100;
@@ -152,6 +159,14 @@ export function ProjectDetailsPage() {
 
   // State for sharing/PIN
   const [copied, setCopied] = useState(false);
+  // Link-preview cover (the photo WhatsApp shows for the portal link). coverBust re-fetches the
+  // preview image after a change; coverMissing means the project has no usable photo yet.
+  const [coverBust, setCoverBust] = useState(0);
+  const [coverMissing, setCoverMissing] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const reqUploadUrlFn = useServerFn(requestUploadUrl);
+  const finalizeUploadFn = useServerFn(finalizeUpload);
   const [pin, setPin] = useState("");
   const [editingPin, setEditingPin] = useState(false);
 
@@ -423,6 +438,72 @@ export function ProjectDetailsPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  /** The cover the studio chose for the portal link card, if any (else it's picked automatically). */
+  const portalCover: { asset_id: string; source: "photo" | "upload" } | null = notesData
+    ?.portal_cover?.asset_id
+    ? notesData.portal_cover
+    : null;
+
+  /** Save the link cover (null = back to automatic). An old uploaded cover is removed with it. */
+  const savePortalCover = async (next: { asset_id: string; source: "photo" | "upload" } | null) => {
+    const previous = portalCover;
+    const updated = { ...notesData };
+    if (next) updated.portal_cover = { ...next, at: new Date().toISOString() };
+    else delete updated.portal_cover;
+    await saveNotesData(updated);
+    setCoverMissing(false);
+    setCoverBust(Date.now());
+    if (previous?.source === "upload" && previous.asset_id !== next?.asset_id) {
+      // Best effort: an uploaded cover exists only for this card. If it can't be removed it just
+      // stays in storage, unused.
+      void deleteAssetFn({ data: { id: previous.asset_id } }).catch(() => undefined);
+    }
+  };
+
+  const setCoverFromPhoto = async (asset: { id: string; mime?: string | null }) => {
+    if (!isCoverable(asset.mime)) {
+      toast.error("This file can't be a link cover. Pick a JPEG or PNG, or upload a cover.");
+      return;
+    }
+    await savePortalCover({ asset_id: asset.id, source: "photo" });
+    toast.success("Link cover set. New shares of the portal link show this photo.");
+  };
+
+  const uploadPortalCover = async (file: File) => {
+    setCoverBusy(true);
+    try {
+      const { blob, width, height } = await prepareCoverImage(file);
+      const base = file.name.replace(/\.[^.]+$/, "") || "cover";
+      const reserved = (await reqUploadUrlFn({
+        data: {
+          module: "portal-cover",
+          entity: "project",
+          entityId: project.id,
+          filename: `${base}-cover.jpg`,
+          contentType: "image/jpeg",
+          size: blob.size,
+        },
+      })) as { assetId?: string; uploadUrl?: string; method?: string };
+      if (!reserved?.assetId || !reserved.uploadUrl) {
+        throw new Error("Storage didn't accept the upload. Check your storage plan in Settings.");
+      }
+      const put = await fetch(reserved.uploadUrl, {
+        method: reserved.method || "PUT",
+        headers: { "content-type": "image/jpeg" },
+        body: blob,
+      });
+      if (!put.ok) throw new Error("The upload didn't go through. Please try again.");
+      await finalizeUploadFn({ data: { assetId: reserved.assetId, width, height } });
+      await savePortalCover({ asset_id: reserved.assetId, source: "upload" });
+      toast.success("Cover uploaded. New shares of the portal link show it.");
+    } catch (err: any) {
+      toast.error(err?.message || "Couldn't upload the cover.");
+    } finally {
+      setCoverBusy(false);
+      if (coverInputRef.current) coverInputRef.current.value = "";
+    }
+  };
+
   const handleCreateAlbum = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!albumName.trim()) return;
@@ -498,6 +579,8 @@ export function ProjectDetailsPage() {
     try {
       await deleteAssetFn({ data: { id: assetId } });
       setAssets((prev) => prev.filter((a) => a.id !== assetId));
+      // The deleted photo was the link cover: go back to the automatic pick.
+      if (portalCover?.asset_id === assetId) await savePortalCover(null);
       refetch();
       toast.success("Photo deleted");
     } catch (err: any) {
@@ -944,6 +1027,80 @@ export function ProjectDetailsPage() {
                     {editingPin ? "Save" : "Edit PIN"}
                   </button>
                 </div>
+              </div>
+
+              {/* Link cover: the photo WhatsApp/iMessage show when the portal link is shared. */}
+              <div className="mt-5 border-t border-white/5 pt-4">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-xs text-white/40">Link cover</span>
+                  <span className="whitespace-nowrap text-[10px] uppercase tracking-wider text-white/30">
+                    {portalCover ? "Chosen by you" : "Picked automatically"}
+                  </span>
+                </div>
+                <div className="relative mt-2 aspect-[1.91/1] overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
+                  {coverMissing ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-white/40">
+                      <ImageIcon className="h-5 w-5 opacity-60" />
+                      No cover yet. Upload one, or add photos to a folder.
+                    </div>
+                  ) : (
+                    <img
+                      key={`${portalCover?.asset_id ?? "auto"}-${coverBust}`}
+                      src={`/api/public/client-cover/${project.id}?v=${portalCover?.asset_id?.slice(0, 8) ?? "auto"}&t=${coverBust}`}
+                      alt="Link preview cover"
+                      className="h-full w-full object-cover"
+                      onError={() => setCoverMissing(true)}
+                    />
+                  )}
+                  {coverBusy && (
+                    <div className="absolute inset-0 grid place-items-center bg-black/50">
+                      <Loader2 className="h-5 w-5 animate-spin text-white/80" />
+                    </div>
+                  )}
+                </div>
+                <p className="mt-2 text-[11px] text-white/35">
+                  Shows on WhatsApp when you send the portal link.
+                </p>
+                {!isStaff && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/*,.heic,.heif"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void uploadPortalCover(f);
+                      }}
+                    />
+                    <button
+                      onClick={() => coverInputRef.current?.click()}
+                      disabled={coverBusy}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] text-white/80 hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <ImagePlus className="h-3.5 w-3.5" /> Upload cover
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveTab("photos");
+                        toast.info("Hover a photo and click “Use as cover”.");
+                      }}
+                      disabled={coverBusy}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] text-white/80 hover:bg-white/10 disabled:opacity-50"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" /> Pick from photos
+                    </button>
+                    {portalCover && (
+                      <button
+                        onClick={() => void savePortalCover(null)}
+                        disabled={coverBusy}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-white/50 hover:text-white/80 disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Automatic
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1434,10 +1591,25 @@ export function ProjectDetailsPage() {
                             <Star className="h-3.5 w-3.5 fill-amber-400" />
                           </div>
                         )}
+                        {portalCover?.asset_id === asset.id && (
+                          <div className="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur">
+                            Link cover
+                          </div>
+                        )}
                         {!isStaff && (
-                          <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end p-3">
+                          <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end gap-2 p-3">
+                            {portalCover?.asset_id !== asset.id && isCoverable(asset.mime) && (
+                              <button
+                                onClick={() => void setCoverFromPhoto(asset)}
+                                title="Show this photo when the portal link is shared"
+                                className="rounded-lg bg-neutral-900/80 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800"
+                              >
+                                Use as cover
+                              </button>
+                            )}
                             <button
                               onClick={() => handleDeleteAsset(asset.id)}
+                              aria-label="Delete photo"
                               className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
                             >
                               <Trash2 className="h-4 w-4" />

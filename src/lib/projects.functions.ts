@@ -508,7 +508,7 @@ export const getClientPortalPreview = createServerFn({ method: "GET" })
       type: proj.type ?? null,
       eventDate: proj.event_date ?? null,
       studioName: studio?.name ?? null,
-      cover: cover ? { ratio: cover.ratio } : null,
+      cover: cover ? { ratio: cover.ratio, version: cover.id.slice(0, 8) } : null,
     };
   });
 
