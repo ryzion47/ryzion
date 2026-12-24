@@ -2036,9 +2036,11 @@ function DashboardContent() {
           <div className="grid grid-cols-12 gap-4">
             <Kpi
               className="col-span-12 sm:col-span-6 lg:col-span-3"
-              label="Revenue"
+              // Money received to date, net of GST. Analytics shows the same figure per period
+              // next to booked value; both used to be labelled "Revenue" (ISSUE-023).
+              label="Received"
               value={fmtCurrency(stats.revenueAmount)}
-              delta="Realtime"
+              delta="Excl. GST"
               trend="up"
               spark={[3, 5, 4, 7, 6, 9, 12]}
             />

@@ -246,6 +246,25 @@ export function buildLedger(
 /** Invoices that count towards money owed and GST (issued, not void, not a draft). */
 export const isLive = (i: LedgerInvoice) => i.status !== "void" && i.status !== "draft";
 
+/**
+ * Money received between two instants, net of GST: each payment scaled by its invoice's
+ * base/total share, the same rule as summarizeLedger's revenueReceivedBase (which is all-time).
+ * A payment not tied to a live invoice counts in full. Analytics uses this for the period, the
+ * dashboard the all-time figure, so the two read from one definition (QA ISSUE-023).
+ */
+export function receivedBaseBetween(ledger: Ledger, fromMs: number, toMs: number): number {
+  const byId = new Map(ledger.invoices.filter(isLive).map((i) => [i.id, i]));
+  let sum = 0;
+  for (const p of ledger.payments) {
+    const t = new Date(p.received_at).getTime();
+    if (isNaN(t) || t < fromMs || t >= toMs) continue;
+    const inv = p.invoice_id ? byId.get(p.invoice_id) : undefined;
+    const share = inv && inv.total_amount > 0 ? inv.amount / inv.total_amount : 1;
+    sum += Number(p.amount) * share;
+  }
+  return Math.round(sum);
+}
+
 /** GSTR-1 for monthly filers is due on the 11th of the month after the invoice month. */
 export function nextGstr1Due(now = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth() + 1, 11);

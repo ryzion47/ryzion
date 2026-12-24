@@ -60,29 +60,35 @@ export function AnalyticsPage() {
 
   const kpis = useMemo(() => {
     const k = data?.kpis;
+    // Booked value is what was agreed (incl. GST); received is the money that came in, net of
+    // GST, the same figure the dashboard shows. Both used to be called "Revenue" (ISSUE-023).
     return [
       {
-        label: "Revenue",
+        label: "Booked value",
         value: k ? fmtINR(k.revenue) : "—",
-        delta: k?.revenueDelta ?? 0,
+        delta: k?.revenueDelta ?? null,
+        sub: k ? `${fmtINR(k.received)} received (excl. GST)` : null,
         tint: "from-emerald-400 to-teal-300",
       },
       {
         label: "Bookings",
         value: k ? String(k.bookings) : "—",
-        delta: k?.bookingsDelta ?? 0,
+        delta: k?.bookingsDelta ?? null,
+        sub: null,
         tint: "from-[var(--op-brand)] to-purple-400",
       },
       {
         label: "Avg. deal size",
         value: k ? fmtINR(k.avgDeal) : "—",
-        delta: k?.avgDealDelta ?? 0,
+        delta: k?.avgDealDelta ?? null,
+        sub: null,
         tint: "from-amber-300 to-rose-300",
       },
       {
         label: "Win rate",
-        value: k ? `${(k.winRate * 100).toFixed(1)}%` : "—",
-        delta: k?.winRateDelta ?? 0,
+        value: k && k.winRate !== null ? `${(k.winRate * 100).toFixed(1)}%` : "—",
+        delta: k?.winRateDelta ?? null,
+        sub: k && k.winRate === null ? "No CRM leads in this period" : null,
         tint: "from-rose-400 to-orange-300",
       },
     ];
@@ -108,10 +114,11 @@ export function AnalyticsPage() {
     if (!data) return;
     const rows = [
       ["Metric", "Value"],
-      ["Revenue", data.kpis.revenue],
+      ["Booked value (incl. GST)", data.kpis.revenue],
+      ["Received (excl. GST)", data.kpis.received],
       ["Bookings", data.kpis.bookings],
       ["Avg deal", data.kpis.avgDeal],
-      ["Win rate", data.kpis.winRate],
+      ["Win rate", data.kpis.winRate ?? ""],
       [],
       ["Source", "Value", "%"],
       ...data.sources.map((s) => [s.source, s.value, s.pct]),
@@ -167,7 +174,7 @@ export function AnalyticsPage() {
 
       <div className="mb-8 grid gap-4 md:grid-cols-4">
         {kpis.map((k, i) => {
-          const up = k.delta >= 0;
+          const up = (k.delta ?? 0) >= 0;
           return (
             <motion.div
               key={k.label}
@@ -183,12 +190,22 @@ export function AnalyticsPage() {
               <div className="mt-2 text-3xl font-semibold">
                 {loading ? <Loader2 className="h-6 w-6 animate-spin text-white/30" /> : k.value}
               </div>
-              <div
-                className={`mt-2 inline-flex items-center gap-1 text-xs ${up ? "text-emerald-300" : "text-rose-300"}`}
-              >
-                {up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-                {fmtPct(k.delta)}
-              </div>
+              {k.delta === null ? (
+                // Nothing in the previous period to compare with.
+                <div className="mt-2 text-xs text-white/40">No earlier data</div>
+              ) : (
+                <div
+                  className={`mt-2 inline-flex items-center gap-1 text-xs ${up ? "text-emerald-300" : "text-rose-300"}`}
+                >
+                  {up ? (
+                    <ArrowUpRight className="h-3 w-3" />
+                  ) : (
+                    <ArrowDownRight className="h-3 w-3" />
+                  )}
+                  {fmtPct(k.delta)}
+                </div>
+              )}
+              {k.sub && <div className="mt-1 text-[11px] text-white/45">{k.sub}</div>}
             </motion.div>
           );
         })}
@@ -197,7 +214,7 @@ export function AnalyticsPage() {
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-medium">Revenue trend</h2>
+            <h2 className="text-sm font-medium">Booked value trend</h2>
             <div className="flex gap-3 text-[11px] text-white/50">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-[var(--op-brand)]" />
@@ -261,7 +278,10 @@ export function AnalyticsPage() {
               </div>
             ))}
             {!loading && !data?.funnel.length && (
-              <div className="text-xs text-white/40">No leads yet.</div>
+              <div className="text-xs text-white/40">
+                No CRM leads in this period. Add inquiries in the CRM to see how they move through
+                your stages.
+              </div>
             )}
           </div>
           <div className="mt-5 rounded-xl border border-[var(--op-brand)]/30 bg-[var(--op-brand)]/8 p-3 text-[11px] leading-relaxed">
@@ -270,11 +290,15 @@ export function AnalyticsPage() {
               Insight
             </div>
             <p className="mt-1 text-white/70">
-              {data && data.kpis.winRate < 0.15
-                ? "Win rate is below 15%. Review proposal turnaround time and qualification criteria."
-                : data && data.kpis.revenueDelta > 0.1
-                  ? `Revenue up ${fmtPct(data.kpis.revenueDelta)} vs previous period. Double down on top sources.`
-                  : "Trends are stable. Try widening top-of-funnel sources to grow bookings."}
+              {!data
+                ? "Insights appear once the numbers load."
+                : data.kpis.winRate === null
+                  ? "Log every inquiry in the CRM to track win rate and see where leads drop off."
+                  : data.kpis.winRate < 0.15
+                    ? "Win rate is below 15%. Review proposal turnaround time and qualification criteria."
+                    : data.kpis.revenueDelta !== null && data.kpis.revenueDelta > 0.1
+                      ? `Booked value up ${fmtPct(data.kpis.revenueDelta)} vs the previous period. Double down on your top sources.`
+                      : "Trends are stable. Try widening top-of-funnel sources to grow bookings."}
             </p>
           </div>
         </div>
@@ -295,7 +319,7 @@ export function AnalyticsPage() {
           </div>
         </div>
         <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
-          <h2 className="mb-4 text-sm font-medium">Revenue by source</h2>
+          <h2 className="mb-4 text-sm font-medium">Booked value by source</h2>
           <div className="space-y-3">
             {(data?.sources ?? []).map((s, i) => (
               <div key={s.source}>
