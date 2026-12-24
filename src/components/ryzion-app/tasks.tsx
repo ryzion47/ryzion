@@ -108,6 +108,11 @@ export function TasksPage() {
     mutationFn: (id: string) => deleteFn({ data: { id } }),
     onSuccess: invalidate,
   });
+  // Editing an existing task: title, status, priority, due date, assignee, notes (ISSUE-016).
+  const updateMut = useMutation({
+    mutationFn: (v: { id: string } & TaskFields) => updateFn({ data: v }),
+    onSuccess: invalidate,
+  });
   const toggleDone = useMutation({
     mutationFn: (t: Task) =>
       updateFn({ data: { id: t.id, status: t.status === "done" ? "backlog" : "done" } }),
@@ -116,6 +121,7 @@ export function TasksPage() {
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [editing, setEditing] = useState<Task | null>(null);
 
   const byCol = (s: TaskStatus) => tasks.filter((t) => t.status === s);
   const total = tasks.length;
@@ -227,11 +233,15 @@ export function TasksPage() {
                               <Circle className="h-4 w-4" />
                             )}
                           </button>
-                          <span
-                            className={`text-left text-sm font-medium leading-snug ${t.status === "done" ? "line-through text-white/40" : ""}`}
+                          <button
+                            type="button"
+                            onClick={() => setEditing(t)}
+                            title="Open to edit"
+                            aria-label={`Edit "${t.title}"`}
+                            className={`text-left text-sm font-medium leading-snug hover:underline decoration-white/30 underline-offset-2 ${t.status === "done" ? "line-through text-white/40" : ""}`}
                           >
                             {t.title}
-                          </span>
+                          </button>
                         </div>
                         {t.notes && (
                           <div className="mt-1 line-clamp-2 text-[11px] text-white/40">
@@ -290,13 +300,26 @@ export function TasksPage() {
       </div>
 
       {showNew && (
-        <NewTaskModal
+        <TaskModal
           defaultStatus={defaultStatusRef}
           submitting={createMut.isPending}
           onClose={() => setShowNew(false)}
-          onCreate={async (v) => {
+          onSave={async (v) => {
             await createMut.mutateAsync(v);
             setShowNew(false);
+          }}
+        />
+      )}
+      {editing && (
+        <TaskModal
+          key={editing.id}
+          initial={editing}
+          defaultStatus={editing.status}
+          submitting={updateMut.isPending}
+          onClose={() => setEditing(null)}
+          onSave={async (v) => {
+            await updateMut.mutateAsync({ id: editing.id, ...v });
+            setEditing(null);
           }}
         />
       )}
@@ -310,36 +333,42 @@ function setDefaultStatus(s: TaskStatus) {
   defaultStatusRef = s;
 }
 
-function NewTaskModal({
+type TaskFields = {
+  title: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  due_date?: string | null;
+  assignee?: string | null;
+  notes?: string | null;
+};
+
+/** New task, or (with `initial`) the edit view of an existing one. */
+function TaskModal({
+  initial,
   defaultStatus,
   submitting,
   onClose,
-  onCreate,
+  onSave,
 }: {
+  initial?: Task;
   defaultStatus: TaskStatus;
   submitting: boolean;
   onClose: () => void;
-  onCreate: (v: {
-    title: string;
-    priority: TaskPriority;
-    status: TaskStatus;
-    due_date?: string | null;
-    assignee?: string | null;
-    notes?: string | null;
-  }) => Promise<void>;
+  onSave: (v: TaskFields) => Promise<void>;
 }) {
-  const [title, setTitle] = useState("");
-  const [priority, setPriority] = useState<TaskPriority>("med");
-  const [status, setStatus] = useState<TaskStatus>(defaultStatus);
-  const [due, setDue] = useState<string>("");
-  const [assignee, setAssignee] = useState<string>("");
-  const [notes, setNotes] = useState<string>("");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [priority, setPriority] = useState<TaskPriority>(initial?.priority ?? "med");
+  const [status, setStatus] = useState<TaskStatus>(initial?.status ?? defaultStatus);
+  // <input type="date"> wants YYYY-MM-DD; the stored value may carry a time.
+  const [due, setDue] = useState<string>(initial?.due_date?.slice(0, 10) ?? "");
+  const [assignee, setAssignee] = useState<string>(initial?.assignee ?? "");
+  const [notes, setNotes] = useState<string>(initial?.notes ?? "");
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur">
       <div className="w-full max-w-md rounded-2xl border border-[var(--op-line-strong)] bg-[#0e1220] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-medium">New task</h3>
+          <h3 className="text-base font-medium">{initial ? "Edit task" : "New task"}</h3>
           <button onClick={onClose} className="rounded p-1 text-white/50 hover:text-white">
             <X className="h-4 w-4" />
           </button>
@@ -421,7 +450,7 @@ function NewTaskModal({
           <button
             disabled={!title.trim() || submitting}
             onClick={() =>
-              onCreate({
+              onSave({
                 title: title.trim(),
                 priority,
                 status,
@@ -433,7 +462,7 @@ function NewTaskModal({
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Create task
+            {initial ? "Save changes" : "Create task"}
           </button>
         </div>
       </div>

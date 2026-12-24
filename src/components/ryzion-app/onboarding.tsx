@@ -235,6 +235,9 @@ export function OnboardingWizard() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  // True when the welcome screen already took the business name and type: the wizard then opens
+  // on Services instead of asking for both again (QA 24 Dec, ISSUE-002). Back still reaches them.
+  const [cameFromWelcome, setCameFromWelcome] = useState(false);
 
   const [studio, setStudio] = useState("");
   const [fullName, setFullName] = useState("");
@@ -269,7 +272,13 @@ export function OnboardingWizard() {
         // Ignore a stored type that is no longer selectable, otherwise a profile
         // created before these verticals were withdrawn would submit it again.
         const stored = status.profile?.company_type;
-        if (stored && SELECTABLE_TYPES.has(stored)) setCompanyType(stored as CompanyType);
+        if (stored && SELECTABLE_TYPES.has(stored)) {
+          setCompanyType(stored as CompanyType);
+          if ((status.profile?.studio ?? "").trim().length >= 2) {
+            setCameFromWelcome(true);
+            setStep(1);
+          }
+        }
       } catch {
         /* new user, ignore */
       } finally {
@@ -462,6 +471,9 @@ export function OnboardingWizard() {
 
               {step === 1 && (
                 <section>
+                  {cameFromWelcome && studio.trim() && (
+                    <p className="mb-2 text-sm opacity-60">Welcome, {studio.trim()}.</p>
+                  )}
                   <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
                     Services you offer
                   </h1>

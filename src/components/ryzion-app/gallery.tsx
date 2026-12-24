@@ -103,7 +103,7 @@ export function GalleryPage() {
   // Uploads run in the app-wide engine (upload-context), the same one a project's Photos tab
   // uses: several files at a time, retries, screen kept awake, and the shared progress panel.
   // `uploading` counts down as files land.
-  const { startUpload, uploading } = useUpload();
+  const { startUpload, uploading, queue: uploadQueue } = useUpload();
   const [indexingAI, setIndexingAI] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -560,7 +560,17 @@ export function GalleryPage() {
 
       {!loading && activeAlbum && (
         <>
-          {assets.length === 0 ? (
+          {assets.length === 0 &&
+          uploadQueue.some(
+            (u) =>
+              u.albumId === activeAlbum.id && (u.status === "pending" || u.status === "uploading"),
+          ) ? (
+            // Its own photos are on the way: not an "Empty album" (QA ISSUE-008).
+            <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center text-white/60">
+              <Loader2 className="h-6 w-6 animate-spin opacity-70" />
+              <div className="text-sm">Uploading. Photos appear here as they finish.</div>
+            </div>
+          ) : assets.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
               <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
               <div className="text-sm font-medium text-white/80">Empty album</div>

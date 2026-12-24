@@ -621,7 +621,7 @@ export function WelcomeSelectionPage() {
             >
               <h2 className="text-2xl font-bold tracking-tight mb-2">Create My Studio</h2>
               <p className="text-sm text-white/50 mb-4">
-                Set up your business profile and workspace variables.
+                Name your business and pick what kind it is.
               </p>
 
               <label className="block">
