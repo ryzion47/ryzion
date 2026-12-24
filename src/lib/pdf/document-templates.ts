@@ -13,6 +13,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { LogoImage } from "./logo";
+import { placeOfSupplyLabel, splitGst, stateCodeFromGstin, type InvoiceTaxMeta } from "../gst";
 
 const MARGIN = 40;
 const PAGE_W = 595.28; // A4 width in pt
@@ -83,6 +84,8 @@ export type InvoicePdfData = {
     amount: number;
     receivedAt: string;
   }>;
+  /** Client GSTIN, place of supply and SAC, when the invoice has them (ISSUE-044). */
+  tax?: InvoiceTaxMeta;
 };
 
 function money(n: number): string {
@@ -308,8 +311,13 @@ export function renderInvoicePdf(data: InvoicePdfData): Uint8Array {
 
   let y = drawHeader(doc, data.studio, label, data.number, data.issuedAt);
 
+  const placeOfSupply = data.tax?.place_of_supply || stateCodeFromGstin(data.studio.gstin);
   y = drawParties(doc, y, "Billed To", [
     data.clientName,
+    data.tax?.client_gstin ? `GSTIN: ${data.tax.client_gstin}` : "",
+    placeOfSupplyLabel(placeOfSupply)
+      ? `Place of supply: ${placeOfSupplyLabel(placeOfSupply)}`
+      : "",
     data.projectName ? `Project: ${data.projectName}` : "",
     data.dueDate ? `Due: ${fmtDate(data.dueDate)}` : "",
   ]);
@@ -317,26 +325,33 @@ export function renderInvoicePdf(data: InvoicePdfData): Uint8Array {
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
-    head: [["Description", "Amount"]],
+    head: [["Description", "SAC", { content: "Amount", styles: { halign: "right" } }]],
     body: [
       [
         "Professional Photography & Event Management Services" +
           (data.projectName ? `\n${data.projectName}` : ""),
+        data.tax?.sac || "—",
         money(data.amount),
       ],
     ],
     styles: { font: "helvetica", fontSize: 9, cellPadding: 6, textColor: INK },
     headStyles: { fillColor: ACCENT, textColor: WHITE, fontSize: 8 },
-    columnStyles: { 1: { halign: "right", cellWidth: 120 } },
+    columnStyles: { 1: { cellWidth: 70 }, 2: { halign: "right", cellWidth: 120 } },
   });
 
   y = (doc as any).lastAutoTable.finalY + 20;
 
   const totalsRows: Array<{ label: string; value: string; strong?: boolean }> = [
-    { label: "Subtotal", value: money(data.amount) },
+    { label: "Taxable value", value: money(data.amount) },
   ];
-  if (data.taxAmount > 0) {
-    totalsRows.push({ label: `Output GST (${data.gstRate}%)`, value: money(data.taxAmount) });
+  // CGST + SGST inside the studio's state, IGST across states.
+  for (const line of splitGst({
+    taxAmount: data.taxAmount,
+    ratePct: data.gstRate,
+    studioGstin: data.studio.gstin,
+    placeOfSupply,
+  }).lines) {
+    totalsRows.push({ label: line.label, value: money(line.amount) });
   }
   totalsRows.push({ label: "Total", value: money(data.totalAmount), strong: true });
   if (totalPaid > 0) {

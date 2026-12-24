@@ -8,7 +8,12 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { buildLedger, projectContract, summarizeLedger } from "@/lib/finance-ledger";
+import {
+  buildLedger,
+  projectContract,
+  receivedBaseBetween,
+  summarizeLedger,
+} from "@/lib/finance-ledger";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
@@ -59,7 +64,6 @@ import {
   ArrowUpRight,
   MoreHorizontal,
   Circle,
-  TrendingUp,
   Zap,
   Clock,
   CheckCircle2,
@@ -72,6 +76,9 @@ import {
   Loader2,
   Lock,
   Menu,
+  FileText,
+  Folder,
+  UserCheck,
 } from "lucide-react";
 
 // Global cache for session user data to avoid redundant API queries and loading states on page transitions
@@ -1695,6 +1702,10 @@ function DashboardContent() {
     activeProjectsCount: 0,
     storageBytes: 0,
     conversion: 0,
+    // Last six calendar months, oldest first, for the KPI trend lines (ISSUE-032).
+    receivedSeries: [] as number[],
+    projectsSeries: [] as number[],
+    storageSeries: [] as number[],
     pipeline: [
       { name: "New", count: 0, value: "₹0.0L", tone: "from-white/10", rawItems: [] as any[] },
       {
@@ -1745,7 +1756,10 @@ function DashboardContent() {
       listProjectsFn(),
 
       // 5. Storage used bytes
-      supabase.from("storage_assets").select("bytes").eq("organization_id", activeOrg.id),
+      supabase
+        .from("storage_assets")
+        .select("bytes, created_at")
+        .eq("organization_id", activeOrg.id),
 
       // 6. CRM leads & stages (for conversion, pipeline and activities)
       (supabase as any)
@@ -1779,13 +1793,12 @@ function DashboardContent() {
         // Money figures come from the same ledger as the Finance page: an invoice linked to a
         // project replaces that project's payment plan, so nothing is counted twice.
         // "Revenue" = money actually received, net of GST (GST is a pass-through liability).
-        const money = summarizeLedger(
-          buildLedger({
-            invoices: invs,
-            payments: paymentsRes.data ?? [],
-            projects: projs,
-          }),
-        );
+        const ledger = buildLedger({
+          invoices: invs,
+          payments: paymentsRes.data ?? [],
+          projects: projs,
+        });
+        const money = summarizeLedger(ledger);
         const revenueAmount = money.revenueReceivedBase;
         const outstandingAmount = money.outstanding;
         // Compute active projects
@@ -1793,6 +1806,22 @@ function DashboardContent() {
 
         // Compute storage bytes
         const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+
+        // Real monthly history for the KPI lines. They used to be hard-coded rising curves,
+        // so a studio with 0% conversion and no storage still saw "growth" (ISSUE-032).
+        const monthEdges = lastMonthEdges(6);
+        const receivedSeries = monthEdges.map(([from, to]) =>
+          receivedBaseBetween(ledger, from, to),
+        );
+        const countUpTo = (rows: any[], to: number, weight: (r: any) => number) =>
+          rows.reduce((sum, r) => {
+            const t = new Date(r.created_at ?? 0).getTime();
+            return !isNaN(t) && t < to ? sum + weight(r) : sum;
+          }, 0);
+        const projectsSeries = monthEdges.map(([, to]) => countUpTo(projs, to, () => 1));
+        const storageSeries = monthEdges.map(([, to]) =>
+          countUpTo(strg, to, (r) => Number(r.bytes ?? 0)),
+        );
 
         // Compute conversion rate
         const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
@@ -1942,6 +1971,9 @@ function DashboardContent() {
           activeProjectsCount,
           storageBytes,
           conversion,
+          receivedSeries,
+          projectsSeries,
+          storageSeries,
           pipeline: formattedPipeline,
           activities: activities.slice(0, 5),
           projects: projs.slice(0, 5),
@@ -1990,7 +2022,10 @@ function DashboardContent() {
         <div>
           <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">{todayStr}</p>
           <h1 className="mt-2 text-[38px] leading-[1.05] tracking-tight font-semibold">
-            Good morning, {user?.full_name?.split(" ")[0] ?? "User"}.
+            {/* Follows the viewer's clock, not a fixed "Good morning" (ISSUE-031). The server
+                renders in UTC, so the text may change on hydration. */}
+            <span suppressHydrationWarning>{greetingFor(new Date().getHours())}</span>,{" "}
+            {user?.full_name?.split(" ")[0] ?? "User"}.
           </h1>
           <p className="mt-2 text-[14px] text-white/50">
             You have{" "}
@@ -2041,32 +2076,27 @@ function DashboardContent() {
               label="Received"
               value={fmtCurrency(stats.revenueAmount)}
               delta="Excl. GST"
-              trend="up"
-              spark={[3, 5, 4, 7, 6, 9, 12]}
+              spark={stats.receivedSeries}
             />
             <Kpi
               className="col-span-12 sm:col-span-6 lg:col-span-3"
               label="Active projects"
               value={stats.activeProjectsCount.toString()}
               delta="Total"
-              trend="up"
-              spark={[10, 12, 11, 14, 15, 16, 17]}
+              spark={stats.projectsSeries}
             />
             <Kpi
               className="col-span-12 sm:col-span-6 lg:col-span-3"
               label="Storage used"
               value={fmtStorage(stats.storageBytes)}
               delta="100% cloud"
-              trend="flat"
-              spark={[4, 4, 5, 5, 6, 6, 7]}
+              spark={stats.storageSeries}
             />
             <Kpi
               className="col-span-12 sm:col-span-6 lg:col-span-3"
               label="Conversion"
               value={`${stats.conversion.toFixed(1)}%`}
               delta="Leads won"
-              trend="up"
-              spark={[2, 3, 3, 4, 4, 5, 6]}
             />
 
             {/* Pipeline preview — CRM only; hidden on plans without CRM so it
@@ -2367,58 +2397,86 @@ function CardHeader({
   );
 }
 
+function greetingFor(hour: number) {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** [start, end) of each of the last `n` calendar months, oldest first. */
+function lastMonthEdges(n: number, now = new Date()): [number, number][] {
+  const edges: [number, number][] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const from = new Date(now.getFullYear(), now.getMonth() - i, 1).getTime();
+    const to = new Date(now.getFullYear(), now.getMonth() - i + 1, 1).getTime();
+    edges.push([from, to]);
+  }
+  return edges;
+}
+
 function Kpi({
   label,
   value,
   delta,
-  trend,
   spark,
   className = "",
 }: {
   label: string;
   value: string;
+  /** A neutral caption chip ("Total", "Excl. GST"); not a claim of growth. */
   delta: string;
-  trend: "up" | "down" | "flat";
-  spark: number[];
+  /** Real history, oldest first. Omitted or fewer than two points: no line is drawn. */
+  spark?: number[];
   className?: string;
 }) {
   const gid = `g-${label.replace(/[^a-z0-9]/gi, "")}`;
-  const max = Math.max(...spark);
-  const min = Math.min(...spark);
-  const points = spark
-    .map((v, i) => {
-      const x = (i / (spark.length - 1)) * 100;
-      const y = 100 - ((v - min) / (max - min || 1)) * 100;
-      return `${x},${y}`;
-    })
-    .join(" ");
-  const tone =
-    trend === "up"
-      ? "text-emerald-400 bg-emerald-500/10"
-      : trend === "down"
-        ? "text-red-400 bg-red-500/10"
-        : "text-white/60 bg-white/10";
+  const series = spark && spark.length >= 2 ? spark : null;
+  const points = series
+    ? (() => {
+        const max = Math.max(...series);
+        const min = Math.min(...series);
+        return series
+          .map((v, i) => {
+            const x = (i / (series.length - 1)) * 100;
+            // A flat series (no change, or all zero) draws a flat line near the bottom.
+            const y = max === min ? 90 : 100 - ((v - min) / (max - min)) * 90;
+            return `${x},${y}`;
+          })
+          .join(" ");
+      })()
+    : null;
 
   return (
     <Card className={className}>
-      <div className="flex items-center justify-between">
-        <span className="text-[11.5px] text-white/50">{label}</span>
-        <span className={`text-[10.5px] rounded-full px-1.5 py-0.5 ${tone}`}>
-          {trend === "up" && <TrendingUp className="inline h-2.5 w-2.5 mr-0.5" />}
+      {/* On a narrow tile the chip drops below the label instead of either wrapping
+          mid-phrase ("Excl. / GST") or cutting the label short. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="text-[11.5px] text-white/50 whitespace-nowrap">{label}</span>
+        <span className="shrink-0 whitespace-nowrap text-[10.5px] rounded-full px-1.5 py-0.5 text-white/60 bg-white/10">
           {delta}
         </span>
       </div>
       <div className="mt-2 text-[28px] font-semibold tracking-tight tabular-nums">{value}</div>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-2 h-10 w-full">
-        <defs>
-          <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#4A5BE0" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#4A5BE0" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <polyline points={points} fill="none" stroke="#4A5BE0" strokeWidth="1.5" />
-        <polygon points={`0,100 ${points} 100,100`} fill={`url(#${gid})`} />
-      </svg>
+      {points ? (
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="mt-2 h-10 w-full"
+          role="img"
+          aria-label={`${label}, last ${series!.length} months`}
+        >
+          <defs>
+            <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#4A5BE0" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#4A5BE0" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <polyline points={points} fill="none" stroke="#4A5BE0" strokeWidth="1.5" />
+          <polygon points={`0,100 ${points} 100,100`} fill={`url(#${gid})`} />
+        </svg>
+      ) : (
+        <div className="mt-2 h-10" aria-hidden />
+      )}
     </Card>
   );
 }
@@ -2500,6 +2558,16 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
     enabled: open,
   });
 
+  // Leads, clients, invoices and photo folders are searched too. The placeholder promises
+  // "clients, projects, invoices…", but only projects used to match (ISSUE-050). Each source
+  // is searched only when this plan includes its module, so results never open a paywall.
+  const { active: activeOrg } = useOrganizations();
+  const { availableModules } = useModuleRegistry();
+  const hasModule = (id: string) => availableModules.some((m) => m.id === id);
+  const canCrm = hasModule("crm");
+  const canFinance = hasModule("finance");
+  const [term, setTerm] = useState("");
+
   const commands = useMemo(
     () => [
       { icon: Plus, label: "New lead", to: "/app/crm", keywords: "crm client contact add" },
@@ -2529,6 +2597,64 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
 
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(query.trim()), 200);
+    return () => clearTimeout(t);
+  }, [query]);
+  // Characters that would change the meaning of an ilike / or() filter.
+  const safeTerm = term.replace(/[%_,()\\*]/g, " ").trim();
+  const { data: found } = useQuery({
+    queryKey: ["palette-search", activeOrg?.id, safeTerm.toLowerCase(), canCrm, canFinance],
+    enabled: open && !!activeOrg?.id && safeTerm.length >= 2,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const orgId = activeOrg!.id;
+      const like = `%${safeTerm}%`;
+      const [leads, invoices, folders] = await Promise.all([
+        canCrm
+          ? (supabase as any)
+              .from("crm_leads")
+              .select("id, couple_name, is_converted, client_user_id")
+              .eq("organization_id", orgId)
+              .ilike("couple_name", like)
+              .limit(6)
+          : Promise.resolve({ data: [] }),
+        canFinance
+          ? supabase
+              .from("invoices")
+              .select("id, number, client_name")
+              .eq("organization_id", orgId)
+              .or(`number.ilike.${like},client_name.ilike.${like}`)
+              .limit(6)
+          : Promise.resolve({ data: [] }),
+        supabase
+          .from("gallery_albums")
+          .select("id, name, project_id")
+          .eq("organization_id", orgId)
+          .ilike("name", like)
+          .limit(6),
+      ]);
+      return {
+        leads: (leads.data ?? []) as {
+          id: string;
+          couple_name: string;
+          is_converted?: boolean;
+          client_user_id?: string | null;
+        }[],
+        invoices: (invoices.data ?? []) as {
+          id: string;
+          number: string | null;
+          client_name: string | null;
+        }[],
+        folders: (folders.data ?? []) as {
+          id: string;
+          name: string;
+          project_id: string | null;
+        }[],
+      };
+    },
+  });
 
   const runCommand = (to: string) => {
     onClose();
@@ -2564,9 +2690,50 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
         hint: "Project",
         go: () => openProject(p.id),
       }));
-    return [...cmds, ...projs];
+    const leadRows: Result[] = (found?.leads ?? []).map((l) => {
+      const isClient = !!(l.is_converted || l.client_user_id);
+      return {
+        key: `lead:${l.id}`,
+        icon: isClient ? UserCheck : Users,
+        label: l.couple_name,
+        hint: isClient ? "Client" : "Lead",
+        go: () => {
+          onClose();
+          navigate({ to: "/app/crm", search: { lead: l.id } });
+        },
+      };
+    });
+    const invoiceRows: Result[] = (found?.invoices ?? []).map((i) => ({
+      key: `inv:${i.id}`,
+      icon: FileText,
+      label: [i.number, i.client_name].filter(Boolean).join(" · ") || "Invoice",
+      hint: "Invoice",
+      go: () => {
+        onClose();
+        navigate({ to: "/app/finance/invoices/$invoiceId", params: { invoiceId: i.id } });
+      },
+    }));
+    const folderRows: Result[] = (found?.folders ?? []).map((f) => ({
+      key: `folder:${f.id}`,
+      icon: Folder,
+      label: f.name,
+      hint: "Photo folder",
+      go: () => {
+        onClose();
+        if (f.project_id) {
+          navigate({
+            to: "/app/projects/$projectId",
+            params: { projectId: f.project_id },
+            search: { tab: "photos" },
+          });
+        } else {
+          navigate({ to: "/app/gallery" });
+        }
+      },
+    }));
+    return [...cmds, ...projs, ...leadRows, ...invoiceRows, ...folderRows];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, commands, projects]);
+  }, [query, commands, projects, found]);
 
   // Reset query + selection whenever the palette opens; keep the highlight in
   // range as typing shrinks the result list.
@@ -2602,7 +2769,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md grid place-items-start pt-[15vh] px-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex justify-center items-start pt-[15vh] px-4"
           onClick={onClose}
         >
           <motion.div

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { findStageForRole, isForwardMove } from "./crm-stage-roles";
 
 const proposalInput = z.object({
   id: z.string().uuid().optional(),
@@ -261,6 +262,26 @@ export const saveProposal = createServerFn({ method: "POST" })
     const orgId = profile?.current_organization_id;
     if (!orgId) throw new Error("User has no active organization link.");
 
+    // A version the client has signed is a record of what they agreed to. Editing it used to
+    // change the price under their signature (QA 24 Dec run 2, ISSUE-036); changes go into a
+    // new version (Revise), which the client accepts again.
+    let existingStatus: string | null = null;
+    if (data.id) {
+      const { data: existing } = await supabase
+        .from("crm_proposals")
+        .select("status, signed_at, signature_name")
+        .eq("id", data.id)
+        .eq("organization_id", orgId)
+        .maybeSingle();
+      if (!existing) throw new Error("Proposal not found");
+      if (existing.signed_at || existing.status === "accepted") {
+        throw new Error(
+          "This version is signed by the client, so it can't be changed. Use Revise to create a new version for them to accept.",
+        );
+      }
+      existingStatus = existing.status ?? null;
+    }
+
     // 2. Auto sync lead budget
     await supabase
       .from("crm_leads")
@@ -298,7 +319,8 @@ export const saveProposal = createServerFn({ method: "POST" })
           notes: cleanNotes,
           terms_conditions: cleanTerms,
           valid_until: cleanValidUntil,
-          status: data.status || "draft",
+          // Saving edits keeps a sent proposal sent; it used to drop back to draft.
+          status: data.status || existingStatus || "draft",
         })
         .eq("id", data.id)
         .eq("organization_id", orgId)
@@ -469,6 +491,33 @@ export const getPublicProposal = createServerFn({ method: "GET" })
     };
   });
 
+/**
+ * What a shared proposal link may show in a link preview: the proposal title, the studio and
+ * the client's name. Read-only: unlike getPublicProposal it never marks the proposal "viewed",
+ * because WhatsApp and email unfurl bots fetch the page too (QA 24 Dec run 2, ISSUE-037).
+ */
+export const getPublicProposalPreview = createServerFn({ method: "GET" })
+  .validator((d: unknown) => z.object({ token: z.string().min(1).max(100) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row } = await supabaseAdmin
+      .from("crm_proposals")
+      .select("title, client_name, company_name, organization_id")
+      .eq("public_token", data.token)
+      .maybeSingle();
+    if (!row) return null;
+    let studioName = row.company_name?.trim() || null;
+    if (!studioName && row.organization_id) {
+      const { data: org } = await supabaseAdmin
+        .from("organizations")
+        .select("name")
+        .eq("id", row.organization_id)
+        .maybeSingle();
+      studioName = org?.name ?? null;
+    }
+    return { title: row.title ?? null, clientName: row.client_name ?? null, studioName };
+  });
+
 export const addProposalComment = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
     z
@@ -546,6 +595,26 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
     const orgId = (proposal as any).organization_id;
     const ownerId = lead?.owner_id;
 
+    // Only the current, sent version can be signed, and only once (ISSUE-036 / ISSUE-040).
+    const row = proposal as {
+      signed_at?: string | null;
+      status?: string;
+      is_current?: boolean;
+      client_name?: string;
+      total_amount?: number;
+    };
+    if (row.signed_at || row.status === "accepted") {
+      throw new Error("This proposal is already signed.");
+    }
+    if (row.is_current === false) {
+      throw new Error(
+        "There is a newer version of this proposal. Ask the studio for the latest link.",
+      );
+    }
+    if (row.status === "draft") {
+      throw new Error("This proposal is still a draft. Ask the studio to send it to you first.");
+    }
+
     // 2. Set proposal to Accepted / Signed
     const { error: signErr } = await (supabaseAdmin as any)
       .from("crm_proposals")
@@ -611,25 +680,17 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       });
     }
 
-    // 4. Update lead in CRM — link client, move to "Advance Pending"
-    //    (lead moves to "Booked" only when booking advance milestone is paid)
-    let { data: advPendingStage } = await supabaseAdmin
+    // 4. Update lead in CRM: link the client, and move it forward to the pipeline's
+    //    "signed" stage ("Contract Signed", "Advance Pending"…, else the quote stage). It is
+    //    booked (won) once the advance is paid. The old lookup matched none of the current
+    //    pipelines, so a signed lead stayed in Inquiry (ISSUE-041).
+    const { data: pipelineStages } = await supabaseAdmin
       .from("crm_stages")
-      .select("id")
-      .eq("pipeline_id", lead.pipeline_id)
-      .ilike("name", "%advance%pending%")
-      .maybeSingle();
-
-    if (!advPendingStage) {
-      // Fallback: try "Negotiation" or any stage after Quote Sent
-      const { data: fallback } = await supabaseAdmin
-        .from("crm_stages")
-        .select("id, name")
-        .eq("pipeline_id", lead.pipeline_id)
-        .ilike("name", "%negotiation%")
-        .maybeSingle();
-      advPendingStage = fallback;
-    }
+      .select("id, name, position, is_won, is_lost")
+      .eq("pipeline_id", lead.pipeline_id);
+    const signedStage = findStageForRole(pipelineStages ?? [], "signed");
+    const moveStage =
+      signedStage && isForwardMove(pipelineStages ?? [], lead.stage_id, signedStage);
 
     await supabaseAdmin
       .from("crm_leads")
@@ -637,44 +698,59 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
         client_user_id: newUid,
         is_converted: false,
         status: "active",
-        ...(advPendingStage ? { stage_id: advPendingStage.id } : {}),
+        ...(moveStage ? { stage_id: signedStage!.id } : {}),
       })
       .eq("id", lead.id);
 
-    // 5. Create Calendar Event
+    // 5–6. One project per lead. Signing a revised version updates the booking instead of
+    //      creating a second project and calendar event. Both rows carry the studio's
+    //      organization: inserted with the service key, the org trigger can't fill it in, and
+    //      the project never showed in the studio's Projects list (ISSUE-041).
     const eventDate = lead.wedding_date || new Date().toISOString().slice(0, 10);
-    const { data: newEvent } = await supabaseAdmin
-      .from("calendar_events")
-      .insert({
-        owner_id: ownerId,
-        title: `${(proposal as any).client_name} - Wedding Event`,
-        description: `Wedding shoot and schedule for ${(proposal as any).client_name}. Automated by Proposal Engine.`,
-        event_type: "wedding",
-        starts_at: `${eventDate}T09:00:00Z`,
-        all_day: true,
-      })
-      .select("id")
-      .single();
-
-    // 6. Create Project
-    const { data: newProject } = await supabaseAdmin
+    const { data: existingProject } = await supabaseAdmin
       .from("projects")
-      .insert({
-        owner_id: ownerId,
-        name: `${(proposal as any).client_name} Wedding`,
-        type: "Wedding",
-        event_date: eventDate,
-        budget_inr: (proposal as any).total_amount,
-        status: "Planning",
-      })
       .select("id")
-      .single();
+      .eq("organization_id", orgId)
+      .eq("lead_id", lead.id)
+      .maybeSingle();
 
-    if (newProject && newEvent) {
+    let newProject: { id: string } | null = existingProject ?? null;
+    if (existingProject) {
+      await supabaseAdmin
+        .from("projects")
+        .update({ budget_inr: row.total_amount ?? 0 })
+        .eq("id", existingProject.id);
+    } else {
+      const { data: created } = await supabaseAdmin
+        .from("projects")
+        .insert({
+          owner_id: ownerId,
+          organization_id: orgId,
+          lead_id: lead.id,
+          name: `${row.client_name} ${lead.event_type || "Wedding"}`,
+          type: lead.event_type || "Wedding",
+          event_date: eventDate,
+          budget_inr: row.total_amount ?? 0,
+          status: "Planning",
+        })
+        .select("id")
+        .single();
+      newProject = created ?? null;
+
       await supabaseAdmin
         .from("calendar_events")
-        .update({ project_id: newProject.id })
-        .eq("id", newEvent.id);
+        .insert({
+          owner_id: ownerId,
+          organization_id: orgId,
+          title: `${row.client_name} - ${lead.event_type || "Wedding"}`,
+          description: `Shoot and schedule for ${row.client_name}. Added when the proposal was signed.`,
+          event_type: "wedding",
+          starts_at: `${eventDate}T09:00:00Z`,
+          all_day: true,
+          ...(newProject ? { project_id: newProject.id } : {}),
+        })
+        .select("id")
+        .single();
     }
 
     // 7. Initialize invitation account
@@ -732,24 +808,6 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       });
     }
 
-    // Sync proposal status in pipeline
-    const { data: stages } = await supabaseAdmin
-      .from("crm_stages")
-      .select("id, name")
-      .eq("pipeline_id", lead.pipeline_id);
-
-    const quoteSentStage = stages?.find(
-      (s: any) => /quote|proposal|estimate/i.test(s.name) && /sent|delivered/i.test(s.name),
-    );
-
-    if (quoteSentStage && (lead as any)?.id) {
-      // Move lead to proposal sent / quote sent if it wasn't already
-      await supabaseAdmin
-        .from("crm_leads")
-        .update({ stage_id: quoteSentStage.id })
-        .eq("id", (lead as any).id);
-    }
-
     // Growth-plan automation: store the final signed quotation and the booking invoice as PDFs
     // in Backblaze. Internally gated on plan + the owner's auto_invoicing toggle, and it never
     // throws — an accepted booking must not fail because storage hiccupped.
@@ -784,6 +842,8 @@ export const sendProposal = createServerFn({ method: "POST" })
       .single();
 
     if (!proposal) throw new Error("Proposal not found");
+    // Only a draft becomes "sent". A viewed, commented or signed proposal keeps its status.
+    if (proposal.status !== "draft") return { ok: true, status: proposal.status as string };
 
     // Update status to 'sent'
     await (supabase as any)
@@ -791,24 +851,23 @@ export const sendProposal = createServerFn({ method: "POST" })
       .update({ status: "sent" })
       .eq("id", data.proposalId);
 
-    // Sync CRM stage
+    // Sync CRM stage: forward to the pipeline's quote stage ("Quotation Sent", "Proposal Sent"…).
     if (proposal.crm_leads) {
       const lead = proposal.crm_leads;
-      const { data: stages } = await supabase
-        .from("crm_stages")
-        .select("id, name")
-        .eq("pipeline_id", lead.pipeline_id);
-
-      const quoteSentStage = stages?.find(
-        (s: any) => /quote|proposal|estimate/i.test(s.name) && /sent/i.test(s.name),
-      );
-
-      if (quoteSentStage) {
-        await supabase.from("crm_leads").update({ stage_id: quoteSentStage.id }).eq("id", lead.id);
+      const [{ data: stages }, { data: leadRow }] = await Promise.all([
+        supabase
+          .from("crm_stages")
+          .select("id, name, position, is_won, is_lost")
+          .eq("pipeline_id", lead.pipeline_id),
+        supabase.from("crm_leads").select("stage_id").eq("id", lead.id).maybeSingle(),
+      ]);
+      const quoteStage = findStageForRole(stages ?? [], "quote");
+      if (quoteStage && isForwardMove(stages ?? [], leadRow?.stage_id, quoteStage)) {
+        await supabase.from("crm_leads").update({ stage_id: quoteStage.id }).eq("id", lead.id);
       }
     }
 
-    return { ok: true };
+    return { ok: true, status: "sent" };
   });
 
 export const getClientPaymentDetails = createServerFn({ method: "POST" })
@@ -962,15 +1021,21 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
       if (lead) {
         const { data: stages } = await supabaseAdmin
           .from("crm_stages")
-          .select("id, name, is_won")
+          .select("id, name, is_won, is_lost, position")
           .eq("pipeline_id", lead.pipeline_id)
           .order("position");
 
         if (stages && stages.length > 0) {
           if (bookingAdvance.paid) {
-            // Advance paid → move to "Booked"
-            const bookedStage = stages.find((s: any) => /booked/i.test(s.name));
-            if (bookedStage) {
+            // Advance paid → forward to the booked stage ("Deposit Paid", "Booked"…, else the
+            // first won stage). The old /booked/ lookup missed every current pipeline.
+            const { data: current } = await supabaseAdmin
+              .from("crm_leads")
+              .select("stage_id")
+              .eq("id", data.leadId)
+              .maybeSingle();
+            const bookedStage = findStageForRole(stages, "booked");
+            if (bookedStage && isForwardMove(stages, current?.stage_id, bookedStage)) {
               await supabaseAdmin
                 .from("crm_leads")
                 .update({

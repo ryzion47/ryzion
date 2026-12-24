@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { Layout } from "./shell";
 import {
@@ -30,6 +31,14 @@ import {
 } from "@/lib/finance.functions";
 import { getDocumentStorageSummary } from "@/lib/documents.functions";
 import { gstInvoiceCsv } from "@/lib/finance-ledger";
+import {
+  GST_STATES,
+  GST_STATE_OPTIONS,
+  defaultSacFor,
+  isValidGstin,
+  stateCodeFromGstin,
+} from "@/lib/gst";
+import { useOrganizations } from "@/lib/org";
 
 const fmtBytes = (n: number) => {
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
@@ -70,7 +79,19 @@ export function FinancePage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "sent" | "paid" | "overdue">("all");
   const [showNew, setShowNew] = useState(false);
-  const [form, setForm] = useState({ client_name: "", amount: "", due_date: "", project_id: "" });
+  const { active: activeOrg } = useOrganizations();
+  const emptyForm = () => ({
+    client_name: "",
+    amount: "",
+    due_date: "",
+    project_id: "",
+    client_gstin: "",
+    place_of_supply: "",
+    sac: defaultSacFor((activeOrg as any)?.business_type),
+  });
+  const [form, setForm] = useState(emptyForm);
+  const gstinError =
+    form.client_gstin.trim() && !isValidGstin(form.client_gstin) ? "Check the GSTIN" : null;
   const [saving, setSaving] = useState(false);
 
   const reload = () => {
@@ -94,7 +115,7 @@ export function FinancePage() {
 
   const submitInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.client_name || !form.amount) return;
+    if (!form.client_name || !form.amount || gstinError) return;
     setSaving(true);
     try {
       await createFn({
@@ -103,11 +124,16 @@ export function FinancePage() {
           amount: Number(form.amount),
           due_date: form.due_date || undefined,
           project_id: form.project_id || undefined,
+          client_gstin: form.client_gstin.trim() || undefined,
+          place_of_supply: form.place_of_supply || undefined,
+          sac: form.sac.trim() || undefined,
         },
       });
       setShowNew(false);
-      setForm({ client_name: "", amount: "", due_date: "", project_id: "" });
+      setForm(emptyForm());
       reload();
+    } catch (err: any) {
+      toast.error("Could not create the invoice", { description: err?.message ?? String(err) });
     } finally {
       setSaving(false);
     }
@@ -262,8 +288,12 @@ export function FinancePage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
+      {/* The invoice table gets the full width below 1536px, and scrolls sideways (with the
+          actions pinned right) when it still doesn't fit. Beside the side panel, with the box
+          clipping overflow, PDF / Share / Mark paid were cut off at every laptop width and on
+          phones (QA 24 Dec run 2, ISSUE-043). */}
+      <div className="grid gap-6 2xl:grid-cols-[1.6fr_1fr]">
+        <div className="min-w-0 overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
             <h2 className="text-sm font-medium">Invoices</h2>
             <div className="flex gap-1.5 text-[10px]">
@@ -287,141 +317,145 @@ export function FinancePage() {
               No invoices yet. Click <b className="text-white/70">New invoice</b> to create one.
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
-                <tr>
-                  <th className="px-4 py-3 text-left font-medium">Invoice</th>
-                  <th className="px-4 py-3 text-left font-medium">Client</th>
-                  <th className="px-4 py-3 text-right font-medium">Total</th>
-                  <th className="px-4 py-3 text-right font-medium text-emerald-400">Paid</th>
-                  <th className="px-4 py-3 text-right font-medium text-amber-400">Pending</th>
-                  <th className="px-4 py-3 text-left font-medium">Due</th>
-                  <th className="px-4 py-3 text-left font-medium">Status</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoicesFiltered.map((inv) => {
-                  const total = Number(
-                    inv.total_amount || Number(inv.amount) + Number(inv.tax_amount),
-                  );
-                  const paid = Number(inv.paid_amount || 0);
-                  const pending = Number(
-                    inv.pending_amount !== undefined
-                      ? inv.pending_amount
-                      : Math.max(0, total - paid),
-                  );
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[880px] text-sm">
+                <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
+                  <tr>
+                    <th className="px-4 py-3 text-left font-medium">Invoice</th>
+                    <th className="px-4 py-3 text-left font-medium">Client</th>
+                    <th className="px-4 py-3 text-right font-medium">Total</th>
+                    <th className="px-4 py-3 text-right font-medium text-emerald-400">Paid</th>
+                    <th className="px-4 py-3 text-right font-medium text-amber-400">Pending</th>
+                    <th className="px-4 py-3 text-left font-medium">Due</th>
+                    <th className="px-4 py-3 text-left font-medium">Status</th>
+                    <th className="sticky right-0 bg-[var(--op-panel)] px-4 py-3">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoicesFiltered.map((inv) => {
+                    const total = Number(
+                      inv.total_amount || Number(inv.amount) + Number(inv.tax_amount),
+                    );
+                    const paid = Number(inv.paid_amount || 0);
+                    const pending = Number(
+                      inv.pending_amount !== undefined
+                        ? inv.pending_amount
+                        : Math.max(0, total - paid),
+                    );
 
-                  return (
-                    <tr
-                      key={inv.id}
-                      className="border-t border-white/5 hover:bg-white/[0.03] transition"
-                    >
-                      <td className="px-4 py-3 font-mono text-[11px]">
-                        <a
-                          href={`/app/finance/invoices/${inv.id}`}
-                          className="text-white/80 hover:text-white underline decoration-white/20 underline-offset-2"
-                        >
-                          {inv.number}
-                        </a>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-white/90">
-                        <a href={`/app/finance/invoices/${inv.id}`} className="hover:text-white">
-                          {inv.client_name}
-                        </a>
-                        {inv.source === "project" ? (
-                          <div className="mt-0.5 text-[10px] font-normal text-white/40">
-                            Project payment plan
-                          </div>
-                        ) : (
-                          <select
-                            aria-label={`Project for ${inv.number}`}
-                            value={inv.project_id ?? ""}
-                            onChange={(e) => linkProject(inv, e.target.value)}
-                            className="mt-0.5 block max-w-[11rem] truncate bg-transparent text-[10px] font-normal text-white/40 hover:text-white/70 focus:outline-none"
-                          >
-                            <option value="">No project</option>
-                            {(data?.projects ?? []).map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-medium text-white/90">
-                        ₹{total.toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-medium text-emerald-400">
-                        ₹{paid.toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-medium text-amber-300">
-                        ₹{pending.toLocaleString("en-IN")}
-                      </td>
-                      <td className="px-4 py-3 text-white/60 text-xs">
-                        {inv.due_date && !isNaN(new Date(inv.due_date).getTime())
-                          ? new Date(inv.due_date).toLocaleDateString("en-IN", {
-                              month: "short",
-                              day: "numeric",
-                            })
-                          : inv.due_date || "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${STATUS_TINT[inv.status]}`}
-                        >
-                          {inv.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5 justify-end">
+                    return (
+                      <tr
+                        key={inv.id}
+                        className="border-t border-white/5 hover:bg-white/[0.03] transition"
+                      >
+                        <td className="px-4 py-3 font-mono text-[11px] whitespace-nowrap">
                           <a
                             href={`/app/finance/invoices/${inv.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2.5 py-1 text-[10px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition"
-                            title="View & Print Invoice / Receipt PDF"
+                            className="text-white/80 hover:text-white underline decoration-white/20 underline-offset-2"
                           >
-                            <FileText className="h-3 w-3 text-indigo-300" />
-                            PDF
+                            {inv.number}
                           </a>
-                          {inv.status === "paid" ? (
-                            <span className="text-[10px] text-emerald-300 inline-flex items-center gap-1 px-1">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Settled
-                            </span>
-                          ) : inv.source === "project" ? (
-                            // Project plans are settled split by split on the project itself.
-                            <a
-                              href={`/app/projects/${inv.id}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                              Payments
-                            </a>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-white/90">
+                          <a href={`/app/finance/invoices/${inv.id}`} className="hover:text-white">
+                            {inv.client_name}
+                          </a>
+                          {inv.source === "project" ? (
+                            <div className="mt-0.5 text-[10px] font-normal text-white/40">
+                              Project payment plan
+                            </div>
                           ) : (
-                            <>
-                              <a
-                                href={`/app/finance/invoices/${inv.id}`}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
-                                title="Share on WhatsApp or email from the invoice page"
-                              >
-                                <Send className="h-3 w-3" />
-                                Share
-                              </a>
-                              <button
-                                onClick={() => markPaid(inv)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black hover:bg-white/90"
-                              >
-                                Mark paid
-                              </button>
-                            </>
+                            <select
+                              aria-label={`Project for ${inv.number}`}
+                              value={inv.project_id ?? ""}
+                              onChange={(e) => linkProject(inv, e.target.value)}
+                              className="mt-0.5 block max-w-[11rem] truncate bg-transparent text-[10px] font-normal text-white/40 hover:text-white/70 focus:outline-none"
+                            >
+                              <option value="">No project</option>
+                              {(data?.projects ?? []).map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-medium text-white/90">
+                          ₹{total.toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-medium text-emerald-400">
+                          ₹{paid.toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-medium text-amber-300">
+                          ₹{pending.toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-3 text-white/60 text-xs">
+                          {inv.due_date && !isNaN(new Date(inv.due_date).getTime())
+                            ? new Date(inv.due_date).toLocaleDateString("en-IN", {
+                                month: "short",
+                                day: "numeric",
+                              })
+                            : inv.due_date || "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] capitalize ${STATUS_TINT[inv.status]}`}
+                          >
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td className="sticky right-0 bg-[var(--op-panel)] px-4 py-3 text-right shadow-[-12px_0_12px_-12px_rgba(0,0,0,0.5)]">
+                          <div className="inline-flex items-center gap-1.5 justify-end whitespace-nowrap">
+                            <a
+                              href={`/app/finance/invoices/${inv.id}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2.5 py-1 text-[10px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition"
+                              title="View & Print Invoice / Receipt PDF"
+                            >
+                              <FileText className="h-3 w-3 text-indigo-300" />
+                              PDF
+                            </a>
+                            {inv.status === "paid" ? (
+                              <span className="text-[10px] text-emerald-300 inline-flex items-center gap-1 px-1">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Settled
+                              </span>
+                            ) : inv.source === "project" ? (
+                              // Project plans are settled split by split on the project itself.
+                              <a
+                                href={`/app/projects/${inv.id}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Payments
+                              </a>
+                            ) : (
+                              <>
+                                <a
+                                  href={`/app/finance/invoices/${inv.id}`}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--op-line-strong)] bg-white/5 px-2 py-1 text-[10px] text-white/70 hover:bg-white/10 hover:text-white"
+                                  title="Share on WhatsApp or email from the invoice page"
+                                >
+                                  <Send className="h-3 w-3" />
+                                  Share
+                                </a>
+                                <button
+                                  onClick={() => markPaid(inv)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black hover:bg-white/90"
+                                >
+                                  Mark paid
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
@@ -569,6 +603,55 @@ export function FinancePage() {
                   onChange={(e) => setForm({ ...form, due_date: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
                 />
+              </label>
+              {/* Printed on the tax invoice: GST is split CGST + SGST inside your state and
+                  IGST across states (ISSUE-044). */}
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs">
+                  <span className="flex justify-between text-white/50">
+                    Client GSTIN
+                    {gstinError && <span className="text-rose-400">{gstinError}</span>}
+                  </span>
+                  <input
+                    value={form.client_gstin}
+                    onChange={(e) =>
+                      setForm({ ...form, client_gstin: e.target.value.toUpperCase() })
+                    }
+                    maxLength={15}
+                    className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm font-mono outline-none"
+                    placeholder="For business clients"
+                  />
+                </label>
+                <label className="block text-xs">
+                  <span className="text-white/50">SAC</span>
+                  <input
+                    value={form.sac}
+                    onChange={(e) => setForm({ ...form, sac: e.target.value.replace(/\D/g, "") })}
+                    maxLength={8}
+                    inputMode="numeric"
+                    className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm font-mono outline-none"
+                    placeholder="998383"
+                  />
+                </label>
+              </div>
+              <label className="block text-xs">
+                <span className="text-white/50">Place of supply</span>
+                <select
+                  value={form.place_of_supply}
+                  onChange={(e) => setForm({ ...form, place_of_supply: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm outline-none"
+                >
+                  <option value="">
+                    {stateCodeFromGstin(form.client_gstin)
+                      ? `From client GSTIN: ${GST_STATES[stateCodeFromGstin(form.client_gstin)!]}`
+                      : "Your own state"}
+                  </option>
+                  {GST_STATE_OPTIONS.map(({ code, name }) => (
+                    <option key={code} value={code}>
+                      {name} ({code})
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
             <button

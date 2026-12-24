@@ -103,6 +103,7 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     // Calculate Project Metrics
     interface ProjectItem {
       id: string;
+      leadId: string | null;
       name: string;
       type: string;
       totalAmount: number;
@@ -146,6 +147,7 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
 
       return {
         id: proj.id,
+        leadId: (proj.lead_id as string | null) ?? null,
         name: proj.name,
         type: proj.type || "Wedding",
         totalAmount,
@@ -160,11 +162,19 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const currentProjects = processedProjects.filter((p) => inCurrent(p.createdAt));
     const prevProjects = processedProjects.filter((p) => inPrev(p.createdAt));
 
+    // A won lead that already has a project is one booking, counted once (as the project).
+    // Signing a proposal now creates the project, so revenue and bookings would otherwise
+    // count the same couple twice.
+    const leadsWithProject = new Set(
+      processedProjects.map((p) => p.leadId).filter((id): id is string => !!id),
+    );
     const wonLeadsNow = (leads ?? []).filter(
-      (l: any) => inCurrent(l.updated_at) && stageMap.get(l.stage_id)?.is_won,
+      (l: any) =>
+        inCurrent(l.updated_at) && stageMap.get(l.stage_id)?.is_won && !leadsWithProject.has(l.id),
     );
     const wonLeadsPrev = (leads ?? []).filter(
-      (l: any) => inPrev(l.updated_at) && stageMap.get(l.stage_id)?.is_won,
+      (l: any) =>
+        inPrev(l.updated_at) && stageMap.get(l.stage_id)?.is_won && !leadsWithProject.has(l.id),
     );
 
     const totalLeadsNow = (leads ?? []).filter((l: any) => inCurrent(l.created_at));
@@ -256,23 +266,30 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     // Deposit Paid with no quote or deposit (QA 24 Dec, ISSUE-019).
     if (funnel.every((f) => f.value === 0)) funnel = [];
 
-    // Revenue by Source
+    // Booked value by source: booked work only (projects, and won leads without a project),
+    // grouped by where the client came from. It used to add every open lead's budget and use
+    // the project type ("Wedding") as a source (QA 24 Dec run 2, ISSUE-049).
     const bySource = new Map<string, number>();
+    const leadSource = new Map<string, string>(
+      (leads ?? []).map((l: any) => [l.id, (l.source || "").toString().trim()]),
+    );
+    const sourceKey = (raw: string | null | undefined) => {
+      const v = (raw ?? "").trim();
+      return v ? v.charAt(0).toUpperCase() + v.slice(1) : "Direct";
+    };
 
-    // Add projects by type
     for (const p of currentProjects) {
-      const key = p.type || "Wedding";
+      const key = sourceKey(p.leadId ? leadSource.get(p.leadId) : null);
       bySource.set(key, (bySource.get(key) || 0) + p.totalAmount);
     }
-
-    // Add leads by source
-    for (const l of totalLeadsNow) {
-      const key = (l.source || "Direct").toString();
+    for (const l of wonLeadsNow) {
+      const key = sourceKey(l.source);
       bySource.set(key, (bySource.get(key) || 0) + Number(l.budget_amount || 0));
     }
 
     const totalSrc = Array.from(bySource.values()).reduce((a, b) => a + b, 0) || 1;
     const sources = Array.from(bySource.entries())
+      .filter(([, value]) => value > 0)
       .map(([source, value]) => ({
         source,
         value,

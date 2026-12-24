@@ -81,6 +81,8 @@ type Proposal = {
   notes: string | null;
   terms_conditions: string | null;
   valid_until: string | null;
+  signed_at?: string | null;
+  signature_name?: string | null;
   status:
     | "draft"
     | "sent"
@@ -168,7 +170,25 @@ function ProposalsPage() {
   // Mutations
   const saveMut = useMutation({
     mutationFn: (v: any) => saveProposalFn({ data: v }),
-    onSuccess: () => {
+    onSuccess: (saved: Proposal) => {
+      // Put the saved row in the list straight away. The list used to say "No proposals
+      // drafted yet" for a few seconds until the refetch landed (ISSUE-040).
+      qc.setQueryData(["crm-proposals"], (old: { proposals?: Proposal[] } | undefined) => {
+        if (!old || !saved?.id) return old;
+        const lead = leads.find((l) => l.id === saved.lead_id);
+        const row = {
+          ...saved,
+          crm_leads: lead
+            ? { couple_name: lead.couple_name, wedding_date: lead.wedding_date, city: lead.city }
+            : null,
+        };
+        const list = old.proposals ?? [];
+        const exists = list.some((p) => p.id === saved.id);
+        return {
+          ...old,
+          proposals: exists ? list.map((p) => (p.id === saved.id ? row : p)) : [row, ...list],
+        };
+      });
       qc.invalidateQueries({ queryKey: ["crm-proposals"] });
       qc.invalidateQueries({ queryKey: ["crm-board"] });
       toast.success("Proposal saved successfully");
@@ -382,6 +402,10 @@ function ProposalsPage() {
   }, [totalAmount]);
 
   const handleSave = () => {
+    if (locked) {
+      toast.error("This version is signed. Use Revise to make changes.");
+      return;
+    }
     if (!selectedLeadId) {
       toast.error("Please select a CRM Lead");
       return;
@@ -415,11 +439,28 @@ function ProposalsPage() {
     });
   };
 
-  const handleCopyLink = (token: string) => {
-    const url = `${window.location.origin}/${user?.studio ? encodeURIComponent(user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : "studio"}/proposal/${token}`;
+  const handleCopyLink = (p: Proposal) => {
+    const url = `${window.location.origin}/${user?.studio ? encodeURIComponent(user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : "studio"}/proposal/${p.public_token}`;
     navigator.clipboard.writeText(url);
-    toast.success("Proposal public link copied!");
+    if (p.status === "draft") {
+      // Sharing the link is sending it. A draft can't be signed, so mark it sent (ISSUE-040).
+      sendProposalFn({ data: { proposalId: p.id } })
+        .then(() => {
+          qc.invalidateQueries({ queryKey: ["crm-proposals"] });
+          qc.invalidateQueries({ queryKey: ["crm-board"] });
+        })
+        .catch(() => {});
+      toast.success("Link copied", {
+        description: "The proposal is now marked as sent, so the client can sign it.",
+      });
+    } else {
+      toast.success("Proposal public link copied!");
+    }
   };
+
+  // A signed version is the record of what the client agreed to: read-only (ISSUE-036).
+  const locked =
+    !!editingProposal && (editingProposal.status === "accepted" || !!editingProposal.signed_at);
 
   // Filter latest version proposals to display primarily
   const displayProposals = useMemo(() => {
@@ -575,7 +616,7 @@ function ProposalsPage() {
 
                         <div className="flex items-center gap-2">
                           <button
-                            onClick={() => handleCopyLink(p.public_token)}
+                            onClick={() => handleCopyLink(p)}
                             className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
                           >
                             <Copy className="h-3 w-3" /> Share Link
@@ -610,7 +651,7 @@ function ProposalsPage() {
                             onClick={() => handleEdit(p)}
                             className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
                           >
-                            Edit
+                            {p.status === "accepted" || p.signed_at ? "View" : "Edit"}
                           </button>
                           {!isStaff && (
                             <button
@@ -654,9 +695,11 @@ function ProposalsPage() {
               </button>
               <div>
                 <h2 className="text-[20px] font-semibold text-white/95">
-                  {editingProposal
-                    ? `Revise Proposal (v${editingProposal.version})`
-                    : "Create New Proposal"}
+                  {locked
+                    ? `Signed proposal (v${editingProposal!.version})`
+                    : editingProposal
+                      ? `Edit proposal (v${editingProposal.version})`
+                      : "Create New Proposal"}
                 </h2>
                 <p className="text-[12.5px] text-white/40">
                   Real-time live proposal drafting workspace
@@ -664,10 +707,44 @@ function ProposalsPage() {
               </div>
             </div>
 
+            {locked && (
+              <div className="mb-6 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4 flex items-start justify-between gap-4 flex-wrap">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="h-4 w-4 text-emerald-400 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[13px] font-semibold text-emerald-300">
+                      Signed by {editingProposal!.signature_name || editingProposal!.client_name}
+                      {editingProposal!.signed_at
+                        ? ` on ${new Date(editingProposal!.signed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                        : ""}
+                    </p>
+                    <p className="text-[12px] text-white/55 mt-0.5">
+                      This version is locked: it is what the client agreed to. To change the price
+                      or terms, revise it. The client accepts the new version again.
+                    </p>
+                  </div>
+                </div>
+                {editingProposal!.is_current && (
+                  <button
+                    onClick={() => versionMut.mutate(editingProposal!.id)}
+                    disabled={versionMut.isPending}
+                    className="h-8 rounded-lg bg-white text-black text-[11.5px] px-3 font-semibold flex items-center gap-1.5 transition hover:bg-white/90 disabled:opacity-60"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Revise (v{editingProposal!.version + 1})
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Split Screen Panel */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left pane: Library & templates (3 cols) */}
-              <div className="lg:col-span-3 space-y-4">
+              {/* Locked with the form on a signed version: applying a package would change
+                  line items that can't be saved. */}
+              <fieldset
+                disabled={locked}
+                className="lg:col-span-3 space-y-4 min-w-0 disabled:opacity-60"
+              >
                 <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01] p-4">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40 flex items-center gap-1.5">
@@ -831,285 +908,288 @@ function ProposalsPage() {
                     )}
                   </div>
                 </div>
-              </div>
+              </fieldset>
 
-              {/* Center Panel: Editor/Form (5 cols) */}
-              <div className="lg:col-span-5 space-y-4">
-                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
-                  <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
-                    General Information
-                  </h3>
-
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                        Linked Lead
-                      </label>
-                      <select
-                        value={selectedLeadId}
-                        onChange={(e) => setSelectedLeadId(e.target.value)}
-                        disabled={!!editingProposal}
-                        className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20 disabled:opacity-50"
-                      >
-                        <option value="" disabled className="bg-neutral-900">
-                          Select active CRM Lead…
-                        </option>
-                        {leads.map((l: any) => (
-                          <option key={l.id} value={l.id} className="bg-neutral-900">
-                            {l.couple_name} ({l.city || "No City"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                        Proposal Title
-                      </label>
-                      <input
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        placeholder="Proposal Title…"
-                        className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                          Client Name
-                        </label>
-                        <input
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                          placeholder="Client Full Name…"
-                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                          Client Email
-                        </label>
-                        <input
-                          value={clientEmail}
-                          onChange={(e) => setClientEmail(e.target.value)}
-                          placeholder="Client Email Address…"
-                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                          Client Phone
-                        </label>
-                        <input
-                          value={clientPhone}
-                          onChange={(e) => setClientPhone(e.target.value)}
-                          placeholder="Phone Number…"
-                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                          Valid Until
-                        </label>
-                        <input
-                          type="date"
-                          value={validUntil}
-                          onChange={(e) => setValidUntil(e.target.value)}
-                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Items builder */}
-                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
-                  <div className="flex justify-between items-center border-b border-white/5 pb-2">
-                    <h3 className="text-[13.5px] font-semibold text-white/90">
-                      Line Items & Rates
+              {/* Center Panel: Editor/Form (5 cols). Disabled as a whole for a signed version. */}
+              <div className="lg:col-span-5 space-y-4 min-w-0">
+                <fieldset disabled={locked} className="space-y-4 min-w-0">
+                  <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                    <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
+                      General Information
                     </h3>
-                    <button
-                      onClick={() =>
-                        setItems([
-                          ...items,
-                          { description: "", quantity: 1, unit: "day", rate: 0, amount: 0 },
-                        ])
-                      }
-                      className="text-[11.5px] text-[#a8bcff] hover:underline flex items-center gap-1"
-                    >
-                      <Plus className="h-3 w-3" /> Add Item
-                    </button>
-                  </div>
 
-                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                    {items.map((item, index) => (
-                      <div
-                        key={index}
-                        className="space-y-2 p-3 rounded-lg border border-white/5 bg-white/[0.01] relative group"
-                      >
-                        <button
-                          onClick={() => {
-                            if (items.length > 1) {
-                              setItems(items.filter((_, i) => i !== index));
-                            }
-                          }}
-                          className="absolute top-2 right-2 text-white/30 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition"
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                          Linked Lead
+                        </label>
+                        <select
+                          value={selectedLeadId}
+                          onChange={(e) => setSelectedLeadId(e.target.value)}
+                          disabled={!!editingProposal}
+                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20 disabled:opacity-50"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          <option value="" disabled className="bg-neutral-900">
+                            Select active CRM Lead…
+                          </option>
+                          {leads.map((l: any) => (
+                            <option key={l.id} value={l.id} className="bg-neutral-900">
+                              {l.couple_name} ({l.city || "No City"})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                          Proposal Title
+                        </label>
+                        <input
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder="Proposal Title…"
+                          className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[9.5px] uppercase tracking-wider text-white/35">
-                            Description
+                          <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                            Client Name
                           </label>
                           <input
-                            value={item.description}
-                            onChange={(e) => {
-                              const newItems = [...items];
-                              newItems[index].description = e.target.value;
-                              setItems(newItems);
-                            }}
-                            placeholder="Traditional Video, Drone shots…"
-                            className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10"
+                            value={clientName}
+                            onChange={(e) => setClientName(e.target.value)}
+                            placeholder="Client Full Name…"
+                            className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
                           />
                         </div>
+                        <div>
+                          <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                            Client Email
+                          </label>
+                          <input
+                            value={clientEmail}
+                            onChange={(e) => setClientEmail(e.target.value)}
+                            placeholder="Client Email Address…"
+                            className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                          />
+                        </div>
+                      </div>
 
-                        <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                            Client Phone
+                          </label>
+                          <input
+                            value={clientPhone}
+                            onChange={(e) => setClientPhone(e.target.value)}
+                            placeholder="Phone Number…"
+                            className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                            Valid Until
+                          </label>
+                          <input
+                            type="date"
+                            value={validUntil}
+                            onChange={(e) => setValidUntil(e.target.value)}
+                            className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Items builder */}
+                  <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                    <div className="flex justify-between items-center border-b border-white/5 pb-2">
+                      <h3 className="text-[13.5px] font-semibold text-white/90">
+                        Line Items & Rates
+                      </h3>
+                      <button
+                        onClick={() =>
+                          setItems([
+                            ...items,
+                            { description: "", quantity: 1, unit: "day", rate: 0, amount: 0 },
+                          ])
+                        }
+                        className="text-[11.5px] text-[#a8bcff] hover:underline flex items-center gap-1"
+                      >
+                        <Plus className="h-3 w-3" /> Add Item
+                      </button>
+                    </div>
+
+                    <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                      {items.map((item, index) => (
+                        <div
+                          key={index}
+                          className="space-y-2 p-3 rounded-lg border border-white/5 bg-white/[0.01] relative group"
+                        >
+                          <button
+                            onClick={() => {
+                              if (items.length > 1) {
+                                setItems(items.filter((_, i) => i !== index));
+                              }
+                            }}
+                            className="absolute top-2 right-2 text-white/30 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+
                           <div>
                             <label className="text-[9.5px] uppercase tracking-wider text-white/35">
-                              Quantity
+                              Description
                             </label>
                             <input
-                              type="number"
-                              value={item.quantity}
+                              value={item.description}
                               onChange={(e) => {
                                 const newItems = [...items];
-                                newItems[index].quantity = Number(e.target.value);
-                                newItems[index].amount =
-                                  newItems[index].quantity * newItems[index].rate;
+                                newItems[index].description = e.target.value;
                                 setItems(newItems);
                               }}
-                              className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10 text-center"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[9.5px] uppercase tracking-wider text-white/35">
-                              Unit
-                            </label>
-                            <input
-                              value={item.unit}
-                              onChange={(e) => {
-                                const newItems = [...items];
-                                newItems[index].unit = e.target.value;
-                                setItems(newItems);
-                              }}
-                              placeholder="day, event, pkg…"
-                              className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10 text-center"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[9.5px] uppercase tracking-wider text-white/35">
-                              Rate (₹)
-                            </label>
-                            <input
-                              type="number"
-                              value={item.rate}
-                              onChange={(e) => {
-                                const newItems = [...items];
-                                newItems[index].rate = Number(e.target.value);
-                                newItems[index].amount =
-                                  newItems[index].quantity * newItems[index].rate;
-                                setItems(newItems);
-                              }}
+                              placeholder="Traditional Video, Drone shots…"
                               className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10"
                             />
                           </div>
+
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <label className="text-[9.5px] uppercase tracking-wider text-white/35">
+                                Quantity
+                              </label>
+                              <input
+                                type="number"
+                                value={item.quantity}
+                                onChange={(e) => {
+                                  const newItems = [...items];
+                                  newItems[index].quantity = Number(e.target.value);
+                                  newItems[index].amount =
+                                    newItems[index].quantity * newItems[index].rate;
+                                  setItems(newItems);
+                                }}
+                                className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10 text-center"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[9.5px] uppercase tracking-wider text-white/35">
+                                Unit
+                              </label>
+                              <input
+                                value={item.unit}
+                                onChange={(e) => {
+                                  const newItems = [...items];
+                                  newItems[index].unit = e.target.value;
+                                  setItems(newItems);
+                                }}
+                                placeholder="day, event, pkg…"
+                                className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10 text-center"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[9.5px] uppercase tracking-wider text-white/35">
+                                Rate (₹)
+                              </label>
+                              <input
+                                type="number"
+                                value={item.rate}
+                                onChange={(e) => {
+                                  const newItems = [...items];
+                                  newItems[index].rate = Number(e.target.value);
+                                  newItems[index].amount =
+                                    newItems[index].quantity * newItems[index].rate;
+                                  setItems(newItems);
+                                }}
+                                className="mt-0.5 w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 outline-none focus:border-white/10"
+                              />
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Milestone split */}
-                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
-                  <div className="border-b border-white/5 pb-2">
-                    <h3 className="text-[13.5px] font-semibold text-white/90">
-                      Milestone Payments split
-                    </h3>
+                      ))}
+                    </div>
                   </div>
 
-                  <div className="space-y-3">
-                    {milestones.map((m, idx) => (
-                      <div key={idx} className="flex items-center gap-3">
-                        <span className="text-[12.5px] text-white/70 w-28 text-left truncate">
-                          {m.name}
-                        </span>
-                        <div className="relative w-20 flex-shrink-0">
-                          <input
-                            type="number"
-                            value={m.pct}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setMilestones((prev) => {
-                                const next = [...prev];
-                                next[idx].pct = val;
-                                next[idx].amount =
-                                  Math.round(totalAmount * (val / 100) * 100) / 100;
-                                return next;
-                              });
-                            }}
-                            className="w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 pr-6 outline-none focus:border-white/10 text-center"
-                          />
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-white/40">
-                            %
+                  {/* Milestone split */}
+                  <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                    <div className="border-b border-white/5 pb-2">
+                      <h3 className="text-[13.5px] font-semibold text-white/90">
+                        Milestone Payments split
+                      </h3>
+                    </div>
+
+                    <div className="space-y-3">
+                      {milestones.map((m, idx) => (
+                        <div key={idx} className="flex items-center gap-3">
+                          <span className="text-[12.5px] text-white/70 w-28 text-left truncate">
+                            {m.name}
                           </span>
+                          <div className="relative w-20 flex-shrink-0">
+                            <input
+                              type="number"
+                              value={m.pct}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setMilestones((prev) => {
+                                  const next = [...prev];
+                                  next[idx].pct = val;
+                                  next[idx].amount =
+                                    Math.round(totalAmount * (val / 100) * 100) / 100;
+                                  return next;
+                                });
+                              }}
+                              className="w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 pr-6 outline-none focus:border-white/10 text-center"
+                            />
+                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-white/40">
+                              %
+                            </span>
+                          </div>
+                          <div className="flex-1 text-[12.5px] font-mono text-white/80 text-right tabular-nums">
+                            ₹{m.amount.toLocaleString("en-IN")}
+                          </div>
                         </div>
-                        <div className="flex-1 text-[12.5px] font-mono text-white/80 text-right tabular-nums">
-                          ₹{m.amount.toLocaleString("en-IN")}
-                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Terms and notes */}
+                  <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
+                    <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
+                      Terms & Notes
+                    </h3>
+
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                          Important Notes
+                        </label>
+                        <textarea
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                          placeholder="Add some personal notes for the couple/client…"
+                          rows={2}
+                          className="mt-1 w-full rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white p-2.5 outline-none focus:border-white/20 resize-none"
+                        />
                       </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Terms and notes */}
-                <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
-                  <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
-                    Terms & Notes
-                  </h3>
-
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                        Important Notes
-                      </label>
-                      <textarea
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Add some personal notes for the couple/client…"
-                        rows={2}
-                        className="mt-1 w-full rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white p-2.5 outline-none focus:border-white/20 resize-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10.5px] uppercase tracking-wider text-white/40">
-                        Terms & Conditions
-                      </label>
-                      <textarea
-                        value={terms}
-                        onChange={(e) => setTerms(e.target.value)}
-                        placeholder="Terms and conditions..."
-                        rows={3}
-                        className="mt-1 w-full rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white p-2.5 outline-none focus:border-white/20 resize-none"
-                      />
+                      <div>
+                        <label className="text-[10.5px] uppercase tracking-wider text-white/40">
+                          Terms & Conditions
+                        </label>
+                        <textarea
+                          value={terms}
+                          onChange={(e) => setTerms(e.target.value)}
+                          placeholder="Terms and conditions..."
+                          rows={3}
+                          className="mt-1 w-full rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white p-2.5 outline-none focus:border-white/20 resize-none"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                </fieldset>
 
+                {/* Outside the locked fieldset, so a signed version can still be closed. */}
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     onClick={() => {
@@ -1118,20 +1198,22 @@ function ProposalsPage() {
                     }}
                     className="h-9 px-4 rounded-lg border border-white/10 text-white/80 text-[12.5px] hover:bg-white/5 transition"
                   >
-                    Cancel
+                    {locked ? "Close" : "Cancel"}
                   </button>
-                  <button
-                    onClick={handleSave}
-                    disabled={saveMut.isPending}
-                    className="h-9 px-4 rounded-lg bg-[var(--op-brand)] hover:opacity-90 text-white text-[12.5px] font-semibold flex items-center gap-1.5 transition"
-                  >
-                    {saveMut.isPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Check className="h-4 w-4" />
-                    )}{" "}
-                    Save Proposal
-                  </button>
+                  {!locked && (
+                    <button
+                      onClick={handleSave}
+                      disabled={saveMut.isPending}
+                      className="h-9 px-4 rounded-lg bg-[var(--op-brand)] hover:opacity-90 text-white text-[12.5px] font-semibold flex items-center gap-1.5 transition"
+                    >
+                      {saveMut.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Check className="h-4 w-4" />
+                      )}{" "}
+                      Save Proposal
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1148,16 +1230,18 @@ function ProposalsPage() {
                       <h4 className="text-[17px] font-bold text-white tracking-tight">
                         {compName}
                       </h4>
-                      <p className="text-[10px] text-white/40 mt-1 max-w-[200px] leading-relaxed truncate">
-                        {compAddress || "Studio Address Link"}
-                      </p>
+                      {compAddress && (
+                        <p className="text-[10px] text-white/40 mt-1 max-w-[200px] leading-relaxed truncate">
+                          {compAddress}
+                        </p>
+                      )}
                       {compGstin && (
                         <p className="text-[9.5px] text-white/30 mt-0.5">GSTIN: {compGstin}</p>
                       )}
                     </div>
                     <div className="text-right">
                       <h5 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--op-brand)]">
-                        Proposal Proposal
+                        Proposal
                       </h5>
                       <p className="text-[9.5px] text-white/40 mt-1">
                         Date: {new Date().toLocaleDateString()}

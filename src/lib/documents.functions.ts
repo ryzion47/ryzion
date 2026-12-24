@@ -17,7 +17,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { buildObjectKey } from "@/storage/provider";
 import { planMeetsMinimum } from "@/lib/pricing.config";
-import { deriveGstRate } from "@/lib/gst";
+import { deriveGstRate, readInvoiceTaxMeta } from "@/lib/gst";
 import { invoiceCode } from "@/lib/finance-ledger";
 import type { StudioParty, LineItem } from "@/lib/pdf/document-templates";
 
@@ -241,6 +241,8 @@ type ResolvedInvoice = {
   notes: string | null;
   number: string;
   payments: Array<{ method: string; reference: string | null; amount: number; receivedAt: string }>;
+  /** invoices.metadata: client GSTIN, place of supply, SAC (ISSUE-044). */
+  metadata?: unknown;
 };
 
 /**
@@ -282,6 +284,7 @@ async function resolveInvoiceForPdf(
       dueDate: inv.due_date,
       notes: inv.notes,
       number: inv.number,
+      metadata: inv.metadata,
       payments: (pays ?? []).map((p: any) => ({
         method: p.method || "manual",
         reference: p.reference,
@@ -378,6 +381,7 @@ export async function generateInvoiceDocumentFrom(
     dueDate: resolved.dueDate,
     notes: resolved.notes,
     payments: resolved.payments,
+    tax: readInvoiceTaxMeta(resolved.metadata),
   });
 
   const filename = `${slugForFile(resolved.number)}.pdf`;

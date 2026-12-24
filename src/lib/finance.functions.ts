@@ -129,6 +129,10 @@ export const createInvoice = createServerFn({ method: "POST" })
       notes?: string;
       lead_id?: string;
       project_id?: string;
+      /** Tax-invoice details, stored on invoices.metadata (ISSUE-044). */
+      client_gstin?: string;
+      place_of_supply?: string;
+      sac?: string;
     }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -136,6 +140,20 @@ export const createInvoice = createServerFn({ method: "POST" })
     const { assertNotClientRole } = await import("./staff-guard.server");
     await assertNotClientRole(userId);
     const { nextInvoiceNumber } = await import("./finance-ledger");
+    const { GST_STATES, isValidGstin, stateCodeFromGstin } = await import("./gst");
+
+    const clientGstin = data.client_gstin?.trim().toUpperCase() || null;
+    if (clientGstin && !isValidGstin(clientGstin)) {
+      throw new Error(
+        "The client GSTIN doesn't look right. It has 15 characters, like 36ABCDE1234F1Z5.",
+      );
+    }
+    // Chosen state, else the client's GSTIN state; empty means the studio's own state.
+    const placeOfSupply =
+      data.place_of_supply && data.place_of_supply in GST_STATES
+        ? data.place_of_supply
+        : stateCodeFromGstin(clientGstin);
+    const sac = data.sac?.trim().replace(/\D/g, "").slice(0, 8) || null;
 
     if (data.project_id) {
       // RLS scopes this to the caller's organization, so a foreign project id is rejected.
@@ -170,6 +188,7 @@ export const createInvoice = createServerFn({ method: "POST" })
         status: "sent",
         lead_id: data.lead_id ?? null,
         project_id: data.project_id ?? null,
+        metadata: { client_gstin: clientGstin, place_of_supply: placeOfSupply, sac },
       })
       .select("*")
       .single();

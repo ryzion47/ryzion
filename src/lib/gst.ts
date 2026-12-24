@@ -145,3 +145,141 @@ export function gstinProblem(raw: string): string | null {
   if (check !== v[14]) return "This GSTIN's last character doesn't match. Check for a typo.";
   return null;
 }
+
+/* ---------- Tax invoice details (QA 24 Dec run 2, ISSUE-044) ---------- */
+
+/** GST state and union-territory codes, as the first two digits of a GSTIN. */
+export const GST_STATES: Record<string, string> = {
+  "01": "Jammu and Kashmir",
+  "02": "Himachal Pradesh",
+  "03": "Punjab",
+  "04": "Chandigarh",
+  "05": "Uttarakhand",
+  "06": "Haryana",
+  "07": "Delhi",
+  "08": "Rajasthan",
+  "09": "Uttar Pradesh",
+  "10": "Bihar",
+  "11": "Sikkim",
+  "12": "Arunachal Pradesh",
+  "13": "Nagaland",
+  "14": "Manipur",
+  "15": "Mizoram",
+  "16": "Tripura",
+  "17": "Meghalaya",
+  "18": "Assam",
+  "19": "West Bengal",
+  "20": "Jharkhand",
+  "21": "Odisha",
+  "22": "Chhattisgarh",
+  "23": "Madhya Pradesh",
+  "24": "Gujarat",
+  "26": "Dadra and Nagar Haveli and Daman and Diu",
+  "27": "Maharashtra",
+  "29": "Karnataka",
+  "30": "Goa",
+  "31": "Lakshadweep",
+  "32": "Kerala",
+  "33": "Tamil Nadu",
+  "34": "Puducherry",
+  "35": "Andaman and Nicobar Islands",
+  "36": "Telangana",
+  "37": "Andhra Pradesh",
+  "38": "Ladakh",
+};
+
+/**
+ * States for a dropdown, by name. Don't list GST_STATES with Object.entries: JS puts
+ * number-like keys ("10"–"38") before "01"–"09", which pushed Delhi, UP, Punjab and the
+ * rest of 01–09 to the bottom of the list.
+ */
+export const GST_STATE_OPTIONS: { code: string; name: string }[] = Object.keys(GST_STATES)
+  .map((code) => ({ code, name: GST_STATES[code] }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+export function isValidGstin(gstin: string | null | undefined): boolean {
+  const g = (gstin ?? "").trim().toUpperCase();
+  return GSTIN_RE.test(g) && g.slice(0, 2) in GST_STATES;
+}
+
+/** The state code a GSTIN is registered in, or null. */
+export function stateCodeFromGstin(gstin: string | null | undefined): string | null {
+  const code = (gstin ?? "").trim().slice(0, 2);
+  return /^\d{2}$/.test(code) && code in GST_STATES ? code : null;
+}
+
+export function placeOfSupplyLabel(code: string | null | undefined): string | null {
+  return code && GST_STATES[code] ? `${GST_STATES[code]} (${code})` : null;
+}
+
+/**
+ * SAC for the studio's main service. Only the codes we are sure of are filled in; anything
+ * else is left for the studio to type. 998383: event photography and videography.
+ * 998596: events, exhibitions and conventions organisation and assistance.
+ */
+export function defaultSacFor(businessType: string | null | undefined): string {
+  switch (businessType) {
+    case "photography":
+    case "videography":
+    case undefined:
+    case null:
+    case "":
+      return "998383";
+    case "planner":
+    case "event_company":
+    case "corporate":
+      return "998596";
+    default:
+      return "";
+  }
+}
+
+export type GstLine = { label: string; amount: number };
+
+/**
+ * Splits the tax on an invoice the way an Indian tax invoice shows it: CGST + SGST (half
+ * each) when the place of supply is the studio's own state, IGST when it is another state.
+ * With no studio GSTIN or no place of supply, the supply is treated as intra-state.
+ */
+export function splitGst(opts: {
+  taxAmount: number;
+  ratePct: number;
+  studioGstin?: string | null;
+  placeOfSupply?: string | null;
+}): { interState: boolean; lines: GstLine[] } {
+  const tax = toPaise(Number(opts.taxAmount) || 0);
+  if (tax <= 0) return { interState: false, lines: [] };
+  const studioState = stateCodeFromGstin(opts.studioGstin);
+  const pos = opts.placeOfSupply || studioState;
+  const interState = !!(studioState && pos && pos !== studioState);
+  const rate = Number(opts.ratePct) || 0;
+  if (interState) return { interState, lines: [{ label: `IGST (${rate}%)`, amount: tax }] };
+  const half = Math.round((rate / 2) * 100) / 100;
+  const cgst = toPaise(tax / 2);
+  return {
+    interState,
+    lines: [
+      { label: `CGST (${half}%)`, amount: cgst },
+      { label: `SGST (${half}%)`, amount: toPaise(tax - cgst) },
+    ],
+  };
+}
+
+/** Tax details stored on `invoices.metadata`. */
+export type InvoiceTaxMeta = {
+  client_gstin?: string | null;
+  place_of_supply?: string | null;
+  sac?: string | null;
+};
+
+export function readInvoiceTaxMeta(metadata: unknown): InvoiceTaxMeta {
+  const m = (metadata && typeof metadata === "object" ? metadata : {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return {
+    client_gstin: str(m.client_gstin),
+    place_of_supply: str(m.place_of_supply),
+    sac: str(m.sac),
+  };
+}

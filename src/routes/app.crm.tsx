@@ -10,7 +10,13 @@ function CRMPage() {
   );
 }
 
+export type CrmSearch = { lead?: string };
+
 export const Route = createFileRoute("/app/crm")({
+  // ?lead=<id> opens that lead's panel; the ⌘K search links here (ISSUE-050).
+  validateSearch: (search: Record<string, unknown>): CrmSearch => ({
+    lead: typeof search.lead === "string" ? search.lead : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "CRM — Ryzion OS Studio" },
