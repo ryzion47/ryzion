@@ -268,14 +268,13 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 
 ## 6. Next (prioritised)
 
-**From the 2026-12-24 QA (deferred)**
+**From the 2026-12-24 QA**
 - [x] Pushed develop d483ea6a and main 6ab0b2d1 (qa-dec24 + portal-cover) on 2026-12-24.
-- [ ] Revenue: Dashboard counts money received, Analytics counts budgets (ISSUE-019/023) — pick one
-  definition or label both ("Booked" vs "Received").
-- [ ] Onboarding asks studio name and business type twice (ISSUE-002).
-- [ ] Upload toast says "uploaded" before the folder shows the photos (ISSUE-008).
-- [ ] Unknown URLs render "Wedding Not Found" with HTTP 200 (ISSUE-029) — return a real 404.
-- [ ] Tasks can't be opened or edited after creation (rest of ISSUE-016).
+- [x] Deferred bugs fixed on `hotfix/qa-deferred` 08b37cbf (develop merge 0e644e1d): real 404s,
+  onboarding no longer asks twice, live folder refresh + "Uploading…" state, task edit form,
+  "Received" (dashboard) vs "Booked value" (Analytics) from one ledger, CRM-only win rate/funnel.
+- [ ] Push develop and promote `hotfix/qa-deferred` to main when approved.
+- [ ] Try onboarding with a fresh signup on dev (ISSUE-002 fix was type-checked, not clicked through).
 - [ ] Clean up QA data on dev: org 55752e1d…, user cfec18ed…, project 28cda54d….
 
 **Auth email outage 2026-11-24 — resolved:** Zoho CPaaS payment was unpaid, so ZeptoMail refused
