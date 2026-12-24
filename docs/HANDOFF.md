@@ -63,6 +63,9 @@ editor placeholders (`src/lib/publish-document.ts`).
   modal (method + date), invoice numbers A–Z0–9, GSTIN checksum, portal PIN remembered 30 days, readable
   dates (`src/lib/format-date.ts`), task tick box, dashboard pipeline mapped to CRM stages.
 - Studio name: retype it once in Settings on prod after the 23 Dec studio-name hotfix.
+- Link cover (hotfix/portal-cover 49224b0e, on top of qa-dec24; develop feb441d0): studio picks the
+  WhatsApp card photo for a portal link (Share with Client → Link cover: upload, pick a photo, or
+  automatic). Stored in `projects.notes.portal_cover`; uploads are module `portal-cover`.
 
 ### 2026-12-23 — Client portal folders + client photo selection — hotfixed to prod (main 85983f48)
 Released together: `hotfix/client-portal-folders` (32eb04d3: every folder shows its photos past the
@@ -266,7 +269,7 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ## 6. Next (prioritised)
 
 **From the 2026-12-24 QA (deferred)**
-- [ ] Push develop 0887ccd2; promote `hotfix/qa-dec24` to main when approved.
+- [ ] Push develop; promote `hotfix/qa-dec24` then `hotfix/portal-cover` to main when approved.
 - [ ] Revenue: Dashboard counts money received, Analytics counts budgets (ISSUE-019/023) — pick one
   definition or label both ("Booked" vs "Received").
 - [ ] Onboarding asks studio name and business type twice (ISSUE-002).
