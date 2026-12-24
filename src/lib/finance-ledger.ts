@@ -90,7 +90,13 @@ type PlanSplit = {
 type ProjectNotes = {
   gst_rate?: number | string;
   gst_type?: string;
-  payments?: { tax_pct?: number | string; gst_type?: string; splits?: PlanSplit[] };
+  payments?: {
+    tax_pct?: number | string;
+    gst_type?: string;
+    splits?: PlanSplit[];
+    /** A real INV-YYYY-NNNN number, stamped when the plan was written (ISSUE-068). */
+    invoice_number?: string;
+  };
 };
 
 function parseNotes(notes: unknown): ProjectNotes | null {
@@ -101,6 +107,23 @@ function parseNotes(notes: unknown): ProjectNotes | null {
   } catch {
     return null; // free-form text notes carry no payment plan
   }
+}
+
+/**
+ * A project invoice's number. Plans written since 25 Dec carry a real INV-YYYY-NNNN number from
+ * the same sequence as Finance invoices, so the list no longer mixes two formats (ISSUE-068).
+ * Older plans keep the INV-<CODE>-01 they were already issued under.
+ */
+export function projectInvoiceNumber(p: { id: string; name?: string | null; notes?: unknown }) {
+  const stamped = parseNotes(p.notes)?.payments?.invoice_number;
+  return typeof stamped === "string" && stamped ? stamped : `INV-${invoiceCode(p.name, p.id)}-01`;
+}
+
+/** Numbers already stamped on projects, so a new invoice never reuses one. */
+export function stampedInvoiceNumbers(projects: { notes?: unknown }[]): string[] {
+  return projects
+    .map((p) => parseNotes(p.notes)?.payments?.invoice_number)
+    .filter((n): n is string => typeof n === "string" && !!n);
 }
 
 /** A project's contract value and received splits, from its payment plan. */
@@ -220,7 +243,7 @@ export function buildLedger(
       c.paid >= c.totalAmount && c.totalAmount > 0 ? "paid" : isOverdue ? "overdue" : "sent";
     invoices.push({
       id: proj.id,
-      number: `INV-${invoiceCode(proj.name, proj.id)}-01`,
+      number: projectInvoiceNumber(proj),
       client_name: proj.name,
       amount: c.baseAmount,
       tax_amount: c.taxAmount,

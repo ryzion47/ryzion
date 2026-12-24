@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { generateClientPin, isWeakClientPin, pinsEqual } from "@/lib/client-pin";
 import type { SignableAsset } from "./storage/sign-client-photos";
+import type { Loose } from "./db-loose";
 
 /**
  * Ensures the notes JSON carries a strong, server-generated client_pin.
@@ -217,6 +218,17 @@ export const updateProject = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+    // A split marked received (or back to pending) here shows on the Clients page and the
+    // client's proposal too, not only in this project (QA 25 Dec, ISSUE-052).
+    if (patch.notes !== undefined) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { syncMilestonesFromProject } = await import("./project-plan.server");
+        await syncMilestonesFromProject(supabaseAdmin, row as Loose);
+      } catch (err) {
+        console.warn("[projects] milestone sync failed:", (err as Error)?.message);
+      }
+    }
     return row as ProjectRow;
   });
 
@@ -284,8 +296,12 @@ export const getProjectDetails = createServerFn({ method: "GET" })
 
     const team = (teamRes.data ?? []).map((t: any) => t.team_members).filter(Boolean);
 
+    // Signed before the plan was written at signing: build it once from the signed proposal.
+    const { ensureProjectPlan } = await import("./project-plan.server");
+    const project = await ensureProjectPlan(supabaseAdmin, projRes.data);
+
     return {
-      project: projRes.data as ProjectRow,
+      project: project as ProjectRow,
       albums: albums ?? [],
       team,
     };
@@ -375,21 +391,48 @@ async function assertClientPin(supabaseAdmin: any, projectId: string, pin: strin
     /* notes is not JSON — treated as no PIN configured */
   }
 
-  // Constant-time compare so a wrong PIN doesn't leak, through timing, how many leading digits matched.
-  const ok = !!proj && !!expectedPin && !!pin && pinsEqual(pin, expectedPin);
+  // The device's saved pass (see portal-access.server) or the PIN itself. Constant-time compares,
+  // so a wrong PIN doesn't leak, through timing, how many leading digits matched.
+  const { isPortalPass, verifyPortalPass } = await import("./portal-access.server");
+  const usingPass = isPortalPass(pin);
+  const ok =
+    !!proj &&
+    !!expectedPin &&
+    !!pin &&
+    (usingPass ? verifyPortalPass(pin, projectId, expectedPin) : pinsEqual(pin, expectedPin));
   if (ok) return proj;
+
+  // An expired or signed-out pass isn't a guess: send the couple back to the PIN screen.
+  if (usingPass) throw new Error("PASS_EXPIRED");
 
   // Only FAILED/missing attempts consume the brute-force budget. The client portal is paginated —
   // a valid viewer makes many authenticated reads (one per scrolled page, plus lightbox prefetch) —
   // and those must never be throttled. Rate-limiting every read (not just guesses) made a large
   // gallery go blank after ~20 fetches because the signed-URL pages started being rejected.
-  const { enforce } = await import("./rate-limit.server");
-  const hit = await enforce("public_form", `client-pin:${projectId}`);
-  if (!hit.allowed) throw new Error(`Too many attempts. Try again in ${hit.retryAfter}s.`);
+  // Wrong guesses had no real limit (shared 20/hour form bucket) (QA 25 Dec, ISSUE-070).
+  const { enforce, clientIpFromRequest } = await import("./rate-limit.server");
+  const { getRequest } = await import("@tanstack/react-start/server");
+  let ip = "unknown";
+  try {
+    ip = clientIpFromRequest(getRequest());
+  } catch {
+    /* no request context (tests) */
+  }
+  const [device, daily] = await Promise.all([
+    enforce("client_pin", `${projectId}:${ip}`),
+    enforce("client_pin_daily", projectId),
+  ]);
+  const blocked = !device.allowed ? device : !daily.allowed ? daily : null;
+  if (blocked) {
+    const mins = Math.max(1, Math.ceil(blocked.retryAfter / 60));
+    throw new Error(
+      `TOO_MANY_ATTEMPTS: Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? "" : "s"}, or ask your studio for the PIN.`,
+    );
+  }
 
   if (error || !proj) throw new Error("Project not found");
   if (!expectedPin) throw new Error("PIN_NOT_SET");
-  throw new Error("INVALID_PIN");
+  throw new Error(`INVALID_PIN:${Math.min(device.remaining, daily.remaining)}`);
 }
 
 /** Lightweight photo metadata for the grid — no signed URLs (those come per page, on scroll). */
@@ -413,7 +456,11 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const proj = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+    const pinned = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+    // A booking signed before the plan was written at signing gets it now, so the client sees
+    // their real payment plan instead of the whole amount as due (QA 25 Dec, ISSUE-069).
+    const { ensureProjectPlan } = await import("./project-plan.server");
+    const proj = await ensureProjectPlan(supabaseAdmin, pinned);
 
     // Albums first, then only THIS project's photos, scoped by album — not the studio's whole
     // library. We return lightweight metadata (no signed URLs): a big wedding has thousands of
@@ -471,11 +518,31 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
     const { resolveOrgBranding } = await import("./branding.functions");
     const studio = await resolveOrgBranding(supabaseAdmin, proj.organization_id);
 
+    // A PIN unlock hands back a signed 30-day pass for this device to keep instead of the PIN;
+    // a pass unlock keeps its own expiry, so visiting doesn't extend it (ISSUE-070).
+    const { isPortalPass, signPortalPass } = await import("./portal-access.server");
+    let pinNow: string | null = null;
+    let publicNotes = proj.notes;
+    try {
+      const parsed = proj.notes ? JSON.parse(proj.notes) : null;
+      if (parsed && typeof parsed === "object") {
+        pinNow = parsed.client_pin ? String(parsed.client_pin) : null;
+        // The PIN never goes back down the wire: a saved pass must not reveal it.
+        delete parsed.client_pin;
+        publicNotes = JSON.stringify(parsed);
+      }
+    } catch {
+      /* notes not JSON */
+    }
+    const pass =
+      data.pin && !isPortalPass(data.pin) && pinNow ? signPortalPass(data.projectId, pinNow) : null;
+
     return {
-      project: proj,
+      project: { ...proj, notes: publicNotes },
       albums,
       assets,
       studio,
+      pass,
     };
   });
 

@@ -27,6 +27,8 @@ import {
   addProposalComment,
   confirmProposalBooking,
 } from "@/lib/proposals.functions";
+import { isProposalExpired } from "@/lib/proposal-rules";
+import { formatDisplayDate } from "@/lib/format-date";
 
 export const Route = createFileRoute("/$studio_slug/proposal/$public_token")({
   // The link preview (studio, proposal title) is read from the server-rendered head, so it is
@@ -141,7 +143,7 @@ function PublicProposalPage() {
       addCommentFn({ data: { token: public_token, content, authorRole: "client" } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["public-proposal", public_token] });
-      toast.success("Revision requested! Studio has been notified.");
+      toast.success(`Sent. ${proposal?.organizations?.name || "The studio"} has been notified.`);
       setCommentText("");
     },
     onError: (err) => toast.error(err.message),
@@ -154,7 +156,10 @@ function PublicProposalPage() {
       qc.invalidateQueries({ queryKey: ["public-proposal", public_token] });
       setCredentials(res as any);
       setBookingStep("confirmed");
-      toast.success("Booking confirmed! Welcome to Ryzion OS.");
+      // From the studio the client booked, not from us (QA 25 Dec, ISSUE-056).
+      toast.success(
+        res?.studioName ? `You're booked with ${res.studioName}!` : "Your booking is confirmed!",
+      );
     },
     onError: (err) => toast.error(err.message),
   });
@@ -163,13 +168,21 @@ function PublicProposalPage() {
   const [commentText, setCommentText] = useState("");
   const [bookingStep, setBookingStep] = useState<"review" | "sign" | "confirmed">("review");
   const [signatureName, setSignatureName] = useState("");
-  const [credentials, setCredentials] = useState<{ email: string; tempPassword?: string } | null>(
-    null,
-  );
+  const [credentials, setCredentials] = useState<{
+    email: string;
+    tempPassword?: string;
+    studioName?: string | null;
+    advance?: { label: string; amount: number } | null;
+  } | null>(null);
+  const [commentError, setCommentError] = useState<string | null>(null);
 
   // A signed proposal is locked; a draft or a replaced version can't be signed (ISSUE-036/040).
   const isSigned = !!proposal && (proposal.status === "accepted" || !!(proposal as any).signed_at);
-  const canSign = !!proposal && proposal.is_current !== false && proposal.status !== "draft";
+  // Past its Valid Until day a proposal can't be signed; the server refuses too (ISSUE-055).
+  const isExpired = !!proposal && !isSigned && isProposalExpired(proposal.valid_until);
+  const canSign =
+    !!proposal && proposal.is_current !== false && proposal.status !== "draft" && !isExpired;
+  const studioName = proposal?.organizations?.name || proposal?.company_name || "the studio";
 
   const bookingAdvanceMilestone = useMemo(() => {
     if (!proposal || !proposal.milestones || proposal.milestones.length === 0) return null;
@@ -178,8 +191,13 @@ function PublicProposalPage() {
 
   const handleSendComment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
-    commentMut.mutate(commentText);
+    // An empty request used to do nothing at all (ISSUE-054).
+    if (!commentText.trim()) {
+      setCommentError("Write what you'd like changed, then send it.");
+      return;
+    }
+    setCommentError(null);
+    commentMut.mutate(commentText.trim());
   };
 
   const handleVerifySignature = () => {
@@ -262,6 +280,9 @@ function PublicProposalPage() {
                 <p className="text-[13px] text-white/50 mt-1">
                   Version {proposal.version}
                   {isSigned ? " · Signed" : ""}
+                  {!isSigned && proposal.valid_until
+                    ? ` · ${isExpired ? "Expired" : "Valid until"} ${formatDisplayDate(proposal.valid_until)}`
+                    : ""}
                 </p>
               </div>
               <div className="text-right">
@@ -381,8 +402,13 @@ function PublicProposalPage() {
                       {m.name} ({m.pct}%)
                     </span>
                     <span className="text-[14px] font-bold text-white font-mono mt-1 block">
-                      ₹{m.amount.toLocaleString("en-IN")}
+                      ₹{Number(m.amount || 0).toLocaleString("en-IN")}
                     </span>
+                    {m.paid && (
+                      <span className="mt-1 inline-block text-[10px] font-semibold text-emerald-400">
+                        Paid{m.paid_at ? ` · ${formatDisplayDate(m.paid_at)}` : ""}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -454,12 +480,19 @@ function PublicProposalPage() {
                 {proposal.organizations?.name || proposal.company_name || "the studio"}.
               </p>
             ) : (
-              <form onSubmit={handleSendComment} className="flex gap-2">
+              <form onSubmit={handleSendComment} className="flex flex-wrap gap-2">
                 <input
                   value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
+                  onChange={(e) => {
+                    setCommentText(e.target.value);
+                    if (commentError) setCommentError(null);
+                  }}
                   placeholder="Type changes requested or comments for the studio…"
-                  className="h-9 flex-1 rounded-lg bg-white/[0.03] border border-white/10 text-[12.5px] text-white px-3 outline-none focus:border-white/20"
+                  aria-label="Changes or comments for the studio"
+                  aria-invalid={!!commentError}
+                  aria-describedby={commentError ? "comment-error" : undefined}
+                  maxLength={4000}
+                  className="h-9 min-w-0 flex-1 rounded-lg bg-white/[0.03] border border-white/10 text-[12.5px] text-white px-3 outline-none focus:border-white/20 aria-[invalid=true]:border-rose-500/60"
                 />
                 <button
                   type="submit"
@@ -473,6 +506,11 @@ function PublicProposalPage() {
                   )}{" "}
                   Request Revision
                 </button>
+                {commentError && (
+                  <p id="comment-error" role="alert" className="w-full text-[11.5px] text-rose-400">
+                    {commentError}
+                  </p>
+                )}
               </form>
             )}
           </div>
@@ -504,12 +542,16 @@ function PublicProposalPage() {
                 <h3 className="text-[15px] font-bold text-white">
                   {proposal.is_current === false
                     ? "A newer version exists"
-                    : "Not ready to sign yet"}
+                    : isExpired
+                      ? "This proposal has expired"
+                      : "Not ready to sign yet"}
                 </h3>
                 <p className="text-[12px] text-white/50 leading-relaxed">
                   {proposal.is_current === false
-                    ? `Ask ${proposal.organizations?.name || "the studio"} for the latest link.`
-                    : `${proposal.organizations?.name || "The studio"} will send this proposal when it is ready.`}
+                    ? `Ask ${studioName} for the latest link.`
+                    : isExpired
+                      ? `It was valid until ${formatDisplayDate(proposal.valid_until)}. Ask ${studioName} for an updated proposal.`
+                      : `${proposal.organizations?.name || "The studio"} will send this proposal when it is ready.`}
                 </p>
               </div>
             ) : bookingStep === "review" ? (
@@ -524,8 +566,11 @@ function PublicProposalPage() {
                 {bookingAdvanceMilestone && (
                   <div className="rounded-lg bg-white/[0.02] border border-white/5 p-4 flex justify-between items-center mt-2">
                     <div>
+                      {/* A revised version keeps the advance already paid: don't ask again (ISSUE-072). */}
                       <span className="text-[9px] uppercase tracking-wider text-white/40 block">
-                        Booking Advance Required
+                        {bookingAdvanceMilestone.paid
+                          ? "Booking advance received"
+                          : "Booking Advance Required"}
                       </span>
                       <span className="text-[12px] text-white/70">
                         {bookingAdvanceMilestone.name} ({bookingAdvanceMilestone.pct}%)
@@ -588,12 +633,43 @@ function PublicProposalPage() {
                   <CheckCircle className="h-6 w-6" />
                 </div>
                 <div>
-                  <h3 className="text-[16px] font-bold text-white">Booking Confirmed! 🎉</h3>
-                  <p className="text-[11.5px] text-white/40 leading-relaxed mt-1">
-                    Your wedding/shoot scheduling, workspace credentials, and planner details have
-                    been created dynamically.
+                  <h3 className="text-[16px] font-bold text-white">
+                    You're booked with {credentials?.studioName || studioName}
+                  </h3>
+                  <p className="text-[11.5px] text-white/50 leading-relaxed mt-1">
+                    Here's what happens next.
                   </p>
                 </div>
+
+                {/* Next steps, so the client knows how to pay and where to log in (ISSUE-056). */}
+                <ol className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-left text-[12px] text-white/70">
+                  {credentials?.advance ? (
+                    <li>
+                      <span className="font-semibold text-white">1. Pay the advance.</span>{" "}
+                      {credentials.advance.label}: ₹
+                      {credentials.advance.amount.toLocaleString("en-IN")}.{" "}
+                      {credentials?.studioName || studioName} will send you how to pay (UPI or bank
+                      transfer). Your date is held once it's in.
+                    </li>
+                  ) : (
+                    <li>
+                      <span className="font-semibold text-white">1. Payments.</span> Your payment
+                      schedule is in the portal.
+                    </li>
+                  )}
+                  <li>
+                    <span className="font-semibold text-white">
+                      2. Log in to your client portal
+                    </span>{" "}
+                    to see your schedule, payments and, later, your photos.
+                  </li>
+                  {credentials?.tempPassword && (
+                    <li>
+                      <span className="font-semibold text-white">3. Save your login.</span> The
+                      password below is shown only once. You can change it after you log in.
+                    </li>
+                  )}
+                </ol>
 
                 {credentials && (
                   <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-left space-y-2.5 relative">

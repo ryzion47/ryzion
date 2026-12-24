@@ -154,6 +154,17 @@ export const RL_POLICIES = {
     limit: num(process.env.RL_PUBLIC_FORM_LIMIT, 20),
     windowSeconds: num(process.env.RL_PUBLIC_FORM_WINDOW, 3600),
   },
+  // Wrong client-portal PINs (QA 25 Dec, ISSUE-070). Per device+project: 6 guesses, then a
+  // 15-minute pause. Per project, from anywhere: 60 a day, so even a 4-digit PIN takes months to
+  // walk, while one person's typos can't lock the couple out for the day.
+  client_pin: {
+    limit: num(process.env.RL_CLIENT_PIN_LIMIT, 6),
+    windowSeconds: num(process.env.RL_CLIENT_PIN_WINDOW, 900),
+  },
+  client_pin_daily: {
+    limit: num(process.env.RL_CLIENT_PIN_DAILY_LIMIT, 60),
+    windowSeconds: num(process.env.RL_CLIENT_PIN_DAILY_WINDOW, 86400),
+  },
   webhook: {
     limit: num(process.env.RL_WEBHOOK_LIMIT, 600),
     windowSeconds: num(process.env.RL_WEBHOOK_WINDOW, 60),

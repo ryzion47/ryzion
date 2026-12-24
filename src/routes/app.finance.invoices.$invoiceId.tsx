@@ -13,9 +13,11 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   getInvoiceWithPayments,
   sendInvoiceEmail,
+  deletePayment,
   type Invoice,
   type Payment,
 } from "@/lib/finance.functions";
+import { useConfirm } from "@/components/ui/confirm";
 import { downloadInvoicePdf } from "@/lib/documents.functions";
 import {
   Loader2,
@@ -29,6 +31,7 @@ import {
   Sparkles,
   X,
   FileText,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -42,6 +45,9 @@ function PrintableInvoicePage() {
   const getInvoiceFn = useServerFn(getInvoiceWithPayments);
   const sendEmailFn = useServerFn(sendInvoiceEmail);
   const downloadPdfFn = useServerFn(downloadInvoicePdf);
+  const deletePaymentFn = useServerFn(deletePayment);
+  const confirm = useConfirm();
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const [showSendModal, setShowSendModal] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -102,6 +108,31 @@ function PrintableInvoicePage() {
 
   const handlePrint = () => {
     window.print();
+  };
+
+  // A payment recorded by mistake can be taken off here, not only from the short-lived Undo
+  // toast (QA 25 Dec, ISSUE-067). Project-plan payments are managed on the project instead.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const canRemove = (p: Payment) => UUID.test(String(invoice.id)) && UUID.test(String(p.id));
+  const removePayment = async (p: Payment) => {
+    const amount = `₹${Number(p.amount).toLocaleString("en-IN")}`;
+    const ok = await confirm({
+      title: `Remove the ${amount} payment?`,
+      description: `It comes off ${invoice.number} and the balance goes back up. Record it again if it was right.`,
+      confirmLabel: "Remove payment",
+      destructive: true,
+    });
+    if (!ok) return;
+    setRemovingId(p.id);
+    try {
+      await deletePaymentFn({ data: { paymentId: p.id } });
+      toast.success("Payment removed");
+      await refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't remove the payment");
+    } finally {
+      setRemovingId(null);
+    }
   };
 
   const handleDownloadPdf = async () => {
@@ -330,7 +361,8 @@ function PrintableInvoicePage() {
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-widest text-emerald-400 font-bold print:text-gray-600">
-                  Payment Received & Verified
+                  {/* Recorded by the studio, not verified by anyone: say what it is (ISSUE-067). */}
+                  Payment recorded
                 </div>
                 <div className="text-sm text-white/90 font-medium print:text-black">
                   Amount Paid:{" "}
@@ -487,8 +519,26 @@ function PrintableInvoicePage() {
                         : "Recent"}
                     </div>
                   </div>
-                  <div className="font-semibold text-emerald-400 font-mono text-sm print:text-emerald-700">
-                    + ₹{Number(p.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  <div className="flex items-center gap-2">
+                    <div className="font-semibold text-emerald-400 font-mono text-sm print:text-emerald-700">
+                      + ₹{Number(p.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                    </div>
+                    {canRemove(p) && (
+                      <button
+                        type="button"
+                        onClick={() => void removePayment(p)}
+                        disabled={removingId === p.id}
+                        aria-label={`Remove the ₹${Number(p.amount).toLocaleString("en-IN")} payment`}
+                        title="Remove this payment"
+                        className="rounded-lg p-1.5 text-white/30 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50 print:hidden"
+                      >
+                        {removingId === p.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

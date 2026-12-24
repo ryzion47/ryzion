@@ -23,6 +23,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { LazyImage } from "@/components/ui/lazy-image";
@@ -32,30 +33,26 @@ import { formatDisplayDate } from "@/lib/format-date";
 const PORTAL_TABS = ["photos", "schedule", "quote", "deliverables", "payments"] as const;
 type PortalTab = (typeof PORTAL_TABS)[number];
 
-// The PIN is remembered on this device for 30 days so a couple reopening the link (often from
-// WhatsApp, in a fresh tab) isn't asked again every time (QA 24 Dec, ISSUE-022). A changed PIN
-// fails once and clears it.
-const PIN_TTL_MS = 30 * 86400000;
-const pinKey = (projectId: string) => `ryzion:portal-pin:${projectId}`;
-function readSavedPin(projectId: string): string | null {
+// A couple reopening the link (often from WhatsApp, in a fresh tab) isn't asked for the PIN
+// again for 30 days (QA 24 Dec, ISSUE-022). What the device keeps is a signed pass from the
+// server, not the PIN: it expires 30 days after the PIN was typed (visits don't extend it), a
+// changed PIN cancels it, and "Lock" removes it (QA 25 Dec, ISSUE-070).
+const passKey = (projectId: string) => `ryzion:portal-pass:${projectId}`;
+const legacyPinKey = (projectId: string) => `ryzion:portal-pin:${projectId}`;
+function readSavedPass(projectId: string): string | null {
   try {
-    const raw = window.localStorage.getItem(pinKey(projectId));
-    if (!raw) return null;
-    const { pin, at } = JSON.parse(raw) as { pin?: string; at?: number };
-    if (!pin || !at || Date.now() - at > PIN_TTL_MS) {
-      window.localStorage.removeItem(pinKey(projectId));
-      return null;
-    }
-    return pin;
+    // Earlier builds kept the raw PIN here; never read it back, just remove it.
+    window.localStorage.removeItem(legacyPinKey(projectId));
+    const pass = window.localStorage.getItem(passKey(projectId));
+    return pass && pass.startsWith("pt1.") ? pass : null;
   } catch {
     return null;
   }
 }
-function savePin(projectId: string, pin: string | null) {
+function savePass(projectId: string, pass: string | null) {
   try {
-    if (pin)
-      window.localStorage.setItem(pinKey(projectId), JSON.stringify({ pin, at: Date.now() }));
-    else window.localStorage.removeItem(pinKey(projectId));
+    if (pass) window.localStorage.setItem(passKey(projectId), pass);
+    else window.localStorage.removeItem(passKey(projectId));
   } catch {
     // Private mode or storage full: the couple just types the PIN next time.
   }
@@ -109,7 +106,13 @@ function parseProjectNotes(notesStr: string | null) {
 function ClientProjectPortalPage() {
   const { projectId } = useParams({ from: "/client/$projectId" });
   const [pin, setPin] = useState("");
+  // What the portal's reads send: the signed pass once unlocked (or the PIN, if no pass came back).
+  const [access, setAccess] = useState("");
   const [unlocked, setUnlocked] = useState(false);
+  // True until we know whether this device has a saved pass, so the PIN screen doesn't flash
+  // up for a moment on every visit before the portal opens (ISSUE-070).
+  const [restoring, setRestoring] = useState(true);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [project, setProject] = useState<any>(null);
   const [albums, setAlbums] = useState<any[]>([]);
   const [assets, setAssets] = useState<any[]>([]);
@@ -137,7 +140,7 @@ function ClientProjectPortalPage() {
       requestedPages.current.add(key);
       try {
         const res = await getAlbumPhotos({
-          data: { projectId, pin, albumId, offset: page * PAGE_SIZE, limit: PAGE_SIZE },
+          data: { projectId, pin: access, albumId, offset: page * PAGE_SIZE, limit: PAGE_SIZE },
         });
         setSigned((prev) => {
           const next = { ...prev };
@@ -149,7 +152,7 @@ function ClientProjectPortalPage() {
         requestedPages.current.delete(key);
       }
     },
-    [getAlbumPhotos, projectId, pin],
+    [getAlbumPhotos, projectId, access],
   );
 
   const unlockMutation = useMutation({
@@ -158,12 +161,17 @@ function ClientProjectPortalPage() {
       return res;
     },
     onSuccess: (data, vars) => {
+      const used = vars?.pin ?? pin;
       setProject(data.project);
       setAlbums(data.albums);
       setAssets(data.assets);
       setStudio(data.studio ?? null);
+      setAccess(data.pass ?? used);
+      setPin("");
+      setPinError(null);
       setUnlocked(true);
-      savePin(projectId, vars?.pin ?? pin);
+      setRestoring(false);
+      if (data.pass) savePass(projectId, data.pass);
       // Links from the studio's invoice share open straight on Payments (?tab=payments).
       const wanted = new URLSearchParams(window.location.search).get("tab");
       if (wanted && (PORTAL_TABS as readonly string[]).includes(wanted)) {
@@ -172,18 +180,31 @@ function ClientProjectPortalPage() {
       if (!vars?.silent) toast.success("Welcome to your project portal!");
     },
     onError: (err: any, vars) => {
+      setRestoring(false);
       if (vars?.silent) {
-        // A remembered PIN that no longer works: forget it and show the PIN screen quietly.
-        savePin(projectId, null);
+        // A saved pass that expired or was cancelled by a new PIN: show the PIN screen quietly.
+        savePass(projectId, null);
         setPin("");
         return;
       }
-      if (err.message.includes("INVALID_PIN")) {
-        toast.error("Incorrect PIN. Please try again.");
-      } else if (err.message.includes("PIN_NOT_SET")) {
-        toast.error("This project has no access PIN yet. Please contact your studio.");
+      const message = String(err?.message ?? "");
+      if (message.includes("INVALID_PIN")) {
+        // The server says how many tries are left before a pause (ISSUE-070).
+        const left = Number(message.split("INVALID_PIN:")[1]);
+        setPinError(
+          Number.isFinite(left) && left <= 3
+            ? left <= 0
+              ? "Incorrect PIN. That was the last try for now; wait 15 minutes or ask your studio."
+              : `Incorrect PIN. ${left} ${left === 1 ? "try" : "tries"} left before a 15-minute pause.`
+            : "Incorrect PIN. Please check it and try again.",
+        );
+        setPin("");
+      } else if (message.includes("TOO_MANY_ATTEMPTS")) {
+        setPinError(message.replace(/^.*TOO_MANY_ATTEMPTS:\s*/, ""));
+      } else if (message.includes("PIN_NOT_SET")) {
+        setPinError("This project has no access PIN yet. Please contact your studio.");
       } else {
-        toast.error("Error loading project: " + err.message);
+        setPinError("Couldn't open the portal. Check your connection and try again.");
       }
     },
   });
@@ -194,7 +215,9 @@ function ClientProjectPortalPage() {
       prev.map((a) => (a.id === asset.id ? { ...a, starred: updatedStarred } : a)),
     );
     try {
-      await toggleStarFn({ data: { assetId: asset.id, starred: updatedStarred, projectId, pin } });
+      await toggleStarFn({
+        data: { assetId: asset.id, starred: updatedStarred, projectId, pin: access },
+      });
     } catch (err: any) {
       // Roll the optimistic change back so the star reflects the true server state.
       setAssets((prev) =>
@@ -212,18 +235,31 @@ function ClientProjectPortalPage() {
     unlockMutation.mutate({ pin });
   };
 
-  // Reopen with the PIN remembered on this device, if any.
-  const triedSavedPin = useRef(false);
+  // Reopen with the pass saved on this device, if any.
+  const triedSavedPass = useRef(false);
   useEffect(() => {
-    if (triedSavedPin.current) return;
-    triedSavedPin.current = true;
-    const saved = readSavedPin(projectId);
-    if (saved) {
-      setPin(saved);
-      unlockMutation.mutate({ pin: saved, silent: true });
-    }
+    if (triedSavedPass.current) return;
+    triedSavedPass.current = true;
+    const saved = readSavedPass(projectId);
+    if (saved) unlockMutation.mutate({ pin: saved, silent: true });
+    else setRestoring(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+
+  /** Sign this device out: forget the pass and go back to the PIN screen. */
+  const lockPortal = () => {
+    savePass(projectId, null);
+    setAccess("");
+    setUnlocked(false);
+    setProject(null);
+    setAlbums([]);
+    setAssets([]);
+    setSigned({});
+    requestedPages.current = new Set();
+    setActiveAlbum(null);
+    setLightboxIndex(null);
+    toast.success("Portal locked on this device");
+  };
 
   const notesData = project
     ? parseProjectNotes(project.notes) || {
@@ -231,9 +267,22 @@ function ClientProjectPortalPage() {
         schedule: [],
         quote_url: "",
         deliverables: [],
-        payments: { total_amount: 0, tax_pct: 18, splits: [] },
+        payments: {
+          total_amount: project.budget_inr || 0,
+          tax_pct: 0,
+          gst_type: "none",
+          splits: [],
+        },
       }
     : null;
+  // Notes with a schedule but no payment plan yet still render the Payments tab.
+  if (notesData && !Array.isArray(notesData.payments?.splits)) {
+    notesData.payments = {
+      total_amount: project?.budget_inr || 0,
+      ...(notesData.payments ?? {}),
+      splits: [],
+    };
+  }
 
   const filteredAssets = assets.filter((a) => a.album_id === activeAlbum?.id);
   const lightboxMeta = lightboxIndex === null ? null : (filteredAssets[lightboxIndex] ?? null);
@@ -321,6 +370,17 @@ function ClientProjectPortalPage() {
     }
   }, [lightboxIndex, filteredAssets, signed]);
 
+  if (!unlocked && restoring) {
+    return (
+      <div
+        className="flex min-h-screen items-center justify-center bg-neutral-950 text-white"
+        aria-busy="true"
+      >
+        <Loader2 className="h-6 w-6 animate-spin text-white/40" aria-label="Opening your portal" />
+      </div>
+    );
+  }
+
   if (!unlocked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-neutral-950 text-white p-4">
@@ -347,11 +407,22 @@ function ClientProjectPortalPage() {
                 minLength={4}
                 maxLength={6}
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                onChange={(e) => {
+                  setPin(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  if (pinError && !pinError.includes("minute")) setPinError(null);
+                }}
                 placeholder="••••••"
+                aria-label="Portal PIN"
+                aria-invalid={!!pinError}
+                aria-describedby={pinError ? "portal-pin-error" : undefined}
                 className="w-60 text-center tracking-[0.6em] text-2xl font-mono rounded-xl border border-white/10 bg-white/5 px-3 py-3 focus:border-white focus:outline-none"
               />
             </div>
+            {pinError && (
+              <p id="portal-pin-error" role="alert" className="text-center text-xs text-rose-300">
+                {pinError}
+              </p>
+            )}
             <button
               type="submit"
               disabled={unlockMutation.isPending}
@@ -372,10 +443,12 @@ function ClientProjectPortalPage() {
   // Payments — computed through the shared breakdown so the client sees the SAME numbers the
   // studio Payments tab shows (respecting gst_type: none / inclusive / exclusive), instead of
   // the old hard-coded 18%.
+  // No rate on the plan means no GST, the same rule as the studio's Payments tab and Finance.
+  const portalTaxPct = Number(notesData.payments?.tax_pct ?? notesData.gst_rate ?? 0);
   const payBreakdown = computePaymentBreakdown(
-    notesData.payments.total_amount,
-    notesData.payments.tax_pct ?? 18,
-    notesData.payments.gst_type ?? notesData.gst_type,
+    notesData.payments?.total_amount ?? project.budget_inr ?? 0,
+    portalTaxPct,
+    notesData.payments?.gst_type ?? notesData.gst_type ?? (portalTaxPct > 0 ? "exclusive" : "none"),
   );
 
   const calcBalance = () => {
@@ -421,6 +494,15 @@ function ClientProjectPortalPage() {
               </p>
             </div>
           </div>
+          {/* Shared phones and family computers: sign this device out (ISSUE-070). */}
+          <button
+            type="button"
+            onClick={lockPortal}
+            title="Ask for the PIN again on this device"
+            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-white/10 px-3 py-2 text-xs text-white/60 hover:bg-white/5 hover:text-white sm:self-auto"
+          >
+            <Lock className="h-3.5 w-3.5" /> Lock
+          </button>
         </div>
 
         {/* Tabs */}

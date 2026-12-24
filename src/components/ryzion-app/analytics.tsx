@@ -22,6 +22,8 @@ const fmtINR = (n: number) => {
   if (n >= 1e3) return `₹${(n / 1e3).toFixed(1)}K`;
   return `₹${n.toFixed(0)}`;
 };
+// The trend plot sits right of a value axis and above a date axis; it had neither (ISSUE-058).
+const CHART = { left: 56, right: 600, top: 10, bottom: 180 };
 const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${(n * 100).toFixed(1)}%`;
 const fmtBytes = (n: number) => {
   const u = ["B", "KB", "MB", "GB", "TB"];
@@ -95,19 +97,30 @@ export function AnalyticsPage() {
   }, [data]);
 
   const trendPath = useMemo(() => {
-    if (!data?.revenueTrend?.length) return { cur: "", prev: "", fill: "" };
+    const empty = {
+      cur: "",
+      prev: "",
+      fill: "",
+      max: 0,
+      xTicks: [] as { x: number; label: string }[],
+    };
+    if (!data?.revenueTrend?.length) return empty;
     const pts = data.revenueTrend;
     const max = Math.max(1, ...pts.map((p) => Math.max(p.current, p.previous)));
-    const w = 600,
-      h = 180;
-    const step = w / Math.max(1, pts.length - 1);
-    const toXY = (v: number, i: number) => `${i * step},${h - (v / max) * (h - 20) - 10}`;
+    const plotW = CHART.right - CHART.left;
+    const plotH = CHART.bottom - CHART.top;
+    const step = plotW / Math.max(1, pts.length - 1);
+    const xAt = (i: number) => CHART.left + i * step;
+    const toXY = (v: number, i: number) => `${xAt(i)},${CHART.bottom - (v / max) * plotH}`;
     const cur = pts.map((p, i) => toXY(p.current, i)).join(" ");
     const prev = pts.map((p, i) => toXY(p.previous, i)).join(" ");
-    const first = toXY(pts[0].current, 0).split(",");
-    const last = toXY(pts[pts.length - 1].current, pts.length - 1).split(",");
-    const fill = `M${first[0]},${h} L${cur.replace(/ /g, " L")} L${last[0]},${h} Z`;
-    return { cur, prev, fill };
+    const fill = `M${xAt(0)},${CHART.bottom} L${cur.replace(/ /g, " L")} L${xAt(pts.length - 1)},${CHART.bottom} Z`;
+    // At most ~6 date labels so they never overlap.
+    const every = Math.max(1, Math.ceil(pts.length / 6));
+    const xTicks = pts
+      .map((p, i) => ({ x: xAt(i), label: p.label, i }))
+      .filter((t) => t.i % every === 0 || t.i === pts.length - 1);
+    return { cur, prev, fill, max, xTicks };
   }, [data]);
 
   const exportCsv = () => {
@@ -226,15 +239,54 @@ export function AnalyticsPage() {
               </span>
             </div>
           </div>
-          <svg viewBox="0 0 600 200" className="h-56 w-full">
+          <svg
+            viewBox="0 0 600 205"
+            className="h-56 w-full"
+            role="img"
+            aria-label="Booked value over the period, current against previous"
+          >
             <defs>
               <linearGradient id="rg" x1="0" x2="0" y1="0" y2="1">
                 <stop offset="0" stopColor="var(--op-brand)" stopOpacity="0.4" />
                 <stop offset="1" stopColor="var(--op-brand)" stopOpacity="0" />
               </linearGradient>
             </defs>
-            {[0, 40, 80, 120, 160].map((y) => (
-              <line key={y} x1="0" x2="600" y1={y} y2={y} stroke="rgba(255,255,255,0.05)" />
+            {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+              const y = CHART.bottom - f * (CHART.bottom - CHART.top);
+              return (
+                <g key={f}>
+                  <line
+                    x1={CHART.left}
+                    x2={CHART.right}
+                    y1={y}
+                    y2={y}
+                    stroke={f === 0 ? "rgba(255,255,255,0.15)" : "rgba(255,255,255,0.05)"}
+                  />
+                  {(f === 0 || f === 0.5 || f === 1) && (
+                    <text
+                      x={CHART.left - 8}
+                      y={y + 3}
+                      textAnchor="end"
+                      fontSize="10"
+                      fill="rgba(255,255,255,0.45)"
+                    >
+                      {fmtINR(trendPath.max * f)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            {trendPath.xTicks.map((t) => (
+              <text
+                key={t.x}
+                x={t.x}
+                y={CHART.bottom + 18}
+                textAnchor={t.x <= CHART.left ? "start" : t.x >= CHART.right - 1 ? "end" : "middle"}
+                fontSize="10"
+                fill="rgba(255,255,255,0.45)"
+              >
+                {t.label}
+              </text>
             ))}
             {trendPath.fill && <path d={trendPath.fill} fill="url(#rg)" />}
             {trendPath.cur && (

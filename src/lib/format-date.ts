@@ -25,3 +25,50 @@ export function todayIso(): string {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
+
+const DAY_MS = 86400000;
+
+/** A calendar day ("YYYY-MM-DD" or a timestamp) as local midnight, so day maths ignores the hour. */
+function localDay(value: string | number | Date): Date | null {
+  let d: Date;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    const [y, m, day] = value.slice(0, 10).split("-").map(Number);
+    d = new Date(y, m - 1, day);
+  } else {
+    d = value instanceof Date ? new Date(value) : new Date(value);
+    d.setHours(0, 0, 0, 0);
+  }
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Whole calendar days from today to a date (0 = today, negative = past). Projects rounded the
+ * hours left, so in the evening a shoot 3 days away read "2 days" while the CRM said 3 (QA 25
+ * Dec, ISSUE-063). Counting calendar days, the two agree all day.
+ */
+export function daysUntil(
+  value: string | number | Date | null | undefined,
+  now: Date = new Date(),
+): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const target = localDay(value);
+  const today = localDay(now);
+  if (!target || !today) return null;
+  return Math.round((target.getTime() - today.getTime()) / DAY_MS);
+}
+
+/** "just now", "5m", "3h", "2d", else the date: how long ago something happened. */
+export function timeAgo(
+  value: string | number | Date | null | undefined,
+  now = Date.now(),
+): string {
+  if (value === null || value === undefined || value === "") return "";
+  const t = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  if (Number.isNaN(t)) return "";
+  const diff = Math.max(0, now - t);
+  if (diff < 60000) return "just now";
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
+  if (diff < DAY_MS) return `${Math.floor(diff / 3600000)}h`;
+  if (diff < 7 * DAY_MS) return `${Math.floor(diff / DAY_MS)}d`;
+  return formatDisplayDate(t);
+}

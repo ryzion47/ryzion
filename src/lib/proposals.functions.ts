@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { findStageForRole, isForwardMove } from "./crm-stage-roles";
+import type { Loose } from "./db-loose";
 
 const proposalInput = z.object({
   id: z.string().uuid().optional(),
@@ -160,9 +161,31 @@ export const getProposals = createServerFn({ method: "GET" })
 
     if (propErr) throw propErr;
 
+    // The client's messages, so a revision request shows on the proposal card instead of only
+    // changing its status (QA 25 Dec, ISSUE-054). The ids are this org's, read above.
+    const ids = (proposals ?? []).map((p: Loose) => p.id);
+    const commentsBy = new Map<string, { content: string; created_at: string }[]>();
+    if (ids.length > 0) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: comments } = await (supabaseAdmin as Loose)
+        .from("crm_proposal_comments")
+        .select("proposal_id, content, created_at, author_role")
+        .in("proposal_id", ids)
+        .eq("author_role", "client")
+        .order("created_at", { ascending: false });
+      for (const c of comments ?? []) {
+        const list = commentsBy.get(c.proposal_id) ?? [];
+        list.push({ content: c.content, created_at: c.created_at });
+        commentsBy.set(c.proposal_id, list);
+      }
+    }
+
     return {
       packages: (packages || []) as any[],
-      proposals: (proposals || []) as any[],
+      proposals: (proposals || []).map((p: Loose) => ({
+        ...p,
+        client_comments: commentsBy.get(p.id) ?? [],
+      })) as Loose[],
     };
   });
 
@@ -282,11 +305,26 @@ export const saveProposal = createServerFn({ method: "POST" })
       existingStatus = existing.status ?? null;
     }
 
-    // 2. Auto sync lead budget
-    await supabase
+    // The editor checks these too; the server is the gate (QA 25 Dec, ISSUE-053/055).
+    const { milestonePctError, validUntilError } = await import("./proposal-rules");
+    const pctErr = milestonePctError(data.milestones);
+    if (pctErr) throw new Error(pctErr);
+    const dateErr = validUntilError(data.valid_until);
+    if (dateErr) throw new Error(dateErr);
+
+    // 2. Fill the lead's budget from the quote only when the lead has none. It used to be
+    //    overwritten on every save, losing the budget the client gave (ISSUE-061).
+    const { data: leadBudget } = await supabase
       .from("crm_leads")
-      .update({ budget_amount: data.total_amount })
-      .eq("id", data.lead_id);
+      .select("budget_amount")
+      .eq("id", data.lead_id)
+      .maybeSingle();
+    if (leadBudget && !Number(leadBudget.budget_amount)) {
+      await supabase
+        .from("crm_leads")
+        .update({ budget_amount: data.total_amount })
+        .eq("id", data.lead_id);
+    }
 
     const cleanValidUntil =
       data.valid_until && data.valid_until.trim() !== "" ? data.valid_until : null;
@@ -381,6 +419,10 @@ export const createProposalVersion = createServerFn({ method: "POST" })
 
     // One cast for the whole copy instead of repeating `(proposal as any)` on every field.
     const src = proposal as any;
+    // A draft hasn't been sent, so it is edited in place; a version is for what the client saw.
+    if (src.status === "draft") {
+      throw new Error("This proposal is still a draft. Edit it directly instead of revising.");
+    }
 
     // De-activate current version
     await (supabase as any)
@@ -522,8 +564,12 @@ export const addProposalComment = createServerFn({ method: "POST" })
   .validator((d: unknown) =>
     z
       .object({
-        token: z.string(),
-        content: z.string().min(1),
+        token: z.string().min(1).max(100),
+        content: z
+          .string()
+          .trim()
+          .min(1, "Write what you'd like changed before sending.")
+          .max(4000, "Keep the message under 4,000 characters."),
         authorRole: z.enum(["studio", "client"]),
       })
       .parse(d),
@@ -534,11 +580,16 @@ export const addProposalComment = createServerFn({ method: "POST" })
     // Find proposal
     const { data: proposal } = await (supabaseAdmin as any)
       .from("crm_proposals")
-      .select("id")
+      .select("id, organization_id, lead_id, client_name, title, version")
       .eq("public_token", data.token)
       .single();
 
     if (!proposal) throw new Error("Proposal not found");
+
+    // Public endpoint: cap it so a leaked link can't flood the studio's notifications.
+    const { enforce } = await import("./rate-limit.server");
+    const hit = await enforce("public_form", `proposal-comment:${data.token}`);
+    if (!hit.allowed) throw new Error(`Too many messages. Try again in ${hit.retryAfter}s.`);
 
     // Add comment
     const { data: comment, error } = await (supabaseAdmin as any)
@@ -553,12 +604,44 @@ export const addProposalComment = createServerFn({ method: "POST" })
 
     if (error) throw error;
 
-    // Update status to 'customer_commented'
+    // Update status to 'customer_commented', and tell the studio: a revision request used to
+    // change only the status, so nobody saw it (QA 25 Dec, ISSUE-054).
     if (data.authorRole === "client") {
       await (supabaseAdmin as any)
         .from("crm_proposals")
         .update({ status: "customer_commented" })
         .eq("id", proposal.id);
+
+      try {
+        const [{ data: owners }, { data: lead }] = await Promise.all([
+          supabaseAdmin
+            .from("organization_members")
+            .select("user_id")
+            .eq("organization_id", proposal.organization_id)
+            .in("role", ["owner", "admin"]),
+          supabaseAdmin
+            .from("crm_leads")
+            .select("owner_id")
+            .eq("id", proposal.lead_id)
+            .maybeSingle(),
+        ]);
+        const recipients = new Set<string>(
+          [...(owners ?? []).map((o: Loose) => o.user_id), lead?.owner_id].filter(Boolean),
+        );
+        const snippet = data.content.length > 180 ? `${data.content.slice(0, 177)}…` : data.content;
+        if (recipients.size > 0) {
+          await supabaseAdmin.from("notifications").insert(
+            [...recipients].map((user_id) => ({
+              user_id,
+              title: `${proposal.client_name || "Your client"} asked for changes to ${proposal.title || "the proposal"} (v${proposal.version || 1})`,
+              message: snippet,
+              type: "proposal_comment",
+            })),
+          );
+        }
+      } catch (err) {
+        console.warn("[proposals] comment notification failed:", (err as Error)?.message);
+      }
     }
 
     return comment;
@@ -614,14 +697,20 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
     if (row.status === "draft") {
       throw new Error("This proposal is still a draft. Ask the studio to send it to you first.");
     }
+    // An expired quote can't be signed: its prices may no longer hold (ISSUE-055).
+    const { isProposalExpired } = await import("./proposal-rules");
+    if (isProposalExpired((proposal as Loose).valid_until)) {
+      throw new Error("This proposal has expired. Ask the studio for an updated one.");
+    }
 
     // 2. Set proposal to Accepted / Signed
+    const signedAt = new Date().toISOString();
     const { error: signErr } = await (supabaseAdmin as any)
       .from("crm_proposals")
       .update({
         status: "accepted",
         signature_name: data.signatureName,
-        signed_at: new Date().toISOString(),
+        signed_at: signedAt,
       })
       .eq("id", (proposal as any).id);
     if (signErr) throw signErr;
@@ -753,6 +842,23 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
         .single();
     }
 
+    // 6b. The project's payment plan comes from what was signed: base, GST as signed (none when
+    //     GST was off), one split per milestone, and the signed proposal as its Quote. It used to
+    //     carry only a budget, so the project added 18% GST, had no splits and an empty Quote
+    //     tab, and the client portal showed the whole amount due (QA 25 Dec, ISSUE-051/069).
+    if (newProject?.id) {
+      const { writeProjectPlanFromProposal } = await import("./project-plan.server");
+      await writeProjectPlanFromProposal(supabaseAdmin, {
+        projectId: newProject.id,
+        proposal: {
+          ...(proposal as Loose),
+          signed_at: signedAt,
+          signature_name: data.signatureName,
+        },
+        orgId,
+      });
+    }
+
     // 7. Initialize invitation account
     const { data: existingInvite } = await supabaseAdmin
       .from("invitation_accounts")
@@ -817,12 +923,38 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       projectId: newProject?.id ?? null,
     });
 
-    return { email: emailLower, tempPassword };
+    // What the client should do next, from the studio that sent it — the page used to welcome
+    // them to "Ryzion OS" and stop there (QA 25 Dec, ISSUE-056).
+    const { data: orgRow } = await supabaseAdmin
+      .from("organizations")
+      .select("name")
+      .eq("id", orgId)
+      .maybeSingle();
+    const firstMilestone = Array.isArray((proposal as Loose).milestones)
+      ? (proposal as Loose).milestones[0]
+      : null;
+    const advance =
+      firstMilestone && !firstMilestone.paid && Number(firstMilestone.amount) > 0
+        ? {
+            label: String(firstMilestone.name || "Booking advance"),
+            amount: Number(firstMilestone.amount),
+          }
+        : null;
+
+    return {
+      email: emailLower,
+      tempPassword,
+      studioName: (proposal as Loose).company_name?.trim() || orgRow?.name || null,
+      advance,
+      newAccount: !existingUser?.id,
+    };
   });
 
 export const sendProposal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => z.object({ proposalId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) =>
+    z.object({ proposalId: z.string().uuid(), email: z.boolean().optional() }).parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
@@ -842,8 +974,18 @@ export const sendProposal = createServerFn({ method: "POST" })
       .single();
 
     if (!proposal) throw new Error("Proposal not found");
+
+    // "Send" used to only flip the status (QA 25 Dec, ISSUE-057). It now emails the client the
+    // link when asked; the editor copies the same link for WhatsApp either way.
+    let emailed = false;
+    if (data.email && proposal.client_email) {
+      emailed = await emailProposalLink(proposal, userId);
+    }
+
     // Only a draft becomes "sent". A viewed, commented or signed proposal keeps its status.
-    if (proposal.status !== "draft") return { ok: true, status: proposal.status as string };
+    if (proposal.status !== "draft") {
+      return { ok: true, status: proposal.status as string, emailed };
+    }
 
     // Update status to 'sent'
     await (supabase as any)
@@ -867,8 +1009,65 @@ export const sendProposal = createServerFn({ method: "POST" })
       }
     }
 
-    return { ok: true, status: "sent" };
+    return { ok: true, status: "sent", emailed };
   });
+
+/** The public link to a proposal, on the site the studio is using. */
+async function proposalUrl(proposal: Loose): Promise<string | null> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { requestOrigin } = await import("./project-plan.server");
+  const origin = await requestOrigin();
+  if (!origin || !proposal?.public_token) return null;
+  const { data: org } = await supabaseAdmin
+    .from("organizations")
+    .select("slug")
+    .eq("id", proposal.organization_id)
+    .maybeSingle();
+  return `${origin}/${org?.slug || "studio"}/proposal/${proposal.public_token}`;
+}
+
+const escapeHtml = (v: string) =>
+  v.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+  );
+
+/** Email the client their proposal link, from the studio. Best effort: false if not sent. */
+async function emailProposalLink(proposal: Loose, userId: string): Promise<boolean> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const url = await proposalUrl(proposal);
+    if (!url) return false;
+    const [{ data: org }, { data: sender }] = await Promise.all([
+      supabaseAdmin
+        .from("organizations")
+        .select("name")
+        .eq("id", proposal.organization_id)
+        .maybeSingle(),
+      supabaseAdmin.from("profiles").select("email").eq("id", userId).maybeSingle(),
+    ]);
+    const studio = proposal.company_name?.trim() || org?.name || "Your photographer";
+    const client = String(proposal.client_name || "there").split(/[\s×&]/)[0] || "there";
+    const total = Number(proposal.total_amount || 0).toLocaleString("en-IN");
+    const { sendEmail } = await import("./email.server");
+    const res = await sendEmail({
+      to: String(proposal.client_email).trim(),
+      subject: `${studio} sent you a proposal: ${proposal.title || "Your booking"}`,
+      replyTo: sender?.email || undefined,
+      html: `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;color:#111">
+<p>Hi ${escapeHtml(client)},</p>
+<p>${escapeHtml(studio)} has sent you a proposal for <strong>${escapeHtml(proposal.title || "your booking")}</strong> (₹${total}).</p>
+<p>Open it to see the details and payment plan, ask for changes, or sign it online.</p>
+<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#111;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">View proposal</a></p>
+<p style="color:#666;font-size:13px">Or paste this link into your browser: ${escapeHtml(url)}</p>
+<p>Reply to this email to reach ${escapeHtml(studio)}.</p></div>`,
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("[proposals] proposal email failed:", (err as Error)?.message);
+    return false;
+  }
+}
 
 export const getClientPaymentDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1008,63 +1207,20 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
         .eq("user_id", data.clientId);
     }
 
-    // 4. Auto-track CRM pipeline stage based on booking advance payment
+    // 4. Mirror the payments onto the lead's project (splits, Finance, dashboard, portal) so
+    //    an advance recorded here isn't invisible everywhere else (QA 25 Dec, ISSUE-052).
+    const planServer = await import("./project-plan.server");
+    await planServer.syncProjectFromMilestones(supabaseAdmin, {
+      leadId: data.leadId,
+      orgId,
+      proposalId: data.proposalId ?? null,
+      milestones: data.milestones,
+    });
+
+    // 5. Move the lead with the booking advance.
     const bookingAdvance = data.milestones?.[0];
     if (bookingAdvance) {
-      // Fetch lead's pipeline_id
-      const { data: lead } = await supabaseAdmin
-        .from("crm_leads")
-        .select("pipeline_id, stage_id, is_converted")
-        .eq("id", data.leadId)
-        .maybeSingle();
-
-      if (lead) {
-        const { data: stages } = await supabaseAdmin
-          .from("crm_stages")
-          .select("id, name, is_won, is_lost, position")
-          .eq("pipeline_id", lead.pipeline_id)
-          .order("position");
-
-        if (stages && stages.length > 0) {
-          if (bookingAdvance.paid) {
-            // Advance paid → forward to the booked stage ("Deposit Paid", "Booked"…, else the
-            // first won stage). Name lookups like /booked/ missed most pipelines or hit an early
-            // stage such as "Trial Booked" (QA 24 Dec run 2, ISSUE-041).
-            const bookedStage = findStageForRole(stages, "booked");
-            if (bookedStage && isForwardMove(stages, lead.stage_id, bookedStage)) {
-              await supabaseAdmin
-                .from("crm_leads")
-                .update({
-                  stage_id: bookedStage.id,
-                  is_converted: true,
-                  status: "won",
-                })
-                .eq("id", data.leadId);
-            }
-          } else {
-            // Advance not paid → back to the "signed" stage. Only forward, or back from the
-            // booked stage when a payment is unmarked; a lead already past booking stays put.
-            const signedStage = findStageForRole(stages, "signed");
-            const bookedStage = findStageForRole(stages, "booked");
-            const advPendingStage =
-              signedStage &&
-              (isForwardMove(stages, lead.stage_id, signedStage) ||
-                (bookedStage && lead.stage_id === bookedStage.id))
-                ? signedStage
-                : null;
-            if (advPendingStage) {
-              await supabaseAdmin
-                .from("crm_leads")
-                .update({
-                  stage_id: advPendingStage.id,
-                  is_converted: false,
-                  status: "active",
-                })
-                .eq("id", data.leadId);
-            }
-          }
-        }
-      }
+      await planServer.moveLeadForAdvance(supabaseAdmin, data.leadId, !!bookingAdvance.paid);
     }
 
     return { ok: true };

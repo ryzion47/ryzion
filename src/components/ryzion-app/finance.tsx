@@ -25,6 +25,7 @@ import {
   getFinanceOverview,
   createInvoice,
   recordPayment,
+  deletePayment,
   linkInvoiceProject,
   type FinanceOverview,
   type Invoice,
@@ -39,6 +40,8 @@ import {
   stateCodeFromGstin,
 } from "@/lib/gst";
 import { useOrganizations } from "@/lib/org";
+import { useModalA11y } from "@/hooks/use-modal-a11y";
+import { todayIso } from "@/lib/format-date";
 
 const fmtBytes = (n: number) => {
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
@@ -93,6 +96,9 @@ export function FinancePage() {
   const gstinError =
     form.client_gstin.trim() && !isValidGstin(form.client_gstin) ? "Check the GSTIN" : null;
   const [saving, setSaving] = useState(false);
+  const { ref: newRef, dialogProps: newDialogProps } = useModalA11y<HTMLFormElement>(showNew, () =>
+    setShowNew(false),
+  );
 
   const reload = () => {
     setLoading(true);
@@ -139,16 +145,42 @@ export function FinancePage() {
     }
   };
 
-  const markPaid = async (inv: Invoice) => {
-    await recordFn({
+  // "Mark paid" asks how much came in, when and how, and can be undone. It used to settle the
+  // whole invoice in one click as "manual", with no way back (QA 25 Dec, ISSUE-067).
+  const [paying, setPaying] = useState<Invoice | null>(null);
+  const undoFn = useServerFn(deletePayment);
+  const savePayment = async (
+    inv: Invoice,
+    v: { amount: number; received_at: string; method: string; reference: string },
+  ) => {
+    const pay = await recordFn({
       data: {
         invoice_id: inv.id,
-        amount: Number(inv.pending_amount),
-        method: "manual",
+        amount: v.amount,
+        method: v.method,
+        reference: v.reference || undefined,
+        received_at: v.received_at,
         client_name: inv.client_name,
       },
     });
+    setPaying(null);
     reload();
+    toast.success(`₹${v.amount.toLocaleString("en-IN")} recorded on ${inv.number}`, {
+      // Long enough to notice a slip; the invoice page can also remove it later.
+      duration: 12000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          try {
+            await undoFn({ data: { paymentId: (pay as { id: string }).id } });
+            toast.success("Payment removed");
+            reload();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Couldn't undo the payment");
+          }
+        },
+      },
+    });
   };
 
   const linkProject = async (inv: Invoice, projectId: string) => {
@@ -321,8 +353,13 @@ export function FinancePage() {
               <table className="w-full min-w-[880px] text-sm">
                 <thead className="bg-white/[0.02] text-[11px] uppercase tracking-widest text-white/40">
                   <tr>
-                    <th className="px-4 py-3 text-left font-medium">Invoice</th>
-                    <th className="px-4 py-3 text-left font-medium">Client</th>
+                    {/* Invoice and client stay in view while the amounts scroll (ISSUE-068). */}
+                    <th className="sticky left-0 z-10 w-[148px] min-w-[148px] bg-[var(--op-panel)] px-4 py-3 text-left font-medium">
+                      Invoice
+                    </th>
+                    <th className="sticky left-[148px] z-10 min-w-[180px] bg-[var(--op-panel)] px-4 py-3 text-left font-medium shadow-[12px_0_12px_-12px_rgba(0,0,0,0.5)]">
+                      Client
+                    </th>
                     <th className="px-4 py-3 text-right font-medium">Total</th>
                     <th className="px-4 py-3 text-right font-medium text-emerald-400">Paid</th>
                     <th className="px-4 py-3 text-right font-medium text-amber-400">Pending</th>
@@ -350,7 +387,7 @@ export function FinancePage() {
                         key={inv.id}
                         className="border-t border-white/5 hover:bg-white/[0.03] transition"
                       >
-                        <td className="px-4 py-3 font-mono text-[11px] whitespace-nowrap">
+                        <td className="sticky left-0 z-10 w-[148px] min-w-[148px] bg-[var(--op-panel)] px-4 py-3 font-mono text-[11px] whitespace-nowrap">
                           <a
                             href={`/app/finance/invoices/${inv.id}`}
                             className="text-white/80 hover:text-white underline decoration-white/20 underline-offset-2"
@@ -358,7 +395,7 @@ export function FinancePage() {
                             {inv.number}
                           </a>
                         </td>
-                        <td className="px-4 py-3 font-medium text-white/90">
+                        <td className="sticky left-[148px] z-10 min-w-[180px] bg-[var(--op-panel)] px-4 py-3 font-medium text-white/90 shadow-[12px_0_12px_-12px_rgba(0,0,0,0.5)]">
                           <a href={`/app/finance/invoices/${inv.id}`} className="hover:text-white">
                             {inv.client_name}
                           </a>
@@ -441,10 +478,10 @@ export function FinancePage() {
                                   Share
                                 </a>
                                 <button
-                                  onClick={() => markPaid(inv)}
+                                  onClick={() => setPaying(inv)}
                                   className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-medium text-black hover:bg-white/90"
                                 >
-                                  Mark paid
+                                  Record payment
                                 </button>
                               </>
                             )}
@@ -526,15 +563,26 @@ export function FinancePage() {
         </div>
       </div>
 
+      {paying && (
+        <RecordPaymentDialog
+          invoice={paying}
+          onClose={() => setPaying(null)}
+          onSave={(v) => savePayment(paying, v)}
+        />
+      )}
+
       {showNew && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setShowNew(false)}
         >
           <form
+            ref={newRef}
+            {...newDialogProps}
+            aria-label="New invoice"
             onClick={(e) => e.stopPropagation()}
             onSubmit={submitInvoice}
-            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b10] p-6"
+            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b10] p-6 outline-none"
           >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">New invoice</h3>
@@ -671,5 +719,157 @@ export function FinancePage() {
         </div>
       )}
     </Layout>
+  );
+}
+
+const PAY_METHODS = ["UPI", "Bank transfer", "Cash", "Card", "Cheque", "Other"];
+
+/** How much came in, on which day and how: recorded against one invoice. */
+function RecordPaymentDialog({
+  invoice,
+  onClose,
+  onSave,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+  onSave: (v: {
+    amount: number;
+    received_at: string;
+    method: string;
+    reference: string;
+  }) => Promise<void>;
+}) {
+  const pending = Number(invoice.pending_amount || 0);
+  const [amount, setAmount] = useState(String(pending || ""));
+  const [date, setDate] = useState(todayIso());
+  const [method, setMethod] = useState("UPI");
+  const [reference, setReference] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { ref, dialogProps } = useModalA11y<HTMLFormElement>(true, onClose, {
+    labelledBy: "record-payment-title",
+  });
+  const value = Number(amount);
+  const error =
+    !amount || !(value > 0)
+      ? "Enter the amount received."
+      : value > pending + 0.5
+        ? `That's more than the ₹${pending.toLocaleString("en-IN")} still due.`
+        : !date
+          ? "Pick the day it came in."
+          : date > todayIso()
+            ? "The date can't be in the future."
+            : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <form
+        ref={ref}
+        {...dialogProps}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (error) return;
+          setBusy(true);
+          try {
+            await onSave({ amount: value, received_at: date, method, reference: reference.trim() });
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Couldn't record the payment");
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className="w-full max-w-sm space-y-4 rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b10] p-6 outline-none"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="record-payment-title" className="text-lg font-semibold">
+              Record payment
+            </h3>
+            <p className="mt-0.5 text-xs text-white/50">
+              {invoice.number} · {invoice.client_name} · ₹{pending.toLocaleString("en-IN")} due
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="text-white/40 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <label className="block text-xs">
+          <span className="text-white/50">Amount received (₹)</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="0.01"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm"
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-xs">
+            <span className="text-white/50">Received on</span>
+            <input
+              type="date"
+              value={date}
+              max={todayIso()}
+              onChange={(e) => setDate(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block text-xs">
+            <span className="text-white/50">Method</span>
+            <select
+              value={method}
+              onChange={(e) => setMethod(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm"
+            >
+              {PAY_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className="block text-xs">
+          <span className="text-white/50">Reference (optional)</span>
+          <input
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            placeholder="UPI ref, cheque no…"
+            className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm"
+          />
+        </label>
+        {error && amount !== "" && (
+          <p role="alert" className="text-xs text-rose-300">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-white/10 px-3 py-2 text-xs text-white/70"
+          >
+            Cancel
+          </button>
+          <button
+            disabled={busy || !!error}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-black disabled:opacity-50"
+          >
+            {busy && <Loader2 className="h-3 w-3 animate-spin" />} Record ₹
+            {(value > 0 ? value : 0).toLocaleString("en-IN")}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
