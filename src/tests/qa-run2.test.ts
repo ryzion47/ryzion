@@ -11,7 +11,7 @@ import {
   stateCodeFromGstin,
 } from "@/lib/gst";
 
-// The photography pipeline every new studio gets (business-engine.ts).
+// The photography pipeline studios already have in prod (seeded before the October rename).
 const photo = [
   { id: "s0", name: "Inquiry", position: 0 },
   { id: "s1", name: "Consultation", position: 1 },
@@ -54,6 +54,60 @@ describe("CRM stage roles (ISSUE-041)", () => {
     expect(findStageForRole(photo, "booked")?.id).toBe("s3");
     expect(findStageForRole(legacy, "booked")?.id).toBe("l4");
     expect(findStageForRole(events, "booked")?.id).toBe("e4");
+  });
+
+  it("handles the newer pipelines, where early stages are named 'Trial Booked' / 'Site Tour Booked'", () => {
+    const st = (id: string, name: string, position: number, extra = {}) => ({
+      id,
+      name,
+      position,
+      ...extra,
+    });
+    const makeup = [
+      st("m0", "New Enquiry", 0),
+      st("m1", "Trial Booked", 1),
+      st("m2", "Quote Sent", 2),
+      st("m3", "Advance Pending", 3),
+      st("m4", "Confirmed", 4, { is_won: true }),
+      st("m5", "Lost", 5, { is_lost: true }),
+    ];
+    expect(findStageForRole(makeup, "quote")?.id).toBe("m2");
+    expect(findStageForRole(makeup, "signed")?.id).toBe("m3");
+    expect(findStageForRole(makeup, "booked")?.id).toBe("m4");
+    expect(isForwardMove(makeup, "m3", findStageForRole(makeup, "booked")!)).toBe(true);
+
+    const venue = [
+      st("v0", "Inquiry", 0),
+      st("v1", "Site Tour Booked", 1),
+      st("v2", "Hold Applied", 2),
+      st("v3", "Contract Sent", 3),
+      st("v4", "Booked", 4, { is_won: true }),
+      st("v5", "Lost", 5, { is_lost: true }),
+    ];
+    expect(findStageForRole(venue, "signed")?.id).toBe("v3");
+    expect(findStageForRole(venue, "booked")?.id).toBe("v4");
+
+    const corporate = [
+      st("c0", "RFP Received", 0),
+      st("c1", "Pitch Submitted", 1),
+      st("c2", "PO Approved", 2),
+      st("c3", "Pre-Event", 3),
+      st("c4", "Execution", 4, { is_won: true }),
+      st("c5", "Lost", 5, { is_lost: true }),
+    ];
+    expect(findStageForRole(corporate, "quote")?.id).toBe("c1");
+    expect(findStageForRole(corporate, "signed")?.id).toBe("c2");
+    expect(findStageForRole(corporate, "booked")?.id).toBe("c4");
+
+    const rental = [
+      st("r0", "Inquiry", 0),
+      st("r1", "Inventory Checked", 1),
+      st("r2", "Estimate Sent", 2),
+      st("r3", "Deposit Paid", 3),
+      st("r4", "Dispatched", 4, { is_won: true }),
+    ];
+    expect(findStageForRole(rental, "quote")?.id).toBe("r2");
+    expect(findStageForRole(rental, "booked")?.id).toBe("r3");
   });
 
   it("only moves leads forward", () => {

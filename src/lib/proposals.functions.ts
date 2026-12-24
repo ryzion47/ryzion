@@ -1014,7 +1014,7 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
       // Fetch lead's pipeline_id
       const { data: lead } = await supabaseAdmin
         .from("crm_leads")
-        .select("pipeline_id, is_converted")
+        .select("pipeline_id, stage_id, is_converted")
         .eq("id", data.leadId)
         .maybeSingle();
 
@@ -1028,14 +1028,10 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
         if (stages && stages.length > 0) {
           if (bookingAdvance.paid) {
             // Advance paid → forward to the booked stage ("Deposit Paid", "Booked"…, else the
-            // first won stage). The old /booked/ lookup missed every current pipeline.
-            const { data: current } = await supabaseAdmin
-              .from("crm_leads")
-              .select("stage_id")
-              .eq("id", data.leadId)
-              .maybeSingle();
+            // first won stage). Name lookups like /booked/ missed most pipelines or hit an early
+            // stage such as "Trial Booked" (QA 24 Dec run 2, ISSUE-041).
             const bookedStage = findStageForRole(stages, "booked");
-            if (bookedStage && isForwardMove(stages, current?.stage_id, bookedStage)) {
+            if (bookedStage && isForwardMove(stages, lead.stage_id, bookedStage)) {
               await supabaseAdmin
                 .from("crm_leads")
                 .update({
@@ -1046,8 +1042,16 @@ export const updateProposalMilestones = createServerFn({ method: "POST" })
                 .eq("id", data.leadId);
             }
           } else {
-            // Advance not paid → ensure in "Advance Pending"
-            const advPendingStage = stages.find((s: any) => /advance.*pending/i.test(s.name));
+            // Advance not paid → back to the "signed" stage. Only forward, or back from the
+            // booked stage when a payment is unmarked; a lead already past booking stays put.
+            const signedStage = findStageForRole(stages, "signed");
+            const bookedStage = findStageForRole(stages, "booked");
+            const advPendingStage =
+              signedStage &&
+              (isForwardMove(stages, lead.stage_id, signedStage) ||
+                (bookedStage && lead.stage_id === bookedStage.id))
+                ? signedStage
+                : null;
             if (advPendingStage) {
               await supabaseAdmin
                 .from("crm_leads")

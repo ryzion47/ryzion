@@ -91,7 +91,7 @@ export function nextStepFor(lead: ScorableLead, stages: ScoreStage[], now = Date
   if (days !== null && days <= 30) return `The event is ${days} days away. Follow up today.`;
   if (days === null) return "Ask for the event date: it decides availability and the quote.";
   if (!Number(lead.budget_amount || 0)) return "Ask for a budget range before you quote.";
-  if (stage && /quot|proposal|estimate/i.test(stage.name ?? "")) {
+  if (stage && /quot|proposal|estimate|pitch/i.test(stage.name ?? "")) {
     return "Follow up on the quotation and offer a call to walk through it.";
   }
   return "You have the date and budget. Send a proposal.";

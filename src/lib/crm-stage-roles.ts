@@ -1,11 +1,12 @@
 /**
  * Finds the CRM stage that plays a given role in a pipeline.
  *
- * Every business type seeds its own stage names ("Quotation Sent", "Proposal Sent",
- * "Master Proposal", "Contract Signed", "Deposit Paid"…) and older studios still have the
- * first pipeline ("Proposal Sent", "Negotiation", "Booked"). The proposal engine used to
- * look stages up by fixed names, and `/quote/` does not match "Quotation", so a sent or
- * signed proposal left the lead in Inquiry (QA 24 Dec run 2, ISSUE-041).
+ * Every business type seeds its own stage names ("Quotation Sent", "Quote Sent",
+ * "Master Proposal", "Contract Signed", "Advance Pending", "Deposit Paid"…), the names changed
+ * between releases, and older studios still have the first pipeline ("Proposal Sent",
+ * "Negotiation", "Booked"). The proposal engine used to look stages up by fixed names, and
+ * `/quote/` does not match "Quotation", so a sent or signed proposal left the lead in Inquiry
+ * (QA 24 Dec run 2, ISSUE-041).
  */
 export type StageLike = {
   id: string;
@@ -21,21 +22,24 @@ const byPosition = (a: StageLike, b: StageLike) => (a.position ?? 0) - (b.positi
 
 export function findStageForRole(stages: StageLike[], role: StageRole): StageLike | null {
   const open = [...stages].filter((s) => !s.is_lost).sort(byPosition);
-  const quote = open.find((s) => /quot|proposal|estimate/i.test(s.name)) ?? null;
+  const quote = open.find((s) => /quot|proposal|estimate|pitch/i.test(s.name)) ?? null;
   if (role === "quote") return quote;
 
   if (role === "signed") {
     // A stage that means "signed, waiting for the advance", else the quote stage itself.
     // Never a won stage: the lead is booked once the advance is paid.
     const signed = open.find(
-      (s) => !s.is_won && /advance.*pending|contract|signed|accepted|negotiation/i.test(s.name),
+      (s) =>
+        !s.is_won && /advance.*pending|contract|signed|accepted|approved|negotiation/i.test(s.name),
     );
     return signed ?? quote;
   }
 
-  // "booked": the advance is in.
+  // "booked": the advance is in. A stage named for the payment ("Deposit Paid", "Advance
+  // Cleared"), else the first won stage ("Booked", "Confirmed", "Execution"…). Not a /booked/
+  // name match: "Trial Booked" and "Site Tour Booked" are early stages, not bookings.
   return (
-    open.find((s) => /booked|deposit|advance.*(paid|received)/i.test(s.name)) ??
+    open.find((s) => !s.is_won && /deposit|advance.*(paid|received|cleared)/i.test(s.name)) ??
     open.find((s) => s.is_won) ??
     null
   );
