@@ -269,7 +269,7 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ## 6. Next (prioritised)
 
 **From the 2026-12-24 QA (deferred)**
-- [ ] Push develop; promote `hotfix/qa-dec24` then `hotfix/portal-cover` to main when approved.
+- [x] Pushed develop d483ea6a and main 6ab0b2d1 (qa-dec24 + portal-cover) on 2026-12-24.
 - [ ] Revenue: Dashboard counts money received, Analytics counts budgets (ISSUE-019/023) — pick one
   definition or label both ("Booked" vs "Received").
 - [ ] Onboarding asks studio name and business type twice (ISSUE-002).
