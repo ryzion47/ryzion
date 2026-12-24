@@ -5,6 +5,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 import { createSupabaseFetch } from "./fetch";
+import { serverTimer } from "@/lib/server-timing";
 
 function parseUserAgent(ua: string | null) {
   if (!ua) return { browser: "Unknown", os: "Unknown", device: "Desktop" };
@@ -220,8 +221,16 @@ async function resolveAuthContext(enforceSubscription: boolean) {
  * everything that touches workspace data.
  */
 export const requireSupabaseAuth = createMiddleware({ type: "function" }).server(async ({ next }) =>
-  next({ context: await resolveAuthContext(true) }),
+  next({ context: await timedAuthContext(true) }),
 );
+
+/** resolveAuthContext, with its time added to the response as Server-Timing `auth`. */
+async function timedAuthContext(blockExpired: boolean) {
+  const timer = serverTimer();
+  const context = await timer.time("auth", resolveAuthContext(blockExpired));
+  await timer.flush();
+  return context;
+}
 
 /**
  * Authenticated, but still reachable after a trial expires.
@@ -231,5 +240,5 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
  * data belongs on `requireSupabaseAuth` instead.
  */
 export const requireSupabaseAuthAllowExpired = createMiddleware({ type: "function" }).server(
-  async ({ next }) => next({ context: await resolveAuthContext(false) }),
+  async ({ next }) => next({ context: await timedAuthContext(false) }),
 );
