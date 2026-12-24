@@ -51,6 +51,7 @@ import { createEvent, deleteEvent } from "@/lib/calendar.functions";
 // (and smaller/faster), so the zip download no longer depends on that CSP relaxation.
 import { downloadZip } from "@/lib/zip-download";
 import { toast } from "sonner";
+import { formatDisplayDate, todayIso } from "@/lib/format-date";
 import { useConfirm } from "@/components/ui/confirm";
 import { LazyImage } from "@/components/ui/lazy-image";
 import { JustifiedGrid } from "@/components/ui/justified-grid";
@@ -170,6 +171,10 @@ export function ProjectDetailsPage() {
   const [payLabel, setPayLabel] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [payDueDate, setPayDueDate] = useState("");
+  // "Mark Received" asks how and when the money came in instead of assuming UPI on the due date.
+  const [receiveIdx, setReceiveIdx] = useState<number | null>(null);
+  const [receiveMode, setReceiveMode] = useState("UPI");
+  const [receiveDate, setReceiveDate] = useState("");
 
   // Initialize data
   useEffect(() => {
@@ -587,6 +592,11 @@ export function ProjectDetailsPage() {
   const addScheduleEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!schedName.trim()) return;
+    // "HH:MM" strings compare correctly as text (QA 24 Dec, ISSUE-005).
+    if (schedStartTime && schedEndTime && schedEndTime <= schedStartTime) {
+      toast.error("The end time has to be after the start time.");
+      return;
+    }
 
     let timeFormatted = "";
     if (schedDate) {
@@ -680,7 +690,24 @@ export function ProjectDetailsPage() {
   const addPaymentSplit = (e: React.FormEvent) => {
     e.preventDefault();
     const amountNum = parseFloat(payAmount);
-    if (isNaN(amountNum)) return;
+    if (isNaN(amountNum) || amountNum <= 0) {
+      toast.error("Enter an amount above ₹0.");
+      return;
+    }
+    // Splits can't add up to more than the contract value, or Balance Due goes negative and the
+    // invoice says "Fully paid" (QA 24 Dec, ISSUE-013). With no contract value yet, any split is fine.
+    const { totalWithTax } = calcTaxAmounts();
+    const alreadySplit = (notesData.payments?.splits || []).reduce(
+      (acc: number, s: any) => acc + Number(s.amount || 0),
+      0,
+    );
+    if (totalWithTax > 0 && alreadySplit + amountNum > totalWithTax + 0.5) {
+      const left = Math.max(0, totalWithTax - alreadySplit);
+      toast.error(
+        `That's more than the project total. ₹${left.toLocaleString("en-IN")} is left to split of ₹${totalWithTax.toLocaleString("en-IN")}.`,
+      );
+      return;
+    }
     const updated = {
       ...notesData,
       payments: {
@@ -704,13 +731,18 @@ export function ProjectDetailsPage() {
     setShowPaymentModal(false);
   };
 
-  const togglePaymentStatus = (index: number) => {
+  const togglePaymentStatus = (index: number, received?: { mode: string; date: string }) => {
     const updatedSplits = notesData.payments.splits.map((s: any, idx: number) => {
       if (idx === index) {
+        if (s.status === "Received") {
+          const { received_at: _dropped, ...rest } = s;
+          return { ...rest, status: "Pending", mode: "—" };
+        }
         return {
           ...s,
-          status: s.status === "Received" ? "Pending" : "Received",
-          mode: s.status === "Received" ? "—" : "UPI",
+          status: "Received",
+          mode: received?.mode || "UPI",
+          received_at: received?.date || todayIso(),
         };
       }
       return s;
@@ -792,7 +824,7 @@ export function ProjectDetailsPage() {
               <h1 className="text-3xl font-semibold tracking-tight">{project.name}</h1>
               <p className="mt-1 text-xs text-white/50">
                 Type: {project.type} · Event Date:{" "}
-                {project.event_date ? new Date(project.event_date).toDateString() : "TBD"}
+                {project.event_date ? formatDisplayDate(project.event_date) : "TBD"}
               </p>
             </div>
           </div>
@@ -929,6 +961,12 @@ export function ProjectDetailsPage() {
               </button>
             </div>
             <div className="space-y-4">
+              {notesData.schedule.length === 0 && (
+                <p className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs text-white/40">
+                  No events yet. Add the haldi, muhurtham or reception so your team and the couple
+                  see the plan.
+                </p>
+              )}
               {notesData.schedule.map((event: any, idx: number) => (
                 <div
                   key={idx}
@@ -1052,6 +1090,11 @@ export function ProjectDetailsPage() {
               </button>
             </div>
             <div className="divide-y divide-white/5">
+              {notesData.deliverables.length === 0 && (
+                <p className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs text-white/40">
+                  No deliverables yet. List what the couple gets: albums, edited photos, films.
+                </p>
+              )}
               {notesData.deliverables.map((item: string, idx: number) => (
                 <div key={idx} className="flex justify-between items-center py-3">
                   <span className="text-sm text-white/70 flex items-center gap-2">
@@ -1137,9 +1180,13 @@ export function ProjectDetailsPage() {
                     </span>
                   </div>
                   <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
-                    <span className="block text-xs text-white/40">Balance Due</span>
-                    <span className="font-bold text-lg text-amber-400">
-                      ₹{Number(calcBalance()).toLocaleString("en-IN")}
+                    <span className="block text-xs text-white/40">
+                      {calcBalance() < 0 ? "Overpaid by" : "Balance Due"}
+                    </span>
+                    <span
+                      className={`font-bold text-lg ${calcBalance() < 0 ? "text-rose-400" : "text-amber-400"}`}
+                    >
+                      ₹{Math.abs(Number(calcBalance())).toLocaleString("en-IN")}
                     </span>
                   </div>
                 </div>
@@ -1163,7 +1210,14 @@ export function ProjectDetailsPage() {
                     <tr key={idx} className="hover:bg-white/[0.02] transition">
                       <td className="px-5 py-3 font-medium text-white/80">{split.label}</td>
                       <td className="px-5 py-3">₹{split.amount.toLocaleString("en-IN")}</td>
-                      <td className="px-5 py-3 text-white/40">{split.due_date}</td>
+                      <td className="px-5 py-3 text-white/40">
+                        {formatDisplayDate(split.due_date) || "—"}
+                        {split.status === "Received" && split.received_at && (
+                          <span className="block text-[10px] text-emerald-400/70">
+                            Received {formatDisplayDate(split.received_at)}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-5 py-3 text-white/40">{split.mode}</td>
                       <td className="px-5 py-3">
                         <span
@@ -1178,13 +1232,28 @@ export function ProjectDetailsPage() {
                       </td>
                       <td className="px-5 py-3 flex gap-3">
                         <button
-                          onClick={() => togglePaymentStatus(idx)}
+                          onClick={() => {
+                            if (split.status === "Received") {
+                              togglePaymentStatus(idx);
+                            } else {
+                              setReceiveMode("UPI");
+                              setReceiveDate(todayIso());
+                              setReceiveIdx(idx);
+                            }
+                          }}
                           className="text-xs text-amber-400 hover:underline"
                         >
                           Mark {split.status === "Received" ? "Pending" : "Received"}
                         </button>
                         <button
-                          onClick={() => {
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: `Delete "${split.label}"?`,
+                              description: `This removes the ₹${Number(split.amount || 0).toLocaleString("en-IN")} split from the payment plan and the client's portal.`,
+                              confirmLabel: "Delete split",
+                              destructive: true,
+                            });
+                            if (!ok) return;
                             const updated = notesData.payments.splits.filter(
                               (_: any, i: number) => i !== idx,
                             );
@@ -1654,10 +1723,9 @@ export function ProjectDetailsPage() {
 
               <div>
                 <label className="block text-xs text-white/50 mb-1">
-                  Details / Staff Allocations
+                  Details / Staff Allocations <span className="text-white/30">(optional)</span>
                 </label>
                 <textarea
-                  required
                   value={schedDetails}
                   onChange={(e) => setSchedDetails(e.target.value)}
                   className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white h-24 outline-none focus:border-white/30"
@@ -1762,6 +1830,66 @@ export function ProjectDetailsPage() {
                 className="w-full rounded-xl bg-white py-2 text-sm font-semibold text-black hover:bg-neutral-200"
               >
                 Record Split
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      {receiveIdx !== null && notesData.payments.splits[receiveIdx] && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-1">
+              <h3 className="text-base font-semibold text-white">Mark payment received</h3>
+              <button
+                aria-label="Close"
+                onClick={() => setReceiveIdx(null)}
+                className="text-white/40 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-4 text-xs text-white/50">
+              {notesData.payments.splits[receiveIdx].label} · ₹
+              {Number(notesData.payments.splits[receiveIdx].amount || 0).toLocaleString("en-IN")}
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                togglePaymentStatus(receiveIdx, { mode: receiveMode, date: receiveDate });
+                setReceiveIdx(null);
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-xs text-white/50 mb-1">Paid by</label>
+                <select
+                  value={receiveMode}
+                  onChange={(e) => setReceiveMode(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                >
+                  {["UPI", "Bank transfer", "Cash", "Cheque", "Card"].map((m) => (
+                    <option key={m} value={m} className="bg-neutral-900">
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-white/50 mb-1">Received on</label>
+                <input
+                  type="date"
+                  required
+                  max={todayIso()}
+                  value={receiveDate}
+                  onChange={(e) => setReceiveDate(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-white py-2 text-sm font-semibold text-black hover:bg-neutral-200"
+              >
+                Mark received
               </button>
             </form>
           </div>

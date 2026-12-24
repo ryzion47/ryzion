@@ -27,6 +27,39 @@ import {
 import { toast } from "sonner";
 import { LazyImage } from "@/components/ui/lazy-image";
 import { JustifiedGrid } from "@/components/ui/justified-grid";
+import { formatDisplayDate } from "@/lib/format-date";
+
+const PORTAL_TABS = ["photos", "schedule", "quote", "deliverables", "payments"] as const;
+type PortalTab = (typeof PORTAL_TABS)[number];
+
+// The PIN is remembered on this device for 30 days so a couple reopening the link (often from
+// WhatsApp, in a fresh tab) isn't asked again every time (QA 24 Dec, ISSUE-022). A changed PIN
+// fails once and clears it.
+const PIN_TTL_MS = 30 * 86400000;
+const pinKey = (projectId: string) => `ryzion:portal-pin:${projectId}`;
+function readSavedPin(projectId: string): string | null {
+  try {
+    const raw = window.localStorage.getItem(pinKey(projectId));
+    if (!raw) return null;
+    const { pin, at } = JSON.parse(raw) as { pin?: string; at?: number };
+    if (!pin || !at || Date.now() - at > PIN_TTL_MS) {
+      window.localStorage.removeItem(pinKey(projectId));
+      return null;
+    }
+    return pin;
+  } catch {
+    return null;
+  }
+}
+function savePin(projectId: string, pin: string | null) {
+  try {
+    if (pin)
+      window.localStorage.setItem(pinKey(projectId), JSON.stringify({ pin, at: Date.now() }));
+    else window.localStorage.removeItem(pinKey(projectId));
+  } catch {
+    // Private mode or storage full: the couple just types the PIN next time.
+  }
+}
 
 export const Route = createFileRoute("/client/$projectId")({
   // The link-preview card (couple's names, studio, a cover photo) is read from the server-rendered
@@ -82,9 +115,7 @@ function ClientProjectPortalPage() {
   const [assets, setAssets] = useState<any[]>([]);
   const [studio, setStudio] = useState<{ name: string; logoUrl: string | null } | null>(null);
   const [activeAlbum, setActiveAlbum] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "photos" | "schedule" | "quote" | "deliverables" | "payments"
-  >("photos");
+  const [activeTab, setActiveTab] = useState<PortalTab>("photos");
 
   const getDetails = useServerFn(getClientProjectDetails);
   const getAlbumPhotos = useServerFn(getClientAlbumPhotos);
@@ -122,19 +153,31 @@ function ClientProjectPortalPage() {
   );
 
   const unlockMutation = useMutation({
-    mutationFn: async () => {
-      const res = await getDetails({ data: { projectId, pin } });
+    mutationFn: async (vars?: { pin: string; silent?: boolean }) => {
+      const res = await getDetails({ data: { projectId, pin: vars?.pin ?? pin } });
       return res;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
       setProject(data.project);
       setAlbums(data.albums);
       setAssets(data.assets);
       setStudio(data.studio ?? null);
       setUnlocked(true);
-      toast.success("Welcome to your project portal!");
+      savePin(projectId, vars?.pin ?? pin);
+      // Links from the studio's invoice share open straight on Payments (?tab=payments).
+      const wanted = new URLSearchParams(window.location.search).get("tab");
+      if (wanted && (PORTAL_TABS as readonly string[]).includes(wanted)) {
+        setActiveTab(wanted as PortalTab);
+      }
+      if (!vars?.silent) toast.success("Welcome to your project portal!");
     },
-    onError: (err: any) => {
+    onError: (err: any, vars) => {
+      if (vars?.silent) {
+        // A remembered PIN that no longer works: forget it and show the PIN screen quietly.
+        savePin(projectId, null);
+        setPin("");
+        return;
+      }
       if (err.message.includes("INVALID_PIN")) {
         toast.error("Incorrect PIN. Please try again.");
       } else if (err.message.includes("PIN_NOT_SET")) {
@@ -166,8 +209,21 @@ function ClientProjectPortalPage() {
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    unlockMutation.mutate();
+    unlockMutation.mutate({ pin });
   };
+
+  // Reopen with the PIN remembered on this device, if any.
+  const triedSavedPin = useRef(false);
+  useEffect(() => {
+    if (triedSavedPin.current) return;
+    triedSavedPin.current = true;
+    const saved = readSavedPin(projectId);
+    if (saved) {
+      setPin(saved);
+      unlockMutation.mutate({ pin: saved, silent: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   const notesData = project
     ? parseProjectNotes(project.notes) || {
@@ -361,8 +417,7 @@ function ClientProjectPortalPage() {
             <div>
               <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
               <p className="mt-1 text-sm text-white/50">
-                {project.type} ·{" "}
-                {project.event_date ? new Date(project.event_date).toDateString() : ""}
+                {project.type} · {project.event_date ? formatDisplayDate(project.event_date) : ""}
               </p>
             </div>
           </div>
@@ -370,7 +425,7 @@ function ClientProjectPortalPage() {
 
         {/* Tabs */}
         <div className="mb-8 flex border-b border-white/10 overflow-x-auto scrollbar-none">
-          {(["photos", "schedule", "quote", "deliverables", "payments"] as const).map((tab) => (
+          {PORTAL_TABS.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -529,6 +584,11 @@ function ClientProjectPortalPage() {
             <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6">
               <h3 className="text-lg font-semibold text-white/80 mb-6">Your Event Schedule</h3>
               <div className="space-y-4">
+                {notesData.schedule.length === 0 && (
+                  <p className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs text-white/40">
+                    Your studio hasn't added the event schedule yet.
+                  </p>
+                )}
                 {notesData.schedule.map((event: any, idx: number) => (
                   <div key={idx} className="rounded-2xl border border-white/5 bg-white/[0.01] p-5">
                     <h4 className="font-bold text-white/90">{event.name}</h4>
@@ -574,6 +634,11 @@ function ClientProjectPortalPage() {
             <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6">
               <h3 className="text-lg font-semibold text-white/80 mb-6">Deliverables</h3>
               <div className="divide-y divide-white/5">
+                {notesData.deliverables.length === 0 && (
+                  <p className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs text-white/40">
+                    Your studio hasn't listed the deliverables yet.
+                  </p>
+                )}
                 {notesData.deliverables.map((item: string, idx: number) => (
                   <div key={idx} className="py-3 flex items-center gap-2 text-sm text-white/70">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
@@ -613,7 +678,8 @@ function ClientProjectPortalPage() {
                 <div className="rounded-xl border border-white/5 bg-white/[0.01] p-4 text-center">
                   <span className="block text-xs text-white/40">Balance Due</span>
                   <span className="font-bold text-lg text-amber-400">
-                    ₹{Number(calcBalance()).toLocaleString("en-IN")}
+                    {/* Never negative for the couple: an overpayment reads as ₹0 due. */}
+                    {`₹${Math.max(0, Number(calcBalance())).toLocaleString("en-IN")}`}
                   </span>
                 </div>
               </div>
@@ -630,11 +696,20 @@ function ClientProjectPortalPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
+                    {notesData.payments.splits.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-5 py-6 text-center text-xs text-white/40">
+                          No payments scheduled yet.
+                        </td>
+                      </tr>
+                    )}
                     {notesData.payments.splits.map((split: any, idx: number) => (
                       <tr key={idx} className="hover:bg-white/[0.02] transition">
                         <td className="px-5 py-3 font-medium text-white/80">{split.label}</td>
                         <td className="px-5 py-3">₹{split.amount.toLocaleString("en-IN")}</td>
-                        <td className="px-5 py-3 text-white/40">{split.due_date}</td>
+                        <td className="px-5 py-3 text-white/40">
+                          {formatDisplayDate(split.due_date) || "—"}
+                        </td>
                         <td className="px-5 py-3 text-white/40">{split.mode}</td>
                         <td className="px-5 py-3">
                           <span

@@ -15,6 +15,7 @@ import {
   Share2,
   Copy,
   Check,
+  Lock,
 } from "lucide-react";
 import { JustifiedGrid } from "@/components/ui/justified-grid";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -31,6 +32,7 @@ import {
   deleteAsset,
 } from "@/lib/gallery.functions";
 import { triggerAlbumFaceIndex } from "@/lib/face-search.functions";
+import { getSubscriptionDetails } from "@/lib/settings.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { useUpload, GALLERY_UPLOADED_EVENT } from "./upload-context";
@@ -73,6 +75,22 @@ export function GalleryPage() {
   const _signMany = useServerFn(signAssetUrls);
   const _delAsset = useServerFn(deleteAsset);
   const _triggerFaceIndex = useServerFn(triggerAlbumFaceIndex);
+  const _subscription = useServerFn(getSubscriptionDetails);
+  // AI Face Scan runs on Growth and Enterprise only (the server enforces it). Knowing the plan up
+  // front means other plans see a locked button instead of a fake "Scanning Faces…" that ends
+  // in an upgrade error, and no guest link that can never match a selfie (QA 24 Dec, ISSUE-024).
+  // null = not known yet: let the click through and the server decide.
+  const [plan, setPlan] = useState<string | null>(null);
+  useEffect(() => {
+    void _subscription()
+      .then((s: { plan?: string }) => setPlan((s?.plan || "FREE").toUpperCase()))
+      .catch(() => setPlan(null));
+  }, [_subscription]);
+  const faceScanLocked = plan !== null && plan !== "GROWTH" && plan !== "ENTERPRISE";
+  const explainFaceScanLock = () =>
+    toast.info(
+      "AI Face Scan comes with the Growth plan, launching soon. Guests will then find their own photos with a selfie.",
+    );
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -361,7 +379,7 @@ export function GalleryPage() {
           {activeAlbum && (
             <>
               <button
-                onClick={() => setShareModal(true)}
+                onClick={() => (faceScanLocked ? explainFaceScanLock() : setShareModal(true))}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white/90 hover:bg-white/10 transition-colors shadow-sm"
                 title="Get shareable link for event guests to scan selfie and find their photos"
               >
@@ -369,8 +387,9 @@ export function GalleryPage() {
                 Share Guest Link
               </button>
               <button
-                onClick={onAIFaceScan}
-                disabled={indexingAI || assets.length === 0}
+                onClick={faceScanLocked ? explainFaceScanLock : onAIFaceScan}
+                disabled={indexingAI || (!faceScanLocked && assets.length === 0)}
+                aria-label={faceScanLocked ? "AI Face Scan (Growth plan)" : undefined}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/20 hover:border-indigo-500/50 disabled:opacity-60 transition-colors shadow-sm"
                 title="Batch index faces on serverless GPU for instant guest selfie matching"
               >
@@ -378,6 +397,14 @@ export function GalleryPage() {
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
                     Scanning Faces…
+                  </>
+                ) : faceScanLocked ? (
+                  <>
+                    <Lock className="h-3.5 w-3.5 text-indigo-400/70" />
+                    AI Face Scan
+                    <span className="rounded bg-indigo-500/20 px-1 py-px text-[9px] uppercase tracking-wider">
+                      Growth
+                    </span>
                   </>
                 ) : (
                   <>

@@ -18,6 +18,7 @@ import { z } from "zod";
 import { buildObjectKey } from "@/storage/provider";
 import { planMeetsMinimum } from "@/lib/pricing.config";
 import { deriveGstRate } from "@/lib/gst";
+import { invoiceCode } from "@/lib/finance-ledger";
 import type { StudioParty, LineItem } from "@/lib/pdf/document-templates";
 
 /* ────────────────────────────────────────────────────── studio identity + storage helpers */
@@ -318,10 +319,7 @@ async function resolveInvoiceForPdf(
     gstType === "inclusive" ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100 : budget;
 
   const receivedSplits = splits.filter((s: any) => s.status === "Received");
-  const numberSlug = `INV-${String(proj.name || "PROJ")
-    .replace(/\s+/g, "")
-    .slice(0, 6)
-    .toUpperCase()}-01`;
+  const numberSlug = `INV-${invoiceCode(proj.name, proj.id)}-01`;
 
   const { data: ownerProfile } = await admin
     .from("profiles")
@@ -345,12 +343,9 @@ async function resolveInvoiceForPdf(
     number: numberSlug,
     payments: receivedSplits.map((s: any, idx: number) => ({
       method: s.mode || "UPI",
-      reference: `PROJ-${String(proj.name || "PROJ")
-        .replace(/\s+/g, "")
-        .slice(0, 6)
-        .toUpperCase()}-M${idx + 1}`,
+      reference: `PROJ-${invoiceCode(proj.name, proj.id)}-M${idx + 1}`,
       amount: Number(s.amount || 0),
-      receivedAt: s.due_date || proj.created_at,
+      receivedAt: s.received_at || s.due_date || proj.created_at,
     })),
   };
 }

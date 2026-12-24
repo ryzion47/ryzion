@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { gstinProblem, normalizeGstin } from "./gst";
 import {
   requireSupabaseAuth,
   // Viewing the plan, paying for it and recording the payment must keep working
@@ -43,7 +44,16 @@ export const updateStudioSettings = createServerFn({ method: "POST" })
         studio: z.string().max(120).optional(),
         full_name: z.string().max(120).optional(),
         legal_name: z.string().max(200).nullable().optional(),
-        gstin: z.string().max(20).nullable().optional(),
+        gstin: z
+          .string()
+          .max(20)
+          .nullable()
+          .optional()
+          .transform((v) => (v ? normalizeGstin(v) : v))
+          .superRefine((v, ctx) => {
+            const problem = v ? gstinProblem(v) : null;
+            if (problem) ctx.addIssue({ code: "custom", message: problem });
+          }),
         phone: z.string().max(30).nullable().optional(),
         address: z.string().max(400).nullable().optional(),
         website: z.string().max(200).nullable().optional(),

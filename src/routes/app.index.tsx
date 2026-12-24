@@ -6,11 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/app/")({
   head: () => ({
     meta: [
-      { title: "Ryzion OS Studio — App Redesign Reference" },
+      { title: "Dashboard · Ryzion OS Studio" },
       {
         name: "description",
-        content:
-          "Live redesign reference for the Ryzion OS studio workspace: sidebar, command palette, KPI bento, pipeline, activity, and tables.",
+        content: "Your studio at a glance: revenue, active projects, pipeline and today's work.",
       },
       { name: "robots", content: "noindex" },
     ],

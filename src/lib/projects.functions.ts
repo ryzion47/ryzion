@@ -441,6 +441,10 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
               withCount ? { count: "exact" } : undefined,
             )
             .in("album_id", albumIds)
+            // Photos only: a stray non-image (uploaded before uploads were filtered) showed the
+            // couple a broken "photo" they could star (QA 24 Dec, ISSUE-011). Must match the
+            // filter in getClientAlbumPhotos so tiles and signed pages line up.
+            .like("mime", "image/%")
             .order("created_at", { ascending: true })
             .order("id", { ascending: true })
             .range(from, to),
@@ -543,7 +547,9 @@ export const getClientAlbumPhotos = createServerFn({ method: "POST" })
 
     // Camera file order (DSC_0001, DSC_0002 …), the same as the studio sees — not upload order.
     const { assetIdsInFileOrder, inIdOrder } = await import("./storage/file-order");
-    const ids = await assetIdsInFileOrder(supabaseAdmin, (q) => q.eq("album_id", data.albumId));
+    const ids = await assetIdsInFileOrder(supabaseAdmin, (q) =>
+      q.eq("album_id", data.albumId).like("mime", "image/%"),
+    );
     const pageIds = ids.slice(data.offset, data.offset + data.limit);
     const { data: rows } = pageIds.length
       ? await supabaseAdmin
