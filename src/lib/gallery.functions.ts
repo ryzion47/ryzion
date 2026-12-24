@@ -141,29 +141,39 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const owner = context.userId;
+    // Each step's time goes back as Server-Timing, so a slow front page can be read in the browser.
+    const { serverTimer } = await import("./server-timing");
+    const timer = serverTimer();
+    const handlerStart = performance.now();
     const [
       { supabaseAdmin: db },
       { selectAllPages },
       { buildGalleryOverview },
       { chosenCoverId, isChosenCoverFormat },
-    ] = await Promise.all([
-      import("@/integrations/supabase/client.server"),
-      import("./storage/select-all"),
-      import("./storage/gallery-overview"),
-      import("./storage/client-cover"),
-    ]);
+    ] = await timer.time(
+      "imports",
+      Promise.all([
+        import("@/integrations/supabase/client.server"),
+        import("./storage/select-all"),
+        import("./storage/gallery-overview"),
+        import("./storage/client-cover"),
+      ]),
+    );
     type Photo = import("./storage/gallery-overview").OverviewPhoto;
     type CoverRef = import("./storage/gallery-overview").CoverRef;
 
-    const albumsP = db
-      .from("gallery_albums")
-      .select("*")
-      .eq("owner_id", owner)
-      .order("created_at", { ascending: false })
-      .then((r) => {
-        if (r.error) throw new Error(r.error.message);
-        return r.data ?? [];
-      });
+    const albumsP = timer.time(
+      "albums",
+      db
+        .from("gallery_albums")
+        .select("*")
+        .eq("owner_id", owner)
+        .order("created_at", { ascending: false })
+        .then((r) => {
+          if (r.error) throw new Error(r.error.message);
+          return r.data ?? [];
+        }),
+    );
 
     // Projects (names, dates, chosen covers) only need the albums, so they're read while the
     // photo rows are still coming in rather than after them.
@@ -171,10 +181,10 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
       const projectIds = [...new Set(albums.map((a) => a.project_id).filter(Boolean))] as string[];
       if (projectIds.length === 0)
         return { projects: [], chosenCovers: new Map<string, CoverRef>() };
-      const { data: projects } = await db
-        .from("projects")
-        .select("id,name,event_date,type,notes")
-        .in("id", projectIds);
+      const { data: projects } = await timer.time(
+        "projects",
+        db.from("projects").select("id,name,event_date,type,notes").in("id", projectIds),
+      );
 
       // The cover the studio picked for a project's portal link, when it still belongs to that
       // project (one of its folders' photos, or an upload made for it) and has finished uploading.
@@ -185,11 +195,14 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
       }
       const chosenCovers = new Map<string, CoverRef>();
       if (chosenIds.size) {
-        const { data: rows } = await db
-          .from("storage_assets")
-          .select("id,album_id,entity,entity_id,etag,mime,thumb_status")
-          .eq("owner_id", owner)
-          .in("id", [...new Set(chosenIds.values())]);
+        const { data: rows } = await timer.time(
+          "chosen",
+          db
+            .from("storage_assets")
+            .select("id,album_id,entity,entity_id,etag,mime,thumb_status")
+            .eq("owner_id", owner)
+            .in("id", [...new Set(chosenIds.values())]),
+        );
         const byId = new Map((rows ?? []).map((r) => [r.id, r]));
         for (const [projectId, assetId] of chosenIds) {
           const r = byId.get(assetId);
@@ -208,34 +221,42 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
       albumsP,
       // The thumbnail's width/height only, not the whole derivative map: a photo's shape decides
       // whether it can be a (landscape) cover, and browser uploads leave the asset's own empty.
-      readAlbumPhotoRows<Photo>(
-        db,
-        owner,
-        "id,album_id,entity_id,bytes,starred,mime,original_name,created_at,thumb_status,width,height," +
-          "thumb_width:derivatives->thumb->width,thumb_height:derivatives->thumb->height",
+      timer.time(
+        "photos",
+        readAlbumPhotoRows<Photo>(
+          db,
+          owner,
+          "id,album_id,entity_id,bytes,starred,mime,original_name,created_at,thumb_status,width,height," +
+            "thumb_width:derivatives->thumb->width,thumb_height:derivatives->thumb->height",
+        ),
       ),
-      selectAllPages<{ bytes: number | null }>((from, to, withCount) =>
-        unsortedFilter(
-          db
-            .from("storage_assets")
-            .select("bytes", withCount ? { count: "exact" } : undefined)
-            .eq("owner_id", owner),
-        )
-          .order("id", { ascending: true })
-          .range(from, to),
-      ).catch((err: unknown) => {
-        console.error("[listGalleryOverview] unsorted photos:", err);
-        return [] as { bytes: number | null }[];
-      }),
+      timer.time(
+        "unsorted",
+        selectAllPages<{ bytes: number | null }>((from, to, withCount) =>
+          unsortedFilter(
+            db
+              .from("storage_assets")
+              .select("bytes", withCount ? { count: "exact" } : undefined)
+              .eq("owner_id", owner),
+          )
+            .order("id", { ascending: true })
+            .range(from, to),
+        ).catch((err: unknown) => {
+          console.error("[listGalleryOverview] unsorted photos:", err);
+          return [] as { bytes: number | null }[];
+        }),
+      ),
       projectsP,
     ]);
 
+    const buildStart = performance.now();
     const overview = buildGalleryOverview(
       albums,
       projects.map((p) => ({ id: p.id, name: p.name, event_date: p.event_date, type: p.type })),
       photos,
       chosenCovers,
     );
+    timer.record("build", performance.now() - buildStart);
 
     // Every card's cover, signed the way the page's own signAssetUrls call would (thumbnail when
     // ready, else a 400px CDN downscale of a safe original). null = signing failed: the page then
@@ -246,20 +267,26 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
     let coverUrls: Record<string, string> | null = {};
     if (covers.size) {
       try {
-        const { data: rows, error } = await db
-          .from("storage_assets")
-          .select("id,path,derivatives,bytes,mime")
-          .eq("owner_id", owner)
-          .in("id", [...covers.keys()]);
+        const { data: rows, error } = await timer.time(
+          "coverRows",
+          db
+            .from("storage_assets")
+            .select("id,path,derivatives,bytes,mime")
+            .eq("owner_id", owner)
+            .in("id", [...covers.keys()]),
+        );
         if (error) throw new Error(error.message);
         const { signVariantUrls } = await import("./storage/sign-variants");
-        coverUrls = await signVariantUrls(
-          rows ?? [],
-          [...covers.values()].map((c) => ({
-            id: c.id,
-            variant: c.thumbReady ? "thumb" : "original",
-          })),
-          { ttl: 900, width: 400 },
+        coverUrls = await timer.time(
+          "sign",
+          signVariantUrls(
+            rows ?? [],
+            [...covers.values()].map((c) => ({
+              id: c.id,
+              variant: c.thumbReady ? "thumb" : "original",
+            })),
+            { ttl: 900, width: 400 },
+          ),
         );
       } catch (err) {
         console.error("[listGalleryOverview] cover urls:", err);
@@ -267,6 +294,8 @@ export const listGalleryOverview = createServerFn({ method: "GET" })
       }
     }
 
+    timer.record("handler", performance.now() - handlerStart);
+    await timer.flush();
     return {
       ...overview,
       unsorted: {
