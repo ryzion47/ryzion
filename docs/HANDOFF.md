@@ -54,6 +54,18 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-12-25 — Gallery front page: one card per client, with a cover (branch `feat/gallery-client-cards`)
+The studio Gallery listed folders by day name ("Wedding", "Reception") with a gradient, so it didn't
+say whose photos they were, and "Recent uploads" filled the page. Now: one card per client
+(project) with a cover, name, event date, photos · size and folder count; opening it shows that
+client's folders (each with its own cover); a folder opens its photos. Folders with no project sit
+under "Other albums"; photos uploaded with no folder get an "Unsorted photos" card (they used to
+appear only in Recent uploads, which is gone). Covers: studio-chosen portal cover, else starred,
+else first landscape of the first folder (same rule as the link preview), thumbnail-ready first.
+New `listGalleryOverview` (gallery.functions.ts) + pure `storage/gallery-overview.ts`; `listAlbums`
+kept as is for the portfolio editor. Checked in the browser on dev (QA studio account): cards,
+covers, client → folder → photos and back, phone width. Unsorted view not seen (no such photos on dev).
+
 ### 2026-12-24 — QA run 2: 20 more fixes — live on main (b21cb9dc) and develop (de689866)
 - Second full QA pass (health 74/100, ISSUE-031–050). Report with fix-status table:
   `.gstack/qa-reports/qa-report-ryzion-2026-12-24-run2.md` (gitignored). Fixes on
