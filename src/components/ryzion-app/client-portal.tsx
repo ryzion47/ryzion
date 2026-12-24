@@ -1286,9 +1286,11 @@ function ClientPortalAdminView() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* The table takes the full width until a wide screen; the create form sits below it.
+          Beside it at 1024px the columns ran together (QA 24 Dec run 2, ISSUE-042). */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Main list */}
-        <div className="lg:col-span-2 rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl">
+        <div className="xl:col-span-2 min-w-0 rounded-3xl border border-white/10 bg-white/[0.02] p-6 backdrop-blur-xl">
           <div className="flex items-center justify-between gap-4 flex-wrap mb-6">
             <h2 className="text-lg font-semibold text-white/90">Active Clients</h2>
             <div className="relative w-full sm:w-64">
@@ -1311,13 +1313,15 @@ function ClientPortalAdminView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-white/80">
                 <thead>
-                  <tr className="border-b border-white/10 text-white/40 font-medium uppercase tracking-wider text-[10px]">
-                    <th className="pb-3 font-medium">Client Info</th>
-                    <th className="pb-3 font-medium">Wedding Countdown</th>
-                    <th className="pb-3 font-medium">Payment Status</th>
-                    <th className="pb-3 font-medium">Album Selections</th>
-                    <th className="pb-3 font-medium">Created At</th>
-                    <th className="pb-3 text-right font-medium">Actions</th>
+                  <tr className="border-b border-white/10 text-white/40 font-medium uppercase tracking-wider text-[10px] whitespace-nowrap">
+                    <th className="pb-3 pr-4 font-medium">Client</th>
+                    <th className="pb-3 pr-4 font-medium">Wedding in</th>
+                    <th className="pb-3 pr-4 font-medium">Payment</th>
+                    <th className="pb-3 pr-4 font-medium">Album</th>
+                    <th className="pb-3 pr-4 font-medium">Created</th>
+                    <th className="pb-3 text-right font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -1333,7 +1337,7 @@ function ClientPortalAdminView() {
                           <div className="font-medium text-white/95">{c.fullName}</div>
                           <div className="text-[10.5px] text-white/45">{c.email}</div>
                         </td>
-                        <td className="py-4 pr-3 text-white/60">
+                        <td className="py-4 pr-3 text-white/60 whitespace-nowrap">
                           {days !== null ? (
                             <span className="inline-flex items-center gap-1">
                               <Calendar className="h-3.5 w-3.5 text-white/40" />
@@ -1343,7 +1347,7 @@ function ClientPortalAdminView() {
                             <span className="text-white/30">—</span>
                           )}
                         </td>
-                        <td className="py-4 pr-3">
+                        <td className="py-4 pr-3 whitespace-nowrap">
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -1374,8 +1378,14 @@ function ClientPortalAdminView() {
                             </span>
                           )}
                         </td>
-                        <td className="py-4 pr-3 text-white/40">
-                          {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
+                        <td className="py-4 pr-3 text-white/40 whitespace-nowrap">
+                          {c.createdAt
+                            ? new Date(c.createdAt).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "—"}
                         </td>
                         <td className="py-4 text-right">
                           {!isStaff && (

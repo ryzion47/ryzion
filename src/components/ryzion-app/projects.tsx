@@ -152,8 +152,8 @@ export function ProjectsPage() {
         <div>
           <h1 className="text-4xl font-semibold tracking-tight">Projects</h1>
           <p className="mt-2 text-sm text-white/50">
-            {totals.active} active · {fmtBudget(totals.total)} in flight · {totals.team} team
-            members allocated
+            {totals.active} active · {fmtBudget(totals.total)} in flight · {totals.team} team{" "}
+            {totals.team === 1 ? "member" : "members"} allocated
           </p>
         </div>
         <div className="flex items-center gap-2">

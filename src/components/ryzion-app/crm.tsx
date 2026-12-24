@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useIsStaff } from "./shell";
 import { motion, AnimatePresence } from "motion/react";
@@ -22,7 +23,10 @@ import {
   Copy,
   Check,
   Loader2,
+  Pencil,
+  FileSignature,
 } from "lucide-react";
+import { isValidPhone, nextStepFor, scoreLead } from "@/lib/lead-score";
 import {
   createLead,
   deleteLead,
@@ -61,6 +65,8 @@ type Lead = {
   client_user_id?: string | null;
   is_features_unlocked?: boolean;
   is_album_submitted?: boolean;
+  /** Latest signed proposal, from the board query (ISSUE-041). */
+  signed_proposal?: { total: number; signed_at: string | null } | null;
 };
 
 function daysUntil(date: string | null): number | null {
@@ -73,6 +79,16 @@ function fmtBudget(n: number | null | undefined) {
   if (!n) return "—";
   if (n >= 100000) return `₹${(n / 100000).toFixed(1)}L`;
   return `₹${(n / 1000).toFixed(0)}K`;
+}
+
+type BoardData = { leads: Lead[] } & Record<string, unknown>;
+
+/** Board columns: at least 240px each, sharing any extra width. */
+function boardGrid(columns: number): React.CSSProperties {
+  return {
+    gridTemplateColumns: `repeat(${columns}, minmax(240px, 1fr))`,
+    minWidth: `${columns * 240 + (columns - 1) * 12}px`,
+  };
 }
 
 export function CRMContent() {
@@ -91,11 +107,25 @@ export function CRMContent() {
 
   const [view, setView] = useState<"kanban" | "list">("kanban");
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<Lead | null>(null);
+  // The open lead is looked up from the board data by id, so the panel follows every change
+  // (a stage move used to leave the old stage highlighted, ISSUE-035).
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const setSelected = (l: Lead | null) => setSelectedId(l?.id ?? null);
   const [creating, setCreating] = useState(false);
 
   const stages: Stage[] = (data?.stages ?? []) as any[];
   const allLeads: Lead[] = (data?.leads ?? []) as any[];
+  const selected = selectedId ? (allLeads.find((l) => l.id === selectedId) ?? null) : null;
+
+  // ?lead=<id> (from the ⌘K search) opens that lead once the board has loaded.
+  const search = useSearch({ from: "/app/crm" });
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!search.lead || !data) return;
+    if (allLeads.some((l) => l.id === search.lead)) setSelectedId(search.lead);
+    navigate({ to: "/app/crm", search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.lead, data]);
   const leads = useMemo(
     () =>
       query
@@ -105,9 +135,11 @@ export function CRMContent() {
   );
 
   const totalValue = leads.reduce((s, l) => s + (l.budget_amount ?? 0), 0);
-  const wonValue = leads
-    .filter((l) => stages.find((s) => s.id === l.stage_id)?.is_won)
-    .reduce((s, l) => s + (l.budget_amount ?? 0), 0);
+  // Booked = won stages, plus leads whose client has signed a proposal (at the signed price).
+  const wonValue = leads.reduce((sum, l) => {
+    if (l.signed_proposal) return sum + l.signed_proposal.total;
+    return stages.find((s) => s.id === l.stage_id)?.is_won ? sum + (l.budget_amount ?? 0) : sum;
+  }, 0);
 
   const moveMut = useMutation({
     mutationFn: async (v: { lead_id: string; stage_id: string; position: number }) =>
@@ -144,10 +176,27 @@ export function CRMContent() {
 
   const patchMut = useMutation({
     mutationFn: async (v: any) => patch({ data: v }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm-board"] }),
-    onError: (err: any) =>
-      toast.error("Could not update lead", { description: err?.message ?? String(err) }),
+    // Show the change at once; roll back if the save fails.
+    onMutate: async (v: Partial<Lead> & { id: string }) => {
+      await qc.cancelQueries({ queryKey: ["crm-board"] });
+      const prev = qc.getQueryData<BoardData>(["crm-board"]);
+      qc.setQueryData<BoardData>(["crm-board"], (old) =>
+        old ? { ...old, leads: old.leads.map((l) => (l.id === v.id ? { ...l, ...v } : l)) } : old,
+      );
+      return { prev };
+    },
+    onError: (err: Error, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["crm-board"], ctx.prev);
+      toast.error("Could not update lead", { description: err?.message ?? String(err) });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["crm-board"] }),
   });
+
+  // Every change re-scores the lead from its details (ISSUE-039).
+  const patchLead = (lead: Lead, v: Partial<Lead>) => {
+    const score = scoreLead({ ...lead, ...v }, stages);
+    patchMut.mutate({ id: lead.id, ...v, ...(score !== lead.score ? { score } : {}) });
+  };
 
   const removeMut = useMutation({
     mutationFn: async (id: string) => remove({ data: { id } }),
@@ -177,16 +226,21 @@ export function CRMContent() {
         <div>
           <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">CRM</p>
           <h1 className="mt-2 text-[32px] leading-[1.05] tracking-tight font-semibold">Pipeline</h1>
-          <p className="mt-1.5 text-[13.5px] text-white/50">
-            <span className="text-white">
-              {leads.length} {leads.length === 1 ? "lead" : "leads"}
-            </span>{" "}
-            · <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in pipeline ·{" "}
-            <span className="text-emerald-400">₹{(wonValue / 100000).toFixed(1)}L</span> booked
-          </p>
+          {isLoading ? (
+            // Not "0 leads": the numbers aren't known yet.
+            <p className="mt-1.5 text-[13.5px] text-white/40">Loading pipeline…</p>
+          ) : (
+            <p className="mt-1.5 text-[13.5px] text-white/50">
+              <span className="text-white">
+                {leads.length} {leads.length === 1 ? "lead" : "leads"}
+              </span>{" "}
+              · <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in pipeline
+              · <span className="text-emerald-400">₹{(wonValue / 100000).toFixed(1)}L</span> booked
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center rounded-lg border border-[var(--op-line-strong)] bg-white/[0.03] p-0.5">
             <button
               onClick={() => setView("kanban")}
@@ -211,7 +265,7 @@ export function CRMContent() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search leads…"
-              className="h-8 pl-7 pr-2 rounded-md bg-white/[0.04] border border-[var(--op-line-strong)] text-[12px] placeholder:text-white/30 outline-none focus:border-white/20 w-52"
+              className="h-8 pl-7 pr-2 rounded-md bg-white/[0.04] border border-[var(--op-line-strong)] text-[12px] placeholder:text-white/30 outline-none focus:border-white/20 w-40 sm:w-52"
             />
           </div>
           <button
@@ -228,105 +282,115 @@ export function CRMContent() {
 
       <div className="mt-5">
         {isLoading ? (
-          <div className="grid grid-cols-6 gap-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-72 rounded-xl border border-[var(--op-line)] bg-white/[0.02] animate-pulse"
-              />
-            ))}
+          <div className="overflow-x-auto pb-2">
+            <div className="grid gap-3" style={boardGrid(6)}>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-72 rounded-xl border border-[var(--op-line)] bg-white/[0.02] animate-pulse"
+                />
+              ))}
+            </div>
           </div>
         ) : view === "kanban" ? (
-          <div
-            className="grid gap-3"
-            style={{ gridTemplateColumns: `repeat(${Math.max(stages.length, 1)}, minmax(0, 1fr))` }}
-          >
-            {stages.map((stage) => {
-              const items = leads
-                .filter((l) => l.stage_id === stage.id)
-                .sort((a, b) => a.position - b.position);
-              const total = items.reduce((s, l) => s + (l.budget_amount ?? 0), 0);
-              return (
-                <div
-                  key={stage.id}
-                  className="min-w-0"
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={handleDrop(stage.id)}
-                >
+          // Columns keep a readable width and the board scrolls sideways when they don't fit.
+          // Six columns squeezed into a laptop or phone width cut names to "M…" (ISSUE-033).
+          <div className="overflow-x-auto pb-2 snap-x snap-mandatory sm:snap-none">
+            <div className="grid gap-3" style={boardGrid(Math.max(stages.length, 1))}>
+              {stages.map((stage) => {
+                const items = leads
+                  .filter((l) => l.stage_id === stage.id)
+                  .sort((a, b) => a.position - b.position);
+                const total = items.reduce((s, l) => s + (l.budget_amount ?? 0), 0);
+                return (
                   <div
-                    className="rounded-t-xl border border-[var(--op-line-strong)] border-b-0 px-3.5 py-2.5 flex items-center justify-between"
-                    style={{
-                      background: `linear-gradient(180deg, ${stage.color}22, transparent)`,
-                    }}
+                    key={stage.id}
+                    className="min-w-0 snap-start"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={handleDrop(stage.id)}
                   >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ background: stage.color }}
-                      />
-                      <span className="text-[12.5px] font-medium text-white/90">{stage.name}</span>
-                      <span className="text-[10.5px] text-white/40 rounded-full bg-white/[0.06] px-1.5 py-0.5">
-                        {items.length}
+                    <div
+                      className="rounded-t-xl border border-[var(--op-line-strong)] border-b-0 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                      style={{
+                        background: `linear-gradient(180deg, ${stage.color}22, transparent)`,
+                      }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ background: stage.color }}
+                        />
+                        <span className="text-[12.5px] font-medium text-white/90 truncate">
+                          {stage.name}
+                        </span>
+                        <span className="shrink-0 text-[10.5px] text-white/40 rounded-full bg-white/[0.06] px-1.5 py-0.5">
+                          {items.length}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[11px] text-white/50 tabular-nums">
+                        {fmtBudget(total)}
                       </span>
                     </div>
-                    <span className="text-[11px] text-white/50 tabular-nums">
-                      {fmtBudget(total)}
-                    </span>
-                  </div>
-                  <div className="rounded-b-xl border border-[var(--op-line-strong)] bg-white/[0.015] backdrop-blur-xl p-2 space-y-2 min-h-[360px]">
-                    {items.map((l, i) => (
-                      <motion.button
-                        key={l.id}
-                        layout
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.24, delay: i * 0.03 }}
-                        draggable={!l.is_converted}
-                        onDragStart={(e: any) => {
-                          if (l.is_converted) {
-                            e.preventDefault();
-                            return;
-                          }
-                          e.dataTransfer.setData("text/lead-id", l.id);
+                    <div className="rounded-b-xl border border-[var(--op-line-strong)] bg-white/[0.015] backdrop-blur-xl p-2 space-y-2 min-h-[360px]">
+                      {items.map((l, i) => (
+                        <motion.button
+                          key={l.id}
+                          layout
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.24, delay: i * 0.03 }}
+                          draggable={!l.is_converted}
+                          onDragStart={(e: any) => {
+                            if (l.is_converted) {
+                              e.preventDefault();
+                              return;
+                            }
+                            e.dataTransfer.setData("text/lead-id", l.id);
+                          }}
+                          onClick={() => setSelected(l)}
+                          className={`group w-full text-left rounded-xl border border-[var(--op-line)] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/15 transition p-3 ${
+                            l.is_converted ? "cursor-default" : "cursor-grab active:cursor-grabbing"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-medium text-white/95 truncate">
+                                {l.couple_name}
+                              </div>
+                              <div className="mt-0.5 text-[10.5px] text-white/40 flex items-center gap-1 truncate">
+                                <MapPin className="h-2.5 w-2.5" />
+                                {l.city ?? "—"} · {l.source ?? "Direct"}
+                              </div>
+                            </div>
+                            <ScorePill score={scoreLead(l, stages)} />
+                          </div>
+                          {l.signed_proposal && (
+                            <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-300 text-[10px] px-1.5 py-0.5">
+                              <FileSignature className="h-2.5 w-2.5" /> Signed
+                            </div>
+                          )}
+                          <div className="mt-2.5 flex items-center justify-between">
+                            <div className="text-[13.5px] font-semibold tabular-nums flex items-center">
+                              <IndianRupee className="h-3 w-3 text-white/50" />
+                              {fmtBudget(l.budget_amount).replace("₹", "")}
+                            </div>
+                            <CountdownBadge date={l.wedding_date} />
+                          </div>
+                        </motion.button>
+                      ))}
+                      <button
+                        onClick={() => {
+                          setCreating(true);
                         }}
-                        onClick={() => setSelected(l)}
-                        className={`group w-full text-left rounded-xl border border-[var(--op-line)] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/15 transition p-3 ${
-                          l.is_converted ? "cursor-default" : "cursor-grab active:cursor-grabbing"
-                        }`}
+                        className="w-full flex items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--op-line-strong)] py-2 text-[11.5px] text-white/40 hover:text-white/70 hover:border-white/20 transition"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[13px] font-medium text-white/95 truncate">
-                              {l.couple_name}
-                            </div>
-                            <div className="mt-0.5 text-[10.5px] text-white/40 flex items-center gap-1 truncate">
-                              <MapPin className="h-2.5 w-2.5" />
-                              {l.city ?? "—"} · {l.source ?? "Direct"}
-                            </div>
-                          </div>
-                          <ScorePill score={l.score} />
-                        </div>
-                        <div className="mt-2.5 flex items-center justify-between">
-                          <div className="text-[13.5px] font-semibold tabular-nums flex items-center">
-                            <IndianRupee className="h-3 w-3 text-white/50" />
-                            {fmtBudget(l.budget_amount).replace("₹", "")}
-                          </div>
-                          <CountdownBadge date={l.wedding_date} />
-                        </div>
-                      </motion.button>
-                    ))}
-                    <button
-                      onClick={() => {
-                        setCreating(true);
-                      }}
-                      className="w-full flex items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--op-line-strong)] py-2 text-[11.5px] text-white/40 hover:text-white/70 hover:border-white/20 transition"
-                    >
-                      <Plus className="h-3 w-3" /> Add lead
-                    </button>
+                        <Plus className="h-3 w-3" /> Add lead
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         ) : (
           <LeadTable leads={leads} stages={stages} onSelect={setSelected} />
@@ -339,7 +403,7 @@ export function CRMContent() {
             lead={selected}
             stages={stages}
             onClose={() => setSelected(null)}
-            onPatch={(v) => patchMut.mutate({ id: selected.id, ...v })}
+            onPatch={(v) => patchLead(selected, v)}
             onDelete={isStaff ? undefined : () => removeMut.mutate(selected.id)}
           />
         )}
@@ -445,8 +509,8 @@ function LeadTable({
   onSelect: (l: Lead) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.015] backdrop-blur-xl">
-      <table className="w-full text-[12.5px]">
+    <div className="overflow-x-auto rounded-xl border border-white/[0.07] bg-white/[0.015] backdrop-blur-xl">
+      <table className="w-full min-w-[560px] text-[12.5px]">
         <thead className="bg-white/[0.02]">
           <tr className="text-left text-[10.5px] uppercase tracking-wider text-white/40">
             <th className="px-4 py-2.5 font-medium">Couple</th>
@@ -491,7 +555,7 @@ function LeadTable({
                   <CountdownBadge date={l.wedding_date} />
                 </td>
                 <td className="px-4 py-3">
-                  <ScorePill score={l.score} />
+                  <ScorePill score={scoreLead(l, stages)} />
                 </td>
                 <td className="px-2 py-3 text-right">
                   <ChevronRight className="h-3.5 w-3.5 text-white/30 inline" />
@@ -529,6 +593,14 @@ function LeadDrawer({
   const [notes, setNotes] = useState(lead.notes ?? "");
   useEffect(() => setNotes(lead.notes ?? ""), [lead.id]);
   const days = daysUntil(lead.wedding_date);
+  const score = scoreLead(lead, stages);
+  // A login exists once the lead is converted, or once the client signed a proposal (signing
+  // creates their portal login). "Convert to client" used to offer a second one (ISSUE-041).
+  const hasClientLogin = !!(lead.is_converted || lead.client_user_id);
+
+  // Edit the lead's details after it's created (ISSUE-034).
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setEditing(false), [lead.id]);
 
   const [showConvert, setShowConvert] = useState(false);
   const [convertEmail, setConvertEmail] = useState(lead.contact_email ?? "");
@@ -600,10 +672,52 @@ function LeadDrawer({
           <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[var(--op-brand)] to-[#7F45DA] ring-4 ring-[#0d0d0f] grid place-items-center text-[22px] font-semibold">
             {lead.couple_name.slice(0, 1)}
           </div>
-          <h2 className="mt-3 text-[22px] font-semibold tracking-tight">{lead.couple_name}</h2>
-          <p className="text-[12.5px] text-white/50">
-            {lead.city ?? "—"} · {lead.source ?? "Direct"}
-          </p>
+          <div className="mt-3 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[22px] font-semibold tracking-tight break-words">
+                {lead.couple_name}
+              </h2>
+              <p className="text-[12.5px] text-white/50">
+                {lead.city ?? "—"} · {lead.source ?? "Direct"}
+              </p>
+            </div>
+            {!editing && (
+              <button
+                onClick={() => setEditing(true)}
+                className="shrink-0 h-8 px-2.5 rounded-lg border border-[var(--op-line-strong)] text-[11.5px] text-white/80 hover:bg-white/5 flex items-center gap-1.5"
+              >
+                <Pencil className="h-3 w-3" /> Edit details
+              </button>
+            )}
+          </div>
+
+          {editing && (
+            <EditLeadForm
+              lead={lead}
+              onCancel={() => setEditing(false)}
+              onSave={(v) => {
+                onPatch(v);
+                setEditing(false);
+                toast.success("Lead updated");
+              }}
+            />
+          )}
+
+          {lead.signed_proposal && (
+            <div className="mt-5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 flex items-center gap-2.5">
+              <FileSignature className="h-4 w-4 text-emerald-400 shrink-0" />
+              <div className="text-[12.5px]">
+                <span className="font-semibold text-emerald-300">Proposal signed</span>
+                <span className="text-white/60">
+                  {" "}
+                  · ₹{lead.signed_proposal.total.toLocaleString("en-IN")}
+                  {lead.signed_proposal.signed_at
+                    ? ` · ${new Date(lead.signed_proposal.signed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                    : ""}
+                </span>
+              </div>
+            </div>
+          )}
 
           {days !== null && (
             <div className="mt-5 rounded-2xl border border-[var(--op-line-strong)] bg-white/[0.03] p-4 flex items-center justify-between">
@@ -653,23 +767,24 @@ function LeadDrawer({
 
           <div className="mt-6 grid grid-cols-2 gap-3">
             <Stat label="Budget" value={fmtBudget(lead.budget_amount)} />
-            <Stat label="Score" value={String(lead.score)} />
+            <Stat label="Score" value={String(score)} />
             <Stat label="Email" value={lead.contact_email ?? "—"} />
             <Stat label="Phone" value={lead.contact_phone ?? "—"} />
           </div>
 
           {/* Client Conversion Section */}
           <div className="mt-6 border-t border-[var(--op-line-strong)] pt-6">
-            {lead.is_converted ? (
+            {hasClientLogin ? (
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="text-[12.5px] font-semibold text-emerald-400">
-                    Converted to Client
+                    {lead.is_converted ? "Converted to Client" : "Client login created"}
                   </div>
                   <p className="mt-0.5 text-[11px] text-white/40 leading-relaxed">
-                    This lead is linked to an active client user profile. They can sign in to their
-                    portal page.
+                    {lead.is_converted
+                      ? "This lead is linked to an active client user profile. They can sign in to their portal page."
+                      : "Their login was made when they signed the proposal. Find it under Clients."}
                   </p>
                 </div>
               </div>
@@ -780,14 +895,10 @@ function LeadDrawer({
           <div className="mt-6 rounded-xl border border-[var(--op-line-strong)] bg-gradient-to-br from-[var(--op-brand)]/12 via-transparent to-[#7F45DA]/8 p-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-3.5 w-3.5 text-[#a3b8ff]" />
-              <span className="text-[11.5px] font-medium">AI insight</span>
+              <span className="text-[11.5px] font-medium">Suggested next step</span>
             </div>
             <p className="mt-2 text-[13px] text-white/80 leading-relaxed">
-              {lead.score >= 80
-                ? "High-intent lead — respond within 2 hours to lock a 3× conversion boost."
-                : lead.score >= 60
-                  ? "Warm lead. Send a proposal within 24h and offer a site visit."
-                  : "Nurture with case studies. Re-score after next interaction."}
+              {nextStepFor(lead, stages)}
             </p>
           </div>
 
@@ -821,6 +932,119 @@ function LeadDrawer({
   );
 }
 
+function EditLeadForm({
+  lead,
+  onCancel,
+  onSave,
+}: {
+  lead: Lead;
+  onCancel: () => void;
+  onSave: (v: Partial<Lead>) => void;
+}) {
+  const [form, setForm] = useState({
+    couple_name: lead.couple_name,
+    contact_email: lead.contact_email ?? "",
+    contact_phone: lead.contact_phone ?? "",
+    city: lead.city ?? "",
+    source: lead.source ?? "",
+    wedding_date: lead.wedding_date ?? "",
+    budget_amount: lead.budget_amount != null ? String(lead.budget_amount) : "",
+  });
+  const emailError =
+    form.contact_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contact_email.trim())
+      ? "Invalid email format"
+      : null;
+  const phoneError =
+    form.contact_phone.trim() && !isValidPhone(form.contact_phone)
+      ? "Enter a phone number, like +91 98765 43210"
+      : null;
+  const budgetError =
+    form.budget_amount !== "" && !(Number(form.budget_amount) >= 0)
+      ? "Budget can't be negative"
+      : null;
+  const nameError = form.couple_name.trim() ? null : "Required";
+
+  return (
+    <div className="mt-5 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.02] p-4">
+      <div className="grid grid-cols-2 gap-3">
+        <Field
+          label="Couple name"
+          value={form.couple_name}
+          onChange={(v) => setForm({ ...form, couple_name: v })}
+          wide
+          required
+          error={nameError}
+        />
+        <Field
+          label="Email"
+          value={form.contact_email}
+          onChange={(v) => setForm({ ...form, contact_email: v })}
+          placeholder="hello@example.com"
+          error={emailError}
+        />
+        <Field
+          label="Phone"
+          value={form.contact_phone}
+          onChange={(v) => setForm({ ...form, contact_phone: v })}
+          placeholder="+91…"
+          error={phoneError}
+        />
+        <Field
+          label="City"
+          value={form.city}
+          onChange={(v) => setForm({ ...form, city: v })}
+          placeholder="Bangalore"
+        />
+        <Field
+          label="Source"
+          value={form.source}
+          onChange={(v) => setForm({ ...form, source: v })}
+          placeholder="Instagram, referral…"
+        />
+        <Field
+          label="Wedding date"
+          value={form.wedding_date}
+          onChange={(v) => setForm({ ...form, wedding_date: v })}
+          type="date"
+        />
+        <Field
+          label="Budget (₹)"
+          value={form.budget_amount}
+          onChange={(v) => setForm({ ...form, budget_amount: v })}
+          type="number"
+          placeholder="250000"
+          error={budgetError}
+        />
+      </div>
+      <div className="mt-4 flex gap-2">
+        <button
+          onClick={onCancel}
+          className="flex-1 h-9 rounded-lg border border-white/10 hover:bg-white/5 text-[12px] transition"
+        >
+          Cancel
+        </button>
+        <button
+          disabled={!!(emailError || phoneError || budgetError || nameError)}
+          onClick={() =>
+            onSave({
+              couple_name: form.couple_name.trim(),
+              contact_email: form.contact_email.trim() || null,
+              contact_phone: form.contact_phone.trim() || null,
+              city: form.city.trim() || null,
+              source: form.source.trim() || null,
+              wedding_date: form.wedding_date || null,
+              budget_amount: form.budget_amount === "" ? null : Number(form.budget_amount),
+            })
+          }
+          className="flex-1 h-9 rounded-lg bg-white text-black font-medium text-[12px] hover:bg-white/90 disabled:opacity-40 transition"
+        >
+          Save changes
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.02] px-3 py-2.5">
@@ -848,8 +1072,9 @@ function CreateLeadDialog({
     city: "",
     wedding_date: "",
     budget_amount: "",
-    source: "Instagram",
-    score: 60,
+    // Empty, with a placeholder. It used to hold the value "Instagram", so a skipped field
+    // recorded every lead as Instagram (ISSUE-038).
+    source: "",
     stage_id: stages[0]?.id ?? "",
   });
 
@@ -940,7 +1165,7 @@ function CreateLeadDialog({
               label="Source"
               value={form.source}
               onChange={(v) => setForm({ ...form, source: v })}
-              placeholder="Instagram"
+              placeholder="Instagram, referral…"
             />
             <Field
               label="Wedding date"
@@ -979,17 +1204,17 @@ function CreateLeadDialog({
               if (form.contact_email && !validateEmail(form.contact_email)) {
                 return;
               }
-              onSubmit({
+              const lead = {
                 couple_name: form.couple_name,
                 contact_email: form.contact_email || null,
                 contact_phone: form.contact_phone || null,
                 city: form.city || null,
-                source: form.source || null,
+                source: form.source.trim() || null,
                 wedding_date: form.wedding_date || null,
                 budget_amount: form.budget_amount ? Number(form.budget_amount) : null,
-                score: Number(form.score) || 60,
                 stage_id: form.stage_id || undefined,
-              });
+              };
+              onSubmit({ ...lead, score: scoreLead(lead, stages) });
             }}
             className="mt-6 w-full h-10 rounded-xl bg-white text-black text-[13px] font-medium hover:bg-white/90 disabled:opacity-40"
           >

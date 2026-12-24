@@ -180,10 +180,34 @@ export const getCrmBoard = createServerFn({ method: "GET" })
         .order("position"),
     ]);
 
+    // The latest signed proposal per lead, so the board can show "Signed" and count it as
+    // booked. A signed lead used to look untouched: Inquiry, "₹0.0L booked" (ISSUE-041).
+    const leadIds = (leads ?? []).map((l) => l.id);
+    const signedByLead = new Map<string, { total: number; signed_at: string | null }>();
+    if (leadIds.length) {
+      const { data: signed } = await supabaseAdmin
+        .from("crm_proposals")
+        .select("lead_id, total_amount, signed_at, status")
+        .eq("organization_id", orgId)
+        .in("lead_id", leadIds)
+        .or("status.eq.accepted,signed_at.not.is.null")
+        .order("signed_at", { ascending: true });
+      for (const p of signed ?? []) {
+        if (!p.lead_id) continue;
+        signedByLead.set(p.lead_id, {
+          total: Number(p.total_amount || 0),
+          signed_at: p.signed_at ?? null,
+        });
+      }
+    }
+
     return {
       pipelineId,
       stages: stages ?? [],
-      leads: leads ?? [],
+      leads: (leads ?? []).map((l) => ({
+        ...l,
+        signed_proposal: signedByLead.get(l.id) ?? null,
+      })),
     };
   });
 

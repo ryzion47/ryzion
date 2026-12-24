@@ -1,6 +1,12 @@
 import * as React from "react";
 import { useState } from "react";
-import { deriveGstRate } from "@/lib/gst";
+import {
+  deriveGstRate,
+  placeOfSupplyLabel,
+  readInvoiceTaxMeta,
+  splitGst,
+  stateCodeFromGstin,
+} from "@/lib/gst";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -82,6 +88,17 @@ function PrintableInvoicePage() {
   const isStudio = userPlan === "studio";
 
   const gstRatePct = deriveGstRate(Number(invoice.amount), Number(invoice.tax_amount));
+  // Tax-invoice details: client GSTIN, place of supply, SAC, and the tax split into
+  // CGST + SGST (same state) or IGST (another state). It used to be one "Output GST" line
+  // (QA 24 Dec run 2, ISSUE-044).
+  const taxMeta = readInvoiceTaxMeta((invoice as any).metadata);
+  const placeOfSupply = taxMeta.place_of_supply || stateCodeFromGstin(studioGstin);
+  const gstLines = splitGst({
+    taxAmount: Number(invoice.tax_amount),
+    ratePct: gstRatePct,
+    studioGstin,
+    placeOfSupply,
+  }).lines;
 
   const handlePrint = () => {
     window.print();
@@ -343,6 +360,11 @@ function PrintableInvoicePage() {
             <div className="font-semibold text-sm text-white/90 print:text-black">
               {invoice.client_name}
             </div>
+            {taxMeta.client_gstin && (
+              <div className="mt-1 font-mono text-white/50 print:text-gray-600">
+                GSTIN {taxMeta.client_gstin}
+              </div>
+            )}
           </div>
           <div className="sm:text-right">
             <div className="text-[10px] uppercase tracking-widest text-white/40 font-semibold mb-2 print:text-gray-500">
@@ -361,6 +383,14 @@ function PrintableInvoicePage() {
                     : "—"}
                 </span>
               </div>
+              {placeOfSupplyLabel(placeOfSupply) && (
+                <div>
+                  <span className="text-white/45 print:text-gray-500">Place of supply:</span>{" "}
+                  <span className="font-medium text-white/80 print:text-black">
+                    {placeOfSupplyLabel(placeOfSupply)}
+                  </span>
+                </div>
+              )}
               <div>
                 <span className="text-white/45 print:text-gray-500">Due Date:</span>{" "}
                 <span className="font-medium text-white/80 print:text-black">
@@ -382,6 +412,7 @@ function PrintableInvoicePage() {
           <thead>
             <tr className="border-b border-white/10 text-white/40 font-semibold uppercase tracking-wider text-[9px] print:text-gray-500">
               <th className="pb-3">Description</th>
+              <th className="pb-3">SAC</th>
               <th className="pb-3 text-right">Amount</th>
             </tr>
           </thead>
@@ -395,21 +426,27 @@ function PrintableInvoicePage() {
                   </span>
                 )}
               </td>
+              <td className="py-4 font-mono text-white/60 print:text-gray-600">
+                {taxMeta.sac || "—"}
+              </td>
               <td className="py-4 text-right font-mono font-medium">
                 ₹{Number(invoice.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>
             </tr>
-            {Number(invoice.tax_amount) > 0 && (
-              <tr className="text-white/50 print:text-gray-600">
-                <td className="py-3 text-right pr-4">Output GST ({gstRatePct}%)</td>
+            {gstLines.map((line) => (
+              <tr key={line.label} className="text-white/50 print:text-gray-600">
+                <td colSpan={2} className="py-3 text-right pr-4">
+                  {line.label}
+                </td>
                 <td className="py-3 text-right font-mono">
-                  ₹
-                  {Number(invoice.tax_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  ₹{line.amount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                 </td>
               </tr>
-            )}
+            ))}
             <tr className="font-semibold text-white/95 text-sm print:text-black">
-              <td className="py-4 text-right pr-4">Total Contract Value</td>
+              <td colSpan={2} className="py-4 text-right pr-4">
+                Total Contract Value
+              </td>
               <td className="py-4 text-right font-mono">
                 ₹{totalInvoiceAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </td>
@@ -424,7 +461,7 @@ function PrintableInvoicePage() {
           </h2>
           {payments.length === 0 ? (
             <div className="text-xs text-white/40 print:text-gray-500 italic">
-              No payments recorded for this project yet.
+              No payments recorded for this invoice yet.
             </div>
           ) : (
             <div className="space-y-3">

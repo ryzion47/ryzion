@@ -132,16 +132,17 @@ const groups: {
   minPlan?: string;
 }[] = [
   { icon: Building2, label: "Studio", desc: "Business info, legal, brand" },
-  { icon: User, label: "Account", desc: "Profile, email, session" },
-  { icon: Bell, label: "Preferences", desc: "Portal, invoicing, Copilot" },
+  { icon: User, label: "Account", desc: "Your name, email, phone" },
+  { icon: Bell, label: "Preferences", desc: "Portal branding, auto-invoicing" },
   { icon: CreditCard, label: "Billing & plan", desc: "Ryzion OS subscription" },
   { icon: Plug, label: "Integrations", desc: "Razorpay, WhatsApp, Zoom" },
   // The section renders only the change-password card (breach-checked) — there is no 2FA or
   // session-log view, so the description names what is actually there. "Sign out of all devices"
   // lives in the Studio tab's Danger zone.
   { icon: Shield, label: "Security", desc: "Password & breach checks" },
-  { icon: Palette, label: "Appearance", desc: "Theme, density, accent" },
-  { icon: Globe, label: "Localization", desc: "Language, currency, timezone" },
+  // Both sections say only what exists: a dark/light toggle, and ₹ + IST (ISSUE-047).
+  { icon: Palette, label: "Appearance", desc: "Dark or light theme" },
+  { icon: Globe, label: "Localization", desc: "Currency, time zone" },
   // Creator is a single admin seat, so there is nobody to manage until Studio.
   { icon: Users2, label: "Team & roles", desc: "Members, roles, permissions", minPlan: "STUDIO" },
   // The section body has said "available on the Growth plan" all along; this makes the nav agree.
@@ -162,7 +163,8 @@ const groups: {
 // preferences object so existing rows keep validating, they are just not offered in the UI.
 // Each row's `minPlan` is the real gate the feature enforces server-side: portal_branding is
 // read on every plan but only meaningful once a logo exists (Studio); auto_invoicing only fires
-// on Growth+ (orgHasAutomation); the Copilot capability is Growth+ (permissions.ts), not Studio.
+// on Growth+ (orgHasAutomation). `copilot_enabled` is hidden too: Copilot is gated by plan
+// (permissions.ts), and nothing read the switch (QA 24 Dec run 2, ISSUE-045/046).
 const PREF_ROWS: {
   key: keyof Preferences;
   label: string;
@@ -172,16 +174,15 @@ const PREF_ROWS: {
   {
     key: "portal_branding",
     label: "Client portal branding",
-    desc: "Show studio logo",
+    desc: "Show your studio logo on client pages",
     minPlan: "STUDIO",
   },
   {
     key: "auto_invoicing",
     label: "Auto-invoicing",
-    desc: "Generate on milestone",
+    desc: "When a client signs, save the signed quotation and booking invoice as PDFs",
     minPlan: "GROWTH",
   },
-  { key: "copilot_enabled", label: "AI Copilot", desc: "Enabled for all seats", minPlan: "GROWTH" },
 ];
 
 /**
@@ -564,49 +565,82 @@ export function SettingsPage() {
 
                   {active === 0 && <StudioLogoRow />}
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <StudioField
-                      label="Studio name"
-                      value={profile.studio ?? ""}
-                      onCommit={(v) => commitStudio({ studio: v })}
-                    />
-                    <StudioField
-                      label="Your name"
-                      value={profile.full_name ?? ""}
-                      onCommit={(v) => commitStudio({ full_name: v })}
-                    />
-                    <StudioField
-                      label="Legal name"
-                      value={profile.legal_name ?? ""}
-                      onCommit={(v) => commitStudio({ legal_name: v || null })}
-                    />
-                    <StudioField
-                      label="GSTIN"
-                      value={profile.gstin ?? ""}
-                      onCommit={(v) => commitStudio({ gstin: v ? normalizeGstin(v) : null })}
-                      validate={(v) => (v.trim() ? gstinProblem(v) : null)}
-                      placeholder="27AAPFU0939F1ZV"
-                    />
-                    <StudioField
-                      label="Phone"
-                      value={profile.phone ?? ""}
-                      onCommit={(v) => commitStudio({ phone: v || null })}
-                      placeholder="+91 ..."
-                    />
-                    <StudioField
-                      label="Website"
-                      value={profile.website ?? ""}
-                      onCommit={(v) => commitStudio({ website: v || null })}
-                      placeholder="studio.com"
-                    />
-                    <div className="md:col-span-2">
+                  {/* Account is about you; the studio's business details live under Studio.
+                      It used to repeat every Studio field (ISSUE-046). */}
+                  {active === 1 ? (
+                    <div className="grid gap-4 md:grid-cols-2">
                       <StudioField
-                        label="Address"
-                        value={profile.address ?? ""}
-                        onCommit={(v) => commitStudio({ address: v || null })}
+                        label="Your name"
+                        value={profile.full_name ?? ""}
+                        onCommit={(v) => commitStudio({ full_name: v })}
                       />
+                      <StudioField
+                        label="Phone"
+                        value={profile.phone ?? ""}
+                        onCommit={(v) => commitStudio({ phone: v || null })}
+                        placeholder="+91 ..."
+                      />
+                      <div className="md:col-span-2 rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-xs">
+                        <div className="text-white/40">Sign-in email</div>
+                        <div className="mt-1 text-sm text-white/90">{profile.email}</div>
+                        <p className="mt-2 text-white/45">
+                          To change it, write to us from{" "}
+                          <button
+                            type="button"
+                            onClick={() => setActive(11)}
+                            className="underline underline-offset-2 hover:text-white"
+                          >
+                            Help &amp; support
+                          </button>
+                          .
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <StudioField
+                        label="Studio name"
+                        value={profile.studio ?? ""}
+                        onCommit={(v) => commitStudio({ studio: v })}
+                      />
+                      <StudioField
+                        label="Your name"
+                        value={profile.full_name ?? ""}
+                        onCommit={(v) => commitStudio({ full_name: v })}
+                      />
+                      <StudioField
+                        label="Legal name"
+                        value={profile.legal_name ?? ""}
+                        onCommit={(v) => commitStudio({ legal_name: v || null })}
+                      />
+                      <StudioField
+                        label="GSTIN"
+                        value={profile.gstin ?? ""}
+                        onCommit={(v) => commitStudio({ gstin: v ? normalizeGstin(v) : null })}
+                        validate={(v) => (v.trim() ? gstinProblem(v) : null)}
+                        placeholder="27AAPFU0939F1ZV"
+                      />
+                      <StudioField
+                        label="Phone"
+                        value={profile.phone ?? ""}
+                        onCommit={(v) => commitStudio({ phone: v || null })}
+                        placeholder="+91 ..."
+                      />
+                      <StudioField
+                        label="Website"
+                        value={profile.website ?? ""}
+                        onCommit={(v) => commitStudio({ website: v || null })}
+                        placeholder="studio.com"
+                      />
+                      <div className="md:col-span-2">
+                        <StudioField
+                          label="Address"
+                          value={profile.address ?? ""}
+                          onCommit={(v) => commitStudio({ address: v || null })}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -620,6 +654,10 @@ export function SettingsPage() {
                       return (
                         <button
                           key={r.key}
+                          type="button"
+                          // A switch, announced with its state (ISSUE-047).
+                          role="switch"
+                          aria-checked={!!on}
                           onClick={() => togglePref(r.key)}
                           className="flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-left transition hover:border-white/20"
                         >
@@ -631,7 +669,8 @@ export function SettingsPage() {
                             <div className="text-[11px] text-white/40">{r.desc}</div>
                           </div>
                           <span
-                            className={`relative h-5 w-9 rounded-full ${on ? "bg-emerald-400" : "bg-white/10"}`}
+                            aria-hidden
+                            className={`relative h-5 w-9 shrink-0 rounded-full ${on ? "bg-emerald-400" : "bg-white/10"}`}
                           >
                             <span
                               className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${on ? "left-4" : "left-0.5"}`}
@@ -1042,25 +1081,27 @@ export function SettingsPage() {
                 <SectionCard
                   title="Integrations"
                   body="Payments (Razorpay) and transactional email are managed by Ryzion OS for your workspace — there's nothing to configure here. Per-studio integrations — WhatsApp, Google Calendar and Zoom — are on the roadmap."
+                  action={{ label: "Tell us which one you need", onClick: () => setActive(11) }}
                 />
               )}
               {active === 5 && <ChangePasswordCard email={profile.email} />}
               {active === 6 && (
                 <SectionCard
                   title="Appearance"
-                  body="Use the density and theme toggle in the app shell header. Accent color follows your studio brand."
+                  body="Switch between dark and light with the theme toggle in the top bar."
                 />
               )}
               {active === 7 && (
                 <SectionCard
                   title="Localization"
-                  body="Currency defaults to INR, timezone to Asia/Kolkata. Per-project overrides live on the project's settings tab."
+                  body="Amounts are in Indian rupees (₹) and times follow India Standard Time. Other currencies and time zones aren't available yet."
                 />
               )}
               {active === 8 && (
                 <SectionCard
                   title="Team & roles"
-                  body="Manage members from Studio → Team. Roles are stored in the auth roles table and evaluated on every request."
+                  body="Add team members, assign them to projects and track attendance from Team in the sidebar. Staff can work on your projects but can't delete records."
+                  action={{ label: "Open Team", href: "/app/team" }}
                 />
               )}
               {active === 9 && (
@@ -1238,11 +1279,31 @@ function StudioLogoRow() {
   );
 }
 
-function SectionCard({ title, body }: { title: string; body: string }) {
+function SectionCard({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body: string;
+  action?: { label: string; href?: string; onClick?: () => void };
+}) {
+  const cls =
+    "mt-4 inline-flex items-center rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-xs text-white/80 hover:bg-white/10";
   return (
     <div className="rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] p-6 backdrop-blur-xl">
       <h2 className="mb-2 text-sm font-medium">{title}</h2>
       <p className="text-xs text-white/60">{body}</p>
+      {action &&
+        (action.href ? (
+          <a href={action.href} className={cls}>
+            {action.label}
+          </a>
+        ) : (
+          <button type="button" onClick={action.onClick} className={cls}>
+            {action.label}
+          </button>
+        ))}
     </div>
   );
 }
