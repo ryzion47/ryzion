@@ -1,4 +1,4 @@
-import { useParams, Link } from "@tanstack/react-router";
+import { useParams, useSearch, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { isWeakClientPin } from "@/lib/client-pin";
@@ -90,12 +90,13 @@ const ASSET_PAGE_SIZE = 100;
 
 export function ProjectDetailsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId" });
+  const { tab: initialTab } = useSearch({ from: "/app/projects/$projectId" });
   const qc = useQueryClient();
   const confirm = useConfirm();
   const isStaff = useIsStaff();
   const [activeTab, setActiveTab] = useState<
     "overview" | "schedule" | "quote" | "deliverables" | "payments" | "photos" | "team" | "calendar"
-  >("overview");
+  >(initialTab ?? "overview");
 
   // Server functions
   const detailsFn = useServerFn(getProjectDetails);

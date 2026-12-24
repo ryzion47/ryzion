@@ -51,6 +51,13 @@ const TINTS = [
 
 const rupee = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
+const ATTENDANCE_LABEL = {
+  present: "Present",
+  half_day: "Half day",
+  leave: "On leave",
+  absent: "Absent",
+} as const;
+
 export function TeamPage() {
   const confirm = useConfirm();
   const { user } = useSessionUser();
@@ -275,7 +282,7 @@ export function TeamPage() {
                 <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-3 text-[11px] text-white/50">
                   <span>
                     <TrendingUp className="mb-0.5 mr-1 inline h-3 w-3" />
-                    {s.jobs_count} weddings
+                    {s.jobs_count ?? 0} active {s.jobs_count === 1 ? "project" : "projects"}
                   </span>
                   {!isStaff && (
                     <div className="flex items-center gap-1.5">
@@ -373,7 +380,10 @@ export function TeamPage() {
                             key={st}
                             onClick={() => setStatus(s.id, st)}
                             className={`h-7 w-7 rounded-lg border text-[11px] font-medium ${tone}`}
-                            title={st}
+                            // Readable names, not "half_day" (ISSUE-048).
+                            title={ATTENDANCE_LABEL[st]}
+                            aria-label={`${ATTENDANCE_LABEL[st]}: ${s.full_name}`}
+                            aria-pressed={active}
                           >
                             {label}
                           </button>
@@ -670,7 +680,8 @@ function InviteModal({
   showSalary: boolean;
 }) {
   const [full_name, setName] = useState("");
-  const [role, setRole] = useState("Lead Photographer");
+  // Empty with a placeholder; it used to hold the value "Lead Photographer" (ISSUE-048).
+  const [role, setRole] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");

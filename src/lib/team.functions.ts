@@ -6,12 +6,24 @@ import { planMeetsMinimum } from "@/lib/pricing.config";
 export const listTeamMembers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
-      .from("team_members")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [{ data, error }, { data: allocations }] = await Promise.all([
+      context.supabase.from("team_members").select("*").order("created_at", { ascending: false }),
+      context.supabase.from("project_team_members").select("member_id, projects ( status )"),
+    ]);
     if (error) throw new Error(error.message);
-    return data ?? [];
+    // Active projects each member is allocated to. The card showed a stored jobs_count that
+    // nothing updated, so it stayed at "0 weddings" after an allocation (ISSUE-048).
+    const done = new Set(["completed", "cancelled", "delivered", "archived"]);
+    const active = new Map<string, number>();
+    for (const a of (allocations ?? []) as {
+      member_id: string;
+      projects: { status: string | null } | null;
+    }[]) {
+      const status = String(a.projects?.status ?? "").toLowerCase();
+      if (done.has(status)) continue;
+      active.set(a.member_id, (active.get(a.member_id) ?? 0) + 1);
+    }
+    return (data ?? []).map((m) => ({ ...m, jobs_count: active.get(m.id) ?? 0 }));
   });
 
 export const createTeamMember = createServerFn({ method: "POST" })

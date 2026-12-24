@@ -23,20 +23,45 @@ import {
 } from "lucide-react";
 import {
   getPublicProposal,
+  getPublicProposalPreview,
   addProposalComment,
   confirmProposalBooking,
 } from "@/lib/proposals.functions";
 
 export const Route = createFileRoute("/$studio_slug/proposal/$public_token")({
-  head: ({ params }) => ({
-    meta: [
-      { title: `Proposal — ${params.studio_slug} | Ryzion OS` },
-      {
-        name: "description",
-        content: `Review the proposal and estimate from ${params.studio_slug}.`,
-      },
-    ],
-  }),
+  // The link preview (studio, proposal title) is read from the server-rendered head, so it is
+  // loaded before render. The tab and the card used to show the URL slug and the generic
+  // Ryzion OS card (QA 24 Dec run 2, ISSUE-037). A failure only costs the card.
+  loader: async ({ params }) => {
+    const preview = await getPublicProposalPreview({ data: { token: params.public_token } }).catch(
+      () => null,
+    );
+    return { preview };
+  },
+  head: ({ loaderData }) => {
+    const p = loaderData?.preview ?? null;
+    const studio = p?.studioName?.trim() || null;
+    const title = p?.title?.trim() || "Proposal";
+    const description = [
+      p?.clientName ? `Prepared for ${p.clientName.trim()}` : null,
+      studio ? `by ${studio}` : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const desc = description || "Review the proposal, request changes, or accept and sign.";
+    return {
+      meta: [
+        { title: studio ? `${title} · ${studio}` : title },
+        { name: "description", content: desc },
+        { name: "robots", content: "noindex, nofollow" },
+        { property: "og:title", content: title },
+        { property: "og:description", content: desc },
+        { property: "og:site_name", content: studio ?? "Ryzion OS" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: desc },
+      ],
+    };
+  },
   component: PublicProposalPage,
 });
 
@@ -142,6 +167,10 @@ function PublicProposalPage() {
     null,
   );
 
+  // A signed proposal is locked; a draft or a replaced version can't be signed (ISSUE-036/040).
+  const isSigned = !!proposal && (proposal.status === "accepted" || !!(proposal as any).signed_at);
+  const canSign = !!proposal && proposal.is_current !== false && proposal.status !== "draft";
+
   const bookingAdvanceMilestone = useMemo(() => {
     if (!proposal || !proposal.milestones || proposal.milestones.length === 0) return null;
     return proposal.milestones[0];
@@ -205,9 +234,6 @@ function PublicProposalPage() {
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-[11.5px] text-white/40 font-mono">
-            Token: {public_token.slice(0, 8)}
-          </span>
           <button
             onClick={() => window.print()}
             className="h-8 rounded-lg bg-white/5 hover:bg-white/10 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
@@ -234,8 +260,8 @@ function PublicProposalPage() {
                   {proposal.title}
                 </h1>
                 <p className="text-[13px] text-white/50 mt-1">
-                  Version: {proposal.version} · Status:{" "}
-                  <span className="capitalize">{proposal.status.replace("_", " ")}</span>
+                  Version {proposal.version}
+                  {isSigned ? " · Signed" : ""}
                 </p>
               </div>
               <div className="text-right">
@@ -300,7 +326,8 @@ function PublicProposalPage() {
                     className="flex justify-between items-center gap-4 px-4 py-3 border-b border-white/5 last:border-b-0"
                   >
                     <div className="min-w-0">
-                      <p className="text-[13px] text-white/90 font-medium truncate">
+                      {/* Wraps on a phone: the client needs to read what they are paying for. */}
+                      <p className="text-[13px] text-white/90 font-medium break-words">
                         {item.description}
                       </p>
                       <p className="text-[11px] text-white/40 mt-0.5">
@@ -391,7 +418,8 @@ function PublicProposalPage() {
           {/* Negotiate Comments Drawer */}
           <div className="rounded-2xl border border-white/5 bg-white/[0.01] p-6 shadow-xl space-y-4">
             <h3 className="text-[14px] font-semibold text-white flex items-center gap-1.5">
-              <MessageSquare className="h-4 w-4 text-white/40" /> Request Revisions / Comments
+              <MessageSquare className="h-4 w-4 text-white/40" />{" "}
+              {isSigned ? "Comments" : "Request Revisions / Comments"}
             </h3>
 
             {/* Comments List */}
@@ -419,33 +447,41 @@ function PublicProposalPage() {
               </div>
             )}
 
-            <form onSubmit={handleSendComment} className="flex gap-2">
-              <input
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                placeholder="Type changes requested or comments for the studio…"
-                className="h-9 flex-1 rounded-lg bg-white/[0.03] border border-white/10 text-[12.5px] text-white px-3 outline-none focus:border-white/20"
-              />
-              <button
-                type="submit"
-                disabled={commentMut.isPending}
-                className="h-9 px-4 rounded-lg bg-white/10 text-white text-[12px] font-semibold flex items-center justify-center gap-1 transition hover:bg-white/15"
-              >
-                {commentMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="h-3 w-3" />
-                )}{" "}
-                Request Revision
-              </button>
-            </form>
+            {/* Once signed, changes go through the studio as a new version (ISSUE-040). */}
+            {isSigned ? (
+              <p className="text-[12px] text-white/45">
+                This proposal is signed. For any change, contact{" "}
+                {proposal.organizations?.name || proposal.company_name || "the studio"}.
+              </p>
+            ) : (
+              <form onSubmit={handleSendComment} className="flex gap-2">
+                <input
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Type changes requested or comments for the studio…"
+                  className="h-9 flex-1 rounded-lg bg-white/[0.03] border border-white/10 text-[12.5px] text-white px-3 outline-none focus:border-white/20"
+                />
+                <button
+                  type="submit"
+                  disabled={commentMut.isPending}
+                  className="h-9 px-4 rounded-lg bg-white/10 text-white text-[12px] font-semibold flex items-center justify-center gap-1 transition hover:bg-white/15"
+                >
+                  {commentMut.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="h-3 w-3" />
+                  )}{" "}
+                  Request Revision
+                </button>
+              </form>
+            )}
           </div>
         </div>
 
         {/* Right Column: Checkout & Booking Actions Panel (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
           <div className="rounded-2xl border border-[var(--op-line-strong)] bg-black/40 backdrop-blur-xl p-6 shadow-2xl sticky top-24">
-            {proposal.status === "accepted" ? (
+            {isSigned ? (
               <div className="text-center py-6 space-y-3">
                 <CheckCircle className="h-12 w-12 text-emerald-400 mx-auto" />
                 <h3 className="text-[16px] font-bold text-white">Proposal Signed & Booked</h3>
@@ -461,6 +497,20 @@ function PublicProposalPage() {
                     {(proposal as any).signature_name}
                   </span>
                 </div>
+              </div>
+            ) : !canSign ? (
+              <div className="text-center py-6 space-y-3">
+                <FileText className="h-10 w-10 text-white/30 mx-auto" />
+                <h3 className="text-[15px] font-bold text-white">
+                  {proposal.is_current === false
+                    ? "A newer version exists"
+                    : "Not ready to sign yet"}
+                </h3>
+                <p className="text-[12px] text-white/50 leading-relaxed">
+                  {proposal.is_current === false
+                    ? `Ask ${proposal.organizations?.name || "the studio"} for the latest link.`
+                    : `${proposal.organizations?.name || "The studio"} will send this proposal when it is ready.`}
+                </p>
               </div>
             ) : bookingStep === "review" ? (
               <div className="space-y-4">
