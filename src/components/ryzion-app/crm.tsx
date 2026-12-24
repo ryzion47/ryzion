@@ -178,8 +178,10 @@ export function CRMContent() {
           <p className="text-[11px] uppercase tracking-[0.24em] text-white/40">CRM</p>
           <h1 className="mt-2 text-[32px] leading-[1.05] tracking-tight font-semibold">Pipeline</h1>
           <p className="mt-1.5 text-[13.5px] text-white/50">
-            <span className="text-white">{leads.length} leads</span> ·{" "}
-            <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in pipeline ·{" "}
+            <span className="text-white">
+              {leads.length} {leads.length === 1 ? "lead" : "leads"}
+            </span>{" "}
+            · <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in pipeline ·{" "}
             <span className="text-emerald-400">₹{(wonValue / 100000).toFixed(1)}L</span> booked
           </p>
         </div>
@@ -852,6 +854,16 @@ function CreateLeadDialog({
   });
 
   const [emailError, setEmailError] = useState<string | null>(null);
+  // Digits with an optional +, spaces, dashes or brackets; 7 to 15 digits. "abc" used to save
+  // as a lead's phone (QA 24 Dec, ISSUE-028).
+  const phoneTrim = form.contact_phone.trim();
+  const phoneDigits = phoneTrim.replace(/\D/g, "").length;
+  const phoneError =
+    phoneTrim && (!/^\+?[\d\s\-()]+$/.test(phoneTrim) || phoneDigits < 7 || phoneDigits > 15)
+      ? "Enter a phone number, like +91 98765 43210"
+      : null;
+  const budgetError =
+    form.budget_amount !== "" && Number(form.budget_amount) < 0 ? "Budget can't be negative" : null;
 
   const validateEmail = (val: string) => {
     if (!val) {
@@ -916,6 +928,7 @@ function CreateLeadDialog({
               value={form.contact_phone}
               onChange={(v) => setForm({ ...form, contact_phone: v })}
               placeholder="+91…"
+              error={phoneError}
             />
             <Field
               label="City"
@@ -941,6 +954,7 @@ function CreateLeadDialog({
               onChange={(v) => setForm({ ...form, budget_amount: v })}
               type="number"
               placeholder="250000"
+              error={budgetError}
             />
             <div className="col-span-2">
               <label className="text-[10.5px] uppercase tracking-widest text-white/40">Stage</label>
@@ -958,7 +972,9 @@ function CreateLeadDialog({
             </div>
           </div>
           <button
-            disabled={!form.couple_name || submitting || !!emailError}
+            disabled={
+              !form.couple_name || submitting || !!emailError || !!phoneError || !!budgetError
+            }
             onClick={() => {
               if (form.contact_email && !validateEmail(form.contact_email)) {
                 return;

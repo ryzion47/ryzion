@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { invoiceCode } from "./finance-ledger";
 
 export type Invoice = {
   id: string;
@@ -423,16 +424,19 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
           amount: Number(s.amount),
           currency: "INR",
           method: s.mode || "UPI",
-          reference: `PROJ-${proj.name.replace(/\s+/g, "").slice(0, 6).toUpperCase()}-M${idx + 1}`,
+          reference: `PROJ-${invoiceCode(proj.name, proj.id)}-M${idx + 1}`,
           client_name: proj.name,
-          received_at: parseSafeDate(s.due_date, proj.created_at),
+          // The day the money actually came in; older splits only carry a due date.
+          received_at: parseSafeDate(s.received_at || s.due_date, proj.created_at),
         }));
 
         const isFullyPaid = totalPaid >= totalAmount && totalAmount > 0;
 
         invoice = {
           id: proj.id,
-          number: `INV-${proj.name.replace(/\s+/g, "").slice(0, 6).toUpperCase()}-01`,
+          source: "project",
+          project_id: proj.id,
+          number: `INV-${invoiceCode(proj.name, proj.id)}-01`,
           client_name: proj.name,
           amount: baseAmount,
           tax_amount: taxAmount,

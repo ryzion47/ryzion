@@ -3,7 +3,17 @@ import { motion } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Layout, useIsStaff } from "./shell";
-import { Plus, Filter, Clock, Flag, GripVertical, X, Loader2 } from "lucide-react";
+import {
+  Plus,
+  Filter,
+  Clock,
+  Flag,
+  GripVertical,
+  X,
+  Loader2,
+  Circle,
+  CheckCircle2,
+} from "lucide-react";
 import {
   listTasks,
   createTask,
@@ -32,8 +42,12 @@ const PRIO_STYLE: Record<TaskPriority, string> = {
   low: "bg-white/5 text-white/60 border-[var(--op-line-strong)]",
 };
 
-function formatDue(iso: string | null) {
+function formatDue(iso: string | null, done = false) {
   if (!iso) return "No due";
+  // A delivered task isn't overdue any more (QA 24 Dec, ISSUE-017): just show its date.
+  if (done) {
+    return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  }
   const d = new Date(iso);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -193,14 +207,32 @@ export function TasksPage() {
                     <div className="flex items-start gap-2">
                       <GripVertical className="mt-0.5 h-3.5 w-3.5 text-white/30 opacity-0 transition group-hover:opacity-100" />
                       <div className="min-w-0 flex-1">
-                        <button
-                          onClick={() => toggleDone.mutate(t)}
-                          className="text-left text-sm font-medium leading-snug hover:text-white"
-                        >
-                          <span className={t.status === "done" ? "line-through text-white/40" : ""}>
+                        {/* Done is its own tick box. Clicking the title used to flip a task to
+                            Delivered and back with no warning (QA 24 Dec, ISSUE-016). */}
+                        <div className="flex items-start gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleDone.mutate(t)}
+                            aria-label={
+                              t.status === "done"
+                                ? `Mark "${t.title}" not done`
+                                : `Mark "${t.title}" done`
+                            }
+                            title={t.status === "done" ? "Mark not done" : "Mark done"}
+                            className="mt-px shrink-0 text-white/40 transition hover:text-emerald-300"
+                          >
+                            {t.status === "done" ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            ) : (
+                              <Circle className="h-4 w-4" />
+                            )}
+                          </button>
+                          <span
+                            className={`text-left text-sm font-medium leading-snug ${t.status === "done" ? "line-through text-white/40" : ""}`}
+                          >
                             {t.title}
                           </span>
-                        </button>
+                        </div>
                         {t.notes && (
                           <div className="mt-1 line-clamp-2 text-[11px] text-white/40">
                             {t.notes}
@@ -215,7 +247,7 @@ export function TasksPage() {
                           </span>
                           <div className="flex items-center gap-1.5 text-[10px] text-white/50">
                             <Clock className="h-3 w-3" />
-                            {formatDue(t.due_date)}
+                            {formatDue(t.due_date, t.status === "done")}
                             {t.assignee && (
                               <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gradient-to-br from-[var(--op-brand)] to-purple-500 px-1 text-[9px] font-semibold text-white">
                                 {t.assignee.slice(0, 2).toUpperCase()}
@@ -233,7 +265,9 @@ export function TasksPage() {
                                   )
                                     deleteMut.mutate(t.id);
                                 }}
-                                className="ml-1 rounded p-0.5 text-white/30 opacity-0 transition hover:text-white/80 group-hover:opacity-100"
+                                aria-label={`Delete "${t.title}"`}
+                                // Always visible on touch screens, where there is no hover.
+                                className="ml-1 rounded p-0.5 text-white/30 opacity-60 transition hover:text-white/80 lg:opacity-0 lg:group-hover:opacity-100"
                               >
                                 <X className="h-3 w-3" />
                               </button>

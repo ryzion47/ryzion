@@ -16,6 +16,19 @@
  */
 import type { Invoice, Payment } from "./finance.functions";
 
+/**
+ * The short code in a project invoice number ("INV-PRIYAR-01"). Only A-Z and 0-9: a tax invoice
+ * number may not carry symbols like the "×" in "Priya × Rahul" (QA 24 Dec, ISSUE-015). Names with
+ * no Latin letters fall back to the project id so the number is never empty.
+ */
+export function invoiceCode(name: string | null | undefined, id: string): string {
+  const code = String(name ?? "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, 6)
+    .toUpperCase();
+  return code || id.replace(/-/g, "").slice(0, 6).toUpperCase();
+}
+
 const DAY = 86400000;
 const toPaise = (n: number) => Math.round(n * 100) / 100;
 
@@ -66,7 +79,14 @@ export function parseSafeDate(d: unknown, fallback: string): string {
   return fallback;
 }
 
-type PlanSplit = { amount?: number | string; status?: string; mode?: string; due_date?: string };
+type PlanSplit = {
+  amount?: number | string;
+  status?: string;
+  mode?: string;
+  due_date?: string;
+  /** Set when the studio marks the split received; older splits only have due_date. */
+  received_at?: string;
+};
 type ProjectNotes = {
   gst_rate?: number | string;
   gst_type?: string;
@@ -188,9 +208,9 @@ export function buildLedger(
         amount,
         currency: "INR",
         method: split.mode || "UPI",
-        reference: `PROJ-${proj.name.replace(/\s+/g, "").slice(0, 6).toUpperCase()}-M${idx + 1}`,
+        reference: `PROJ-${invoiceCode(proj.name, proj.id)}-M${idx + 1}`,
         client_name: proj.name,
-        received_at: parseSafeDate(split.due_date, proj.created_at),
+        received_at: parseSafeDate(split.received_at || split.due_date, proj.created_at),
       });
     });
 
@@ -200,7 +220,7 @@ export function buildLedger(
       c.paid >= c.totalAmount && c.totalAmount > 0 ? "paid" : isOverdue ? "overdue" : "sent";
     invoices.push({
       id: proj.id,
-      number: `INV-${proj.name.replace(/\s+/g, "").slice(0, 6).toUpperCase()}-01`,
+      number: `INV-${invoiceCode(proj.name, proj.id)}-01`,
       client_name: proj.name,
       amount: c.baseAmount,
       tax_amount: c.taxAmount,

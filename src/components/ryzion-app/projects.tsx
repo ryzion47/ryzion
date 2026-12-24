@@ -458,7 +458,10 @@ function NewProjectModal({
   const [name, setName] = useState("");
   const [type, setType] = useState("Wedding");
   const [eventDate, setEventDate] = useState("");
-  const [budget, setBudget] = useState(500_000);
+  // Empty until the studio types a price. A pre-filled 5,00,000 used to be saved on every
+  // project and shown to the couple as "Balance Due ₹5,90,000" (QA 24 Dec, ISSUE-009).
+  const [budgetInput, setBudgetInput] = useState("");
+  const budget = Math.max(0, Number(budgetInput) || 0);
   const [gstType, setGstType] = useState<"exclusive" | "inclusive" | "none">("exclusive");
   const [gstRate, setGstRate] = useState<number>(18);
   const [status, setStatus] = useState("Planning");
@@ -567,8 +570,9 @@ function NewProjectModal({
                 // step={5000} made values like 2000 "invalid" and surfaced the browser's cryptic
                 // native "nearest valid values are 0 and 5000" popup instead of accepting them.
                 step="any"
-                value={budget}
-                onChange={(e) => setBudget(Number(e.target.value))}
+                value={budgetInput}
+                placeholder="e.g. 250000"
+                onChange={(e) => setBudgetInput(e.target.value)}
                 className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white outline-none"
               />
             </Field>

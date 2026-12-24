@@ -112,15 +112,38 @@ function PrintableInvoicePage() {
     }
   };
 
+  // This page is behind the studio login, so its own URL is useless to a couple. Share the
+  // project's client portal instead, opened on Payments (QA 24 Dec, ISSUE-021). An invoice with
+  // no project has no client-facing page: the studio shares the PDF.
+  const clientLink = invoice.project_id
+    ? `${window.location.origin}/client/${invoice.project_id}?tab=payments`
+    : null;
+
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
+    if (!clientLink) {
+      toast.error(
+        "This invoice isn't linked to a project, so there's no client page. Download the PDF to share it.",
+      );
+      return;
+    }
+    navigator.clipboard.writeText(clientLink);
     setCopied(true);
-    toast.success("Invoice link copied to clipboard!");
+    toast.success("Client link copied. They'll need the project PIN to open it.");
     setTimeout(() => setCopied(false), 2500);
   };
 
   const handleWhatsAppShare = () => {
-    const text = `Hello ${invoice.client_name}, here is your Invoice / Receipt (${invoice.number}) for ₹${totalPaid > 0 ? totalPaid.toLocaleString("en-IN") : totalInvoiceAmount.toLocaleString("en-IN")} from ${studioName}:\n${window.location.href}`;
+    if (!clientLink) {
+      toast.error(
+        "This invoice isn't linked to a project, so there's no client page. Download the PDF to share it.",
+      );
+      return;
+    }
+    const amountLine =
+      balanceDue > 0
+        ? `Total ₹${totalInvoiceAmount.toLocaleString("en-IN")}, balance due ₹${balanceDue.toLocaleString("en-IN")}.`
+        : `Total ₹${totalInvoiceAmount.toLocaleString("en-IN")}, fully paid. Thank you!`;
+    const text = `Hello ${invoice.client_name}, here is your invoice ${invoice.number} from ${studioName}. ${amountLine}\nView it in your client portal (use your project PIN):\n${clientLink}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
   };
 
@@ -199,7 +222,7 @@ function PrintableInvoicePage() {
           <button
             onClick={handleCopyLink}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white transition"
-            title="Copy shareable link"
+            title="Copy the client portal link"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-emerald-400" />
