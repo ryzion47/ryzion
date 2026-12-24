@@ -30,6 +30,7 @@ import {
 } from "@/lib/settings.functions";
 
 import { authErrorMessage } from "@/lib/auth-error";
+import { ORG_CHANGED_EVENT } from "@/lib/org";
 import { getOrCreateReferralCode } from "@/lib/referral.functions";
 import {
   REFERRER_REWARD_MONTHS,
@@ -429,8 +430,14 @@ export function SettingsPage() {
     setProfile({ ...profile, ...patch });
     setSaving(true);
     try {
-      await saveStudio({ data: patch as any });
+      const res = await saveStudio({ data: patch as any });
       setSavedAt(Date.now());
+      // A new studio name renames the workspace: refresh the sidebar's workspace name.
+      if (res?.workspaceRenamed) window.dispatchEvent(new Event(ORG_CHANGED_EVENT));
+      else if (res?.workspaceRenamed === false)
+        toast.warning(
+          "Saved to your profile. Only the workspace owner or an admin can change the studio name clients see.",
+        );
     } finally {
       setSaving(false);
     }
