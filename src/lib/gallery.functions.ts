@@ -38,10 +38,19 @@ async function readAlbumPhotoStats(supabase: SupabaseClient): Promise<
     starred: boolean | null;
   }[]
 > {
+  return readAlbumPhotoRows(supabase, "album_id,entity_id,bytes,starred");
+}
+
+/** Every album photo with the given columns, read the same paged way as readAlbumPhotoStats. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- column list decides the row shape
+async function readAlbumPhotoRows<T = any>(
+  supabase: SupabaseClient,
+  columns: string,
+): Promise<T[]> {
   const page = (from: number, withCount: boolean) =>
     supabase
       .from("storage_assets")
-      .select("album_id,entity_id,bytes,starred", withCount ? { count: "exact" } : undefined)
+      .select(columns, withCount ? { count: "exact" } : undefined)
       .or("album_id.not.is.null,entity.eq.album")
       .order("id", { ascending: true })
       .range(from, from + STATS_PAGE - 1);
@@ -51,7 +60,7 @@ async function readAlbumPhotoStats(supabase: SupabaseClient): Promise<
     console.error("[listAlbums] album photo stats:", first.error);
     return [];
   }
-  const rows = [...(first.data ?? [])];
+  const rows = [...((first.data ?? []) as T[])];
   const total: number = first.count ?? rows.length;
   const starts: number[] = [];
   for (let from = STATS_PAGE; from < total; from += STATS_PAGE) starts.push(from);
@@ -59,10 +68,24 @@ async function readAlbumPhotoStats(supabase: SupabaseClient): Promise<
     const pages = await Promise.all(starts.slice(i, i + 6).map((from) => page(from, false)));
     for (const p of pages) {
       if (p.error) console.error("[listAlbums] album photo stats:", p.error);
-      else rows.push(...(p.data ?? []));
+      else rows.push(...((p.data ?? []) as T[]));
     }
   }
   return rows;
+}
+
+/**
+ * Photos uploaded from the Gallery's own Upload button with no folder chosen ("Unsorted"). They
+ * used to show only under "Recent uploads", which the front page no longer has. Gallery uploads
+ * (or old rows with no module), images only, with no album either way.
+ */
+function unsortedFilter<Q>(q: Q): Q {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase-js builder types
+  return (q as any)
+    .is("album_id", null)
+    .is("entity_id", null)
+    .or("module.is.null,module.eq.gallery")
+    .like("mime", "image/%");
 }
 
 export const listAlbums = createServerFn({ method: "GET" })
@@ -90,6 +113,95 @@ export const listAlbums = createServerFn({ method: "GET" })
       bytes: stats.get(a.id)?.bytes ?? 0,
       starred: stats.get(a.id)?.starred ?? 0,
     }));
+  });
+
+/**
+ * The Gallery front page: one card per client (project) with a cover, its folders, and loose
+ * folders plus the unsorted photos. Counts and covers come from one paged read of every album
+ * photo's small columns, so the page costs the same few queries however many clients there are.
+ */
+export const listGalleryOverview = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase } = context;
+    const { selectAllPages } = await import("./storage/select-all");
+    const { buildGalleryOverview } = await import("./storage/gallery-overview");
+    const { chosenCoverId, isChosenCoverFormat } = await import("./storage/client-cover");
+    type Photo = import("./storage/gallery-overview").OverviewPhoto;
+    type CoverRef = import("./storage/gallery-overview").CoverRef;
+
+    const [albumsRes, photos, unsortedRows] = await Promise.all([
+      supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
+      // The thumbnail's width/height only, not the whole derivative map: a photo's shape decides
+      // whether it can be a (landscape) cover, and browser uploads leave the asset's own empty.
+      readAlbumPhotoRows<Photo>(
+        supabase,
+        "id,album_id,entity_id,bytes,starred,mime,original_name,created_at,thumb_status,width,height," +
+          "thumb_width:derivatives->thumb->width,thumb_height:derivatives->thumb->height",
+      ),
+      selectAllPages<{ bytes: number | null }>((from, to, withCount) =>
+        unsortedFilter(
+          supabase
+            .from("storage_assets")
+            .select("bytes", withCount ? { count: "exact" } : undefined),
+        )
+          .order("id", { ascending: true })
+          .range(from, to),
+      ).catch((err: unknown) => {
+        console.error("[listGalleryOverview] unsorted photos:", err);
+        return [] as { bytes: number | null }[];
+      }),
+    ]);
+    const albums = albumsRes.data ?? [];
+
+    const projectIds = [...new Set(albums.map((a) => a.project_id).filter(Boolean))] as string[];
+    const { data: projects } = projectIds.length
+      ? await supabase.from("projects").select("id,name,event_date,type,notes").in("id", projectIds)
+      : { data: [] };
+
+    // The cover the studio picked for a project's portal link, when it still belongs to that
+    // project (one of its folders' photos, or an upload made for it) and has finished uploading.
+    const chosenIds = new Map<string, string>();
+    for (const p of projects ?? []) {
+      const id = chosenCoverId(p.notes);
+      if (id) chosenIds.set(p.id, id);
+    }
+    const chosenCovers = new Map<string, CoverRef>();
+    if (chosenIds.size) {
+      const { data: rows } = await supabase
+        .from("storage_assets")
+        .select("id,album_id,entity,entity_id,etag,mime,thumb_status")
+        .in("id", [...new Set(chosenIds.values())]);
+      const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+      for (const [projectId, assetId] of chosenIds) {
+        const r = byId.get(assetId);
+        if (!r?.etag || !isChosenCoverFormat(r.mime)) continue;
+        const inFolder = albums.some((a) => a.project_id === projectId && a.id === r.album_id);
+        const forProject = r.entity === "project" && r.entity_id === projectId;
+        if (inFolder || forProject) {
+          chosenCovers.set(projectId, { id: r.id, thumbReady: r.thumb_status === "ready" });
+        }
+      }
+    }
+
+    const overview = buildGalleryOverview(
+      albums,
+      (projects ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        event_date: p.event_date,
+        type: p.type,
+      })),
+      photos,
+      chosenCovers,
+    );
+    return {
+      ...overview,
+      unsorted: {
+        count: unsortedRows.length,
+        bytes: unsortedRows.reduce((s, r) => s + Number(r.bytes || 0), 0),
+      },
+    };
   });
 
 export const createAlbum = createServerFn({ method: "POST" })
@@ -172,6 +284,8 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
         offset: z.number().min(0).default(0),
         /** Only the client's selections — used to gather every starred photo for the ZIP. */
         starredOnly: z.boolean().optional(),
+        /** Photos uploaded to the Gallery with no folder ("Unsorted"), newest first. */
+        unsorted: z.boolean().optional(),
       })
       .parse(d),
   )
@@ -217,6 +331,18 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
         .in("id", pageIds);
       if (error) throw new Error(error.message);
       return withRatio(inIdOrder(pageIds, rows ?? []));
+    }
+
+    // Unsorted: Gallery uploads with no folder, newest first (the front page's "Unsorted photos").
+    if (data.unsorted) {
+      const { data: rows, error } = await unsortedFilter(
+        supabaseAdmin.from("storage_assets").select(columns).eq("owner_id", context.userId),
+      )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(data.offset, data.offset + data.limit - 1);
+      if (error) throw new Error(error.message);
+      return withRatio(rows ?? []);
     }
 
     // No folder: the studio's "Recent uploads", newest first. Link-cover uploads aren't gallery

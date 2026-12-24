@@ -58,11 +58,33 @@ function toCover(row: CoverCandidate): ClientCover {
  * camera file order, else the first photo. Null when none can be previewed.
  */
 export function chooseCover(rows: CoverCandidate[]): ClientCover | null {
+  const row = chooseCoverRow(rows);
+  return row ? toCover(row) : null;
+}
+
+/** chooseCover's rule on any photo rows: the row itself, so callers keep their own columns. */
+export function chooseCoverRow<
+  T extends {
+    id: string;
+    mime: string | null;
+    derivatives?: unknown;
+    width?: number | null;
+    height?: number | null;
+    original_name?: string | null;
+    created_at?: string | null;
+  },
+>(rows: T[]): T | null {
   const usable = rows.filter((r) => PREVIEWABLE.test(r.mime ?? "")).sort(compareFileOrder);
   if (usable.length === 0) return null;
-  const landscape = usable.find((r) => (aspectRatioOf(r) ?? 0) >= 1.2);
-  return toCover(landscape ?? usable[0]);
+  return usable.find((r) => (aspectRatioOf(r) ?? 0) >= 1.2) ?? usable[0];
 }
+
+/** Whether a photo can be a cover: plain camera/phone formats that decode everywhere. */
+export const isCoverFormat = (mime: string | null | undefined) => PREVIEWABLE.test(mime ?? "");
+
+/** Whether a cover the studio picked is in a format the cover can show. */
+export const isChosenCoverFormat = (mime: string | null | undefined) =>
+  CHOSEN_PREVIEWABLE.test(mime ?? "");
 
 const COLUMNS = "id,path,mime,derivatives,width,height,original_name,created_at";
 
