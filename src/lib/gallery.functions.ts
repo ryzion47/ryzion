@@ -219,11 +219,13 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
       return withRatio(inIdOrder(pageIds, rows ?? []));
     }
 
-    // No folder: the studio's "Recent uploads", newest first.
+    // No folder: the studio's "Recent uploads", newest first. Link-cover uploads aren't gallery
+    // photos, so they stay out (module can be null on old rows, hence the or).
     let q = supabaseAdmin
       .from("storage_assets")
       .select(columns)
       .eq("owner_id", context.userId)
+      .or("module.is.null,module.neq.portal-cover")
       .order("created_at", { ascending: false })
       .range(data.offset, data.offset + data.limit - 1);
     if (data.starredOnly) q = q.eq("starred", true);

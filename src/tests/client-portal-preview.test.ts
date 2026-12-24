@@ -66,7 +66,12 @@ describe("chooseCover", () => {
       photo("DSC_0001.JPG", 4000, 6000),
       photo("DSC_0002.JPG", 6000, 4000),
     ]);
-    expect(cover).toEqual({ path: "o/DSC_0002.JPG", derivatives: null, ratio: 1.5 });
+    expect(cover).toEqual({
+      id: "DSC_0002.JPG",
+      path: "o/DSC_0002.JPG",
+      derivatives: null,
+      ratio: 1.5,
+    });
   });
 
   it("falls back to the first photo when every one is portrait", () => {

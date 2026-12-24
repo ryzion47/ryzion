@@ -13,7 +13,8 @@ export type CoverCandidate = {
   created_at?: string | null;
 };
 
-export type ClientCover = { path: string; derivatives: unknown; ratio: number };
+/** `id` versions the og:image address, so a new cover is a new URL to WhatsApp and the CDN. */
+export type ClientCover = { id: string; path: string; derivatives: unknown; ratio: number };
 
 /** Width of the link-preview JPEG: big enough for a large card, small enough for WhatsApp. */
 export const COVER_WIDTH = 800;
@@ -21,10 +22,31 @@ export const COVER_WIDTH = 800;
 /** Photos the cover may come from: plain camera/phone formats that decode everywhere. */
 const PREVIEWABLE = /^image\/(jpeg|jpg|png)$/i;
 
+/** A cover the studio picked can also be WebP: the endpoint re-encodes it to JPEG anyway. */
+const CHOSEN_PREVIEWABLE = /^image\/(jpeg|jpg|png|webp)$/i;
+
+/** Uploads made only to be a link cover. Kept out of the gallery's "Recent uploads". */
+export const PORTAL_COVER_MODULE = "portal-cover";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The cover the studio chose for a project, stored in projects.notes as portal_cover. */
+export function chosenCoverId(notes: string | null | undefined): string | null {
+  if (!notes) return null;
+  try {
+    const id = (JSON.parse(notes) as { portal_cover?: { asset_id?: unknown } } | null)?.portal_cover
+      ?.asset_id;
+    return typeof id === "string" && UUID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 const albumOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 function toCover(row: CoverCandidate): ClientCover {
   return {
+    id: row.id,
     path: row.path,
     derivatives: row.derivatives ?? null,
     ratio: aspectRatioOf(row) ?? 1.5,
@@ -45,9 +67,9 @@ export function chooseCover(rows: CoverCandidate[]): ClientCover | null {
 const COLUMNS = "id,path,mime,derivatives,width,height,original_name,created_at";
 
 /**
- * The photo a shared client-portal link previews with: one the studio or client starred, else the
- * first landscape photo of the first folder by name ("3- Bride" before "4- Haldi"). Null when the
- * project has no JPEG/PNG photos yet.
+ * The photo a shared client-portal link previews with: the one the studio chose (a project photo
+ * or an uploaded cover), else one the client starred, else the first landscape photo of the first
+ * folder by name ("3- Bride" before "4- Haldi"). Null when the project has no JPEG/PNG photos yet.
  */
 export async function pickClientCover(
   // The service-role client; untyped here like the other storage helpers.
@@ -55,13 +77,33 @@ export async function pickClientCover(
   admin: any,
   projectId: string,
 ): Promise<ClientCover | null> {
-  const { data: albums } = await admin
-    .from("gallery_albums")
-    .select("id,name")
-    .eq("project_id", projectId);
+  const [{ data: albums }, { data: project }] = await Promise.all([
+    admin.from("gallery_albums").select("id,name").eq("project_id", projectId),
+    admin.from("projects").select("notes,organization_id").eq("id", projectId).maybeSingle(),
+  ]);
   const folders = ((albums ?? []) as { id: string; name: string | null }[]).sort((a, b) =>
     albumOrder.compare(a.name ?? "", b.name ?? ""),
   );
+
+  const chosenId = chosenCoverId(project?.notes);
+  if (chosenId && project?.organization_id) {
+    const { data: row } = await admin
+      .from("storage_assets")
+      .select(`${COLUMNS},album_id,entity,entity_id,etag`)
+      .eq("id", chosenId)
+      .eq("organization_id", project.organization_id)
+      .maybeSingle();
+    // Only this project's own photo or cover upload, finished uploading, in a format we can read.
+    // Anything else (deleted, another project's, still uploading) falls back to the automatic pick.
+    const belongs =
+      row &&
+      (folders.some((f) => f.id === row.album_id) ||
+        (row.entity === "project" && row.entity_id === projectId));
+    if (belongs && row.etag && CHOSEN_PREVIEWABLE.test(row.mime ?? "")) {
+      return toCover(row as CoverCandidate);
+    }
+  }
+
   if (folders.length === 0) return null;
 
   const { data: starred } = await admin
