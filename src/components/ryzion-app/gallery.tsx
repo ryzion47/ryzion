@@ -83,7 +83,7 @@ export function GalleryPage() {
   // One upload path for the whole app: the Gallery module and a project's Photos tab both hand
   // files to the app-wide UploadProvider, so the progress UI (the floating popup) and behaviour
   // are identical everywhere, and an upload keeps running if the user navigates away mid-upload.
-  const { startUpload, uploading } = useUpload();
+  const { startUpload, uploading, queue: uploadQueue } = useUpload();
   const _subscription = useServerFn(getSubscriptionDetails);
   // AI Face Scan runs on Growth and Enterprise only (the server enforces it). Knowing the plan up
   // front means other plans see a locked button instead of a fake "Scanning Faces…" that ends
@@ -625,7 +625,17 @@ export function GalleryPage() {
 
       {!loading && activeAlbum && (
         <>
-          {assets.length === 0 ? (
+          {assets.length === 0 &&
+          uploadQueue.some(
+            (u) =>
+              u.albumId === activeAlbum.id && (u.status === "pending" || u.status === "uploading"),
+          ) ? (
+            // Its own photos are on the way: not an "Empty album" (QA ISSUE-008).
+            <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center text-white/60">
+              <Loader2 className="h-6 w-6 animate-spin opacity-70" />
+              <div className="text-sm">Uploading. Photos appear here as they finish.</div>
+            </div>
+          ) : assets.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 bg-white/[0.02] py-20 text-center">
               <ImageIcon className="mb-3 h-8 w-8 text-white/30" />
               <div className="text-sm font-medium text-white/80">Empty album</div>

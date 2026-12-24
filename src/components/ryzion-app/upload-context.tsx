@@ -44,7 +44,18 @@ import { UploadQueue, type QueueEvents, type UploadDeps } from "@/lib/upload-que
  */
 
 export type UploadStatus = "pending" | "uploading" | "done" | "failed";
-export type UploadItem = { id: string; name: string; status: UploadStatus; error?: string };
+/** `albumId` lets a folder tell that its own photos are still on the way (no album = general gallery). */
+export type UploadItem = {
+  id: string;
+  name: string;
+  status: UploadStatus;
+  error?: string;
+  albumId?: string;
+};
+
+/** How often an open folder refreshes while its uploads land: often enough to feel live, without
+ * re-reading a 2,000-photo folder on every file. */
+const NOTIFY_EVERY_MS = 1500;
 
 type UploadContextValue = {
   queue: UploadItem[];
@@ -102,6 +113,29 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(GALLERY_UPLOADED_EVENT, { detail: { albumId } }));
     }
+  }, []);
+  // One pending refresh per folder. The first finished photo shows within ~1.5 s, even in a batch
+  // of five (the folder used to refresh only every fifth photo and at the very end, QA ISSUE-008).
+  const notifyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const scheduleNotify = useCallback(
+    (albumId?: string) => {
+      const key = albumId ?? "";
+      if (notifyTimers.current.has(key)) return;
+      notifyTimers.current.set(
+        key,
+        setTimeout(() => {
+          notifyTimers.current.delete(key);
+          notifyGallery(albumId);
+        }, NOTIFY_EVERY_MS),
+      );
+    },
+    [notifyGallery],
+  );
+  const flushNotify = useCallback((albumId?: string) => {
+    const key = albumId ?? "";
+    const t = notifyTimers.current.get(key);
+    if (t) clearTimeout(t);
+    notifyTimers.current.delete(key);
   }, []);
 
   // ---- Keep the screen awake while uploading -------------------------------------------------
@@ -191,13 +225,16 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     onDone: (id, job, doneInBatch) => {
       setStatus(id, { status: "done" });
       // New photos appear progressively; thumbnails are generated as a long batch goes.
-      if (doneInBatch % 5 === 0) notifyGallery(job.albumId);
+      scheduleNotify(job.albumId);
       if (doneInBatch % 50 === 0) drainPipelines();
     },
     onFailed: (id, message) => setStatus(id, { status: "failed", error: message }),
     onIdle: ({ done, failed, albums }) => {
       letSleep();
-      for (const albumId of albums) notifyGallery(albumId);
+      for (const albumId of albums) {
+        flushNotify(albumId);
+        notifyGallery(albumId);
+      }
       drainPipelines();
       if (failed > 0) {
         toast.error(`${failed} photo${failed === 1 ? "" : "s"} couldn't upload`, {
@@ -262,6 +299,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
         id: nextId(),
         name: f.name,
         status: "pending",
+        albumId: opts?.albumId,
       }));
       // A new batch clears the last batch's finished rows; files added mid-batch just join it.
       const continuing = engine.current!.busy;

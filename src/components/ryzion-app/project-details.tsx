@@ -155,7 +155,10 @@ export function ProjectDetailsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Uploads run app-wide (upload-context) so progress survives navigating away from this page.
-  const { startUpload, uploading } = useUpload();
+  const { startUpload, uploading, queue: uploadQueue } = useUpload();
+  // A folder refresh triggered by finished uploads is in flight: the grid says "adding" rather
+  // than "No images" in the second between the "uploaded" toast and the tiles (QA ISSUE-008).
+  const [addingPhotos, setAddingPhotos] = useState(false);
 
   // State for sharing/PIN
   const [copied, setCopied] = useState(false);
@@ -409,7 +412,8 @@ export function ProjectDetailsPage() {
     const onUploaded = (e: Event) => {
       const albumId = (e as CustomEvent<{ albumId: string }>).detail?.albumId;
       if (albumId && activeAlbumIdRef.current === albumId) {
-        void refreshAssetsQuiet(albumId);
+        setAddingPhotos(true);
+        void refreshAssetsQuiet(albumId).finally(() => setAddingPhotos(false));
         refetch();
       }
     };
@@ -1546,6 +1550,17 @@ export function ProjectDetailsPage() {
                 {assetsLoading && assets.length === 0 ? (
                   <div className="flex h-[30vh] items-center justify-center text-white/50">
                     <Loader2 className="h-6 w-6 animate-spin" />
+                  </div>
+                ) : assets.length === 0 &&
+                  (addingPhotos ||
+                    uploadQueue.some(
+                      (u) =>
+                        u.albumId === activeAlbum.id &&
+                        (u.status === "pending" || u.status === "uploading"),
+                    )) ? (
+                  <div className="flex h-[30vh] flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/50">
+                    <Loader2 className="h-6 w-6 animate-spin opacity-70" />
+                    <p className="text-sm">Uploading. Photos appear here as they finish.</p>
                   </div>
                 ) : assets.length === 0 ? (
                   <div className="flex h-[30vh] flex-col items-center justify-center rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/40">

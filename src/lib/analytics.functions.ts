@@ -6,14 +6,21 @@ export type AnalyticsRange = "7d" | "30d" | "90d" | "ytd";
 export type AnalyticsOverview = {
   range: AnalyticsRange;
   kpis: {
+    /** Booked value: contract value (incl. GST) of projects booked in the period + won leads. */
     revenue: number;
+    /** Money received in the period, net of GST, from the same ledger as the dashboard. */
+    received: number;
     bookings: number;
     avgDeal: number;
-    winRate: number; // 0..1
-    revenueDelta: number;
-    bookingsDelta: number;
-    avgDealDelta: number;
-    winRateDelta: number;
+    /** Won / all CRM leads created in the period; null when there were no leads to measure. */
+    winRate: number | null;
+    /** CRM leads created in the period. */
+    leads: number;
+    /** Change vs the previous period; null when the previous period had nothing to compare. */
+    revenueDelta: number | null;
+    bookingsDelta: number | null;
+    avgDealDelta: number | null;
+    winRateDelta: number | null;
   };
   revenueTrend: { label: string; current: number; previous: number }[];
   funnel: { stage: string; value: number; color: string }[];
@@ -178,14 +185,23 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const avgDeal = bookings > 0 ? revenue / bookings : 0;
     const avgDealPrev = bookingsPrev > 0 ? revenuePrev / bookingsPrev : 0;
 
-    const totalInquiries = Math.max(bookings, totalLeadsNow.length + currentProjects.length);
-    const totalInquiriesPrev = Math.max(bookingsPrev, totalLeadsPrev.length + prevProjects.length);
-
-    const winRate = totalInquiries > 0 ? bookings / totalInquiries : bookings > 0 ? 1 : 0;
+    // Win rate measures CRM leads only. A project counted as both an inquiry and a booking made
+    // every studio without leads read 100% (QA 24 Dec, ISSUE-019).
+    const winRate = totalLeadsNow.length > 0 ? wonLeadsNow.length / totalLeadsNow.length : null;
     const winRatePrev =
-      totalInquiriesPrev > 0 ? bookingsPrev / totalInquiriesPrev : bookingsPrev > 0 ? 1 : 0;
+      totalLeadsPrev.length > 0 ? wonLeadsPrev.length / totalLeadsPrev.length : null;
 
-    const pct = (a: number, b: number) => (b === 0 ? (a > 0 ? 1 : 0) : (a - b) / b);
+    // Nothing in the previous period means there is no change to report, not "+100%".
+    const pct = (a: number | null, b: number | null) =>
+      a === null || b === null || b === 0 ? null : Number(((a - b) / b).toFixed(2));
+
+    const { buildLedger, receivedBaseBetween } = await import("./finance-ledger");
+    const ledger = buildLedger({
+      invoices: (invoices ?? []) as any,
+      payments: (payments ?? []) as any,
+      projects: (projects ?? []) as any,
+    });
+    const received = receivedBaseBetween(ledger, from.getTime(), now.getTime() + 1);
 
     // Revenue Trend buckets — split range into 12 slices
     const buckets = 12;
@@ -235,27 +251,10 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
         }));
     }
 
-    // If CRM stages has 0 or few items, build standard funnel from projects & leads
-    if (!funnel.length || funnel.every((f) => f.value === 0)) {
-      const totalAll = Math.max(
-        processedProjects.length,
-        totalLeadsNow.length + processedProjects.length,
-      );
-      const withDeposit = processedProjects.filter((p) => p.hasReceivedDeposit).length;
-      const completed = processedProjects.filter((p) =>
-        p.status.toLowerCase().includes("complete"),
-      ).length;
-      const inProgress = Math.max(0, processedProjects.length - completed);
-
-      funnel = [
-        { stage: "Inquiry", value: totalAll, color: "#6366F1" },
-        { stage: "Consultation", value: totalAll, color: "#818CF8" },
-        { stage: "Quotation Sent", value: processedProjects.length, color: "#A78BFA" },
-        { stage: "Deposit Paid", value: Math.max(withDeposit, 1), color: "#34D399" },
-        { stage: "Shoot & Deliverables", value: inProgress, color: "#38BDF8" },
-        { stage: "Completed", value: completed, color: "#10B981" },
-      ];
-    }
+    // The funnel shows real CRM leads only. With none it is empty, and the page says so. It
+    // used to invent one from projects, running a new booking through Quotation Sent and
+    // Deposit Paid with no quote or deposit (QA 24 Dec, ISSUE-019).
+    if (funnel.every((f) => f.value === 0)) funnel = [];
 
     // Revenue by Source
     const bySource = new Map<string, number>();
@@ -312,13 +311,15 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
       range: data.range,
       kpis: {
         revenue,
+        received,
         bookings,
         avgDeal: Number(avgDeal.toFixed(0)),
-        winRate: Number(winRate.toFixed(2)),
-        revenueDelta: Number(pct(revenue, revenuePrev).toFixed(2)),
-        bookingsDelta: Number(pct(bookings, bookingsPrev).toFixed(2)),
-        avgDealDelta: Number(pct(avgDeal, avgDealPrev).toFixed(2)),
-        winRateDelta: Number(pct(winRate, winRatePrev).toFixed(2)),
+        winRate: winRate === null ? null : Number(winRate.toFixed(2)),
+        leads: totalLeadsNow.length,
+        revenueDelta: pct(revenue, revenuePrev),
+        bookingsDelta: pct(bookings, bookingsPrev),
+        avgDealDelta: pct(avgDeal, avgDealPrev),
+        winRateDelta: pct(winRate, winRatePrev),
       },
       revenueTrend,
       funnel,
