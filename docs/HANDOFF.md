@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-24_
 
 ---
 
@@ -53,6 +53,16 @@ editor placeholders (`src/lib/publish-document.ts`).
 ---
 
 ## 3. Done
+
+### 2026-12-24 — Full studio QA + 25 fixes (hotfix/qa-dec24 0ee5c7bf; develop 0887ccd2, not pushed)
+- QA of production code on a local prod build with a fresh Studio account: 30 issues, health 65/100.
+  Report: `.gstack/qa-reports/qa-report-ryzion-2026-12-24.md` (gitignored) — has a fix-status table.
+- Fixed: raw Zod JSON in errors (global `friendlyValidationMiddleware` in `src/start.ts`), ₹5L default
+  budget, invoice share links (now portal `?tab=payments`), face scan locked on Studio, phone nav drawer,
+  photo-only folders (client + `requestUploadUrl` + portal + guest cover), split total cap, Mark Received
+  modal (method + date), invoice numbers A–Z0–9, GSTIN checksum, portal PIN remembered 30 days, readable
+  dates (`src/lib/format-date.ts`), task tick box, dashboard pipeline mapped to CRM stages.
+- Studio name: retype it once in Settings on prod after the 23 Dec studio-name hotfix.
 
 ### 2026-12-23 — Client portal folders + client photo selection — hotfixed to prod (main 85983f48)
 Released together: `hotfix/client-portal-folders` (32eb04d3: every folder shows its photos past the
@@ -254,6 +264,16 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ---
 
 ## 6. Next (prioritised)
+
+**From the 2026-12-24 QA (deferred)**
+- [ ] Push develop 0887ccd2; promote `hotfix/qa-dec24` to main when approved.
+- [ ] Revenue: Dashboard counts money received, Analytics counts budgets (ISSUE-019/023) — pick one
+  definition or label both ("Booked" vs "Received").
+- [ ] Onboarding asks studio name and business type twice (ISSUE-002).
+- [ ] Upload toast says "uploaded" before the folder shows the photos (ISSUE-008).
+- [ ] Unknown URLs render "Wedding Not Found" with HTTP 200 (ISSUE-029) — return a real 404.
+- [ ] Tasks can't be opened or edited after creation (rest of ISSUE-016).
+- [ ] Clean up QA data on dev: org 55752e1d…, user cfec18ed…, project 28cda54d….
 
 **Auth email outage 2026-11-24 — resolved:** Zoho CPaaS payment was unpaid, so ZeptoMail refused
 Supabase's mail (password reset + signup codes failed on dev and prod). Prod reset works after payment.
