@@ -400,6 +400,9 @@ export const getPublicAlbumFaceScanInfo = createServerFn({ method: "GET" })
       .from("storage_assets")
       .select("id, path")
       .or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`)
+      // Browsers can show these; a cover from a HEIC, video or stray text file was a broken
+      // image on the public guest page (QA 24 Dec, ISSUE-025).
+      .in("mime", ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"])
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();

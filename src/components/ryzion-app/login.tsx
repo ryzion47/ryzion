@@ -100,6 +100,10 @@ export function LoginPage() {
   async function signIn(e?: React.FormEvent) {
     e?.preventDefault();
     setError(null);
+    if (!email.trim() || !password) {
+      setError("Enter your email and password.");
+      return;
+    }
     setLoading(true);
 
     // Everything runs inside try/finally so the button always comes back.

@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { gstinProblem, normalizeGstin } from "@/lib/gst";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -438,6 +439,8 @@ export function SettingsPage() {
         toast.warning(
           "Saved to your profile. Only the workspace owner or an admin can change the studio name clients see.",
         );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -580,8 +583,9 @@ export function SettingsPage() {
                     <StudioField
                       label="GSTIN"
                       value={profile.gstin ?? ""}
-                      onCommit={(v) => commitStudio({ gstin: v || null })}
-                      placeholder="33ABCDE1234F1Z5"
+                      onCommit={(v) => commitStudio({ gstin: v ? normalizeGstin(v) : null })}
+                      validate={(v) => (v.trim() ? gstinProblem(v) : null)}
+                      placeholder="27AAPFU0939F1ZV"
                     />
                     <StudioField
                       label="Phone"
@@ -1528,13 +1532,17 @@ function StudioField({
   value,
   onCommit,
   placeholder,
+  validate,
 }: {
   label: string;
   value: string;
   onCommit: (v: string) => void;
   placeholder?: string;
+  /** Returns why the value can't be saved, or null. An invalid value is shown, not saved. */
+  validate?: (v: string) => string | null;
 }) {
   const [local, setLocal] = useState(value);
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => setLocal(value), [value]);
   return (
     <label className="block">
@@ -1542,10 +1550,20 @@ function StudioField({
       <input
         value={local}
         placeholder={placeholder}
-        onChange={(e) => setLocal(e.target.value)}
-        onBlur={() => local !== value && onCommit(local)}
-        className="mt-1 w-full rounded-xl border border-[var(--op-line-strong)] bg-white/[0.02] px-3 py-2 text-sm outline-none focus:border-[var(--op-brand)]/50"
+        aria-invalid={problem ? true : undefined}
+        onChange={(e) => {
+          setLocal(e.target.value);
+          if (problem) setProblem(null);
+        }}
+        onBlur={() => {
+          if (local === value) return;
+          const why = validate?.(local) ?? null;
+          setProblem(why);
+          if (!why) onCommit(local);
+        }}
+        className={`mt-1 w-full rounded-xl border bg-white/[0.02] px-3 py-2 text-sm outline-none focus:border-[var(--op-brand)]/50 ${problem ? "border-rose-500/60" : "border-[var(--op-line-strong)]"}`}
       />
+      {problem && <span className="mt-1 block text-[11px] text-rose-400">{problem}</span>}
     </label>
   );
 }

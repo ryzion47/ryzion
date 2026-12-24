@@ -5,6 +5,7 @@ import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
 import { initObservability } from "@/lib/observability/adapters.server";
 import { log, newId } from "@/lib/observability/logger.server";
 import { generateNonce, runWithNonce, buildCsp } from "@/lib/csp.server";
+import { friendlyValidationError } from "@/lib/friendly-validation";
 
 initObservability();
 
@@ -69,7 +70,21 @@ const errorMiddleware = createMiddleware().server(async ({ next }) => {
   }
 });
 
+/**
+ * A server function whose input fails validation used to send the raw Zod issue list back as the
+ * error message, and forms printed that JSON to the user. Rethrow it as one readable sentence.
+ */
+const friendlyValidationMiddleware = createMiddleware({ type: "function" }).server(
+  async ({ next }) => {
+    try {
+      return await next();
+    } catch (err) {
+      throw friendlyValidationError(err) ?? err;
+    }
+  },
+);
+
 export const startInstance = createStart(() => ({
-  functionMiddleware: [attachSupabaseAuth],
+  functionMiddleware: [attachSupabaseAuth, friendlyValidationMiddleware],
   requestMiddleware: [cspMiddleware, observabilityMiddleware, errorMiddleware],
 }));

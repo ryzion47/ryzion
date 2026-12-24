@@ -113,3 +113,35 @@ export function computePaymentBreakdown(
     gstType: "exclusive",
   };
 }
+
+const GSTIN_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const GSTIN_SHAPE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+/** Upper-cased with spaces removed, the way a GSTIN is written on an invoice. */
+export function normalizeGstin(v: string): string {
+  return v.replace(/\s+/g, "").toUpperCase();
+}
+
+/**
+ * Why a GSTIN can't be right, or null when it checks out: 15 characters (2-digit state code,
+ * PAN, entity number, "Z", check character) with a valid mod-36 checksum. Invalid GSTINs used to
+ * save and print on tax invoices (QA 24 Dec, ISSUE-020).
+ */
+export function gstinProblem(raw: string): string | null {
+  const v = normalizeGstin(raw);
+  if (v.length !== 15) return "A GSTIN has 15 characters, like 27AAPFU0939F1ZV.";
+  if (!GSTIN_SHAPE.test(v))
+    return "That doesn't look like a GSTIN. Check it against your GST certificate.";
+  const state = Number(v.slice(0, 2));
+  if (!((state >= 1 && state <= 38) || state === 97 || state === 99)) {
+    return "The first two digits should be your state code (01 to 38).";
+  }
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = GSTIN_CHARS.indexOf(v[i]!) * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  const check = GSTIN_CHARS[(36 - (sum % 36)) % 36];
+  if (check !== v[14]) return "This GSTIN's last character doesn't match. Check for a typo.";
+  return null;
+}

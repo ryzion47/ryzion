@@ -20,6 +20,7 @@ import {
   processFaceIndexNow,
 } from "@/lib/storage.functions";
 import { maybeConvertHeicToJpeg } from "@/lib/heic-to-jpeg";
+import { isPhotoFile } from "@/lib/photo-files";
 import { UploadQueue, type QueueEvents, type UploadDeps } from "@/lib/upload-queue";
 
 /**
@@ -243,7 +244,19 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   }, [keepAwake]);
 
   const startUpload = useCallback(
-    async (files: File[], opts?: { albumId?: string }) => {
+    async (picked: File[], opts?: { albumId?: string }) => {
+      const files = picked.filter(isPhotoFile);
+      const skipped = picked.filter((f) => !isPhotoFile(f));
+      if (skipped.length) {
+        const names = skipped
+          .slice(0, 3)
+          .map((f) => f.name)
+          .join(", ");
+        const more = skipped.length > 3 ? ` and ${skipped.length - 3} more` : "";
+        toast.error(
+          `Skipped ${skipped.length === 1 ? "1 file" : `${skipped.length} files`} that ${skipped.length === 1 ? "isn't a photo" : "aren't photos"}: ${names}${more}.`,
+        );
+      }
       if (!files.length) return;
       const items: UploadItem[] = files.map((f) => ({
         id: nextId(),

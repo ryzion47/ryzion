@@ -241,6 +241,16 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
 
+    // 0. Photo folders take photos only. The browser filters too; this stops a crafted request.
+    if (data.module === "gallery") {
+      const { isPhotoUpload } = await import("./photo-files");
+      if (!isPhotoUpload(data.filename, data.contentType)) {
+        throw new Error(
+          `"${data.filename}" isn't a photo. Only image files can go in a photo folder.`,
+        );
+      }
+    }
+
     // 1. Rate limit (uploads are the most abused surface).
     const { enforce, logSecurityEvent } = await import("./rate-limit.server");
     const hit = await enforce("upload", `user:${userId}`);

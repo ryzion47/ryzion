@@ -71,6 +71,7 @@ import {
   UserCog,
   Loader2,
   Lock,
+  Menu,
 } from "lucide-react";
 
 // Global cache for session user data to avoid redundant API queries and loading states on page transitions
@@ -943,6 +944,9 @@ function SidebarSkeleton() {
 }
 
 /* ---------- Sidebar (Wedding OS module registry) ---------- */
+/** Fired by the topbar's menu button to open the sidebar drawer on small screens. */
+const MOBILE_NAV_EVENT = "ryzion:mobile-nav";
+
 function Sidebar({ activePath }: { activePath: string }) {
   const { user, loading } = useSessionUser();
   const navigate = useNavigate();
@@ -962,6 +966,34 @@ function Sidebar({ activePath }: { activePath: string }) {
   const [modOpen, setModOpen] = useState(false);
   const [q, setQ] = useState("");
   const [leadsCount, setLeadsCount] = useState<number | null>(null);
+  // Below the lg breakpoint the sidebar is hidden; the topbar's menu button opens it as a drawer.
+  // Phones had no way to move between modules at all (QA 24 Dec, ISSUE-027).
+  const [mobileOpen, setMobileOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setMobileOpen(true);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener(MOBILE_NAV_EVENT, open);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener(MOBILE_NAV_EVENT, open);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+  const asideMode = mobileOpen
+    ? "fixed inset-y-0 left-0 z-50 flex shadow-2xl lg:sticky lg:z-auto lg:shadow-none"
+    : "hidden lg:flex sticky";
+  const closeOnLink = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("a[href]")) setMobileOpen(false);
+  };
+  const backdrop = mobileOpen ? (
+    <div
+      aria-hidden
+      className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+      onClick={() => setMobileOpen(false)}
+    />
+  ) : null;
 
   useEffect(() => {
     if (activeOrg?.id) {
@@ -1016,302 +1048,316 @@ function Sidebar({ activePath }: { activePath: string }) {
     const visibleLinks = invitationLinks.filter((link) => !disabledSet.has(link.id));
 
     return (
-      <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-[#0a0a0b] p-4 text-white">
-        {/* Bride & Groom Header */}
-        <div className="flex items-center gap-2 rounded-xl px-2 py-4 mb-4 border-b border-white/10">
-          <div className="h-8 w-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400">
-            <Heart className="h-5 w-5 fill-rose-400/20" />
-          </div>
-          <div>
-            <div className="text-[13px] font-bold text-white leading-none">
-              {user.organization_name || "Your invitation"}
+      <>
+        {backdrop}
+        <aside
+          onClickCapture={closeOnLink}
+          className={`${asideMode} top-0 h-screen w-[256px] shrink-0 flex-col overflow-y-auto border-r border-[var(--op-line)] bg-[#0a0a0b] p-4 text-white`}
+        >
+          {/* Bride & Groom Header */}
+          <div className="flex items-center gap-2 rounded-xl px-2 py-4 mb-4 border-b border-white/10">
+            <div className="h-8 w-8 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-400">
+              <Heart className="h-5 w-5 fill-rose-400/20" />
             </div>
-            {/* Event-neutral: invitations are bought for birthdays and more, not only weddings. */}
-            <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">
-              Invitation portal
+            <div>
+              <div className="text-[13px] font-bold text-white leading-none">
+                {user.organization_name || "Your invitation"}
+              </div>
+              {/* Event-neutral: invitations are bought for birthdays and more, not only weddings. */}
+              <div className="text-[10px] text-white/40 uppercase tracking-widest mt-1">
+                Invitation portal
+              </div>
             </div>
           </div>
-        </div>
 
-        <nav className="flex-1 space-y-1">
-          {visibleLinks.map((link) => {
-            const isActive = activePath === link.href;
-            return (
-              <Link
-                key={link.id}
-                to={link.href}
-                className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition ${
-                  isActive
-                    ? "bg-rose-500/10 text-rose-400 font-medium"
-                    : "text-white/60 hover:bg-white/[0.04] hover:text-white"
-                }`}
-              >
-                <link.icon className="h-4 w-4" />
-                <span>{link.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+          <nav className="flex-1 space-y-1">
+            {visibleLinks.map((link) => {
+              const isActive = activePath === link.href;
+              return (
+                <Link
+                  key={link.id}
+                  to={link.href}
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition ${
+                    isActive
+                      ? "bg-rose-500/10 text-rose-400 font-medium"
+                      : "text-white/60 hover:bg-white/[0.04] hover:text-white"
+                  }`}
+                >
+                  <link.icon className="h-4 w-4" />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
-        {/* Footer actions */}
-        <div className="border-t border-white/10 pt-4">
-          <button
-            onClick={async () => {
-              await performSignOutRedirect(navigate);
-            }}
-            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/60 hover:bg-white/[0.04] hover:text-white transition"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Sign out</span>
-          </button>
-        </div>
-      </aside>
+          {/* Footer actions */}
+          <div className="border-t border-white/10 pt-4">
+            <button
+              onClick={async () => {
+                await performSignOutRedirect(navigate);
+              }}
+              className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] text-white/60 hover:bg-white/[0.04] hover:text-white transition"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </aside>
+      </>
     );
   }
 
   return (
-    <aside className="hidden lg:flex sticky top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-white/[0.02] backdrop-blur-xl">
-      {/* Brand + org switcher */}
-      <div className="px-4 pt-5 pb-3">
-        <button
-          onClick={() => setOrgOpen((v) => !v)}
-          className="w-full flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.04] transition"
-        >
-          <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
-            <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#7F45DA_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
-            <span className="relative text-white text-[14px] font-black tracking-tighter">
-              {(activeOrg?.name ?? "R").slice(0, 1).toUpperCase()}
-            </span>
-          </div>
-          <div className="min-w-0 flex-1 text-left">
-            <div className="text-[13.5px] font-semibold tracking-tight truncate">
-              {activeOrg?.name ?? "Ryzion OS Studio"}
-            </div>
-            <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
-              {activeOrg?.role ?? role ?? "…"}
-            </div>
-          </div>
-          <ChevronDown
-            className={`h-3.5 w-3.5 text-white/40 transition ${orgOpen ? "rotate-180" : ""}`}
-          />
-        </button>
-
-        <AnimatePresence>
-          {orgOpen && orgs.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              className="mt-2 rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-1 backdrop-blur-xl"
-            >
-              {orgs.map((o) => (
-                <button
-                  key={o.id}
-                  onClick={() => {
-                    switchOrg(o.id);
-                    setOrgOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] hover:bg-white/[0.06] transition ${o.id === activeOrg?.id ? "bg-white/[0.05]" : ""}`}
-                >
-                  <span className="h-5 w-5 rounded-md bg-white/10 flex items-center justify-center text-[10px] font-bold">
-                    {o.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="truncate text-white/85">{o.name}</span>
-                  <span className="ml-auto text-[10px] text-white/40 uppercase tracking-widest">
-                    {o.role}
-                  </span>
-                </button>
-              ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Business type pill */}
-        {role === "superadmin" ? (
+    <>
+      {backdrop}
+      <aside
+        onClickCapture={closeOnLink}
+        style={mobileOpen ? { background: "var(--op-bg, #0a0a0b)" } : undefined}
+        className={`${asideMode} top-0 h-screen w-[256px] shrink-0 flex-col border-r border-[var(--op-line)] bg-white/[0.02] backdrop-blur-xl`}
+      >
+        {/* Brand + org switcher */}
+        <div className="px-4 pt-5 pb-3">
           <button
-            onClick={() => setBtOpen((v) => !v)}
-            className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-2.5 py-2 text-[12px] hover:bg-white/[0.06] transition"
+            onClick={() => setOrgOpen((v) => !v)}
+            className="w-full flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.04] transition"
           >
-            <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
-            <span className="text-white/85 tracking-tight">{activeBt.label}</span>
-            <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
+            <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
+              <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#7F45DA_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
+              <span className="relative text-white text-[14px] font-black tracking-tighter">
+                {(activeOrg?.name ?? "R").slice(0, 1).toUpperCase()}
+              </span>
+            </div>
+            <div className="min-w-0 flex-1 text-left">
+              <div className="text-[13.5px] font-semibold tracking-tight truncate">
+                {activeOrg?.name ?? "Ryzion OS Studio"}
+              </div>
+              <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
+                {activeOrg?.role ?? role ?? "…"}
+              </div>
+            </div>
             <ChevronDown
-              className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`}
+              className={`h-3.5 w-3.5 text-white/40 transition ${orgOpen ? "rotate-180" : ""}`}
             />
           </button>
-        ) : (
-          <div className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.01] px-2.5 py-2 text-[12px]">
-            <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
-            <span className="text-white/85 tracking-tight">{activeBt.label}</span>
-            <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
-          </div>
-        )}
 
-        <AnimatePresence>
-          {btOpen && role === "superadmin" && (
-            <motion.div
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              className="mt-2 rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-1 backdrop-blur-xl"
-            >
-              {BUSINESS_TYPES.map((b) => {
-                const active = b.id === businessType;
-                return (
+          <AnimatePresence>
+            {orgOpen && orgs.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="mt-2 rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-1 backdrop-blur-xl"
+              >
+                {orgs.map((o) => (
                   <button
-                    key={b.id}
+                    key={o.id}
                     onClick={() => {
-                      setBusinessType(b.id as BusinessType);
-                      setBtOpen(false);
+                      switchOrg(o.id);
+                      setOrgOpen(false);
                     }}
-                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left transition ${
-                      active
-                        ? "bg-white/[0.08] text-white"
-                        : "text-white/65 hover:bg-white/[0.05] hover:text-white"
-                    }`}
+                    className={`w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] hover:bg-white/[0.06] transition ${o.id === activeOrg?.id ? "bg-white/[0.05]" : ""}`}
                   >
-                    <b.icon className="h-3.5 w-3.5" />
-                    <span className="tracking-tight">{b.label}</span>
-                    {active && (
-                      <Circle className="ml-auto h-2 w-2 fill-[var(--op-brand)] text-[var(--op-brand)]" />
-                    )}
+                    <span className="h-5 w-5 rounded-md bg-white/10 flex items-center justify-center text-[10px] font-bold">
+                      {o.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="truncate text-white/85">{o.name}</span>
+                    <span className="ml-auto text-[10px] text-white/40 uppercase tracking-widest">
+                      {o.role}
+                    </span>
                   </button>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-      {/* Module search */}
-      <div className="px-3">
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5">
-          <Search className="h-3.5 w-3.5 text-white/40" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Filter modules…"
-            // Theme tokens, not text-white: the global light-mode remap rewrites `text-white`
-            // but not `::placeholder`, so placeholder:text-white/35 stayed near-white and
-            // vanished on the light sidebar. --op-fg / --op-fg-subtle flip with the theme.
-            className="flex-1 bg-transparent text-[12.5px] text-[var(--op-fg)] placeholder:text-[var(--op-fg-subtle)] outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Grouped nav */}
-      <nav className="mt-3 px-2 flex-1 overflow-y-auto space-y-3 pb-3">
-        {filteredGrouped.map((group) => (
-          <div key={group.section}>
-            <div className="px-2 pt-1 pb-1 text-[10px] uppercase tracking-[0.18em] text-white/35">
-              {group.section}
-            </div>
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const isActive = activePath === item.href;
-                return (
-                  <Link
-                    key={item.id}
-                    to={item.href}
-                    data-active={isActive ? "true" : undefined}
-                    className={`group flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition ${
-                      isActive
-                        ? "op-nav-active bg-[color:var(--op-brand)]/15 text-[var(--op-brand)] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--op-brand)_25%,transparent)]"
-                        : "text-white/60 hover:bg-white/[0.04] hover:text-white/90"
-                    }`}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span className="tracking-tight">{item.label}</span>
-                    {item.id === "crm" ? (
-                      leadsCount !== null && leadsCount > 0 ? (
-                        <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
-                          {leadsCount}
-                        </span>
-                      ) : null
-                    ) : item.badge ? (
-                      <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        {filteredGrouped.length === 0 && (
-          <div className="px-3 py-6 text-center text-[11.5px] text-white/40">
-            No modules match "{q}".
-          </div>
-        )}
-      </nav>
-
-      {/* Modules manager */}
-      <div className="border-t border-[var(--op-line)] p-3 space-y-2">
-        <button
-          onClick={() => setModOpen((v) => !v)}
-          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-white/70 hover:bg-white/5 hover:text-white transition"
-        >
-          <Zap className="h-3.5 w-3.5" />
-          <span className="tracking-tight">Manage modules</span>
-          {/* On of available, not of the whole catalogue. This read "20/20" on a Creator
-              workspace that can open seven modules — it counted tiers the plan does not
-              include, and subtracted a `disabled` set that may name modules the workspace
-              never had, so the numerator could drift below the truth as well. */}
-          <span className="ml-auto text-[10px] text-white/40">
-            {visibleModules.length}/{availableModules.length}
-          </span>
-        </button>
-
-        <AnimatePresence>
-          {modOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/80"
+          {/* Business type pill */}
+          {role === "superadmin" ? (
+            <button
+              onClick={() => setBtOpen((v) => !v)}
+              className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-2.5 py-2 text-[12px] hover:bg-white/[0.06] transition"
             >
-              <div className="max-h-64 overflow-y-auto p-1">
-                {toggleable.length === 0 && (
-                  <div className="px-3 py-4 text-[11px] text-white/40">
-                    No optional modules for this role.
-                  </div>
-                )}
-                {toggleable.map((m) => {
-                  const on = !disabled.has(m.id);
+              <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
+              <span className="text-white/85 tracking-tight">{activeBt.label}</span>
+              <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
+              <ChevronDown
+                className={`h-3 w-3 text-white/40 transition ${btOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+          ) : (
+            <div className="mt-3 w-full flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.01] px-2.5 py-2 text-[12px]">
+              <activeBt.icon className="h-3.5 w-3.5 text-[#a3b8ff]" />
+              <span className="text-white/85 tracking-tight">{activeBt.label}</span>
+              <span className="ml-auto text-[10px] text-white/40">Wedding OS</span>
+            </div>
+          )}
+
+          <AnimatePresence>
+            {btOpen && role === "superadmin" && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="mt-2 rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 p-1 backdrop-blur-xl"
+              >
+                {BUSINESS_TYPES.map((b) => {
+                  const active = b.id === businessType;
                   return (
                     <button
-                      key={m.id}
-                      onClick={() => toggleModule(m.id)}
-                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left hover:bg-white/5 transition"
+                      key={b.id}
+                      onClick={() => {
+                        setBusinessType(b.id as BusinessType);
+                        setBtOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left transition ${
+                        active
+                          ? "bg-white/[0.08] text-white"
+                          : "text-white/65 hover:bg-white/[0.05] hover:text-white"
+                      }`}
                     >
-                      <m.icon
-                        className={`h-3.5 w-3.5 ${on ? "text-[#a3b8ff]" : "text-white/30"}`}
-                      />
-                      <span className={`tracking-tight ${on ? "text-white/90" : "text-white/45"}`}>
-                        {m.label}
-                      </span>
-                      <span
-                        aria-hidden
-                        className={`ml-auto h-4 w-7 rounded-full relative transition ${
-                          on ? "bg-[var(--op-brand)]" : "bg-white/10"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${
-                            on ? "left-3.5" : "left-0.5"
-                          }`}
-                        />
-                      </span>
+                      <b.icon className="h-3.5 w-3.5" />
+                      <span className="tracking-tight">{b.label}</span>
+                      {active && (
+                        <Circle className="ml-auto h-2 w-2 fill-[var(--op-brand)] text-[var(--op-brand)]" />
+                      )}
                     </button>
                   );
                 })}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
-        {/* Ryzion AI Pro upsell — PARKED, not deleted. Kept for the Growth plan's AI tier.
+        {/* Module search */}
+        <div className="px-3">
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5">
+            <Search className="h-3.5 w-3.5 text-white/40" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Filter modules…"
+              // Theme tokens, not text-white: the global light-mode remap rewrites `text-white`
+              // but not `::placeholder`, so placeholder:text-white/35 stayed near-white and
+              // vanished on the light sidebar. --op-fg / --op-fg-subtle flip with the theme.
+              className="flex-1 bg-transparent text-[12.5px] text-[var(--op-fg)] placeholder:text-[var(--op-fg-subtle)] outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Grouped nav */}
+        <nav className="mt-3 px-2 flex-1 overflow-y-auto space-y-3 pb-3">
+          {filteredGrouped.map((group) => (
+            <div key={group.section}>
+              <div className="px-2 pt-1 pb-1 text-[10px] uppercase tracking-[0.18em] text-white/35">
+                {group.section}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const isActive = activePath === item.href;
+                  return (
+                    <Link
+                      key={item.id}
+                      to={item.href}
+                      data-active={isActive ? "true" : undefined}
+                      className={`group flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition ${
+                        isActive
+                          ? "op-nav-active bg-[color:var(--op-brand)]/15 text-[var(--op-brand)] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--op-brand)_25%,transparent)]"
+                          : "text-white/60 hover:bg-white/[0.04] hover:text-white/90"
+                      }`}
+                    >
+                      <item.icon className="h-4 w-4" />
+                      <span className="tracking-tight">{item.label}</span>
+                      {item.id === "crm" ? (
+                        leadsCount !== null && leadsCount > 0 ? (
+                          <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
+                            {leadsCount}
+                          </span>
+                        ) : null
+                      ) : item.badge ? (
+                        <span className="ml-auto rounded-full bg-[var(--op-brand)]/15 text-[#a3b8ff] text-[10px] px-1.5 py-0.5">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {filteredGrouped.length === 0 && (
+            <div className="px-3 py-6 text-center text-[11.5px] text-white/40">
+              No modules match "{q}".
+            </div>
+          )}
+        </nav>
+
+        {/* Modules manager */}
+        <div className="border-t border-[var(--op-line)] p-3 space-y-2">
+          <button
+            onClick={() => setModOpen((v) => !v)}
+            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-white/70 hover:bg-white/5 hover:text-white transition"
+          >
+            <Zap className="h-3.5 w-3.5" />
+            <span className="tracking-tight">Manage modules</span>
+            {/* On of available, not of the whole catalogue. This read "20/20" on a Creator
+              workspace that can open seven modules — it counted tiers the plan does not
+              include, and subtracted a `disabled` set that may name modules the workspace
+              never had, so the numerator could drift below the truth as well. */}
+            <span className="ml-auto text-[10px] text-white/40">
+              {visibleModules.length}/{availableModules.length}
+            </span>
+          </button>
+
+          <AnimatePresence>
+            {modOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden rounded-xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/80"
+              >
+                <div className="max-h-64 overflow-y-auto p-1">
+                  {toggleable.length === 0 && (
+                    <div className="px-3 py-4 text-[11px] text-white/40">
+                      No optional modules for this role.
+                    </div>
+                  )}
+                  {toggleable.map((m) => {
+                    const on = !disabled.has(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        onClick={() => toggleModule(m.id)}
+                        className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left hover:bg-white/5 transition"
+                      >
+                        <m.icon
+                          className={`h-3.5 w-3.5 ${on ? "text-[#a3b8ff]" : "text-white/30"}`}
+                        />
+                        <span
+                          className={`tracking-tight ${on ? "text-white/90" : "text-white/45"}`}
+                        >
+                          {m.label}
+                        </span>
+                        <span
+                          aria-hidden
+                          className={`ml-auto h-4 w-7 rounded-full relative transition ${
+                            on ? "bg-[var(--op-brand)]" : "bg-white/10"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${
+                              on ? "left-3.5" : "left-0.5"
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Ryzion AI Pro upsell — PARKED, not deleted. Kept for the Growth plan's AI tier.
 
             Its Upgrade button carried no onClick, so the card advertised a product and then
             did nothing when clicked. There is also nothing behind it yet: no AI Pro SKU
@@ -1336,8 +1382,9 @@ function Sidebar({ activePath }: { activePath: string }) {
           </button>
         </div>
         */}
-      </div>
-    </aside>
+        </div>
+      </aside>
+    </>
   );
 }
 
@@ -1365,12 +1412,26 @@ function Topbar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--op-line)] bg-[var(--op-bg)]/70 backdrop-blur-xl">
-      <div className="flex h-14 items-center gap-3 px-6 sm:px-8">
-        <div className="flex items-center gap-2 text-[13px] text-white/40">
+      <div className="flex h-14 items-center gap-3 px-4 sm:px-8">
+        <button
+          type="button"
+          aria-label="Open menu"
+          onClick={() => window.dispatchEvent(new Event(MOBILE_NAV_EVENT))}
+          className="lg:hidden -ml-1 rounded-lg p-2 text-white/70 hover:bg-white/5 hover:text-white"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+        <div className="flex min-w-0 items-center gap-2 text-[13px] text-white/40">
           {displayBreadcrumb.map((b, i) => (
-            <span key={i} className="flex items-center gap-2">
-              {i > 0 && <span className="text-white/20">/</span>}
-              <span className={i === displayBreadcrumb.length - 1 ? "text-white" : ""}>{b}</span>
+            <span
+              key={i}
+              // On phones only the current page fits; the trail starts at sm.
+              className={`items-center gap-2 ${i === displayBreadcrumb.length - 1 ? "flex min-w-0" : "hidden sm:flex"}`}
+            >
+              {i > 0 && <span className="hidden text-white/20 sm:inline">/</span>}
+              <span className={i === displayBreadcrumb.length - 1 ? "truncate text-white" : ""}>
+                {b}
+              </span>
             </span>
           ))}
         </div>
@@ -1567,6 +1628,9 @@ function NotificationsMenu({ user }: { user: any }) {
 /* ---------- Dashboard Content ---------- */
 function UserChip() {
   const { user, loading } = useSessionUser();
+  // The role in this workspace (owner/admin/member), the same label the sidebar shows. The
+  // platform role said "ADMIN" for a studio owner (QA 24 Dec, ISSUE-004).
+  const { active: activeOrg } = useOrganizations();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
@@ -1574,7 +1638,7 @@ function UserChip() {
   }
   if (loading || !user) return null;
   // An invitation customer is stored with the "client" role (a studio term); show what they bought.
-  const roleLabel = user.user_type === "INVITATION" ? "Invitation" : user.role;
+  const roleLabel = user.user_type === "INVITATION" ? "Invitation" : (activeOrg?.role ?? user.role);
   return (
     <div className="relative">
       <button
@@ -1726,12 +1790,6 @@ function DashboardContent() {
         );
         const revenueAmount = money.revenueReceivedBase;
         const outstandingAmount = money.outstanding;
-        // Booked value of all projects (for the pipeline's "Won" column when there's no CRM).
-        const totalProjectsContractValue = projs.reduce(
-          (sum, p) => sum + projectContract(p).totalAmount,
-          0,
-        );
-
         // Compute active projects
         const activeProjectsCount = projs.length;
 
@@ -1742,8 +1800,8 @@ function DashboardContent() {
         const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
         const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
         const totalLeads = lds.length;
-        const conversion =
-          totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : projs.length > 0 ? 100 : 0;
+        // No leads means no conversion to measure, not 100% (QA 24 Dec, ISSUE-030).
+        const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
 
         // Map leads to New, Qualified, Proposal, Won pipeline segments
         const pipeline = [
@@ -1770,18 +1828,17 @@ function DashboardContent() {
           const stageName = (stage?.name ?? "").toLowerCase();
           let idx = 0; // default to New
 
-          if (stage?.is_won) {
-            idx = 3; // Won
-          } else if (
-            stageName.includes("proposal") ||
-            stageName.includes("quote") ||
-            stageName.includes("sent")
+          // The CRM's own stage names (Inquiry, Consultation, Quotation Sent, Deposit Paid,
+          // Shoot & Deliverables, Completed) folded into the four dashboard columns.
+          if (
+            stage?.is_won ||
+            ["deposit", "shoot", "complete", "booked", "won"].some((k) => stageName.includes(k))
           ) {
+            idx = 3; // Won
+          } else if (["proposal", "quot", "sent"].some((k) => stageName.includes(k))) {
             idx = 2; // Proposal
           } else if (
-            stageName.includes("qualified") ||
-            stageName.includes("discuss") ||
-            stageName.includes("lead")
+            ["qualified", "discuss", "consult", "lead"].some((k) => stageName.includes(k))
           ) {
             idx = 1; // Qualified
           }
@@ -1799,20 +1856,8 @@ function DashboardContent() {
           });
         });
 
-        // If CRM pipeline has 0 leads, populate from project bookings
-        if (lds.length === 0 && projs.length > 0) {
-          pipeline[3].count = projs.length;
-          pipeline[3].value = totalProjectsContractValue;
-          pipeline[3].rawItems = projs.slice(0, 3).map((p) => ({
-            name: p.name,
-            date: p.event_date
-              ? new Date(p.event_date).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })
-              : "Active",
-          }));
-        }
+        // The pipeline shows CRM leads only. It used to fill "Won" with every project when the
+        // CRM was empty, so a project still in Planning appeared as a won deal (ISSUE-030).
 
         const formattedPipeline = pipeline.map((p) => ({
           ...p,
