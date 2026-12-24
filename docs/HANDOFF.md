@@ -54,6 +54,27 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2026-12-24 — QA run 2: 20 more fixes — live on main (b21cb9dc) and develop (de689866)
+- Second full QA pass (health 74/100, ISSUE-031–050). Report with fix-status table:
+  `.gstack/qa-reports/qa-report-ryzion-2026-12-24-run2.md` (gitignored). Fixes on
+  `hotfix/qa-run2` 2ae50145 + 246086b7.
+- Proposals: signing now creates the project + calendar event with the studio's org (they were
+  invisible before), one project per lead, lead moves forward through the pipeline. Signed versions
+  are locked (Revise → vN+1); drafts can't be signed (Share Link marks a draft sent). Public link
+  has title/description/og meta, no token, "contact the studio" after signing.
+- Stage lookups go through `src/lib/crm-stage-roles.ts` (`findStageForRole` quote/signed/booked,
+  `isForwardMove`). It covers prod's stage names AND develop's October rename; develop's
+  `resolvePreBookingStage` was replaced in the merge (its fallback picked "Deposit Paid").
+  "Booked" never matches early stages like "Trial Booked" / "Site Tour Booked".
+- CRM: board scrolls at laptop/phone width, Edit lead details, instant stage highlight, real lead
+  score + next step (`src/lib/lead-score.ts`), "Signed" chip. ⌘K search finds leads, invoices,
+  folders (`?lead=` opens a lead).
+- Tax invoices: client GSTIN, place of supply, SAC; CGST+SGST vs IGST split on page + PDF
+  (`src/lib/gst.ts`, stored in `invoices.metadata`).
+- Settings: dead switches removed (2FA, marketplace, Copilot); Account tab is personal only; honest
+  Integrations/Appearance/Localization copy. Team workload counts real assignments; dashboard
+  greeting + KPI lines use real data; "Booked value by source" counts only booked work.
+
 ### 2026-12-24 — Full studio QA + 25 fixes (hotfix/qa-dec24 0ee5c7bf; develop 0887ccd2, not pushed)
 - QA of production code on a local prod build with a fresh Studio account: 30 issues, health 65/100.
   Report: `.gstack/qa-reports/qa-report-ryzion-2026-12-24.md` (gitignored) — has a fix-status table.
@@ -273,7 +294,12 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 - [x] Deferred bugs fixed on `hotfix/qa-deferred` 08b37cbf (develop merge 0e644e1d): real 404s,
   onboarding no longer asks twice, live folder refresh + "Uploading…" state, task edit form,
   "Received" (dashboard) vs "Booked value" (Analytics) from one ledger, CRM-only win rate/funnel.
-- [ ] Push develop and promote `hotfix/qa-deferred` to main when approved.
+- [x] Pushed develop d90f563c and main c28cbe1f (qa-deferred) on 2026-12-24.
+- [x] QA run 2 (20 bugs) fixed and pushed: develop de689866, main b21cb9dc.
+- [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
+  signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
+- [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
+  not in Analytics). Clean up or backfill `organization_id` from the lead if they matter.
 - [ ] Try onboarding with a fresh signup on dev (ISSUE-002 fix was type-checked, not clicked through).
 - [ ] Clean up QA data on dev: org 55752e1d…, user cfec18ed…, project 28cda54d….
 
