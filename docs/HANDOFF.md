@@ -308,6 +308,12 @@ built-ins only and the Templates tab shows a "run the migration" notice.
   "Received" (dashboard) vs "Booked value" (Analytics) from one ledger, CRM-only win rate/funnel.
 - [x] Pushed develop d90f563c and main c28cbe1f (qa-deferred) on 2026-12-24.
 - [x] QA run 2 (20 bugs) fixed and pushed: develop de689866, main b21cb9dc.
+- [x] QA run 3 (2026-12-25, on main b21cb9dc): 67/100, 25 issues ISSUE-051–075. All fixed in
+  hotfix/qa-run3 234e6081; pushed develop eeb1a67a and main 0546b56e on 2026-12-25. Report in
+  `.gstack/qa-reports/qa-report-ryzion-2026-12-24-run3.md` (gitignored). No migration. Optional env
+  `PORTAL_PASS_SECRET` (falls back to the service-role key). After deploy: portal devices must re-enter
+  the PIN once (the stored raw PIN is dropped for a signed pass); if prod's pricing CMS has a saved
+  hero, edit its subtitle in Admin (the new default copy only shows when none is saved).
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
