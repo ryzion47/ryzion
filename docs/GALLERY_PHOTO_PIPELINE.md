@@ -117,6 +117,22 @@ Regenerate derivatives for existing photos via the drain endpoint
 (`/api/public/process-derivatives`) or the studio's "Regenerate thumbnails"
 button. The cron also steadily catches up on any backlog.
 
+### Ghost uploads (blank tiles)
+
+`requestUploadUrl` reserves the `storage_assets` row before the browser uploads.
+If the upload never lands, the row stays with `etag` null and no object: a blank
+tile that still counts against the studio's quota. `etag is null` alone is not
+proof — `registerUploadedAsset` used to insert finished photos without one — so
+`/api/public/cleanup-ghost-assets` HEADs every `etag`-null row older than 24h:
+missing object → row and derivative objects deleted; object present → its etag is
+filled in; HEAD error → left for the next run. Same bearer secret as the drain.
+
+```bash
+curl -s -H "Authorization: Bearer $CRON_SECRET" "https://<env-host>/api/public/cleanup-ghost-assets?dryRun=1&limit=50"
+```
+
+Drop `dryRun=1` to delete. Pass `&after=<nextCursor>` until `nextCursor` is null.
+
 ---
 
 ## 4. The client portal gallery (Pixieset-style, paginated)

@@ -536,6 +536,9 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
         original_name: data.original_name,
         bytes: head.size || data.bytes,
         mime: head.contentType ?? data.mime ?? "image/jpeg",
+        // The same marker finalizeUpload records: etag set means the file is in the bucket. Without
+        // it these finished photos looked like unfinished uploads (and couldn't be a chosen cover).
+        etag: head.etag ?? null,
         album_id: data.album_id ?? null,
         tier: "hot",
       })
