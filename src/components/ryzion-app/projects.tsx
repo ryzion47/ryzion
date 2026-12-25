@@ -27,6 +27,9 @@ import {
   type ProjectRow,
 } from "@/lib/projects.functions";
 import { useConfirm } from "@/components/ui/confirm";
+// Calendar days, not rounded hours: the countdown was a day short in the evening (ISSUE-063).
+import { daysUntil } from "@/lib/format-date";
+import { formatInrShort } from "@/lib/format-money";
 
 const ACCENTS = [
   "from-rose-400 to-orange-300",
@@ -56,13 +59,6 @@ const TYPES = [
   "Anniversary",
 ];
 
-function daysUntil(d: string | null): number | null {
-  if (!d) return null;
-  const t = new Date(d).getTime();
-  const now = Date.now();
-  return Math.round((t - now) / 86_400_000);
-}
-
 function fmtDate(d: string | null): string {
   if (!d) return "No date";
   return new Date(d).toLocaleDateString(undefined, {
@@ -72,12 +68,8 @@ function fmtDate(d: string | null): string {
   });
 }
 
-function fmtBudget(n: number): string {
-  if (n >= 1_00_00_000) return `₹${(n / 1_00_00_000).toFixed(2)}Cr`;
-  if (n >= 1_00_000) return `₹${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000) return `₹${(n / 1_000).toFixed(0)}k`;
-  return `₹${n}`;
-}
+// One short format with the CRM and dashboard (₹70K, ₹1.2L), QA 25 Dec, ISSUE-063.
+const fmtBudget = (n: number): string => formatInrShort(n);
 
 export function ProjectsPage() {
   const [view, setView] = useState<"grid" | "list">("grid");

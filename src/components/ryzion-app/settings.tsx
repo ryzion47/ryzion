@@ -61,6 +61,7 @@ import {
 } from "lucide-react";
 
 import { SupportCard } from "./support-card";
+import { phoneProblem, websiteProblem } from "@/lib/contact-validation";
 
 type Preferences = {
   two_factor: boolean;
@@ -427,21 +428,25 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function commitStudio(patch: Partial<Profile>) {
-    if (!profile) return;
+  async function commitStudio(patch: Partial<Profile>): Promise<boolean> {
+    if (!profile) return false;
     setProfile({ ...profile, ...patch });
     setSaving(true);
     try {
       const res = await saveStudio({ data: patch as any });
       setSavedAt(Date.now());
+      // The server tidies some values (a bare "studio.com" becomes https://studio.com).
+      if (res && "website" in patch) setProfile((p) => (p ? { ...p, website: res.website } : p));
       // A new studio name renames the workspace: refresh the sidebar's workspace name.
       if (res?.workspaceRenamed) window.dispatchEvent(new Event(ORG_CHANGED_EVENT));
       else if (res?.workspaceRenamed === false)
         toast.warning(
           "Saved to your profile. Only the workspace owner or an admin can change the studio name clients see.",
         );
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -577,8 +582,10 @@ export function SettingsPage() {
                       <StudioField
                         label="Phone"
                         value={profile.phone ?? ""}
-                        onCommit={(v) => commitStudio({ phone: v || null })}
-                        placeholder="+91 ..."
+                        onCommit={(v) => commitStudio({ phone: v.trim() || null })}
+                        validate={phoneProblem}
+                        inputMode="tel"
+                        placeholder="+91 98765 43210"
                       />
                       <div className="md:col-span-2 rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-xs">
                         <div className="text-white/40">Sign-in email</div>
@@ -623,13 +630,17 @@ export function SettingsPage() {
                       <StudioField
                         label="Phone"
                         value={profile.phone ?? ""}
-                        onCommit={(v) => commitStudio({ phone: v || null })}
-                        placeholder="+91 ..."
+                        onCommit={(v) => commitStudio({ phone: v.trim() || null })}
+                        validate={phoneProblem}
+                        inputMode="tel"
+                        placeholder="+91 98765 43210"
                       />
                       <StudioField
                         label="Website"
                         value={profile.website ?? ""}
-                        onCommit={(v) => commitStudio({ website: v || null })}
+                        onCommit={(v) => commitStudio({ website: v.trim() || null })}
+                        validate={websiteProblem}
+                        inputMode="url"
                         placeholder="studio.com"
                       />
                       <div className="md:col-span-2">
@@ -924,25 +935,22 @@ export function SettingsPage() {
                           </div>
 
                           {/* Main Metrics */}
+                          {/* Label and value wrap onto two lines when the card is narrow; at 1024
+                              "1 Organization" spilled out of the box (QA 25 Dec, ISSUE-064). */}
                           <div className="mt-4 rounded-xl border border-white/5 bg-white/[0.02] p-3 text-[11px] text-white/70 space-y-1">
-                            <div className="flex justify-between">
-                              <span>Organizations:</span>
-                              <span className="font-semibold text-white">{plan.limits.orgs}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Team Seats:</span>
-                              <span className="font-semibold text-white">{plan.limits.team}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Active Clients:</span>
-                              <span className="font-semibold text-white">
-                                {plan.limits.clients}
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Active Events:</span>
-                              <span className="font-semibold text-white">{plan.limits.events}</span>
-                            </div>
+                            {[
+                              ["Organizations", plan.limits.orgs],
+                              ["Team seats", plan.limits.team],
+                              ["Active clients", plan.limits.clients],
+                              ["Active events", plan.limits.events],
+                            ].map(([label, value]) => (
+                              <div key={label} className="flex flex-wrap justify-between gap-x-2">
+                                <span>{label}:</span>
+                                <span className="min-w-0 break-words text-right font-semibold text-white">
+                                  {value}
+                                </span>
+                              </div>
+                            ))}
                           </div>
 
                           {/* Feature List */}
@@ -1594,37 +1602,62 @@ function StudioField({
   onCommit,
   placeholder,
   validate,
+  inputMode,
 }: {
   label: string;
   value: string;
-  onCommit: (v: string) => void;
+  onCommit: (v: string) => Promise<boolean> | void;
   placeholder?: string;
   /** Returns why the value can't be saved, or null. An invalid value is shown, not saved. */
   validate?: (v: string) => string | null;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
 }) {
   const [local, setLocal] = useState(value);
   const [problem, setProblem] = useState<string | null>(null);
+  // "Saved" beside the field itself: the only sign used to be at the top of the page, out of
+  // view while editing these fields (QA 25 Dec, ISSUE-073).
+  const [justSaved, setJustSaved] = useState(false);
   useEffect(() => setLocal(value), [value]);
+  useEffect(() => {
+    if (!justSaved) return;
+    const t = setTimeout(() => setJustSaved(false), 2500);
+    return () => clearTimeout(t);
+  }, [justSaved]);
   return (
     <label className="block">
-      <span className="text-[11px] text-white/50">{label}</span>
+      <span className="flex items-center justify-between text-[11px] text-white/50">
+        {label}
+        {justSaved && (
+          <span className="inline-flex items-center gap-1 text-emerald-300/80" role="status">
+            <Check className="h-3 w-3" /> Saved
+          </span>
+        )}
+      </span>
       <input
         value={local}
         placeholder={placeholder}
+        inputMode={inputMode}
         aria-invalid={problem ? true : undefined}
         onChange={(e) => {
           setLocal(e.target.value);
           if (problem) setProblem(null);
+          setJustSaved(false);
         }}
-        onBlur={() => {
+        onBlur={async () => {
           if (local === value) return;
           const why = validate?.(local) ?? null;
           setProblem(why);
-          if (!why) onCommit(local);
+          if (why) return;
+          const ok = await onCommit(local);
+          if (ok !== false) setJustSaved(true);
         }}
         className={`mt-1 w-full rounded-xl border bg-white/[0.02] px-3 py-2 text-sm outline-none focus:border-[var(--op-brand)]/50 ${problem ? "border-rose-500/60" : "border-[var(--op-line-strong)]"}`}
       />
-      {problem && <span className="mt-1 block text-[11px] text-rose-400">{problem}</span>}
+      {problem && (
+        <span role="alert" className="mt-1 block text-[11px] text-rose-400">
+          {problem}
+        </span>
+      )}
     </label>
   );
 }

@@ -40,6 +40,14 @@ export const createTeamMember = createServerFn({ method: "POST" })
     }) => data,
   )
   .handler(async ({ data, context }) => {
+    // A bad address was stored as-is and the member added with no error (QA 25 Dec, ISSUE-073).
+    const { emailProblem, phoneProblem } = await import("./contact-validation");
+    if (!data.full_name?.trim()) throw new Error("Add the team member's name.");
+    const badEmail = emailProblem(data.email);
+    if (badEmail) throw new Error(badEmail);
+    const badPhone = phoneProblem(data.phone);
+    if (badPhone) throw new Error(badPhone);
+
     // Enforce the plan's team-seat cap. The generic assertWithinLimit reads the
     // subscription_limits table (only FREE is seeded) and counts organization_members, not the
     // team_members staff rows this page creates — so it never fired for STUDIO/CREATOR/GROWTH.

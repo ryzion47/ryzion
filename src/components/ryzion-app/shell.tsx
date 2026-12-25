@@ -8,12 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  buildLedger,
-  projectContract,
-  receivedBaseBetween,
-  summarizeLedger,
-} from "@/lib/finance-ledger";
+import { projectContract, receivedBaseBetween, summarizeLedger } from "@/lib/finance-ledger";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
@@ -29,6 +24,10 @@ import { StaffPunchCard } from "@/components/ryzion-app/staff-punch-card";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { listProjects } from "@/lib/projects.functions";
+import { getFinanceOverview } from "@/lib/finance.functions";
+import { isBookedStage } from "@/lib/crm-stage-roles";
+import { timeAgo } from "@/lib/format-date";
+import { formatInrShort } from "@/lib/format-money";
 import { supabase } from "@/integrations/supabase/client";
 import { createSubscriptionUpgradeOrder, updateSubscriptionPlan } from "@/lib/settings.functions";
 import { resolvePromotion, type Promotion } from "@/lib/promotion";
@@ -967,7 +966,7 @@ function Sidebar({ activePath }: { activePath: string }) {
     availableModules,
     visibleModules,
   } = useModuleRegistry();
-  const { orgs, active: activeOrg, switchOrg } = useOrganizations();
+  const { orgs, active: activeOrg, switchOrg, loading: orgLoading } = useOrganizations();
   const [btOpen, setBtOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [modOpen, setModOpen] = useState(false);
@@ -1131,15 +1130,19 @@ function Sidebar({ activePath }: { activePath: string }) {
             <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
               <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#7F45DA_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
               <span className="relative text-white text-[14px] font-black tracking-tighter">
-                {(activeOrg?.name ?? "R").slice(0, 1).toUpperCase()}
+                {(activeOrg?.name ?? "").slice(0, 1).toUpperCase()}
               </span>
             </div>
+            {/* Placeholders while the studio loads: it flashed "Ryzion OS Studio · admin"
+                before the real name and role (QA 25 Dec, ISSUE-066). */}
             <div className="min-w-0 flex-1 text-left">
               <div className="text-[13.5px] font-semibold tracking-tight truncate">
-                {activeOrg?.name ?? "Ryzion OS Studio"}
+                {activeOrg?.name ??
+                  (orgLoading ? <Skeleton className="my-0.5 h-3.5 w-28" /> : "Your studio")}
               </div>
               <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
-                {activeOrg?.role ?? role ?? "…"}
+                {activeOrg?.role ??
+                  (orgLoading ? <Skeleton className="mt-1 h-2.5 w-14" /> : (role ?? ""))}
               </div>
             </div>
             <ChevronDown
@@ -1436,7 +1439,13 @@ function Topbar({
               className={`items-center gap-2 ${i === displayBreadcrumb.length - 1 ? "flex min-w-0" : "hidden sm:flex"}`}
             >
               {i > 0 && <span className="hidden text-white/20 sm:inline">/</span>}
-              <span className={i === displayBreadcrumb.length - 1 ? "truncate text-white" : ""}>
+              <span
+                className={
+                  i === displayBreadcrumb.length - 1
+                    ? "truncate whitespace-nowrap text-white"
+                    : "whitespace-nowrap"
+                }
+              >
                 {b}
               </span>
             </span>
@@ -1445,11 +1454,21 @@ function Topbar({
 
         <button
           onClick={onCmd}
-          className="ml-4 hidden md:flex items-center gap-2 rounded-full border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5 text-[12.5px] text-white/50 hover:text-white/80 hover:bg-white/[0.06] transition"
+          className="ml-4 hidden md:flex shrink-0 items-center gap-2 rounded-full border border-[var(--op-line-strong)] bg-white/[0.03] px-3 py-1.5 text-[12.5px] text-white/50 hover:text-white/80 hover:bg-white/[0.06] transition"
         >
-          <Search className="h-3.5 w-3.5" />
-          {/* Invitation customers have no clients, projects or invoices to search. */}
-          <span>{isInvitation ? "Jump to…" : "Search clients, projects, invoices…"}</span>
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          {/* Invitation customers have no clients, projects or invoices to search. The long hint
+              only where it fits: at 1024 it wrapped to two lines (ISSUE-064). */}
+          <span className="whitespace-nowrap">
+            {isInvitation ? (
+              "Jump to…"
+            ) : (
+              <>
+                <span className="xl:hidden">Search…</span>
+                <span className="hidden xl:inline">Search clients, projects, invoices…</span>
+              </>
+            )}
+          </span>
           <span className="ml-2 flex items-center gap-1 text-[10.5px] text-white/40">
             <kbd className="rounded bg-white/10 px-1.5 py-0.5">⌘K</kbd>
           </span>
@@ -1637,7 +1656,7 @@ function UserChip() {
   const { user, loading } = useSessionUser();
   // The role in this workspace (owner/admin/member), the same label the sidebar shows. The
   // platform role said "ADMIN" for a studio owner (QA 24 Dec, ISSUE-004).
-  const { active: activeOrg } = useOrganizations();
+  const { active: activeOrg, loading: orgLoading } = useOrganizations();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
@@ -1645,7 +1664,11 @@ function UserChip() {
   }
   if (loading || !user) return null;
   // An invitation customer is stored with the "client" role (a studio term); show what they bought.
-  const roleLabel = user.user_type === "INVITATION" ? "Invitation" : (activeOrg?.role ?? user.role);
+  // Otherwise nothing rather than the platform role while the workspace loads (ISSUE-066).
+  const roleLabel =
+    user.user_type === "INVITATION"
+      ? "Invitation"
+      : (activeOrg?.role ?? (orgLoading ? "" : user.role));
   return (
     <div className="relative">
       <button
@@ -1657,7 +1680,9 @@ function UserChip() {
         </span>
         <span className="hidden md:flex flex-col items-start leading-tight">
           <span className="text-[12px] text-white/90">{user.full_name}</span>
-          <span className="text-[10px] uppercase tracking-widest text-[#9BA5F4]">{roleLabel}</span>
+          <span className="min-h-[12px] text-[10px] uppercase tracking-widest text-[#9BA5F4]">
+            {roleLabel}
+          </span>
         </span>
       </button>
       {open && (
@@ -1690,6 +1715,9 @@ function DashboardContent() {
   // Projects is empty" phantom came from the dashboard reading projects by activeOrg.id, which
   // could diverge from the identity/RLS scope the Projects page uses.
   const listProjectsFn = useServerFn(listProjects);
+  // Money comes from the Finance page's own server function, so the dashboard's pending and
+  // received can't disagree with Finance (₹99K here vs ₹86.5K there, QA 25 Dec, ISSUE-058).
+  const financeOverviewFn = useServerFn(getFinanceOverview);
   // Plan-aware gating: only surface CTAs for modules this plan is entitled to,
   // so a trial dashboard never links to a "Feature Locked" paywall dead-end.
   const { availableModules } = useModuleRegistry();
@@ -1744,8 +1772,8 @@ function DashboardContent() {
       // 1. Calendar events today
       supabase.from("calendar_events").select("id, event_type").eq("organization_id", activeOrg.id),
 
-      // 2. Invoices + payments (outstanding + revenue, via the shared finance ledger)
-      supabase.from("invoices").select("*").eq("organization_id", activeOrg.id),
+      // 2. Invoices + payments (outstanding + revenue): the Finance page's own ledger
+      financeOverviewFn().catch(() => null),
 
       // 3. Gallery albums count
       supabase
@@ -1775,13 +1803,12 @@ function DashboardContent() {
         .select("id, name, is_won, is_lost")
         .eq("organization_id", activeOrg.id)
         .order("position", { ascending: true }),
-      supabase.from("payments").select("*").eq("organization_id", activeOrg.id),
     ])
-      .then(([events, invoices, albums, projects, storage, leads, stages, paymentsRes]) => {
+      .then(([events, finance, albums, projects, storage, leads, stages]) => {
         if (!active) return;
 
         const evts = events.data ?? [];
-        const invs = invoices.data ?? [];
+        const invs = finance?.invoices ?? [];
         // listProjectsFn returns the rows directly, not a { data } envelope.
         const projs = projects ?? [];
         const strg = storage.data ?? [];
@@ -1795,12 +1822,12 @@ function DashboardContent() {
         // Money figures come from the same ledger as the Finance page: an invoice linked to a
         // project replaces that project's payment plan, so nothing is counted twice.
         // "Revenue" = money actually received, net of GST (GST is a pass-through liability).
-        const ledger = buildLedger({
-          invoices: invs,
-          payments: paymentsRes.data ?? [],
-          projects: projs,
-        });
-        const money = summarizeLedger(ledger);
+        const ledger = {
+          invoices: finance?.invoices ?? [],
+          payments: finance?.payments ?? [],
+          supersededProjectIds: [],
+        };
+        const money = finance ?? summarizeLedger(ledger);
         const revenueAmount = money.revenueReceivedBase;
         const outstandingAmount = money.outstanding;
         // Compute active projects
@@ -1825,9 +1852,10 @@ function DashboardContent() {
           countUpTo(strg, to, (r) => Number(r.bytes ?? 0)),
         );
 
-        // Compute conversion rate
-        const wonStageIds = new Set(stgs.filter((s) => s.is_won).map((s) => s.id));
-        const wonLeads = lds.filter((l) => wonStageIds.has(l.stage_id));
+        // Compute conversion rate. Booked = a won stage or the advance stage ("Deposit Paid"),
+        // the same rule as the pipeline's Won column and Analytics (QA 25 Dec, ISSUE-058).
+        const stageById = new Map(stgs.map((s) => [s.id, s]));
+        const wonLeads = lds.filter((l) => isBookedStage(stageById.get(l.stage_id)));
         const totalLeads = lds.length;
         // No leads means no conversion to measure, not 100% (QA 24 Dec, ISSUE-030).
         const conversion = totalLeads > 0 ? (wonLeads.length / totalLeads) * 100 : 0;
@@ -1854,15 +1882,14 @@ function DashboardContent() {
 
         lds.forEach((l) => {
           const stage = stgs.find((s) => s.id === l.stage_id);
+          // A lost lead is in no column; it used to land in "New".
+          if (stage?.is_lost) return;
           const stageName = (stage?.name ?? "").toLowerCase();
           let idx = 0; // default to New
 
           // The CRM's own stage names (Inquiry, Consultation, Quotation Sent, Deposit Paid,
           // Shoot & Deliverables, Completed) folded into the four dashboard columns.
-          if (
-            stage?.is_won ||
-            ["deposit", "shoot", "complete", "booked", "won"].some((k) => stageName.includes(k))
-          ) {
+          if (isBookedStage(stage)) {
             idx = 3; // Won
           } else if (["proposal", "quot", "sent"].some((k) => stageName.includes(k))) {
             idx = 2; // Proposal
@@ -1890,15 +1917,18 @@ function DashboardContent() {
 
         const formattedPipeline = pipeline.map((p) => ({
           ...p,
-          value:
-            p.value >= 100000
-              ? `₹${(p.value / 100000).toFixed(1)}L`
-              : `₹${(p.value / 1000).toFixed(0)}K`,
+          value: formatInrShort(p.value),
           rawItems: p.rawItems.slice(0, 3),
         }));
 
-        // Dynamic Activity Feed
+        // Dynamic Activity Feed: newest first, each with how long ago it really happened. The
+        // labels used to be fixed ("Recent", "1d", "2d"), so a lead added a minute ago read "2d"
+        // (QA 25 Dec, ISSUE-058).
         const activities: any[] = [];
+        const at = (v: unknown) => {
+          const t = new Date(String(v ?? "")).getTime();
+          return Number.isNaN(t) ? 0 : t;
+        };
 
         // a. Project & Payment activities
         projs.forEach((p) => {
@@ -1912,48 +1942,55 @@ function DashboardContent() {
           const recSplits = splits.filter((s: any) => s.status === "Received");
           if (recSplits.length > 0) {
             const paid = recSplits.reduce((sum: number, s: any) => sum + Number(s.amount || 0), 0);
+            const lastAt = Math.max(
+              ...recSplits.map((s: { received_at?: string | null; due_date?: string | null }) =>
+                at(s.received_at || s.due_date),
+              ),
+              at(p.updated_at),
+            );
             activities.push({
               icon: CheckCircle2,
               color: "text-emerald-400",
-              text: `${p.name} advance recorded`,
-              time: "Recent",
-              sub: `₹${paid.toLocaleString("en-IN")} · verified deposit`,
-            });
-          } else {
-            activities.push({
-              icon: Users,
-              color: "text-indigo-400",
-              text: `Project created — ${p.name}`,
-              time: "Recent",
-              sub: `₹${Number(p.budget_inr || 0).toLocaleString("en-IN")} · ${p.type || "Event"}`,
+              text: `${p.name}: payment received`,
+              at: lastAt,
+              sub: `₹${paid.toLocaleString("en-IN")} received so far`,
             });
           }
+          activities.push({
+            icon: Users,
+            color: "text-indigo-400",
+            text: `Project created — ${p.name}`,
+            at: at(p.created_at),
+            sub: `₹${Number(p.budget_inr || 0).toLocaleString("en-IN")} · ${p.type || "Event"}`,
+          });
         });
 
         // b. Invoices activities
         invs
-          .filter((i) => i.status === "paid")
-          .slice(0, 2)
+          .filter((i) => i.status === "paid" && i.source !== "project")
           .forEach((i) => {
             activities.push({
               icon: CheckCircle2,
               color: "text-emerald-400",
-              text: `${i.client_name ?? "Client"} paid invoice #${i.number}`,
-              time: "1d",
-              sub: `₹${(i.amount ?? 0).toLocaleString()} · paid`,
+              text: `${i.client_name ?? "Client"} paid invoice ${i.number}`,
+              at: at(i.paid_at || i.issued_at),
+              sub: `₹${Number(i.total_amount ?? 0).toLocaleString("en-IN")} · paid`,
             });
           });
 
         // c. New leads activities
-        lds.slice(0, 2).forEach((l) => {
+        lds.forEach((l) => {
           activities.push({
             icon: Users,
             color: "text-purple-400",
             text: `New lead — ${l.couple_name}`,
-            time: "2d",
-            sub: `${l.source ?? "Direct"} · ${l.city ?? ""}`,
+            at: at(l.created_at),
+            sub: [l.source || "Direct", l.city].filter(Boolean).join(" · "),
           });
         });
+
+        activities.sort((a, b) => b.at - a.at);
+        for (const a of activities) a.time = a.at ? timeAgo(a.at) : "";
 
         if (activities.length === 0) {
           activities.push({
@@ -2037,10 +2074,11 @@ function DashboardContent() {
             </span>
             , <span className="text-white">{fmtCurrency(stats.outstandingAmount)} pending</span> in
             invoices, and{" "}
+            {/* It counts gallery albums, so say albums: "1 galleries & albums" read oddly. */}
             <span className="text-white">
-              {stats.albumsCount} {labels.deliverable.toLowerCase()}
+              {stats.albumsCount} {stats.albumsCount === 1 ? "album" : "albums"}
             </span>{" "}
-            active.
+            in your gallery.
           </p>
         </div>
         <div className="flex gap-2">

@@ -59,6 +59,9 @@ import { formatDisplayDate, todayIso } from "@/lib/format-date";
 import { useConfirm } from "@/components/ui/confirm";
 import { LazyImage } from "@/components/ui/lazy-image";
 import { JustifiedGrid } from "@/components/ui/justified-grid";
+import { A11yDialog } from "@/components/ui/a11y-dialog";
+import { PhotoViewer } from "./photo-viewer";
+import { isPhotoFile, fileExtLabel } from "@/lib/storage/photo-kind";
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -139,6 +142,7 @@ export function ProjectDetailsPage() {
   const [activeAlbum, setActiveAlbum] = useState<any | null>(null);
   const [assets, setAssets] = useState<any[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   // The folder is loaded a page at a time. It used to load the first 100 photos and stop, so a
   // 144-photo folder showed 100 in the studio while the client portal showed all 144.
   const [hasMoreAssets, setHasMoreAssets] = useState(false);
@@ -212,9 +216,12 @@ export function ProjectDetailsPage() {
           schedule: [],
           quote_url: "",
           deliverables: [],
+          // No plan means no GST, as Finance reads it. Assuming 18% here made a project signed
+          // with GST off show ₹82,600 against a ₹70,000 quote (QA 25 Dec, ISSUE-051).
           payments: {
             total_amount: data.project.budget_inr || 0,
-            tax_pct: 18,
+            tax_pct: 0,
+            gst_type: "none",
             splits: [],
           },
         };
@@ -344,6 +351,7 @@ export function ProjectDetailsPage() {
     if (!albumId) {
       setAssets([]);
       setUrls({});
+      setViewerIndex(null);
       return;
     }
     setAssetsLoading(true);
@@ -351,6 +359,7 @@ export function ProjectDetailsPage() {
     // one instead of briefly flashing the old folder's photos.
     setAssets([]);
     setUrls({});
+    setViewerIndex(null);
     setHasMoreAssets(false);
     try {
       const list = await fetchAssetRange(albumId, 0, ASSET_PAGE_SIZE);
@@ -847,8 +856,9 @@ export function ProjectDetailsPage() {
   // Calculations for Payments
   const calcTaxAmounts = () => {
     const rawTotal = Number(notesData.payments?.total_amount || 0);
-    const taxPct = Number(notesData.payments?.tax_pct ?? 18);
-    const gstType = notesData.payments?.gst_type || notesData.gst_type || "exclusive";
+    const taxPct = Number(notesData.payments?.tax_pct ?? notesData.gst_rate ?? 0);
+    const gstType =
+      notesData.payments?.gst_type || notesData.gst_type || (taxPct > 0 ? "exclusive" : "none");
 
     if (gstType === "none" || taxPct <= 0) {
       return {
@@ -1230,7 +1240,7 @@ export function ProjectDetailsPage() {
                   />
                   <button
                     onClick={() => saveNotesData(notesData)}
-                    className="rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-neutral-200"
+                    className="shrink-0 whitespace-nowrap rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-neutral-200"
                   >
                     Save Link
                   </button>
@@ -1286,13 +1296,12 @@ export function ProjectDetailsPage() {
               <div>
                 <h3 className="text-lg font-semibold text-white/80">Payment Overview</h3>
                 <p className="text-xs text-white/40 mt-1">
-                  Tax rate: {notesData.payments?.tax_pct ?? 18}% (
-                  {notesData.payments?.gst_type === "inclusive"
-                    ? "GST Inclusive"
-                    : notesData.payments?.gst_type === "none"
+                  {(() => {
+                    const { gstType, taxPct } = calcTaxAmounts();
+                    return gstType === "none"
                       ? "No GST"
-                      : "GST Exclusive"}
-                  )
+                      : `Tax rate: ${taxPct}% (${gstType === "inclusive" ? "GST Inclusive" : "GST Exclusive"})`;
+                  })()}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1355,6 +1364,30 @@ export function ProjectDetailsPage() {
               );
             })()}
 
+            {/* A quote signed before milestone percentages were checked can have splits that
+                don't add up to the total (20/50/40% → ₹77,000 of ₹70,000). Say so, so the studio
+                fixes a split rather than billing the difference (QA 25 Dec, ISSUE-053). */}
+            {(() => {
+              const { totalWithTax } = calcTaxAmounts();
+              const splitSum = (notesData.payments?.splits || []).reduce(
+                (acc: number, s: { amount?: number | string }) => acc + Number(s.amount || 0),
+                0,
+              );
+              const gap = Math.round(splitSum - totalWithTax);
+              if (totalWithTax <= 0 || splitSum <= 0 || Math.abs(gap) < 1) return null;
+              return (
+                <div
+                  role="status"
+                  className="mb-4 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-100/90"
+                >
+                  The splits add up to ₹{splitSum.toLocaleString("en-IN")}, ₹
+                  {Math.abs(gap).toLocaleString("en-IN")} {gap > 0 ? "more" : "less"} than the ₹
+                  {totalWithTax.toLocaleString("en-IN")} total. Delete the wrong split and add it
+                  again with the right amount, so the client is asked for the right total.
+                </div>
+              );
+            })()}
+
             <div className="overflow-hidden rounded-2xl border border-white/5">
               <table className="w-full text-sm text-left">
                 <thead className="bg-white/5 text-xs text-white/40 uppercase">
@@ -1368,10 +1401,21 @@ export function ProjectDetailsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {notesData.payments.splits.map((split: any, idx: number) => (
+                  {/* An empty plan said nothing at all (QA 25 Dec, ISSUE-065). */}
+                  {(notesData.payments?.splits ?? []).length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-5 py-8 text-center text-xs text-white/40">
+                        No payment splits yet. Use Record Payment to add the advance and the
+                        instalments, and mark each one received as it comes in.
+                      </td>
+                    </tr>
+                  )}
+                  {(notesData.payments?.splits ?? []).map((split: any, idx: number) => (
                     <tr key={idx} className="hover:bg-white/[0.02] transition">
                       <td className="px-5 py-3 font-medium text-white/80">{split.label}</td>
-                      <td className="px-5 py-3">₹{split.amount.toLocaleString("en-IN")}</td>
+                      <td className="px-5 py-3">
+                        ₹{Number(split.amount || 0).toLocaleString("en-IN")}
+                      </td>
                       <td className="px-5 py-3 text-white/40">
                         {formatDisplayDate(split.due_date) || "—"}
                         {split.status === "Received" && split.received_at && (
@@ -1573,14 +1617,37 @@ export function ProjectDetailsPage() {
                   <JustifiedGrid
                     items={assets}
                     density="compact"
-                    renderTile={(asset: any, tile) => (
+                    renderTile={(asset: any, tile, i) => (
+                      // Click a tile to see it full size (QA 25 Dec, ISSUE-071).
                       <div
                         key={asset.id}
                         {...tile}
-                        className="group relative overflow-hidden rounded-md bg-white/5"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Open ${asset.original_name || "photo"}`}
+                        onClick={() => setViewerIndex(i)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setViewerIndex(i);
+                          }
+                        }}
+                        className="group relative cursor-zoom-in overflow-hidden rounded-md bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                       >
                         {urls[asset.id] ? (
                           <LazyImage src={urls[asset.id]} alt={asset.original_name} />
+                        ) : !isPhotoFile(asset.mime, asset.original_name) ? (
+                          // Not a photo (a stray notes.txt from before uploads were limited to
+                          // images): say so, rather than "Processing" for ever (ISSUE-071).
+                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-white/[0.03] p-2 text-center text-white/40">
+                            <FileText className="h-5 w-5" />
+                            <span className="text-[10px] font-semibold">
+                              {fileExtLabel(asset.original_name)} · not a photo
+                            </span>
+                            <span className="max-w-full truncate text-[10px] text-white/30">
+                              {asset.original_name}
+                            </span>
+                          </div>
                         ) : (
                           // No thumbnail yet (big file or camera RAW still being processed). We
                           // deliberately do NOT load the original here — a 100 MB RAW in an <img>
@@ -1613,20 +1680,26 @@ export function ProjectDetailsPage() {
                           </div>
                         )}
                         {!isStaff && (
-                          <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-start justify-end gap-2 p-3">
+                          <div className="pointer-events-none absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 flex items-start justify-end gap-2 p-3">
                             {portalCover?.asset_id !== asset.id && isCoverable(asset.mime) && (
                               <button
-                                onClick={() => void setCoverFromPhoto(asset)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void setCoverFromPhoto(asset);
+                                }}
                                 title="Show this photo when the portal link is shared"
-                                className="rounded-lg bg-neutral-900/80 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800"
+                                className="pointer-events-auto rounded-lg bg-neutral-900/80 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800"
                               >
                                 Use as cover
                               </button>
                             )}
                             <button
-                              onClick={() => handleDeleteAsset(asset.id)}
-                              aria-label="Delete photo"
-                              className="rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteAsset(asset.id);
+                              }}
+                              aria-label={`Delete ${asset.original_name || "photo"}`}
+                              className="pointer-events-auto rounded-lg bg-neutral-900/80 p-2 text-rose-400 hover:bg-neutral-800"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1634,6 +1707,16 @@ export function ProjectDetailsPage() {
                         )}
                       </div>
                     )}
+                  />
+                )}
+
+                {viewerIndex !== null && (
+                  <PhotoViewer
+                    items={assets}
+                    index={Math.min(viewerIndex, assets.length - 1)}
+                    thumbUrls={urls}
+                    onIndex={setViewerIndex}
+                    onClose={() => setViewerIndex(null)}
                   />
                 )}
 
@@ -1799,7 +1882,11 @@ export function ProjectDetailsPage() {
       {/* New Folder Modal */}
       {newAlbumModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
+          <A11yDialog
+            onClose={() => setNewAlbumModal(false)}
+            label="New folder"
+            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl outline-none"
+          >
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold">New Folder</h3>
               <button
@@ -1844,7 +1931,7 @@ export function ProjectDetailsPage() {
                 {creatingAlbum ? "Creating…" : "Create Folder"}
               </button>
             </form>
-          </div>
+          </A11yDialog>
         </div>
       )}
 
@@ -1854,7 +1941,11 @@ export function ProjectDetailsPage() {
       {/* Modals for Schedule, Deliverables, Payments */}
       {showScheduleModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
+          <A11yDialog
+            onClose={() => setShowScheduleModal(false)}
+            label="Add event to schedule"
+            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl outline-none"
+          >
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold text-white">Add Event to Schedule</h3>
               <button
@@ -1927,13 +2018,17 @@ export function ProjectDetailsPage() {
                 Save Event
               </button>
             </form>
-          </div>
+          </A11yDialog>
         </div>
       )}
 
       {showDelivModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
+          <A11yDialog
+            onClose={() => setShowDelivModal(false)}
+            label="Add deliverable"
+            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl outline-none"
+          >
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold">Add Deliverable</h3>
               <button
@@ -1962,13 +2057,17 @@ export function ProjectDetailsPage() {
                 Add
               </button>
             </form>
-          </div>
+          </A11yDialog>
         </div>
       )}
 
       {showPaymentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
+          <A11yDialog
+            onClose={() => setShowPaymentModal(false)}
+            label="Record payment split"
+            className="w-full max-w-md rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl outline-none"
+          >
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-base font-semibold text-white">Record Payment Split</h3>
               <button
@@ -2020,12 +2119,16 @@ export function ProjectDetailsPage() {
                 Record Split
               </button>
             </form>
-          </div>
+          </A11yDialog>
         </div>
       )}
       {receiveIdx !== null && notesData.payments.splits[receiveIdx] && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl">
+          <A11yDialog
+            onClose={() => setReceiveIdx(null)}
+            label="Mark payment received"
+            className="w-full max-w-sm rounded-3xl border border-[var(--op-line-strong)] bg-neutral-900 p-6 shadow-2xl outline-none"
+          >
             <div className="flex justify-between items-center mb-1">
               <h3 className="text-base font-semibold text-white">Mark payment received</h3>
               <button
@@ -2080,7 +2183,7 @@ export function ProjectDetailsPage() {
                 Mark received
               </button>
             </form>
-          </div>
+          </A11yDialog>
         </div>
       )}
     </Layout>

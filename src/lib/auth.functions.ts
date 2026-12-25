@@ -5,6 +5,7 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { isStudioAvailable } from "@/lib/launch";
+import type { Loose } from "./db-loose";
 
 // Create auth.functions.ts for identity RPCs
 
@@ -748,6 +749,23 @@ export const listClients = createServerFn({ method: "GET" })
       }
     });
 
+    // What each client has actually paid against their signed proposal. The badge used to read
+    // the "features unlocked" flag, so a client who paid only the advance showed "Paid" with
+    // ₹56,000 still due (QA 25 Dec, ISSUE-052).
+    const { proposalPaymentState } = await import("./project-plan");
+    const { data: signed } = await (supabaseAdmin as Loose)
+      .from("crm_proposals")
+      .select("lead_id, version, total_amount, milestones")
+      .eq("organization_id", orgId)
+      .eq("status", "accepted");
+    const paymentByLead = new Map<string, ReturnType<typeof proposalPaymentState>>();
+    const latestVersion = new Map<string, number>();
+    for (const p of signed ?? []) {
+      if ((latestVersion.get(p.lead_id) ?? 0) > (p.version ?? 1)) continue;
+      latestVersion.set(p.lead_id, p.version ?? 1);
+      paymentByLead.set(p.lead_id, proposalPaymentState(p));
+    }
+
     return (members ?? []).map((m: any) => {
       const clientLead = leadsMap.get(m.user_id);
       const prof = profilesMap.get(m.user_id);
@@ -783,6 +801,7 @@ export const listClients = createServerFn({ method: "GET" })
         leadId: clientLead?.id ?? null,
         weddingDate: clientLead?.wedding_date ?? null,
         isFeaturesUnlocked: clientLead?.is_features_unlocked ?? false,
+        payment: clientLead?.id ? (paymentByLead.get(clientLead.id) ?? null) : null,
         isAlbumSubmitted: clientLead?.is_album_submitted ?? false,
         albumSelectedCount,
         albumTotalCount,

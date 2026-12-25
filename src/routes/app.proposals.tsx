@@ -42,6 +42,8 @@ import {
 } from "@/lib/proposals.functions";
 import { downloadQuotationPdf } from "@/lib/documents.functions";
 import { useConfirm } from "@/components/ui/confirm";
+import { indiaToday, milestonePctError, validUntilError } from "@/lib/proposal-rules";
+import { formatDisplayDate } from "@/lib/format-date";
 
 export const Route = createFileRoute("/app/proposals")({
   head: () => ({
@@ -83,6 +85,8 @@ type Proposal = {
   valid_until: string | null;
   signed_at?: string | null;
   signature_name?: string | null;
+  /** The client's messages, newest first (ISSUE-054). */
+  client_comments?: { content: string; created_at: string }[];
   status:
     | "draft"
     | "sent"
@@ -198,11 +202,24 @@ function ProposalsPage() {
     onError: (err) => toast.error(err.message),
   });
 
+  // "Send to client" emails the link and copies it for WhatsApp. It used to only change the
+  // status, so nothing reached the client (QA 25 Dec, ISSUE-057).
   const sendMut = useMutation({
-    mutationFn: (id: string) => sendProposalFn({ data: { proposalId: id } }),
-    onSuccess: () => {
+    mutationFn: (p: Proposal) =>
+      sendProposalFn({ data: { proposalId: p.id, email: true } }).then((r) => ({ ...r, p })),
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["crm-proposals"] });
-      toast.success("Proposal status updated to Sent");
+      qc.invalidateQueries({ queryKey: ["crm-board"] });
+      if (res.emailed) {
+        toast.success(`Emailed to ${res.p.client_email}`, {
+          description: "The link is copied too, if you'd like to send it on WhatsApp.",
+        });
+      } else {
+        toast.success("Marked as sent and link copied", {
+          description:
+            "We couldn't email it, so paste the link to the client on WhatsApp or email.",
+        });
+      }
     },
     onError: (err) => toast.error(err.message),
   });
@@ -211,9 +228,10 @@ function ProposalsPage() {
     mutationFn: (id: string) => createVersionFn({ data: { proposalId: id } }),
     onSuccess: (newVer) => {
       qc.invalidateQueries({ queryKey: ["crm-proposals"] });
-      toast.success("Created new version");
-      setEditingProposal(newVer as Proposal);
-      setActiveTab("builder");
+      toast.success(`Created v${(newVer as Proposal).version}. Make your changes and save.`);
+      // Load the copy into the form. Only the editing row was set, so the editor opened blank
+      // but for the title, under a "Ryzion OS Studio" header (QA 25 Dec, ISSUE-072).
+      handleEdit(newVer as Proposal);
     },
     onError: (err) => toast.error(err.message),
   });
@@ -259,9 +277,13 @@ function ProposalsPage() {
   // Builder States
   const [selectedLeadId, setSelectedLeadId] = useState("");
   const [title, setTitle] = useState("Premium Wedding Photography Proposal");
-  const [compName, setCompName] = useState(
-    user?.studio || user?.organization_name || "Ryzion OS Studio",
-  );
+  // The studio's own name, never ours: the preview said "Ryzion OS Studio" when the session
+  // hadn't loaded yet (QA 25 Dec, ISSUE-072). Filled in below once it has.
+  const [compName, setCompName] = useState<string>(user?.studio || user?.organization_name || "");
+  useEffect(() => {
+    const studio = user?.studio || user?.organization_name;
+    if (studio && !editingProposal) setCompName((cur: string) => cur || studio);
+  }, [user?.studio, user?.organization_name, editingProposal]);
   const [compAddress, setCompAddress] = useState("");
   const [compGstin, setCompGstin] = useState("");
   const [clientName, setClientName] = useState("");
@@ -333,7 +355,7 @@ function ProposalsPage() {
     setEditingProposal(null);
     setSelectedLeadId("");
     setTitle("Premium Wedding Photography Proposal");
-    setCompName(user?.studio || user?.organization_name || "Ryzion OS Studio");
+    setCompName(user?.studio || user?.organization_name || "");
     setCompAddress("");
     setCompGstin("");
     setClientName("");
@@ -414,6 +436,17 @@ function ProposalsPage() {
       toast.error("Client Name and Client Email are required");
       return;
     }
+    // The server refuses these too; checking here keeps the studio on the form (ISSUE-053/055).
+    const pctErr = milestonePctError(milestones);
+    if (pctErr) {
+      toast.error(pctErr);
+      return;
+    }
+    const dateErr = validUntilError(validUntil);
+    if (dateErr) {
+      toast.error(dateErr);
+      return;
+    }
 
     saveMut.mutate({
       id: editingProposal?.id,
@@ -439,8 +472,11 @@ function ProposalsPage() {
     });
   };
 
+  const proposalLink = (p: Proposal) =>
+    `${window.location.origin}/${user?.studio ? encodeURIComponent(user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : "studio"}/proposal/${p.public_token}`;
+
   const handleCopyLink = (p: Proposal) => {
-    const url = `${window.location.origin}/${user?.studio ? encodeURIComponent(user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : "studio"}/proposal/${p.public_token}`;
+    const url = proposalLink(p);
     navigator.clipboard.writeText(url);
     if (p.status === "draft") {
       // Sharing the link is sending it. A draft can't be signed, so mark it sent (ISSUE-040).
@@ -578,6 +614,23 @@ function ProposalsPage() {
                             {p.client_email}) · Lead:{" "}
                             <span className="text-white/80">{p.crm_leads?.couple_name || "—"}</span>
                           </p>
+                          {/* What the client asked for, on the card the studio works from. */}
+                          {p.client_comments && p.client_comments.length > 0 && (
+                            <div className="mt-2 max-w-xl rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2">
+                              <p className="text-[11px] font-semibold text-amber-300">
+                                {p.status === "customer_commented"
+                                  ? "Client asked for changes"
+                                  : "Client's message"}{" "}
+                                · {formatDisplayDate(p.client_comments[0].created_at)}
+                                {p.client_comments.length > 1
+                                  ? ` · ${p.client_comments.length} messages`
+                                  : ""}
+                              </p>
+                              <p className="mt-0.5 text-[12px] text-white/75 whitespace-pre-line line-clamp-3">
+                                {p.client_comments[0].content}
+                              </p>
+                            </div>
+                          )}
                         </div>
                         <div className="text-right">
                           <div className="text-[16px] font-bold text-white tabular-nums">
@@ -623,10 +676,21 @@ function ProposalsPage() {
                           </button>
                           {p.status === "draft" && (
                             <button
-                              onClick={() => sendMut.mutate(p.id)}
-                              className="h-8 rounded-lg bg-white text-black text-[11.5px] px-3 font-semibold flex items-center gap-1.5 transition hover:bg-white/90"
+                              onClick={() => {
+                                // Copy in the click itself: browsers only allow it from a gesture.
+                                navigator.clipboard?.writeText(proposalLink(p)).catch(() => {});
+                                sendMut.mutate(p);
+                              }}
+                              disabled={sendMut.isPending}
+                              title="Emails the client the link and copies it for WhatsApp"
+                              className="h-8 rounded-lg bg-white text-black text-[11.5px] px-3 font-semibold flex items-center gap-1.5 transition hover:bg-white/90 disabled:opacity-60"
                             >
-                              <Send className="h-3 w-3" /> Send Quote
+                              {sendMut.isPending && sendMut.variables?.id === p.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Send className="h-3 w-3" />
+                              )}{" "}
+                              Send to client
                             </button>
                           )}
                           <button
@@ -641,12 +705,16 @@ function ProposalsPage() {
                             )}{" "}
                             PDF
                           </button>
-                          <button
-                            onClick={() => versionMut.mutate(p.id)}
-                            className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
-                          >
-                            <RefreshCw className="h-3 w-3" /> Revise (v{p.version + 1})
-                          </button>
+                          {/* A draft is edited in place; Revise is for what the client has seen. */}
+                          {p.status !== "draft" && (
+                            <button
+                              onClick={() => versionMut.mutate(p.id)}
+                              disabled={versionMut.isPending}
+                              className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition disabled:opacity-60"
+                            >
+                              <RefreshCw className="h-3 w-3" /> Revise (v{p.version + 1})
+                            </button>
+                          )}
                           <button
                             onClick={() => handleEdit(p)}
                             className="h-8 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 text-[11.5px] px-3 flex items-center gap-1.5 transition"
@@ -737,13 +805,15 @@ function ProposalsPage() {
             )}
 
             {/* Split Screen Panel */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Three panes only from 1280px: at 1024 the form column was ~400px and cut off its
+                labels and rates (QA 25 Dec, ISSUE-064). Below that the panes stack. */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
               {/* Left pane: Library & templates (3 cols) */}
               {/* Locked with the form on a signed version: applying a package would change
                   line items that can't be saved. */}
               <fieldset
                 disabled={locked}
-                className="lg:col-span-3 space-y-4 min-w-0 disabled:opacity-60"
+                className="xl:col-span-3 space-y-4 min-w-0 disabled:opacity-60"
               >
                 <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01] p-4">
                   <div className="flex items-center justify-between mb-3">
@@ -911,7 +981,7 @@ function ProposalsPage() {
               </fieldset>
 
               {/* Center Panel: Editor/Form (5 cols). Disabled as a whole for a signed version. */}
-              <div className="lg:col-span-5 space-y-4 min-w-0">
+              <div className="xl:col-span-5 space-y-4 min-w-0">
                 <fieldset disabled={locked} className="space-y-4 min-w-0">
                   <div className="rounded-xl border border-[var(--op-line)] bg-white/[0.01.5] p-5 space-y-4">
                     <h3 className="text-[13.5px] font-semibold text-white/90 border-b border-white/5 pb-2">
@@ -996,9 +1066,16 @@ function ProposalsPage() {
                           <input
                             type="date"
                             value={validUntil}
+                            min={indiaToday()}
                             onChange={(e) => setValidUntil(e.target.value)}
-                            className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20"
+                            aria-invalid={!!validUntilError(validUntil)}
+                            className="mt-1 w-full h-9 rounded-md bg-white/[0.03] border border-[var(--op-line-strong)] text-[12.5px] text-white px-2.5 outline-none focus:border-white/20 aria-[invalid=true]:border-rose-500/60"
                           />
+                          {validUntilError(validUntil) && (
+                            <p className="mt-1 text-[11px] text-rose-400">
+                              {validUntilError(validUntil)}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1123,22 +1200,34 @@ function ProposalsPage() {
                     <div className="space-y-3">
                       {milestones.map((m, idx) => (
                         <div key={idx} className="flex items-center gap-3">
-                          <span className="text-[12.5px] text-white/70 w-28 text-left truncate">
+                          <span
+                            className="text-[12.5px] text-white/70 min-w-0 flex-1 text-left truncate"
+                            title={m.name}
+                          >
                             {m.name}
                           </span>
                           <div className="relative w-20 flex-shrink-0">
                             <input
                               type="number"
+                              min={0}
+                              max={100}
                               value={m.pct}
+                              aria-label={`${m.name} percentage`}
                               onChange={(e) => {
-                                const val = Number(e.target.value);
-                                setMilestones((prev) => {
-                                  const next = [...prev];
-                                  next[idx].pct = val;
-                                  next[idx].amount =
-                                    Math.round(totalAmount * (val / 100) * 100) / 100;
-                                  return next;
-                                });
+                                const val = e.target.value === "" ? "" : Number(e.target.value);
+                                setMilestones((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          pct: val,
+                                          amount:
+                                            Math.round(totalAmount * (Number(val) / 100) * 100) /
+                                            100,
+                                        }
+                                      : row,
+                                  ),
+                                );
                               }}
                               className="w-full h-8 rounded bg-white/[0.02] border border-white/5 text-[12px] text-white px-2 pr-6 outline-none focus:border-white/10 text-center"
                             />
@@ -1146,12 +1235,26 @@ function ProposalsPage() {
                               %
                             </span>
                           </div>
-                          <div className="flex-1 text-[12.5px] font-mono text-white/80 text-right tabular-nums">
-                            ₹{m.amount.toLocaleString("en-IN")}
+                          <div className="w-28 shrink-0 text-[12.5px] font-mono text-white/80 text-right tabular-nums">
+                            ₹{Number(m.amount || 0).toLocaleString("en-IN")}
                           </div>
                         </div>
                       ))}
                     </div>
+                    {/* The split must cover the whole amount: 20/50/40 used to save as a ₹77,000
+                        schedule on a ₹70,000 quote (QA 25 Dec, ISSUE-053). */}
+                    {(() => {
+                      const err = milestonePctError(milestones);
+                      const sum = milestones.reduce((t, m) => t + (Number(m.pct) || 0), 0);
+                      return (
+                        <p
+                          className={`text-[11.5px] ${err ? "text-rose-400" : "text-white/40"}`}
+                          role={err ? "alert" : undefined}
+                        >
+                          {err ?? `Adds up to ${sum}% of the total.`}
+                        </p>
+                      );
+                    })()}
                   </div>
 
                   {/* Terms and notes */}
@@ -1218,7 +1321,7 @@ function ProposalsPage() {
               </div>
 
               {/* Right Panel: Live Document Preview (4 cols) */}
-              <div className="lg:col-span-4 space-y-4 sticky top-24">
+              <div className="xl:col-span-4 space-y-4 xl:sticky xl:top-24">
                 <div className="rounded-xl border border-[var(--op-line-strong)] bg-black/40 backdrop-blur-xl p-6 shadow-2xl relative">
                   <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-medium tracking-tight">
                     <ShieldCheck className="h-3 w-3" /> Live Preview
@@ -1244,11 +1347,11 @@ function ProposalsPage() {
                         Proposal
                       </h5>
                       <p className="text-[9.5px] text-white/40 mt-1">
-                        Date: {new Date().toLocaleDateString()}
+                        Date: {formatDisplayDate(editingProposal?.created_at ?? new Date())}
                       </p>
                       {validUntil && (
                         <p className="text-[9.5px] text-white/40 mt-0.5">
-                          Valid Till: {new Date(validUntil).toLocaleDateString()}
+                          Valid till: {formatDisplayDate(validUntil)}
                         </p>
                       )}
                     </div>
@@ -1331,7 +1434,7 @@ function ProposalsPage() {
                             {m.name} ({m.pct}%)
                           </span>
                           <span className="font-mono tabular-nums">
-                            ₹{m.amount.toLocaleString("en-IN")}
+                            ₹{Number(m.amount || 0).toLocaleString("en-IN")}
                           </span>
                         </div>
                       ))}

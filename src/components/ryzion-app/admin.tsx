@@ -1548,7 +1548,7 @@ export function AdminPanel() {
                         badge: "PRICING PLANS",
                         headline: "Simple pricing that grows with your business.",
                         subtitle:
-                          "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+                          "Run leads, proposals, projects, galleries and payments on one platform, or launch a single event's invitation and RSVP site. Built for photography studios, wedding planners and creative agencies.",
                         primaryCta: "Start Free",
                         secondaryCta: "Interactive Calculator",
                       };

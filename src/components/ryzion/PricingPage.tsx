@@ -213,7 +213,7 @@ export function PricingPage() {
         badge: "PRICING PLANS",
         headline: "Simple pricing that grows with your business.",
         subtitle:
-          "Launch your first event website or manage thousands of events with one platform. Dedicated pipelines for wedding planners, photography studios, and creative agencies.",
+          "Run leads, proposals, projects, galleries and payments on one platform, or launch a single event's invitation and RSVP site. Built for photography studios, wedding planners and creative agencies.",
         primaryCta: "Start Free",
         secondaryCta: "Interactive Calculator",
       }
@@ -535,11 +535,13 @@ export function PricingPage() {
         </div>
 
         <div className="relative mx-auto max-w-7xl px-6 text-center">
-          {/* Theme switcher */}
-          <div className="absolute top-0 right-6 z-20">
+          {/* Theme switcher. In the flow on phones: pinned top-right it sat on top of the
+              "PRICING PLANS" badge at 375px (QA 25 Dec, ISSUE-075). */}
+          <div className="z-20 mb-4 flex justify-end sm:absolute sm:top-0 sm:right-6 sm:mb-0">
             <button
               onClick={() => setIsDark(!isDark)}
-              className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold backdrop-blur transition-all duration-300 ${
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold sm:px-4 backdrop-blur transition-all duration-300 ${
                 isDark
                   ? "border-white/10 bg-white/5 text-white/80 hover:bg-white/10 hover:border-white/20"
                   : "border-black/10 bg-black/5 text-black/80 hover:bg-black/10 hover:border-black/20"

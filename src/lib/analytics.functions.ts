@@ -168,13 +168,17 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
     const leadsWithProject = new Set(
       processedProjects.map((p) => p.leadId).filter((id): id is string => !!id),
     );
+    // Booked = a won stage or the advance stage ("Deposit Paid"), the dashboard's rule too.
+    const { isBookedStage } = await import("./crm-stage-roles");
+    type LeadLite = { id: string; stage_id: string | null; updated_at: string };
+    type StageLite = Parameters<typeof isBookedStage>[0];
+    const isBooked = (l: LeadLite) =>
+      isBookedStage((l.stage_id ? stageMap.get(l.stage_id) : null) as StageLite);
     const wonLeadsNow = (leads ?? []).filter(
-      (l: any) =>
-        inCurrent(l.updated_at) && stageMap.get(l.stage_id)?.is_won && !leadsWithProject.has(l.id),
+      (l: LeadLite) => inCurrent(l.updated_at) && isBooked(l) && !leadsWithProject.has(l.id),
     );
     const wonLeadsPrev = (leads ?? []).filter(
-      (l: any) =>
-        inPrev(l.updated_at) && stageMap.get(l.stage_id)?.is_won && !leadsWithProject.has(l.id),
+      (l: LeadLite) => inPrev(l.updated_at) && isBooked(l) && !leadsWithProject.has(l.id),
     );
 
     const totalLeadsNow = (leads ?? []).filter((l: any) => inCurrent(l.created_at));
@@ -197,9 +201,15 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
 
     // Win rate measures CRM leads only. A project counted as both an inquiry and a booking made
     // every studio without leads read 100% (QA 24 Dec, ISSUE-019).
-    const winRate = totalLeadsNow.length > 0 ? wonLeadsNow.length / totalLeadsNow.length : null;
+    // Of the leads that came in during the period, how many booked: a booked stage, or a signed
+    // proposal (which creates the project). It counted only won leads WITHOUT a project, so a
+    // studio with 2 bookings read 0% (QA 25 Dec, ISSUE-058).
+    const bookedOf = (list: LeadLite[]) =>
+      list.filter((l) => isBooked(l) || leadsWithProject.has(l.id)).length;
+    const winRate =
+      totalLeadsNow.length > 0 ? bookedOf(totalLeadsNow) / totalLeadsNow.length : null;
     const winRatePrev =
-      totalLeadsPrev.length > 0 ? wonLeadsPrev.length / totalLeadsPrev.length : null;
+      totalLeadsPrev.length > 0 ? bookedOf(totalLeadsPrev) / totalLeadsPrev.length : null;
 
     // Nothing in the previous period means there is no change to report, not "+100%".
     const pct = (a: number | null, b: number | null) =>
@@ -241,8 +251,13 @@ export const getAnalyticsOverview = createServerFn({ method: "POST" })
       trendPrevious[idx] += Number(l.budget_amount || 0);
     }
 
+    // Each point is labelled with the day its bucket starts, so the chart can show a date axis.
     const revenueTrend = trendCurrent.map((v, i) => ({
-      label: `${i + 1}`,
+      label: new Date(from.getTime() + i * slice).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        timeZone: "Asia/Kolkata",
+      }),
       current: v,
       previous: trendPrevious[i],
     }));

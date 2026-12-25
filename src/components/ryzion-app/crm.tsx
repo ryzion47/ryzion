@@ -27,6 +27,10 @@ import {
   FileSignature,
 } from "lucide-react";
 import { isValidPhone, nextStepFor, scoreLead } from "@/lib/lead-score";
+import { isBookedStage } from "@/lib/crm-stage-roles";
+import { formatInrShort } from "@/lib/format-money";
+import { daysUntil } from "@/lib/format-date";
+import { useModalA11y } from "@/hooks/use-modal-a11y";
 import {
   createLead,
   deleteLead,
@@ -69,16 +73,9 @@ type Lead = {
   signed_proposal?: { total: number; signed_at: string | null } | null;
 };
 
-function daysUntil(date: string | null): number | null {
-  if (!date) return null;
-  const diff = new Date(date + "T00:00:00").getTime() - Date.now();
-  return Math.ceil(diff / (1000 * 60 * 60 * 24));
-}
-
 function fmtBudget(n: number | null | undefined) {
   if (!n) return "—";
-  if (n >= 100000) return `₹${(n / 100000).toFixed(1)}L`;
-  return `₹${(n / 1000).toFixed(0)}K`;
+  return formatInrShort(n);
 }
 
 type BoardData = { leads: Lead[] } & Record<string, unknown>;
@@ -134,11 +131,18 @@ export function CRMContent() {
     [allLeads, query],
   );
 
-  const totalValue = leads.reduce((s, l) => s + (l.budget_amount ?? 0), 0);
-  // Booked = won stages, plus leads whose client has signed a proposal (at the signed price).
+  // Booked = a booked stage (won, or "Deposit Paid"), or a signed proposal (at the signed price).
+  // "In pipeline" is what is still open: not booked and not lost. It counted every lead, so the
+  // booked ones were in both numbers (QA 25 Dec, ISSUE-062).
+  const stageOf = (l: Lead) => stages.find((s) => s.id === l.stage_id);
+  const isBookedLead = (l: Lead) => !!l.signed_proposal || isBookedStage(stageOf(l));
+  const totalValue = leads.reduce(
+    (s, l) => (isBookedLead(l) || stageOf(l)?.is_lost ? s : s + (l.budget_amount ?? 0)),
+    0,
+  );
   const wonValue = leads.reduce((sum, l) => {
     if (l.signed_proposal) return sum + l.signed_proposal.total;
-    return stages.find((s) => s.id === l.stage_id)?.is_won ? sum + (l.budget_amount ?? 0) : sum;
+    return isBookedStage(stageOf(l)) ? sum + (l.budget_amount ?? 0) : sum;
   }, 0);
 
   const moveMut = useMutation({
@@ -234,8 +238,8 @@ export function CRMContent() {
               <span className="text-white">
                 {leads.length} {leads.length === 1 ? "lead" : "leads"}
               </span>{" "}
-              · <span className="text-white">₹{(totalValue / 100000).toFixed(1)}L</span> in pipeline
-              · <span className="text-emerald-400">₹{(wonValue / 100000).toFixed(1)}L</span> booked
+              · <span className="text-white">{formatInrShort(totalValue)}</span> in pipeline ·{" "}
+              <span className="text-emerald-400">{formatInrShort(wonValue)}</span> booked
             </p>
           )}
         </div>
@@ -601,6 +605,12 @@ function LeadDrawer({
   // Edit the lead's details after it's created (ISSUE-034).
   const [editing, setEditing] = useState(false);
   useEffect(() => setEditing(false), [lead.id]);
+  // Escape closes the edit form first, then the panel (ISSUE-059).
+  const { ref: panelRef, dialogProps: panelProps } = useModalA11y<HTMLElement>(
+    true,
+    () => (editing ? setEditing(false) : onClose()),
+    { label: `Lead: ${lead.couple_name}`, focusFirstField: false },
+  );
 
   const [showConvert, setShowConvert] = useState(false);
   const [convertEmail, setConvertEmail] = useState(lead.contact_email ?? "");
@@ -654,15 +664,18 @@ function LeadDrawer({
         className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
       />
       <motion.aside
+        ref={panelRef}
+        {...panelProps}
         initial={{ x: "100%" }}
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed top-0 right-0 z-50 h-screen w-full sm:w-[520px] bg-[#0d0d0f] border-l border-[var(--op-line-strong)] overflow-y-auto"
+        className="fixed top-0 right-0 z-50 h-screen w-full sm:w-[520px] bg-[#0d0d0f] border-l border-[var(--op-line-strong)] overflow-y-auto outline-none"
       >
         <div className="relative h-32 bg-gradient-to-br from-[var(--op-brand)]/40 via-[#7F45DA]/30 to-transparent">
           <button
             onClick={onClose}
+            aria-label="Close lead details"
             className="absolute top-3 right-3 h-8 w-8 grid place-items-center rounded-lg bg-black/30 hover:bg-black/50 text-white/80"
           >
             <X className="h-4 w-4" />
@@ -1065,6 +1078,9 @@ function CreateLeadDialog({
   onSubmit: (v: any) => void;
   submitting: boolean;
 }) {
+  const { ref: dialogRef, dialogProps } = useModalA11y<HTMLDivElement>(true, onClose, {
+    labelledBy: "new-lead-title",
+  });
   const [form, setForm] = useState({
     couple_name: "",
     contact_email: "",
@@ -1119,11 +1135,18 @@ function CreateLeadDialog({
         exit={{ opacity: 0, y: 20, scale: 0.98 }}
         className="fixed inset-0 z-50 grid place-items-center p-4"
       >
-        <div className="w-full max-w-md rounded-2xl border border-[var(--op-line-strong)] bg-[#0d0d0f] p-6">
+        <div
+          ref={dialogRef}
+          {...dialogProps}
+          className="w-full max-w-md rounded-2xl border border-[var(--op-line-strong)] bg-[#0d0d0f] p-6 outline-none"
+        >
           <div className="flex items-center justify-between">
-            <h3 className="text-[17px] font-semibold">New lead</h3>
+            <h3 id="new-lead-title" className="text-[17px] font-semibold">
+              New lead
+            </h3>
             <button
               onClick={onClose}
+              aria-label="Close"
               className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/5"
             >
               <X className="h-4 w-4" />

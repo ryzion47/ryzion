@@ -39,7 +39,13 @@ export function Nav() {
               : "border-black/10 bg-white/80 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-black/75 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)]"
           } px-4 sm:px-5 py-2.5`}
         >
-          <a href="#top" className="flex items-center group" aria-label="Ryzion OS — home">
+          {/* At 375px the logo ran into Login and "Start Free" wrapped (QA 25 Dec, ISSUE-075):
+              phones get Login in the menu, and nothing in the bar wraps. */}
+          <a
+            href="#top"
+            className="flex min-w-0 shrink items-center group"
+            aria-label="Ryzion OS — home"
+          >
             {/* The pill renders near-black, so the centre takes the deep pair. */}
             <RyzionLogo size={38} tone="dark" className="text-[#0A0B0F] dark:text-white" />
           </a>
@@ -65,16 +71,16 @@ export function Nav() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <a
               href="/login"
-              className="inline-flex items-center justify-center px-4 py-2 text-[13.5px] font-semibold text-black dark:text-white bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 border border-black/15 dark:border-white/20 rounded-full transition-all"
+              className="hidden sm:inline-flex items-center justify-center whitespace-nowrap px-4 py-2 text-[13.5px] font-semibold text-black dark:text-white bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 border border-black/15 dark:border-white/20 rounded-full transition-all"
             >
               Login
             </a>
             <a
               href="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-full bg-black dark:bg-white px-4 py-2 text-[13.5px] font-medium text-white dark:text-black shadow-sm transition-colors hover:bg-black/85 dark:hover:bg-white/90"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-black dark:bg-white px-3 sm:px-4 py-2 text-[13px] sm:text-[13.5px] font-medium text-white dark:text-black shadow-sm transition-colors hover:bg-black/85 dark:hover:bg-white/90"
             >
               <span>Start Free</span>
               <span>→</span>
@@ -116,6 +122,13 @@ export function Nav() {
                   </a>
                 );
               })}
+              <a
+                href="/login"
+                onClick={() => setOpen(false)}
+                className="sm:hidden mt-1 block rounded-xl border-t border-black/5 px-3 py-2.5 text-sm font-semibold text-black dark:border-white/10 dark:text-white"
+              >
+                Login
+              </a>
             </motion.div>
           )}
         </AnimatePresence>
