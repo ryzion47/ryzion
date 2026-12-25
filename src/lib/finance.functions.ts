@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { invoiceCode } from "./finance-ledger";
+import { invoiceCode, projectInvoiceNumber, stampedInvoiceNumbers } from "./finance-ledger";
+import type { Loose } from "./db-loose";
 
 export type Invoice = {
   id: string;
@@ -170,8 +171,10 @@ export const createInvoice = createServerFn({ method: "POST" })
       .from("invoices")
       .select("number")
       .like("number", `INV-${year}-%`);
+    // Project plans draw from the same sequence (ISSUE-068), so count their numbers too.
+    const { data: projectNotes } = await supabase.from("projects").select("notes");
     const number = nextInvoiceNumber(
-      (existing ?? []).map((r) => r.number),
+      [...(existing ?? []).map((r) => r.number), ...stampedInvoiceNumbers(projectNotes ?? [])],
       year,
     );
     const tax = data.tax_amount ?? Math.round(data.amount * 0.18 * 100) / 100;
@@ -252,21 +255,30 @@ export const recordPayment = createServerFn({ method: "POST" })
       method: string;
       reference?: string;
       client_name?: string;
+      /** The day the money came in (YYYY-MM-DD); defaults to now. */
+      received_at?: string;
     }) => d,
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { assertNotClientRole } = await import("./staff-guard.server");
     await assertNotClientRole(userId);
+    const amount = Number(data.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter an amount above ₹0.");
+    const receivedAt =
+      data.received_at && /^\d{4}-\d{2}-\d{2}/.test(data.received_at)
+        ? new Date(`${data.received_at.slice(0, 10)}T12:00:00+05:30`).toISOString()
+        : undefined;
     const { data: inserted, error } = await supabase
       .from("payments")
       .insert({
         owner_id: userId,
         invoice_id: data.invoice_id ?? null,
-        amount: data.amount,
+        amount,
         method: data.method,
-        reference: data.reference ?? null,
+        reference: data.reference?.trim() || null,
         client_name: data.client_name ?? null,
+        ...(receivedAt ? { received_at: receivedAt } : {}),
       })
       .select("*")
       .single();
@@ -299,6 +311,53 @@ export const recordPayment = createServerFn({ method: "POST" })
       }
     }
     return inserted as Payment;
+  });
+
+/** Settle an invoice's status from its payments (paid once they cover the total). */
+async function resettleInvoice(supabase: Loose, invoiceId: string) {
+  const { data: invoice } = await supabase
+    .from("invoices")
+    .select("amount, tax_amount, status")
+    .eq("id", invoiceId)
+    .maybeSingle();
+  if (!invoice || invoice.status === "void" || invoice.status === "draft") return;
+  const { data: pays } = await supabase
+    .from("payments")
+    .select("amount")
+    .eq("invoice_id", invoiceId);
+  const total = Number(invoice.amount) + Number(invoice.tax_amount);
+  const paid = (pays ?? []).reduce(
+    (sum: number, p: { amount: number | string | null }) => sum + Number(p.amount),
+    0,
+  );
+  const isPaid = paid >= total - 0.05;
+  await supabase
+    .from("invoices")
+    .update({ status: isPaid ? "paid" : "sent", paid_at: isPaid ? new Date().toISOString() : null })
+    .eq("id", invoiceId);
+}
+
+/**
+ * Undo a recorded payment (a wrong amount, the wrong invoice). "Mark paid" used to be final
+ * with no way back (QA 25 Dec, ISSUE-067). RLS scopes the delete to the caller's studio.
+ */
+export const deletePayment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({ paymentId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { assertStaffCanMutate } = await import("./staff-guard.server");
+    await assertStaffCanMutate(userId, "remove this payment");
+    const { data: pay } = await supabase
+      .from("payments")
+      .select("id, invoice_id")
+      .eq("id", data.paymentId)
+      .maybeSingle();
+    if (!pay) throw new Error("Payment not found.");
+    const { error } = await supabase.from("payments").delete().eq("id", data.paymentId);
+    if (error) throw new Error(error.message);
+    if (pay.invoice_id) await resettleInvoice(supabase, pay.invoice_id);
+    return { ok: true };
   });
 
 export const getClientFinanceDetails = createServerFn({ method: "POST" })
@@ -455,7 +514,7 @@ export const getInvoiceWithPayments = createServerFn({ method: "POST" })
           id: proj.id,
           source: "project",
           project_id: proj.id,
-          number: `INV-${invoiceCode(proj.name, proj.id)}-01`,
+          number: projectInvoiceNumber(proj),
           client_name: proj.name,
           amount: baseAmount,
           tax_amount: taxAmount,

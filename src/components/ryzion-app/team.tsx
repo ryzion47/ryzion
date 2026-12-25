@@ -36,6 +36,8 @@ import {
   STAFF_ROLE_PRESETS,
 } from "@/lib/staff-access.functions";
 import { useConfirm } from "@/components/ui/confirm";
+import { A11yDialog } from "@/components/ui/a11y-dialog";
+import { emailProblem, phoneProblem } from "@/lib/contact-validation";
 
 type Member = Awaited<ReturnType<typeof listTeamMembers>>[number];
 type Attn = Awaited<ReturnType<typeof listAttendance>>[number];
@@ -124,10 +126,13 @@ export function TeamPage() {
   };
 
   const removeMember = async (id: string) => {
+    // Say who: "Remove this team member?" gave no way to check the right row (ISSUE-073).
+    const who = members.find((m) => m.id === id)?.full_name?.trim() || "this team member";
     if (
       !(await confirm({
-        title: "Remove this team member?",
-        confirmLabel: "Remove",
+        title: `Remove ${who}?`,
+        description: "They come off your team list. This can't be undone.",
+        confirmLabel: `Remove ${who === "this team member" ? "member" : who.split(" ")[0]}`,
         destructive: true,
       }))
     )
@@ -267,7 +272,11 @@ export function TeamPage() {
                 </div>
                 <div className="mt-5">
                   <div className="flex items-center justify-between text-[11px] text-white/50">
-                    <span>Workload</span>
+                    {/* Set by hand, not worked out from projects: say so, so "1 active
+                        project" beside "0%" doesn't read as a contradiction (ISSUE-058). */}
+                    <span title="Set this yourself. It isn't calculated from projects.">
+                      Workload (set by you)
+                    </span>
                     <span className="text-white/80">{s.load_pct}%</span>
                   </div>
                   <input
@@ -297,6 +306,8 @@ export function TeamPage() {
                       )}
                       <button
                         onClick={() => removeMember(s.id)}
+                        aria-label={`Remove ${s.full_name}`}
+                        title={`Remove ${s.full_name}`}
                         className="rounded-lg border border-[var(--op-line-strong)] px-2 py-1 text-[10px] text-white/60 hover:border-rose-400/40 hover:text-rose-300"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -482,7 +493,11 @@ export function TeamPage() {
 
       {staffCreds && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+          <A11yDialog
+            onClose={() => setStaffCreds(null)}
+            label="Staff login created"
+            className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6 outline-none"
+          >
             <h3 className="text-lg font-semibold">Staff login created</h3>
             <p className="mt-1 text-xs text-white/50">
               Share these credentials with your team member. This password is shown only once — copy
@@ -519,7 +534,7 @@ export function TeamPage() {
                 Done
               </button>
             </div>
-          </div>
+          </A11yDialog>
         </div>
       )}
 
@@ -592,7 +607,11 @@ function StaffAccessModal({ member, onClose }: { member: Member; onClose: () => 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+      <A11yDialog
+        onClose={onClose}
+        label="Staff access"
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6 outline-none"
+      >
         <div className="mb-1 flex items-center justify-between">
           <h3 className="text-lg font-semibold">Module access</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
@@ -657,7 +676,7 @@ function StaffAccessModal({ member, onClose }: { member: Member; onClose: () => 
             Done
           </button>
         </div>
-      </div>
+      </A11yDialog>
     </div>
   );
 }
@@ -688,9 +707,16 @@ function InviteModal({
   const [base, setBase] = useState<string>("");
   const [tint, setTint] = useState(TINTS[0]);
   const [saving, setSaving] = useState(false);
+  const [touched, setTouched] = useState<{ email?: boolean; phone?: boolean }>({});
+  const emailErr = emailProblem(email);
+  const phoneErr = phoneProblem(phone);
 
   const submit = async () => {
     if (!full_name.trim()) return;
+    if (emailErr || phoneErr) {
+      setTouched({ email: true, phone: true });
+      return;
+    }
     setSaving(true);
     try {
       await onCreate({
@@ -709,7 +735,11 @@ function InviteModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+      <A11yDialog
+        onClose={onClose}
+        label="Invite team member"
+        className="w-full max-w-lg overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6 outline-none"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">Invite team member</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
@@ -747,19 +777,36 @@ function InviteModal({
           <div className="grid grid-cols-2 gap-3">
             <Field label="Email">
               <input
+                type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className={inputCls}
+                onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                aria-invalid={touched.email && !!emailErr}
+                className={`${inputCls} ${touched.email && emailErr ? "border-rose-500/60" : ""}`}
                 placeholder="name@studio.in"
               />
+              {touched.email && emailErr && (
+                <span role="alert" className="mt-1 block text-[11px] text-rose-400">
+                  {emailErr}
+                </span>
+              )}
             </Field>
             <Field label="Phone">
               <input
+                type="tel"
+                inputMode="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className={inputCls}
+                onBlur={() => setTouched((t) => ({ ...t, phone: true }))}
+                aria-invalid={touched.phone && !!phoneErr}
+                className={`${inputCls} ${touched.phone && phoneErr ? "border-rose-500/60" : ""}`}
                 placeholder="+91…"
               />
+              {touched.phone && phoneErr && (
+                <span role="alert" className="mt-1 block text-[11px] text-rose-400">
+                  {phoneErr}
+                </span>
+              )}
             </Field>
           </div>
           {showSalary && (
@@ -805,7 +852,7 @@ function InviteModal({
             Add member
           </button>
         </div>
-      </div>
+      </A11yDialog>
     </div>
   );
 }

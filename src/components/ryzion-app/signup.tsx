@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   KeyRound,
   Loader2,
+  Gift,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isGoogleAuthEnabled } from "@/lib/env";
@@ -50,6 +51,10 @@ import {
   type ConsentState,
 } from "@/components/ryzion/consent-checkboxes";
 import type { ConsentPurpose } from "@/lib/consent";
+import { REFEREE_REWARD_MONTHS } from "@/lib/referral";
+
+const SIGNUP_CODE_KEY = "ryzion:signup-code";
+const SIGNUP_CODE_TTL_MS = 30 * 86400000;
 
 /**
  * Why a code did not apply, in the customer's words. Keyed by the `reason` the server
@@ -168,6 +173,34 @@ export function SignUpPage() {
   // never has to type it. What it is WORTH is decided by the server, every time — this
   // component only displays the answer.
   const [couponCode, setCouponCode] = useState(search.code ?? "");
+  // The code from a /r/<code> link, kept on this device for 30 days: it lived only in the
+  // address bar, so a visitor who looked at Pricing or "Sign in instead" and came back lost it
+  // (QA 25 Dec, ISSUE-074). Also what the invite banner below names.
+  const [invitedCode, setInvitedCode] = useState<string | null>(search.code?.trim() || null);
+  useEffect(() => {
+    try {
+      const fromLink = search.code?.trim().toUpperCase();
+      if (fromLink) {
+        window.localStorage.setItem(
+          SIGNUP_CODE_KEY,
+          JSON.stringify({ code: fromLink, at: Date.now() }),
+        );
+        return;
+      }
+      const raw = window.localStorage.getItem(SIGNUP_CODE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { code?: string; at?: number };
+      if (!saved.code || !saved.at || Date.now() - saved.at > SIGNUP_CODE_TTL_MS) {
+        window.localStorage.removeItem(SIGNUP_CODE_KEY);
+        return;
+      }
+      setInvitedCode(saved.code);
+      setCouponCode((cur) => cur || saved.code!);
+    } catch {
+      /* storage blocked: the code still works from the link itself */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [codeChecking, setCodeChecking] = useState(false);
   const [codeResult, setCodeResult] = useState<{
     applied: boolean;
@@ -656,6 +689,11 @@ export function SignUpPage() {
             });
 
             track("Signup", { type: "studio_paid" });
+            try {
+              window.localStorage.removeItem(SIGNUP_CODE_KEY);
+            } catch {
+              /* nothing saved, or storage blocked */
+            }
             if (signInErr) {
               toast.success("Registration completed! Please sign in.");
               navigate({ to: "/login" });
@@ -757,6 +795,41 @@ export function SignUpPage() {
           >
             <div className="space-y-6">
               <RyzionLogo size={34} tone="dark" className="text-white" />
+
+              {/* Someone shared their link: say so and what it's worth. The page used to look like
+                  a plain sign-up, and the code box is hidden on the Free plan it opens on
+                  (ISSUE-074). Neutral on purpose: it doesn't reveal whether the code is real
+                  (only the server's quote does, when it's applied). */}
+              {invitedCode && !isOneTime && (
+                <div className="rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-xs leading-relaxed text-white/75">
+                  <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-white">
+                    <Gift className="h-4 w-4 text-emerald-300" /> You were invited
+                  </div>
+                  Your code{" "}
+                  <span className="font-mono font-semibold text-white">{invitedCode}</span> is
+                  saved. Choose a <span className="text-white">yearly</span> Creator or Studio plan:
+                  a studio's referral code adds{" "}
+                  <span className="font-semibold text-white">
+                    {REFEREE_REWARD_MONTHS} months free
+                  </span>{" "}
+                  ({12 + REFEREE_REWARD_MONTHS} months for the price of 12), and a promo code shows
+                  its offer when you apply it.
+                  {(isFree || billing !== "yearly") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isFree) setPlan(studioLive ? "STUDIO" : "CREATOR");
+                        setBilling("yearly");
+                        setCouponCode((cur) => cur || invitedCode);
+                        setCodeResult(null);
+                      }}
+                      className="mt-3 block rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-black hover:bg-white/90"
+                    >
+                      Use it with a yearly plan
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 px-3 py-1 border border-purple-500/20 text-[10px] font-bold text-purple-300 uppercase tracking-wider">

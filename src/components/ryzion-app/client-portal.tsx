@@ -69,6 +69,7 @@ import { PaymentModal } from "@/components/ryzion-app/payment-modal";
 import { getClientTasks, CLIENT_TASK_COLUMNS, type ClientTask } from "@/lib/tasks.functions";
 import { getStudioBranding } from "@/lib/branding.functions";
 import { LazyImage } from "@/components/ui/lazy-image";
+import { daysUntil } from "@/lib/format-date";
 
 /** Photos revealed and signed per scroll step on the selection page (the server allows up to 60). */
 const SELECTION_PAGE_SIZE = 24;
@@ -1167,16 +1168,6 @@ function ClientPortalView({ sessionUser }: { sessionUser: any }) {
   );
 }
 
-function daysUntil(date: string | null | undefined): number | null {
-  if (!date) return null;
-  const target = new Date(date);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  target.setHours(0, 0, 0, 0);
-  const diffTime = target.getTime() - today.getTime();
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-}
-
 function ClientPortalAdminView() {
   const confirm = useConfirm();
   const isStaff = useIsStaff();
@@ -1356,15 +1347,39 @@ function ClientPortalAdminView() {
                             className="transition hover:scale-105 active:scale-95"
                             title="Record and manage client payments"
                           >
-                            {c.isFeaturesUnlocked ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10.5px] font-semibold hover:bg-emerald-500/20">
-                                Paid (Record)
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10.5px] font-semibold hover:bg-amber-500/20">
-                                Unpaid (Record)
-                              </span>
-                            )}
+                            {(() => {
+                              // From what the signed proposal says was paid, not the unlock flag.
+                              const pay = c.payment;
+                              const state =
+                                pay && pay.state !== "none"
+                                  ? pay.state
+                                  : c.isFeaturesUnlocked
+                                    ? "paid"
+                                    : "unpaid";
+                              if (state === "paid") {
+                                return (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10.5px] font-semibold hover:bg-emerald-500/20">
+                                    Paid · Record
+                                  </span>
+                                );
+                              }
+                              if (state === "partial" && pay) {
+                                return (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-300 text-[10.5px] font-semibold hover:bg-sky-500/20"
+                                    title={`₹${pay.received.toLocaleString("en-IN")} of ₹${pay.total.toLocaleString("en-IN")} received`}
+                                  >
+                                    Part paid · ₹
+                                    {(pay.total - pay.received).toLocaleString("en-IN")} due
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10.5px] font-semibold hover:bg-amber-500/20">
+                                  Unpaid · Record
+                                </span>
+                              );
+                            })()}
                           </button>
                         </td>
                         <td className="py-4 pr-3">

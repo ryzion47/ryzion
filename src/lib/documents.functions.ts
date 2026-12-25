@@ -18,7 +18,7 @@ import { z } from "zod";
 import { buildObjectKey } from "@/storage/provider";
 import { planMeetsMinimum } from "@/lib/pricing.config";
 import { deriveGstRate, readInvoiceTaxMeta } from "@/lib/gst";
-import { invoiceCode } from "@/lib/finance-ledger";
+import { invoiceCode, projectInvoiceNumber } from "@/lib/finance-ledger";
 import type { StudioParty, LineItem } from "@/lib/pdf/document-templates";
 
 /* ────────────────────────────────────────────────────── studio identity + storage helpers */
@@ -322,7 +322,7 @@ async function resolveInvoiceForPdf(
     gstType === "inclusive" ? Math.round((budget / (1 + taxPct / 100)) * 100) / 100 : budget;
 
   const receivedSplits = splits.filter((s: any) => s.status === "Received");
-  const numberSlug = `INV-${invoiceCode(proj.name, proj.id)}-01`;
+  const numberSlug = projectInvoiceNumber(proj);
 
   const { data: ownerProfile } = await admin
     .from("profiles")

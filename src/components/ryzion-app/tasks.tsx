@@ -25,6 +25,7 @@ import {
   type TaskPriority,
 } from "@/lib/tasks.functions";
 import { useConfirm } from "@/components/ui/confirm";
+import { A11yDialog } from "@/components/ui/a11y-dialog";
 
 // Labels only. The stored values stay backlog/in_progress/review/done because they are
 // pinned by a CHECK constraint on tasks.status (20260717001945); renaming the value would
@@ -164,7 +165,9 @@ export function TasksPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-4">
+      {/* Two columns at tablet/laptop width, four from 1280px: at 1024 four columns were ~130px,
+          titles wrapped a word per line and the avatar hung outside its card (ISSUE-064). */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {COLUMNS.map((c) => {
           const items = byCol(c.id);
           return (
@@ -248,18 +251,21 @@ export function TasksPage() {
                             {t.notes}
                           </div>
                         )}
-                        <div className="mt-3 flex items-center justify-between">
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] ${PRIO_STYLE[t.priority]}`}
                           >
                             <Flag className="h-2.5 w-2.5" />
                             {t.priority}
                           </span>
-                          <div className="flex items-center gap-1.5 text-[10px] text-white/50">
-                            <Clock className="h-3 w-3" />
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[10px] text-white/50">
+                            <Clock className="h-3 w-3 shrink-0" />
                             {formatDue(t.due_date, t.status === "done")}
                             {t.assignee && (
-                              <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gradient-to-br from-[var(--op-brand)] to-purple-500 px-1 text-[9px] font-semibold text-white">
+                              <span
+                                title={t.assignee}
+                                className="ml-1 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[var(--op-brand)] to-purple-500 px-1 text-[9px] font-semibold text-white"
+                              >
                                 {t.assignee.slice(0, 2).toUpperCase()}
                               </span>
                             )}
@@ -366,7 +372,11 @@ function TaskModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--op-line-strong)] bg-[#0e1220] p-5 shadow-2xl">
+      <A11yDialog
+        onClose={onClose}
+        label="Task"
+        className="w-full max-w-md rounded-2xl border border-[var(--op-line-strong)] bg-[#0e1220] p-5 shadow-2xl outline-none"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-medium">{initial ? "Edit task" : "New task"}</h3>
           <button onClick={onClose} className="rounded p-1 text-white/50 hover:text-white">
@@ -465,7 +475,7 @@ function TaskModal({
             {initial ? "Save changes" : "Create task"}
           </button>
         </div>
-      </div>
+      </A11yDialog>
     </div>
   );
 }

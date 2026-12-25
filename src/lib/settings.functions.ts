@@ -7,6 +7,7 @@ import {
   // after a trial expires — they are the only way out of the lock.
   requireSupabaseAuthAllowExpired,
 } from "@/integrations/supabase/auth-middleware";
+import { phoneProblem, websiteProblem, normalizeWebsite } from "./contact-validation";
 
 const PreferencesSchema = z.object({
   two_factor: z.boolean(),
@@ -54,9 +55,26 @@ export const updateStudioSettings = createServerFn({ method: "POST" })
             const problem = v ? gstinProblem(v) : null;
             if (problem) ctx.addIssue({ code: "custom", message: problem });
           }),
-        phone: z.string().max(30).nullable().optional(),
+        phone: z
+          .string()
+          .max(30)
+          .nullable()
+          .optional()
+          .superRefine((v, ctx) => {
+            const problem = phoneProblem(v);
+            if (problem) ctx.addIssue({ code: "custom", message: problem });
+          }),
         address: z.string().max(400).nullable().optional(),
-        website: z.string().max(200).nullable().optional(),
+        website: z
+          .string()
+          .max(200)
+          .nullable()
+          .optional()
+          .superRefine((v, ctx) => {
+            const problem = websiteProblem(v);
+            if (problem) ctx.addIssue({ code: "custom", message: problem });
+          })
+          .transform((v) => (v ? normalizeWebsite(v) : v)),
       })
       .parse(d),
   )

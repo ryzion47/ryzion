@@ -61,3 +61,14 @@ export function isForwardMove(
   if (current.is_lost) return true;
   return (target.position ?? 0) > (current.position ?? 0);
 }
+
+/**
+ * True when a lead in this stage is booked: a won stage, or the stage that records the advance
+ * ("Deposit Paid", "Advance Cleared"). The dashboard counted "Deposit Paid" as Won while its
+ * conversion rate and Analytics only counted is_won stages, so one screen said "Won 1" next to
+ * "0% won" (QA 25 Dec, ISSUE-058). Lost stages are never booked.
+ */
+export function isBookedStage(stage: StageLike | null | undefined): boolean {
+  if (!stage || stage.is_lost) return false;
+  return !!stage.is_won || /deposit|advance.*(paid|received|cleared)/i.test(stage.name);
+}

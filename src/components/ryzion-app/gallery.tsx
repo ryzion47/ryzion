@@ -16,6 +16,7 @@ import {
   Copy,
   Check,
   Lock,
+  FileText,
 } from "lucide-react";
 import { JustifiedGrid } from "@/components/ui/justified-grid";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +37,8 @@ import { getSubscriptionDetails } from "@/lib/settings.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { useUpload, GALLERY_UPLOADED_EVENT } from "./upload-context";
+import { PhotoViewer } from "./photo-viewer";
+import { isPhotoFile, fileExtLabel } from "@/lib/storage/photo-kind";
 
 type Overview = Awaited<ReturnType<typeof listGalleryOverview>>;
 type Album = Overview["albums"][number];
@@ -1022,6 +1025,8 @@ function AssetGrid({
   // resetting on the content-preserving refreshes the post-upload drain loop triggers.
   const [visible, setVisible] = useState(GRID_PAGE);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
+  // Full-size viewer over this album's photos (QA 25 Dec, ISSUE-071).
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1059,39 +1064,56 @@ function AssetGrid({
             transition={{ delay: i < GRID_PAGE ? i * 0.015 : 0 }}
             className="group relative overflow-hidden rounded-md bg-white/[0.03]"
           >
+            <button
+              type="button"
+              onClick={() => setViewerIndex(i)}
+              aria-label={`Open ${a.original_name || "photo"}`}
+              className="absolute inset-0 z-0 cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
+            />
             {urls[a.id] && !failed[a.id] ? (
               <img
                 src={urls[a.id]}
                 alt={a.original_name ?? ""}
-                className="absolute inset-0 h-full w-full object-cover"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                 loading="lazy"
                 decoding="async"
                 // A signed URL can expire or 404 between signing and load; without this the tile
                 // shows a broken-image glyph instead of the neutral placeholder.
                 onError={() => setFailed((f) => ({ ...f, [a.id]: true }))}
               />
+            ) : !isPhotoFile(a.mime, a.original_name) ? (
+              // A stray non-photo (e.g. notes.txt from before uploads were limited to images)
+              // was a blank tile; name it so it can be found and deleted (ISSUE-071).
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-white/40">
+                <FileText className="h-5 w-5" />
+                <span className="text-[10px] font-semibold">
+                  {fileExtLabel(a.original_name)} · not a photo
+                </span>
+              </div>
             ) : (
-              <div className="absolute inset-0 flex items-center justify-center text-white/20">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-white/20">
                 <ImageIcon className="h-5 w-5" />
               </div>
             )}
             <button
               onClick={() => onStar(a)}
-              className="absolute right-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
+              className="absolute right-1.5 top-1.5 z-10 rounded-md bg-black/40 p-1 text-white/70 backdrop-blur hover:text-amber-300"
               title="Star"
+              aria-label={a.starred ? "Unstar" : "Star"}
             >
               <Star className={`h-3.5 w-3.5 ${a.starred ? "fill-amber-300 text-amber-300" : ""}`} />
             </button>
             {onDelete && (
               <button
                 onClick={() => onDelete(a.id)}
-                className="absolute left-1.5 top-1.5 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 group-hover:opacity-100"
+                className="absolute left-1.5 top-1.5 z-10 rounded-md bg-black/40 p-1 text-white/70 opacity-0 backdrop-blur transition hover:text-rose-300 focus:opacity-100 group-hover:opacity-100"
                 title="Delete"
+                aria-label={`Delete ${a.original_name || "photo"}`}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent p-1.5">
               <span className="truncate text-[9px] text-white/80">{a.original_name}</span>
               <span className="rounded bg-white/10 px-1 text-[9px] text-white/80">
                 {fmtBytes(Number(a.bytes || 0))}
@@ -1104,6 +1126,15 @@ function AssetGrid({
         <div ref={sentinelRef} className="flex items-center justify-center py-8 text-white/30">
           <Loader2 className="h-4 w-4 animate-spin" />
         </div>
+      )}
+      {viewerIndex !== null && assets.length > 0 && (
+        <PhotoViewer
+          items={assets}
+          index={Math.min(viewerIndex, assets.length - 1)}
+          thumbUrls={urls}
+          onIndex={setViewerIndex}
+          onClose={() => setViewerIndex(null)}
+        />
       )}
     </>
   );

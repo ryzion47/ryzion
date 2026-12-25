@@ -20,6 +20,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { getClientPaymentDetails, updateProposalMilestones } from "@/lib/proposals.functions";
+import { useModalA11y } from "@/hooks/use-modal-a11y";
 
 type PaymentModalProps = {
   isOpen: boolean;
@@ -158,15 +159,28 @@ export function PaymentModal({
     }
   };
 
+  // Escape closes, focus moves in, announced as a dialog (QA 25 Dec, ISSUE-059).
+  const { ref: dialogRef, dialogProps } = useModalA11y<HTMLDivElement>(isOpen, onClose, {
+    labelledBy: "payment-modal-title",
+    focusFirstField: false,
+  });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-xl rounded-2xl border border-white/10 bg-[#0c0c0e] text-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        ref={dialogRef}
+        {...dialogProps}
+        className="relative w-full max-w-xl rounded-2xl border border-white/10 bg-[#0c0c0e] text-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
           <div>
-            <h3 className="text-[16px] font-bold text-white flex items-center gap-2">
+            <h3
+              id="payment-modal-title"
+              className="text-[16px] font-bold text-white flex items-center gap-2"
+            >
               <ShieldCheck className="h-4.5 w-4.5 text-[var(--op-brand)]" />
               {readOnly ? "Payment Status & Schedule" : "Record Client Payments"}
             </h3>
@@ -176,6 +190,7 @@ export function PaymentModal({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="rounded-lg p-1.5 hover:bg-white/5 text-white/50 hover:text-white transition"
           >
             <X className="h-4.5 w-4.5" />
