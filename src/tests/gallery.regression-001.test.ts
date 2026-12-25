@@ -72,7 +72,9 @@ vi.mock("../storage/storage.service", () => ({
     id: "b2",
     bucket: "test-bucket",
     head: async (key: string) =>
-      key.includes("exists.jpg") ? { size: 123, contentType: "image/jpeg" } : null,
+      key.includes("exists.jpg")
+        ? { size: 123, contentType: "image/jpeg", etag: "etag-exists" }
+        : null,
     signGet: async () => ({
       url: "https://example/signed",
       method: "GET",
@@ -168,5 +170,24 @@ describe("registerUploadedAsset tenant scoping", () => {
       },
     } as any);
     expect(row).toEqual({ id: "new-asset-id" });
+  });
+
+  // A registered photo is a finished upload, so it records the object's etag the way
+  // finalizeUpload does. With etag null it looked like a ghost upload (and couldn't be a cover).
+  test("records the object's etag from the storage HEAD", async () => {
+    mockSupabase.from.mockClear();
+    await registerUploadedAsset({
+      data: {
+        path: `tenant/${OWN_ORG}/gallery/album/abc/exists.jpg`,
+        original_name: "ok.jpg",
+        bytes: 1,
+      },
+    } as any);
+    const assetQb = mockSupabase.from.mock.results.find(
+      (_r: any, i: number) => mockSupabase.from.mock.calls[i][0] === "storage_assets",
+    )?.value;
+    expect(assetQb.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ etag: "etag-exists", bytes: 123 }),
+    );
   });
 });
