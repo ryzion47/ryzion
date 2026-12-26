@@ -112,6 +112,11 @@ export class BackblazeStorageProvider implements StorageProvider {
    *
    * Uploads, HEAD and DELETE never use this; see signPut below.
    */
+  /** The same "both or neither" rule signGet uses to pick the Worker path. */
+  deliversViaCdn(): boolean {
+    return !!(this.cdnOrigin() && process.env.MEDIA_TOKEN_SECRET);
+  }
+
   async signGet(
     objectKey: string,
     ttlSeconds?: number,

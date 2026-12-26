@@ -442,6 +442,8 @@ type ClientPhotoMeta = {
   starred: boolean | null;
   original_name: string | null;
   mime: string | null;
+  /** File size, so a folder download can say how big it is and split it into parts. */
+  bytes: number | null;
   width: number | null;
   height: number | null;
   created_at: string | null;
@@ -484,7 +486,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
           supabaseAdmin
             .from("storage_assets")
             .select(
-              "id,album_id,starred,original_name,mime,width,height,created_at,derivatives",
+              "id,album_id,starred,original_name,mime,bytes,width,height,created_at,derivatives",
               withCount ? { count: "exact" } : undefined,
             )
             .in("album_id", albumIds)
@@ -516,7 +518,12 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
     // before this, every studio's portal was branded "Ryzion". The organization comes off
     // the project row that the PIN already proved access to, never from the request.
     const { resolveOrgBranding } = await import("./branding.functions");
-    const studio = await resolveOrgBranding(supabaseAdmin, proj.organization_id);
+    const { clientDownloadsEnabled } = await import("./client-downloads.server");
+    const [studio, downloads] = await Promise.all([
+      resolveOrgBranding(supabaseAdmin, proj.organization_id),
+      // Whether the portal shows download buttons: the studio's switch, and zero-egress delivery.
+      clientDownloadsEnabled(supabaseAdmin, proj.organization_id),
+    ]);
 
     // A PIN unlock hands back a signed 30-day pass for this device to keep instead of the PIN;
     // a pass unlock keeps its own expiry, so visiting doesn't extend it (ISSUE-070).
@@ -543,6 +550,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       assets,
       studio,
       pass,
+      downloads,
     };
   });
 
@@ -626,8 +634,84 @@ export const getClientAlbumPhotos = createServerFn({ method: "POST" })
       : { data: [] };
 
     const { signClientPhotos } = await import("./storage/sign-client-photos");
-    const photos = await signClientPhotos(inIdOrder(pageIds, (rows ?? []) as SignableAsset[]));
+    // No originals in the grid: they come only from getClientDownloadUrls, which checks the
+    // studio's download switch and that delivery is zero-egress.
+    const photos = await signClientPhotos(inIdOrder(pageIds, (rows ?? []) as SignableAsset[]), {
+      includeOriginal: false,
+    });
     return { photos, total: ids.length, offset: data.offset };
+  });
+
+/**
+ * Full-resolution originals for the client to save: one photo, or a batch of a folder ZIP.
+ *
+ * Every URL is on the Cloudflare media Worker, so downloads cost no B2 egress (see
+ * client-downloads.server). Refused with DOWNLOADS_OFF when the studio has switched downloads off
+ * or the Worker isn't configured. Ids outside this project's folders, and non-photos, are dropped.
+ */
+export const getClientDownloadUrls = createServerFn({ method: "POST" })
+  .validator((i: { projectId: string; pin?: string; assetIds: string[] }) =>
+    z
+      .object({
+        projectId: z.string().uuid(),
+        pin: z.string().optional(),
+        assetIds: z.array(z.string().uuid()).min(1).max(60),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const proj = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+
+    const { clientDownloadsEnabled } = await import("./client-downloads.server");
+    if (!(await clientDownloadsEnabled(supabaseAdmin, proj.organization_id))) {
+      throw new Error("DOWNLOADS_OFF");
+    }
+
+    const { enforce, clientIpFromRequest } = await import("./rate-limit.server");
+    const { getRequest } = await import("@tanstack/react-start/server");
+    let ip = "unknown";
+    try {
+      ip = clientIpFromRequest(getRequest());
+    } catch {
+      /* no request context (tests) */
+    }
+    const limit = await enforce("client_download", `${data.projectId}:${ip}`);
+    if (!limit.allowed) {
+      const minutes = Math.max(1, Math.ceil(limit.retryAfter / 60));
+      throw new Error(
+        `DOWNLOADS_PAUSED: Too many downloads from this device. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+      );
+    }
+
+    const { data: albums } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("id")
+      .eq("project_id", data.projectId);
+    const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
+    if (albumIds.length === 0) return { urls: {} as Record<string, string> };
+
+    const { data: rows } = await supabaseAdmin
+      .from("storage_assets")
+      .select("id,path")
+      .in("id", data.assetIds)
+      .in("album_id", albumIds)
+      .like("mime", "image/%");
+
+    const { getStorageProvider } = await import("../storage/storage.service");
+    const { CLIENT_PHOTO_URL_TTL } = await import("./storage/sign-client-photos");
+    const provider = await getStorageProvider();
+    const urls: Record<string, string> = {};
+    await Promise.all(
+      ((rows ?? []) as { id: string; path: string }[]).map(async (r) => {
+        try {
+          urls[r.id] = (await provider.signGet(r.path, CLIENT_PHOTO_URL_TTL)).url;
+        } catch {
+          /* left out; the browser reports it as skipped */
+        }
+      }),
+    );
+    return { urls };
   });
 
 export const toggleClientPhotoStar = createServerFn({ method: "POST" })

@@ -69,6 +69,8 @@ type Preferences = {
   auto_invoicing: boolean;
   marketplace_listing: boolean;
   copilot_enabled: boolean;
+  /** Missing on profiles saved before it existed; missing means on. */
+  client_downloads?: boolean;
 };
 
 // The save schema (updatePreferences) requires all five keys, but a profile's stored
@@ -171,6 +173,8 @@ const PREF_ROWS: {
   label: string;
   desc: string;
   minPlan?: string;
+  /** The value when the profile has never saved this switch. */
+  defaultOn?: boolean;
 }[] = [
   {
     key: "portal_branding",
@@ -184,7 +188,20 @@ const PREF_ROWS: {
     desc: "When a client signs, save the signed quotation and booking invoice as PDFs",
     minPlan: "GROWTH",
   },
+  {
+    key: "client_downloads",
+    label: "Client photo downloads",
+    desc: "Let clients download full-resolution photos from their portal",
+    defaultOn: true,
+  },
 ];
+
+/** A switch's effective state: what's saved, else its default. */
+function prefOn(prefs: Preferences, key: keyof Preferences): boolean {
+  const saved = prefs[key];
+  if (typeof saved === "boolean") return saved;
+  return PREF_ROWS.find((r) => r.key === key)?.defaultOn ?? false;
+}
 
 /**
  * Marks a setting with the plan it needs. Renders nothing for ungated settings, a muted tag
@@ -454,7 +471,7 @@ export function SettingsPage() {
 
   async function togglePref(key: keyof Preferences) {
     if (!profile) return;
-    const prefs = { ...profile.preferences, [key]: !profile.preferences[key] };
+    const prefs = { ...profile.preferences, [key]: !prefOn(profile.preferences, key) };
     setProfile({ ...profile, preferences: prefs });
     setSaving(true);
     try {
@@ -661,7 +678,7 @@ export function SettingsPage() {
                   <h2 className="mb-4 text-sm font-medium">Preferences</h2>
                   <div className="space-y-2 text-sm">
                     {PREF_ROWS.map((r) => {
-                      const on = profile.preferences[r.key];
+                      const on = prefOn(profile.preferences, r.key);
                       return (
                         <button
                           key={r.key}

@@ -59,6 +59,14 @@ export interface StorageProvider {
    */
   signGet(objectKey: string, ttlSeconds?: number, opts?: { width?: number }): Promise<SignedUrl>;
 
+  /**
+   * True only when signGet hands out URLs on the Cloudflare media Worker, so the bytes travel
+   * B2 → Cloudflare (free under the Bandwidth Alliance) rather than straight out of the bucket
+   * (billed egress past the free allowance). Client downloads are refused unless this is true.
+   * Providers without a CDN path leave it out, which counts as false.
+   */
+  deliversViaCdn?(): boolean;
+
   /** Signed URL for the client to upload an object directly. */
   signPut(objectKey: string, contentType: string, ttlSeconds?: number): Promise<SignedUrl>;
 

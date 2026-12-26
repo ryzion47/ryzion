@@ -15,6 +15,9 @@ const PreferencesSchema = z.object({
   auto_invoicing: z.boolean(),
   marketplace_listing: z.boolean(),
   copilot_enabled: z.boolean(),
+  // Client photo downloads from the portal. Optional: profiles saved before it existed don't
+  // have it, and a missing value means on (see client-downloads.server).
+  client_downloads: z.boolean().optional(),
 });
 
 export const getStudioSettings = createServerFn({ method: "GET" })
