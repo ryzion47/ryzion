@@ -314,6 +314,11 @@ built-ins only and the Templates tab shows a "run the migration" notice.
   `PORTAL_PASS_SECRET` (falls back to the service-role key). After deploy: portal devices must re-enter
   the PIN once (the stored raw PIN is dropped for a signed pass); if prod's pricing CMS has a saved
   hero, edit its subtitle in Admin (the new default copy only shows when none is saved).
+- [x] Client photo downloads (2026-12-26): hotfix/client-downloads f54f2896; pushed develop b49295f0 and
+  main a8a2a798. Portal download per photo + folder/selected ZIP; Settings → Preferences → "Client photo
+  downloads" (owner prefs, missing = on). Originals only via the media Worker (zero B2 egress); without
+  CLOUDFLARE_CDN_URL + MEDIA_TOKEN_SECRET the buttons stay hidden. Watch Cloudflare Workers requests
+  (free plan 100k/day: thumbnails + downloads share it).
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
