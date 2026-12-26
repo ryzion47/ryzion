@@ -5,9 +5,20 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   getClientProjectDetails,
   getClientAlbumPhotos,
+  getClientDownloadUrls,
   getClientPortalPreview,
   toggleClientPhotoStar,
 } from "@/lib/projects.functions";
+import {
+  createUrlBatcher,
+  fetchPhoto,
+  formatSize,
+  planZipParts,
+  savePhoto,
+  totalBytes,
+  zipPartLimit,
+} from "@/lib/client-download";
+import { downloadZip } from "@/lib/zip-download";
 import { clientPortalMeta } from "@/lib/client-portal-meta";
 import { computePaymentBreakdown } from "@/lib/gst";
 import {
@@ -24,6 +35,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import { LazyImage } from "@/components/ui/lazy-image";
@@ -90,6 +102,16 @@ type SignedPhoto = {
   hasThumb: boolean;
 };
 
+/** A file name safe on every OS: no path separators or reserved characters. */
+function safeFileName(name: string): string {
+  return (
+    name
+      .replace(/[\\/:*?"<>|]+/g, "-")
+      .replace(/\s+/g, " ")
+      .trim() || "Photos"
+  );
+}
+
 function parseProjectNotes(notesStr: string | null) {
   try {
     if (!notesStr) return null;
@@ -123,6 +145,14 @@ function ClientProjectPortalPage() {
   const getDetails = useServerFn(getClientProjectDetails);
   const getAlbumPhotos = useServerFn(getClientAlbumPhotos);
   const toggleStarFn = useServerFn(toggleClientPhotoStar);
+  const getDownloadUrlsFn = useServerFn(getClientDownloadUrls);
+
+  // Full-resolution downloads (studio request, 26 Dec). Shown only when the server says the studio
+  // allows them AND they travel through the media Worker (zero B2 egress).
+  const [downloadsOn, setDownloadsOn] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [zipBusy, setZipBusy] = useState(false);
+  const zipAbort = useRef<AbortController | null>(null);
 
   // Signed URLs arrive a page at a time, keyed by asset id. The initial load (getClientProjectDetails)
   // returns only lightweight metadata, so a thousand-photo album paints instantly; we sign + reveal
@@ -166,6 +196,7 @@ function ClientProjectPortalPage() {
       setAlbums(data.albums);
       setAssets(data.assets);
       setStudio(data.studio ?? null);
+      setDownloadsOn(!!data.downloads);
       setAccess(data.pass ?? used);
       setPin("");
       setPinError(null);
@@ -248,6 +279,8 @@ function ClientProjectPortalPage() {
 
   /** Sign this device out: forget the pass and go back to the PIN screen. */
   const lockPortal = () => {
+    zipAbort.current?.abort();
+    setDownloadsOn(false);
     savePass(projectId, null);
     setAccess("");
     setUnlocked(false);
@@ -259,6 +292,166 @@ function ClientProjectPortalPage() {
     setActiveAlbum(null);
     setLightboxIndex(null);
     toast.success("Portal locked on this device");
+  };
+
+  /** Original download URLs for these photos (at most 60), signed on the Worker. */
+  const signDownloads = useCallback(
+    async (ids: string[]) =>
+      (await getDownloadUrlsFn({ data: { projectId, pin: access, assetIds: ids } })).urls,
+    [getDownloadUrlsFn, projectId, access],
+  );
+
+  /** What to tell the client when a download is refused or fails. */
+  const downloadProblem = (err: unknown): string => {
+    const message = String((err as { message?: string })?.message ?? "");
+    if (message.includes("DOWNLOADS_OFF")) {
+      setDownloadsOn(false);
+      return "Downloads are turned off for this project. Please ask your studio.";
+    }
+    if (message.includes("DOWNLOADS_PAUSED")) return message.replace(/^.*DOWNLOADS_PAUSED:\s*/, "");
+    if (message.includes("PASS_EXPIRED")) {
+      return "Your access on this device has expired. Tap Lock, then enter your PIN again.";
+    }
+    return "Couldn't download. Check your connection and try again.";
+  };
+
+  /** One photo at full resolution: the share sheet on a phone, a file download elsewhere. */
+  const downloadPhoto = async (asset: { id: string; original_name?: string | null }) => {
+    if (savingId) return;
+    const name = asset.original_name || `${asset.id}.jpg`;
+    const toastId = `download-${asset.id}`;
+    setSavingId(asset.id);
+    try {
+      const url = (await signDownloads([asset.id]))[asset.id];
+      if (!url) {
+        toast.error("This photo isn't available to download yet.", { id: toastId });
+        return;
+      }
+      toast.loading(`Downloading ${name}…`, { id: toastId });
+      let shown = 0;
+      const blob = await fetchPhoto(url, (f) => {
+        const pct = Math.floor(f * 100);
+        if (pct >= shown + 5) {
+          shown = pct;
+          toast.loading(`Downloading ${name} · ${pct}%`, { id: toastId });
+        }
+      });
+      const outcome = await savePhoto(blob, name);
+      if (outcome === "needs-tap") {
+        // The phone only opens the share sheet straight from a tap, and the download took a moment.
+        toast.success("Photo ready", {
+          id: toastId,
+          description: name,
+          duration: 60_000,
+          action: { label: "Save", onClick: () => void savePhoto(blob, name, { fromTap: true }) },
+        });
+      } else if (outcome === "saved") {
+        toast.success("Photo downloaded", { id: toastId, description: name });
+      } else {
+        toast.dismiss(toastId);
+      }
+    } catch (err) {
+      toast.error(downloadProblem(err), { id: toastId });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  /**
+   * A folder (or its selected photos) as a ZIP. One archive where the browser streams to disk;
+   * otherwise parts small enough to hold in memory, each started by a tap on the toast.
+   */
+  const downloadFolder = (
+    items: { id: string; original_name?: string | null; bytes?: number | null }[],
+    label: string,
+  ) => {
+    if (zipBusy || items.length === 0) return;
+    const parts = planZipParts(items, zipPartLimit());
+    let signError: unknown = null;
+    const getUrl = createUrlBatcher(
+      items.map((a) => a.id),
+      async (ids) => {
+        try {
+          return await signDownloads(ids);
+        } catch (err) {
+          signError = err;
+          // Refused (switched off, paused, access expired): stop rather than skip every photo.
+          zipAbort.current?.abort();
+          throw err;
+        }
+      },
+    );
+    const base = safeFileName(
+      `${project?.name ?? "Photos"} - ${activeAlbum?.name ?? "Folder"}${label}`,
+    );
+    const toastId = "portal-zip";
+    // Updating a toast keeps its earlier options, so a finished one would still offer "Cancel".
+    const finished = { action: undefined, description: undefined, duration: 6000 };
+
+    const runPart = async (i: number) => {
+      const part = parts[i]!;
+      const partLabel = parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : "";
+      const controller = new AbortController();
+      zipAbort.current = controller;
+      setZipBusy(true);
+      try {
+        const result = await downloadZip(
+          `${base}${partLabel}.zip`,
+          part.map((a) => ({
+            name: a.original_name || `${a.id}.jpg`,
+            getUrl: () => getUrl(a.id),
+          })),
+          ({ done, total, bytes }) =>
+            toast.loading(
+              `Downloading ${Math.min(done + 1, total)} of ${total}${partLabel} · ${formatSize(bytes)}`,
+              {
+                id: toastId,
+                description:
+                  i === 0 && parts.length > 1
+                    ? `This folder is split into ${parts.length} ZIPs so your browser can hold each one. On a computer with Chrome or Edge it saves in one go.`
+                    : "Keep this tab open until the ZIP is saved.",
+                action: { label: "Cancel", onClick: () => controller.abort() },
+              },
+            ),
+          { signal: controller.signal },
+        );
+        if (signError) {
+          toast.error(downloadProblem(signError), { id: toastId, ...finished });
+        } else if (result.status === "cancelled") {
+          toast("Download cancelled", { id: toastId, ...finished });
+        } else if (result.status === "empty") {
+          toast.error("None of these photos could be downloaded. Try again in a moment.", {
+            id: toastId,
+            ...finished,
+          });
+        } else {
+          const missing = result.skipped.length;
+          const skippedNote = missing
+            ? `${missing} couldn't be downloaded and ${missing === 1 ? "was" : "were"} left out.`
+            : undefined;
+          if (i + 1 < parts.length) {
+            toast.success(`Part ${i + 1} of ${parts.length} saved`, {
+              id: toastId,
+              description: skippedNote,
+              duration: Number.POSITIVE_INFINITY,
+              action: { label: `Download part ${i + 2}`, onClick: () => void runPart(i + 1) },
+            });
+          } else {
+            toast.success(`ZIP saved · ${result.saved} photo${result.saved === 1 ? "" : "s"}`, {
+              id: toastId,
+              ...finished,
+              description: skippedNote,
+            });
+          }
+        }
+      } catch (err) {
+        toast.error(downloadProblem(signError ?? err), { id: toastId, ...finished });
+      } finally {
+        if (zipAbort.current === controller) zipAbort.current = null;
+        setZipBusy(false);
+      }
+    };
+    void runPart(0);
   };
 
   const notesData = project
@@ -285,6 +478,7 @@ function ClientProjectPortalPage() {
   }
 
   const filteredAssets = assets.filter((a) => a.album_id === activeAlbum?.id);
+  const starredHere = filteredAssets.filter((a) => a.starred);
   const lightboxMeta = lightboxIndex === null ? null : (filteredAssets[lightboxIndex] ?? null);
   // Metadata (name, star, order) is already loaded; the signed URLs are merged in from whichever
   // page has been fetched. A photo whose page hasn't loaded yet shows the lightbox's own spinner.
@@ -574,10 +768,44 @@ function ClientProjectPortalPage() {
                     >
                       <ArrowLeft className="h-3.5 w-3.5" /> Back to Folders
                     </button>
-                    <h2 className="mt-4 text-xl font-bold">{activeAlbum.name}</h2>
-                    <p className="text-xs text-white/40 mt-1">
-                      Click the Star icon to select photos for your album.
-                    </p>
+                    <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-xl font-bold">{activeAlbum.name}</h2>
+                        <p className="text-xs text-white/40 mt-1">
+                          Click the Star icon to select photos for your album.
+                          {downloadsOn && " Use the download icon to save a photo in full quality."}
+                        </p>
+                      </div>
+                      {downloadsOn && filteredAssets.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {starredHere.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={zipBusy}
+                              onClick={() => downloadFolder(starredHere, " - selected")}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-2 text-xs font-medium text-white/80 transition hover:border-white/30 hover:text-white disabled:opacity-50"
+                            >
+                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              Download selected ({starredHere.length})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={zipBusy}
+                            onClick={() => downloadFolder(filteredAssets, "")}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-white/90 disabled:opacity-50"
+                          >
+                            {zipBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            Download all ({filteredAssets.length}) ·{" "}
+                            {formatSize(totalBytes(filteredAssets))}
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {filteredAssets.length === 0 ? (
@@ -642,6 +870,26 @@ function ClientProjectPortalPage() {
                                 className={`h-4 w-4 ${asset.starred ? "fill-amber-400 text-amber-400" : ""}`}
                               />
                             </button>
+
+                            {downloadsOn && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void downloadPhoto(asset);
+                                }}
+                                disabled={savingId === asset.id}
+                                aria-label={`Download ${asset.original_name ?? "photo"} in full quality`}
+                                title="Download full quality"
+                                className="absolute top-2 right-2 rounded-md bg-black/35 p-1.5 text-white/90 opacity-80 shadow-md backdrop-blur transition hover:bg-black/60 group-hover:opacity-100"
+                              >
+                                {savingId === asset.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Download className="h-4 w-4" />
+                                )}
+                              </button>
+                            )}
                           </div>
                         );
                       }}
@@ -861,19 +1109,21 @@ function ClientProjectPortalPage() {
               >
                 <Loader2 className="h-7 w-7 animate-spin text-white/40" />
                 <p className="text-sm">A web preview for this photo is still being generated.</p>
-                {lightboxAsset.url && (
-                  <a
-                    href={lightboxAsset.url}
-                    download={lightboxAsset.original_name}
-                    className="rounded-lg bg-white/10 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                {downloadsOn && (
+                  // A real save: <a download> is ignored on another origin's URL (it opened the file).
+                  <button
+                    type="button"
+                    onClick={() => void downloadPhoto(lightboxAsset)}
+                    disabled={savingId === lightboxAsset.id}
+                    className="rounded-lg bg-white/10 px-4 py-2 text-xs font-medium text-white hover:bg-white/20 disabled:opacity-50"
                   >
                     Download original
-                  </a>
+                  </button>
                 )}
               </div>
             )}
             <div
-              className="flex items-center gap-4 text-sm text-white/70"
+              className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm text-white/70"
               onClick={(e) => e.stopPropagation()}
             >
               <span className="max-w-[50vw] truncate">{lightboxAsset.original_name}</span>
@@ -891,6 +1141,21 @@ function ClientProjectPortalPage() {
                 <Star className={`h-3.5 w-3.5 ${lightboxAsset.starred ? "fill-amber-400" : ""}`} />
                 {lightboxAsset.starred ? "Selected" : "Select"}
               </button>
+              {downloadsOn && (
+                <button
+                  type="button"
+                  onClick={() => void downloadPhoto(lightboxAsset)}
+                  disabled={savingId === lightboxAsset.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20 disabled:opacity-50"
+                >
+                  {savingId === lightboxAsset.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  Download
+                </button>
+              )}
             </div>
           </div>
 

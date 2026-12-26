@@ -71,9 +71,11 @@ function uniqueNames(names: string[]): string[] {
 async function fetchBytes(
   source: ZipSource,
   onBytes: (n: number) => void,
+  signal?: AbortSignal,
 ): Promise<Uint8Array | null> {
   // One retry with a freshly signed URL covers a link that expired mid-download.
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal?.aborted) return null;
     let url: string | null | undefined;
     try {
       url = await source.getUrl();
@@ -83,8 +85,9 @@ async function fetchBytes(
     if (!url) return null;
     let res: Response;
     try {
-      res = await fetch(url);
+      res = await fetch(url, signal ? { signal } : undefined);
     } catch {
+      if (signal?.aborted) return null;
       continue;
     }
     if (res.status === 403) continue;
@@ -103,6 +106,7 @@ async function fetchBytes(
       }
     } catch {
       onBytes(-length); // drop the partial bytes from the progress count, then retry
+      if (signal?.aborted) return null;
       continue;
     }
     if (chunks.length === 1) return chunks[0]!;
@@ -121,7 +125,12 @@ export async function downloadZip(
   filename: string,
   sources: ZipSource[],
   onProgress: (p: ZipProgress) => void,
+  opts: {
+    /** Aborting stops the downloads, discards the partial archive and resolves "cancelled". */
+    signal?: AbortSignal;
+  } = {},
 ): Promise<ZipResult> {
+  const { signal } = opts;
   // Ask where to save first, while the click still counts as a user gesture.
   const picker = (window as unknown as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
   let writable: WritableLike | null = null;
@@ -169,10 +178,14 @@ export async function downloadZip(
     if (i < sources.length) {
       inflight.set(
         i,
-        fetchBytes(sources[i]!, (n) => {
-          bytes += n;
-          report();
-        }),
+        fetchBytes(
+          sources[i]!,
+          (n) => {
+            bytes += n;
+            report();
+          },
+          signal,
+        ),
       );
     }
   };
@@ -182,6 +195,10 @@ export async function downloadZip(
     for (let i = 0; i < sources.length; i++) {
       const data = await inflight.get(i)!;
       inflight.delete(i);
+      if (signal?.aborted) {
+        await writable?.abort().catch(() => {});
+        return { status: "cancelled" };
+      }
       start(i + CONCURRENCY);
       if (data) {
         const entry = new ZipPassThrough(names[i]!);

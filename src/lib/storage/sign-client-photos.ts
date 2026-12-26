@@ -29,7 +29,17 @@ export const CLIENT_PHOTO_URL_TTL = 900;
  * photos actually scrolled into view is what keeps a thousand-photo wedding loading instantly;
  * the whole album is never signed at once.
  */
-export async function signClientPhotos(rows: SignableAsset[]): Promise<SignedClientPhoto[]> {
+export async function signClientPhotos(
+  rows: SignableAsset[],
+  opts: {
+    /**
+     * Sign the full original too. Off for the PIN portal's grid, which gets originals only from
+     * getClientDownloadUrls (the studio's download switch and the zero-egress check live there).
+     */
+    includeOriginal?: boolean;
+  } = {},
+): Promise<SignedClientPhoto[]> {
+  const includeOriginal = opts.includeOriginal ?? true;
   const { resolveVariantPath, canCdnResize } = await import("../../storage/provider");
   const { getStorageProvider } = await import("../../storage/storage.service");
   const provider = await getStorageProvider();
@@ -41,10 +51,12 @@ export async function signClientPhotos(rows: SignableAsset[]): Promise<SignedCli
       let thumbUrl: string | null = null;
       let previewUrl: string | null = null;
       let hasThumb = false;
-      try {
-        url = (await provider.signGet(a.path, ttl)).url;
-      } catch {
-        /* ignore — tile renders its placeholder */
+      if (includeOriginal) {
+        try {
+          url = (await provider.signGet(a.path, ttl)).url;
+        } catch {
+          /* ignore — tile renders its placeholder */
+        }
       }
       // Whether the original may be pulled on the fly via a CDN downscale when no derivative exists
       // yet. Gated on FORMAT only (not byte size) to match the studio grid: a `width=`-resized URL
