@@ -826,20 +826,31 @@ export const getSelectionPhotoUrls = createServerFn({ method: "POST" })
     z.object({ assetIds: z.array(z.string().uuid()).min(1).max(60) }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabaseAdmin, albumIds } = await clientSelectionScope(context.userId);
+    const { supabaseAdmin, albumIds, organizationId } = await clientSelectionScope(context.userId);
     if (albumIds.length === 0) return { photos: [] };
 
-    const { data: rows, error } = await supabaseAdmin
-      .from("storage_assets")
-      .select("id,path,mime,bytes,derivatives")
-      .in("id", data.assetIds)
-      .in("album_id", albumIds)
-      .like("mime", "image/%");
+    const [{ data: rows, error }, downloads] = await Promise.all([
+      supabaseAdmin
+        .from("storage_assets")
+        .select("id,path,mime,bytes,derivatives")
+        .in("id", data.assetIds)
+        .in("album_id", albumIds)
+        .like("mime", "image/%"),
+      // The original (its "Download original" link) only when the studio allows client downloads
+      // and they'd travel through the media Worker, the same rule as the PIN portal.
+      import("./client-downloads.server").then((m) =>
+        m.clientDownloadsEnabled(supabaseAdmin, organizationId),
+      ),
+    ]);
     if (error) throw new Error(error.message);
 
     const { inIdOrder } = await import("./storage/file-order");
     const { signClientPhotos } = await import("./storage/sign-client-photos");
-    return { photos: await signClientPhotos(inIdOrder(data.assetIds, rows ?? [])) };
+    return {
+      photos: await signClientPhotos(inIdOrder(data.assetIds, rows ?? []), {
+        includeOriginal: downloads,
+      }),
+    };
   });
 
 export const togglePhotoSelection = createServerFn({ method: "POST" })

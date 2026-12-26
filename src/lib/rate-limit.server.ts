@@ -165,6 +165,13 @@ export const RL_POLICIES = {
     limit: num(process.env.RL_CLIENT_PIN_DAILY_LIMIT, 60),
     windowSeconds: num(process.env.RL_CLIENT_PIN_DAILY_WINDOW, 86400),
   },
+  // Client-portal photo downloads: each call signs up to 60 originals (one ZIP batch, or one
+  // single photo). 200 an hour per device+project is ~12,000 photos, far past any real album, while
+  // a script looping on a valid pass can't burn the media Worker's daily request quota.
+  client_download: {
+    limit: num(process.env.RL_CLIENT_DOWNLOAD_LIMIT, 200),
+    windowSeconds: num(process.env.RL_CLIENT_DOWNLOAD_WINDOW, 3600),
+  },
   webhook: {
     limit: num(process.env.RL_WEBHOOK_LIMIT, 600),
     windowSeconds: num(process.env.RL_WEBHOOK_WINDOW, 60),
