@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-30_
 
 ---
 
@@ -324,13 +324,21 @@ built-ins only and the Templates tab shows a "run the migration" notice.
   pushed develop 57f0a6e8 and main 142ee0a6 on 2026-12-30. No migration. Paid orgs never trial-locked; superadmin actions set is_paid and
   trial_ends_at together; Extend keeps the current plan. Immediate prod unblock = SQL nulling
   trial_ends_at where settings->>'is_paid'='true' (user runs it in the dashboard).
-- [ ] QA run 4 (2026-12-26, on main a8a2a798): 91/100, 14 issues ISSUE-076–089 (1 High, 4 Medium,
-  9 Low), report only, not fixed yet. Report in `.gstack/qa-reports/qa-report-ryzion-2026-12-26-run4.md`
-  (gitignored). Top: 076 Storage page sums only the 100 largest files (`.limit(100)` in
-  storage.functions.ts; prod showed 5.5 GB vs the dashboard's 16 GB); 080 dashboard copilot storage bar
-  hard-coded to 40% (shell.tsx) and the dashboard total reads raw rows (capped at 1,000); 079 still no
-  payment/portal guidance after signing (run-3 056); 077 sign button transparent (`--op-brand` undefined
-  on the public proposal page). Dev test data: album "QA storage test" (120 tiny photos).
+- [x] QA run 4 (2026-12-26, on main a8a2a798): 91/100, 14 issues ISSUE-076–089. Report in
+  `.gstack/qa-reports/qa-report-ryzion-2026-12-26-run4.md` (gitignored). All fixed on hotfix/qa-run4
+  a16a65ba; pushed develop bf198eea (873/873 tests, lint 631/637) and main b69a20ad (tree identical to the
+  hotfix: 579 tests, lint 592/607) on 2026-12-30. No migration, no env change.
+  - Storage totals from the `storage_usage_by_org` view everywhere (new `getStorageSummary`,
+    `listStorageAssetsPage`, `storage-summary.ts`); Copilot bar = used ÷ allocated.
+  - Proposal share links now use `organizations.slug` (the Proposals page built them from the studio
+    name: the real cause of the "old address"); `ensureProjectPlan` also rewrites a saved quote_url to the
+    current slug. Shoot-day milestones get the event date; other blank dates can be set inline.
+  - Album counts are photos only (`files` = other files); viewer loads the next page past the loaded
+    photos; plan-gated Preferences switches lock once the plan has loaded; ⌘K finds project invoices and
+    proposals; Clients row updates optimistically after saving payments.
+  - Not clicked through: Copy Link success toast (built-in browser blocks the clipboard), signing a fresh
+    proposal, the optimistic Clients row. Lakshmi × Arvind's two later payments stay undated (plan
+    written before the fix); set them inline.
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
