@@ -319,6 +319,18 @@ built-ins only and the Templates tab shows a "run the migration" notice.
   downloads" (owner prefs, missing = on). Originals only via the media Worker (zero B2 egress); without
   CLOUDFLARE_CDN_URL + MEDIA_TOKEN_SECRET the buttons stay hidden. Watch Cloudflare Workers requests
   (free plan 100k/day: thumbnails + downloads share it).
+- [x] Paid studio locked as "free trial has ended" (prod, 2026-12-30): superadmin upgrade left the old
+  `trial_ends_at`; the server lock ignored `settings.is_paid`. Fixed on hotfix/paid-trial-lock 47f7769e;
+  pushed develop 57f0a6e8 and main 142ee0a6 on 2026-12-30. No migration. Paid orgs never trial-locked; superadmin actions set is_paid and
+  trial_ends_at together; Extend keeps the current plan. Immediate prod unblock = SQL nulling
+  trial_ends_at where settings->>'is_paid'='true' (user runs it in the dashboard).
+- [ ] QA run 4 (2026-12-26, on main a8a2a798): 91/100, 14 issues ISSUE-076–089 (1 High, 4 Medium,
+  9 Low), report only, not fixed yet. Report in `.gstack/qa-reports/qa-report-ryzion-2026-12-26-run4.md`
+  (gitignored). Top: 076 Storage page sums only the 100 largest files (`.limit(100)` in
+  storage.functions.ts; prod showed 5.5 GB vs the dashboard's 16 GB); 080 dashboard copilot storage bar
+  hard-coded to 40% (shell.tsx) and the dashboard total reads raw rows (capped at 1,000); 079 still no
+  payment/portal guidance after signing (run-3 056); 077 sign button transparent (`--op-brand` undefined
+  on the public proposal page). Dev test data: album "QA storage test" (120 tiny photos).
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
