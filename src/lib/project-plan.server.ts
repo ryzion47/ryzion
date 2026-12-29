@@ -9,6 +9,7 @@ import {
   needsPlanFromProposal,
   parseNotesObject,
   planFromProposal,
+  quoteUrlWithSlug,
   syncMilestonesFromSplits,
   syncSplitsFromMilestones,
   type PlanSplit,
@@ -117,6 +118,35 @@ export async function writeProjectPlanFromProposal(
  * from the signed proposal so the Payments tab, portal and Finance stop guessing.
  */
 export async function ensureProjectPlan(admin: Loose, project: Loose): Promise<Loose> {
+  return withCurrentQuoteLink(admin, await ensurePlanOnce(admin, project));
+}
+
+/**
+ * The project with its signed-proposal link on the studio's current address (ISSUE-087). Saved
+ * back when it changed, so the studio's Quote tab shows the same link. Never throws.
+ */
+async function withCurrentQuoteLink(admin: Loose, project: Loose): Promise<Loose> {
+  try {
+    if (!project?.organization_id || !project?.notes) return project;
+    const notes = parseNotesObject(project.notes);
+    if (!notes?.quote_url || !/\/proposal\//.test(String(notes.quote_url))) return project;
+    const { data: org } = await admin
+      .from("organizations")
+      .select("slug")
+      .eq("id", project.organization_id)
+      .maybeSingle();
+    const next = quoteUrlWithSlug(notes.quote_url, org?.slug);
+    if (next === notes.quote_url) return project;
+    const updated = JSON.stringify({ ...notes, quote_url: next });
+    await admin.from("projects").update({ notes: updated }).eq("id", project.id);
+    return { ...project, notes: updated };
+  } catch (err) {
+    console.warn("[project-plan] quote link:", (err as Error)?.message);
+    return project;
+  }
+}
+
+async function ensurePlanOnce(admin: Loose, project: Loose): Promise<Loose> {
   if (!project?.lead_id || !project?.organization_id) return project;
   // Also when only the old blank default is there: the Sana × Imran booking had one (written
   // when its PIN was set), so the portal kept showing 18% GST and no splits (ISSUE-069).

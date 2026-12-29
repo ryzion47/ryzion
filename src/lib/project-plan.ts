@@ -90,18 +90,29 @@ export function needsPlanFromProposal(notes: ProjectNotes): boolean {
   return !(Array.isArray(splits) && splits.length > 0);
 }
 
+/** A milestone paid on the shoot day ("Shoot Completion", "On the wedding day"). */
+const SHOOT_MILESTONE = /\b(shoot|event|wedding|function|ceremony)\b/i;
+
 /**
  * Splits for a signed proposal: one per milestone, amounts as signed (they already include GST
- * when GST is on). The advance is due on signing; the rest have no date until the studio sets one.
+ * when GST is on). The advance is due on signing and a shoot-day milestone on the event date; the
+ * rest (final delivery) have no date until the studio sets one. "Shoot Completion" showed "—" on a
+ * booking with a known event date (QA 26 Dec, ISSUE-087).
  */
 export function splitsFromMilestones(
   milestones: ProposalMilestone[] | null | undefined,
   signedOn: string,
+  eventDate?: string | null,
 ): PlanSplit[] {
   return (milestones ?? []).map((m, i) => ({
     label: (m.name || `Milestone ${i + 1}`).trim(),
     amount: toPaise(num(m.amount)),
-    due_date: i === 0 ? isoDay(signedOn) : "",
+    due_date:
+      i === 0
+        ? isoDay(signedOn)
+        : eventDate && SHOOT_MILESTONE.test(m.name || "")
+          ? isoDay(eventDate)
+          : "",
     mode: m.mode || "Bank Transfer",
     status: m.paid ? "Received" : "Pending",
     received_at: m.paid ? isoDay(m.paid_at) || isoDay(signedOn) : null,
@@ -135,8 +146,14 @@ export function planFromProposal(
     ? existing.payments.splits
     : [];
   const manual = oldSplits.filter((s) => typeof s?.milestone_index !== "number");
-  const fromProposal = splitsFromMilestones(proposal.milestones, opts.signedOn).map((s) => {
-    const old = oldSplits.find((o) => o?.milestone_index === s.milestone_index);
+  const fromProposal = splitsFromMilestones(
+    proposal.milestones,
+    opts.signedOn,
+    opts.shootDay?.date ?? null,
+  ).map((fresh) => {
+    const old = oldSplits.find((o) => o?.milestone_index === fresh.milestone_index);
+    // A date the studio set by hand survives a re-write from a newer proposal version.
+    const s = old?.due_date && !fresh.due_date ? { ...fresh, due_date: old.due_date } : fresh;
     if (old?.status === "Received" && s.status !== "Received") {
       return {
         ...s,
@@ -186,6 +203,23 @@ export function planFromProposal(
         : {}),
     },
   };
+}
+
+/**
+ * The signed-proposal link with the studio's current address. The link is saved at signing, so
+ * after the studio changed its address the portal still showed the old one (ISSUE-087). The page
+ * is found by its token either way; only the address the client sees changes. Other links (one
+ * the studio pasted) are left as they are.
+ */
+export function quoteUrlWithSlug(
+  url: string | null | undefined,
+  slug: string | null | undefined,
+): string {
+  if (!url) return "";
+  if (!slug) return url;
+  const m = /^(https?:\/\/[^/]+)\/([^/?#]+)\/proposal\/([^/?#]+)(.*)$/.exec(url);
+  if (!m || m[2] === slug) return url;
+  return `${m[1]}/${slug}/proposal/${m[3]}${m[4]}`;
 }
 
 /** Mirror the proposal's milestone payments onto the project's splits (Clients page → project). */

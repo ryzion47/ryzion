@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { motion } from "motion/react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -18,7 +19,11 @@ import {
   CreditCard,
   DollarSign,
 } from "lucide-react";
-import { listStorageOverview, issueSignedUrl } from "@/lib/storage.functions";
+import {
+  listStorageOverview,
+  listStorageAssetsPage,
+  issueSignedUrl,
+} from "@/lib/storage.functions";
 
 const fmtBytes = (b: number) => {
   if (!b) return "0 B";
@@ -37,7 +42,10 @@ const mimeIcon = (mime: string | null) => {
 export function StoragePage() {
   const list = useServerFn(listStorageOverview);
   const sign = useServerFn(issueSignedUrl);
-  const [flash, setFlash] = useState<string | null>(null);
+  const nextPage = useServerFn(listStorageAssetsPage);
+  // Catalog rows loaded past the first page with "Load more".
+  const [moreAssets, setMoreAssets] = useState<any[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["storage-overview"],
@@ -45,14 +53,28 @@ export function StoragePage() {
     staleTime: 30_000,
   });
 
+  // A fresh overview (after an upload, say) starts the catalog again from its first page.
+  useEffect(() => {
+    setMoreAssets([]);
+  }, [data]);
+
   const signMut = useMutation({
     mutationFn: (v: { assetId: string; variant: "original" | "thumb" | "webp" | "avif" }) =>
       sign({ data: { assetId: v.assetId, ttl: 900, variant: v.variant } }),
-    onSuccess: (r) => {
-      navigator.clipboard?.writeText(r.url).catch(() => {});
-      setFlash(`Asset URL copied to clipboard`);
-      setTimeout(() => setFlash(null), 3500);
+    onSuccess: async (r) => {
+      // Shown as a toast: the old note sat in the page header, out of sight of the row that was
+      // clicked. The link is signed for 15 minutes (ttl 900), so say so before it gets pasted to
+      // a client and quietly stops working.
+      try {
+        await navigator.clipboard.writeText(r.url);
+        toast.success("Link copied", { description: "It works for 15 minutes." });
+      } catch {
+        toast.error("Couldn't copy the link", {
+          description: "Your browser blocked the clipboard.",
+        });
+      }
     },
+    onError: () => toast.error("Couldn't create a link for this file. Try again."),
   });
 
   const isSuperAdmin = !!data?.isSuperAdmin;
@@ -68,14 +90,29 @@ export function StoragePage() {
     0,
   );
 
-  const assets = data?.assets ?? [];
+  const firstPage = data?.assets ?? [];
+  const assets = moreAssets.length ? [...firstPage, ...moreAssets] : firstPage;
+  const assetTotal: number = data?.assetTotal ?? firstPage.length;
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const r = await nextPage({ data: { offset: assets.length, limit: 100 } });
+      setMoreAssets((prev) => [...prev, ...r.assets]);
+    } catch {
+      toast.error("Couldn't load more files. Try again.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   // Placeholder shown only until the real quota loads. Use the free-trial cap (5 GB)
   // so it matches resolveUserPermissions' trial default instead of flashing a
   // higher number the plan may not actually grant.
   const quota = data?.quota ?? {
     maxStorageMb: 5120,
     maxStorageBytes: 5120 * 1024 * 1024,
-    usedBytes: assets.reduce((s: number, a: any) => s + Number(a.bytes), 0),
+    usedBytes: 0,
+    fileCount: 0,
     remainingBytes: 5120 * 1024 * 1024,
     usedPercent: 0,
     isFull: false,
@@ -128,13 +165,6 @@ export function StoragePage() {
                 ? `${fmtBytes(platformTotalBytes)} used of ${platformTotalAllocatedGb >= 1024 ? `${(platformTotalAllocatedGb / 1024).toFixed(2)} TB` : `${platformTotalAllocatedGb.toFixed(1)} GB`} Total Allocated Quota across ${studioStorageList.length} studios`
                 : `${fmtBytes(totalBytes)} used of ${maxGb} GB Allocated · ${fmtBytes(quota.remainingBytes)} Remaining`}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {flash && (
-            <span className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 text-[11px] text-emerald-200">
-              {flash}
-            </span>
-          )}
         </div>
       </div>
 
@@ -475,7 +505,8 @@ export function StoragePage() {
                     <span className="text-sm text-white/40">GB</span>
                   </div>
                   <span className="text-[11px] text-white/40">
-                    {fmtBytes(totalBytes)} across {assets.length} files
+                    {fmtBytes(totalBytes)} across {quota.fileCount.toLocaleString("en-IN")}{" "}
+                    {quota.fileCount === 1 ? "file" : "files"}
                   </span>
                 </div>
 
@@ -525,7 +556,11 @@ export function StoragePage() {
         <div className="mt-8 overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-white/[0.03] backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
             <h2 className="text-base font-medium text-white">Tracked Assets Catalog</h2>
-            <span className="text-xs text-white/40">{assets.length} items</span>
+            <span className="text-xs text-white/40">
+              {assets.length < assetTotal
+                ? `Largest ${assets.length.toLocaleString("en-IN")} of ${assetTotal.toLocaleString("en-IN")} files`
+                : `${assetTotal.toLocaleString("en-IN")} ${assetTotal === 1 ? "file" : "files"}`}
+            </span>
           </div>
           {isLoading ? (
             <div className="flex items-center justify-center py-16 text-white/40">
@@ -596,6 +631,20 @@ export function StoragePage() {
                 })}
               </tbody>
             </table>
+          )}
+          {!isLoading && assets.length < assetTotal && (
+            <div className="flex justify-center border-t border-white/5 py-4">
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs text-white hover:bg-white/10 transition-colors disabled:opacity-60"
+              >
+                {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Load more · {assets.length.toLocaleString("en-IN")} of{" "}
+                {assetTotal.toLocaleString("en-IN")} shown
+              </button>
+            </div>
           )}
         </div>
       )}

@@ -1,4 +1,5 @@
 import { chooseCoverRow, isCoverFormat } from "./client-cover";
+import { isPhotoFile } from "./photo-kind";
 
 /**
  * The studio Gallery's front page: one card per client (project), with a cover photo, the
@@ -42,7 +43,8 @@ export type OverviewProject = {
   type: string | null;
 };
 
-export type Stats = { count: number; bytes: number; starred: number };
+/** `count` is photos only; any other file (a notes.txt, a PDF) is counted in `files` (ISSUE-086). */
+export type Stats = { count: number; files: number; bytes: number; starred: number };
 
 const albumOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const byUpload = (a: OverviewPhoto, b: OverviewPhoto) =>
@@ -131,10 +133,11 @@ export function buildGalleryOverview<A extends OverviewAlbum>(
     else photosByFolder.set(key, [p]);
   }
   const statsOf = (ids: string[]): Stats => {
-    const s: Stats = { count: 0, bytes: 0, starred: 0 };
+    const s: Stats = { count: 0, files: 0, bytes: 0, starred: 0 };
     for (const id of ids) {
       for (const p of photosByFolder.get(id) ?? []) {
-        s.count += 1;
+        if (isPhotoFile(p.mime, p.original_name)) s.count += 1;
+        else s.files += 1;
         s.bytes += Number(p.bytes || 0);
         if (p.starred) s.starred += 1;
       }

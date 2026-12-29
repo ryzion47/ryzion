@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { getClientPaymentDetails, updateProposalMilestones } from "@/lib/proposals.functions";
 import { useModalA11y } from "@/hooks/use-modal-a11y";
+import { proposalPaymentState } from "@/lib/project-plan";
 
 type PaymentModalProps = {
   isOpen: boolean;
@@ -111,6 +112,28 @@ export function PaymentModal({
         },
       });
     },
+    // The Clients row changes the moment Save is pressed instead of ~5 s later, after the list
+    // reloads (QA 26 Dec, ISSUE-089). Put back if the save fails.
+    onMutate: async () => {
+      const key = ["admin-clients"];
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData(key);
+      const payment = proposal
+        ? proposalPaymentState({ total_amount: proposal.total_amount, milestones })
+        : null;
+      const rowLead = lead?.id || leadId;
+      const rowClient = lead?.client_user_id || clientId;
+      qc.setQueryData(key, (prev: unknown) =>
+        Array.isArray(prev)
+          ? prev.map((c: { id?: string; leadId?: string | null }) =>
+              (rowClient && c.id === rowClient) || (rowLead && c.leadId === rowLead)
+                ? { ...c, isFeaturesUnlocked, ...(payment ? { payment } : {}) }
+                : c,
+            )
+          : prev,
+      );
+      return { before };
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["client-payment-details"] });
       qc.invalidateQueries({ queryKey: ["crm-members"] });
@@ -119,7 +142,8 @@ export function PaymentModal({
       if (onSuccess) onSuccess();
       onClose();
     },
-    onError: (err: any) => {
+    onError: (err: any, _v, ctx) => {
+      if (ctx?.before !== undefined) qc.setQueryData(["admin-clients"], ctx.before);
       toast.error(err.message || "Failed to save payment status.");
     },
   });

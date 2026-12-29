@@ -44,6 +44,7 @@ import { downloadQuotationPdf } from "@/lib/documents.functions";
 import { useConfirm } from "@/components/ui/confirm";
 import { indiaToday, milestonePctError, validUntilError } from "@/lib/proposal-rules";
 import { formatDisplayDate } from "@/lib/format-date";
+import { useOrganizations } from "@/lib/org";
 
 export const Route = createFileRoute("/app/proposals")({
   head: () => ({
@@ -114,6 +115,7 @@ type Package = {
 
 function ProposalsPage() {
   const { user } = useSessionUser();
+  const { active: activeOrg } = useOrganizations();
   const isStaff = user?.role === "staff";
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -472,8 +474,14 @@ function ProposalsPage() {
     });
   };
 
+  // The studio's stored address, the same one the server writes into the project's Quote link.
+  // This used to be made from the studio's name, so one proposal had two addresses and the
+  // portal's link looked different from the one the studio shared (QA 26 Dec, ISSUE-087).
+  const studioSlug =
+    activeOrg?.slug ||
+    (user?.studio ? user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "studio");
   const proposalLink = (p: Proposal) =>
-    `${window.location.origin}/${user?.studio ? encodeURIComponent(user.studio.toLowerCase().replace(/[^a-z0-9]+/g, "-")) : "studio"}/proposal/${p.public_token}`;
+    `${window.location.origin}/${encodeURIComponent(studioSlug)}/proposal/${p.public_token}`;
 
   const handleCopyLink = (p: Proposal) => {
     const url = proposalLink(p);

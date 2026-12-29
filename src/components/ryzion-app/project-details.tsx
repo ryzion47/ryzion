@@ -1417,7 +1417,29 @@ export function ProjectDetailsPage() {
                         ₹{Number(split.amount || 0).toLocaleString("en-IN")}
                       </td>
                       <td className="px-5 py-3 text-white/40">
-                        {formatDisplayDate(split.due_date) || "—"}
+                        {split.due_date || split.status === "Received" ? (
+                          formatDisplayDate(split.due_date) || "—"
+                        ) : (
+                          // No date yet (final delivery from a proposal): set it here rather
+                          // than leave a "—" the client also sees (QA 26 Dec, ISSUE-087).
+                          <input
+                            type="date"
+                            aria-label={`Due date for ${split.label}`}
+                            title="Set a due date"
+                            onChange={(e) => {
+                              const day = e.target.value;
+                              if (!day) return;
+                              const updated = notesData.payments.splits.map((s: any, i: number) =>
+                                i === idx ? { ...s, due_date: day } : s,
+                              );
+                              saveNotesData({
+                                ...notesData,
+                                payments: { ...notesData.payments, splits: updated },
+                              });
+                            }}
+                            className="rounded-lg border border-dashed border-white/15 bg-transparent px-2 py-1 text-xs text-white/50 [color-scheme:dark] focus:border-white/30 focus:outline-none"
+                          />
+                        )}
                         {split.status === "Received" && split.received_at && (
                           <span className="block text-[10px] text-emerald-400/70">
                             Received {formatDisplayDate(split.received_at)}
@@ -1715,6 +1737,7 @@ export function ProjectDetailsPage() {
                     items={assets}
                     index={Math.min(viewerIndex, assets.length - 1)}
                     thumbUrls={urls}
+                    onLoadMore={hasMoreAssets ? loadMoreAssets : undefined}
                     onIndex={setViewerIndex}
                     onClose={() => setViewerIndex(null)}
                   />
