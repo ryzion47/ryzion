@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { isPhotoFile } from "./storage/photo-kind";
 
 /**
  * Every storage object an asset owns: the original plus each generated derivative
@@ -39,9 +40,15 @@ async function readAlbumPhotoStats(
     entity_id: string | null;
     bytes: number | null;
     starred: boolean | null;
+    mime: string | null;
+    original_name: string | null;
   }[]
 > {
-  return readAlbumPhotoRows(supabase, ownerId, "album_id,entity_id,bytes,starred");
+  return readAlbumPhotoRows(
+    supabase,
+    ownerId,
+    "album_id,entity_id,bytes,starred,mime,original_name",
+  );
 }
 
 /**
@@ -108,12 +115,18 @@ export const listAlbums = createServerFn({ method: "GET" })
       readAlbumPhotoStats(supabase, context.userId),
     ]);
     const albums = albumsRes.data ?? [];
-    const stats = new Map<string, { count: number; bytes: number; starred: number }>();
+    // `count` is photos only; a stray notes.txt is counted under `files`, not as a photo
+    // ("6 photos" for 5 photos and a text file, QA 26 Dec, ISSUE-086). Bytes cover everything.
+    const stats = new Map<
+      string,
+      { count: number; files: number; bytes: number; starred: number }
+    >();
     for (const a of assets) {
       const albumKey = a.album_id || a.entity_id;
       if (!albumKey) continue;
-      const s = stats.get(albumKey) ?? { count: 0, bytes: 0, starred: 0 };
-      s.count += 1;
+      const s = stats.get(albumKey) ?? { count: 0, files: 0, bytes: 0, starred: 0 };
+      if (isPhotoFile(a.mime, a.original_name)) s.count += 1;
+      else s.files += 1;
       s.bytes += Number(a.bytes || 0);
       if (a.starred) s.starred += 1;
       stats.set(albumKey, s);
@@ -121,6 +134,7 @@ export const listAlbums = createServerFn({ method: "GET" })
     return albums.map((a) => ({
       ...a,
       count: stats.get(a.id)?.count ?? 0,
+      files: stats.get(a.id)?.files ?? 0,
       bytes: stats.get(a.id)?.bytes ?? 0,
       starred: stats.get(a.id)?.starred ?? 0,
     }));

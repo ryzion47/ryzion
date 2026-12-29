@@ -337,6 +337,19 @@ export function UploadProvider({ children }: { children: ReactNode }) {
 
   const doneCount = queue.filter((u) => u.status === "done").length;
   const failedCount = queue.filter((u) => u.status === "failed").length;
+
+  // A batch that finished cleanly closes its panel after a few seconds; "1 of 1 uploaded" used to
+  // sit on screen until it was closed by hand (QA 26 Dec, ISSUE-085). Failures keep it open so
+  // "Retry failed" stays in reach, and a new upload cancels the timer.
+  useEffect(() => {
+    if (queue.length === 0 || uploading > 0 || failedCount > 0) return;
+    const ids = queue.map((u) => u.id);
+    const t = window.setTimeout(() => {
+      engine.current?.forget(ids);
+      setQueue((prev) => (prev.length === ids.length ? [] : prev));
+    }, 6000);
+    return () => window.clearTimeout(t);
+  }, [queue, uploading, failedCount]);
   // Failures and in-flight files first, then what's next; finished rows only if there's room.
   const panelRows = useMemo(() => {
     const rank = { failed: 0, uploading: 1, pending: 2, done: 3 } as const;

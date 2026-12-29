@@ -471,12 +471,31 @@ export function SettingsPage() {
 
   async function togglePref(key: keyof Preferences) {
     if (!profile) return;
-    const prefs = { ...profile.preferences, [key]: !prefOn(profile.preferences, key) };
+    const row = PREF_ROWS.find((r) => r.key === key);
+    // Not until the plan is known: it starts as FREE while loading.
+    if (row?.minPlan && !subscription) return;
+    // A switch for a feature the plan doesn't include did nothing when flipped: the server only
+    // runs auto-invoicing on Growth, yet Studio could switch it on (QA 26 Dec, ISSUE-083).
+    if (row?.minPlan && !planMeetsMinimum(currentPlan, row.minPlan)) {
+      const planName = row.minPlan.charAt(0) + row.minPlan.slice(1).toLowerCase();
+      toast.info(`${row.label} is part of the ${planName} plan`, {
+        description: "Your current plan doesn't include it, so this switch has no effect.",
+      });
+      return;
+    }
+    const before = profile;
+    const nextOn = !prefOn(profile.preferences, key);
+    const prefs = { ...profile.preferences, [key]: nextOn };
     setProfile({ ...profile, preferences: prefs });
     setSaving(true);
     try {
       await savePrefs({ data: { preferences: prefs } });
       setSavedAt(Date.now());
+      // It saved silently before; say so where the switch was flipped.
+      toast.success(`${row?.label ?? "Setting"} turned ${nextOn ? "on" : "off"}`);
+    } catch {
+      setProfile(before);
+      toast.error("Couldn't save that change. Try again.");
     } finally {
       setSaving(false);
     }
@@ -678,7 +697,12 @@ export function SettingsPage() {
                   <h2 className="mb-4 text-sm font-medium">Preferences</h2>
                   <div className="space-y-2 text-sm">
                     {PREF_ROWS.map((r) => {
-                      const on = prefOn(profile.preferences, r.key);
+                      // Locked only once the plan has loaded; before that it reads as FREE and
+                      // every gated switch flashed off.
+                      const locked =
+                        !!r.minPlan && !!subscription && !planMeetsMinimum(currentPlan, r.minPlan);
+                      // Off when locked: the feature doesn't run on this plan, whatever was saved.
+                      const on = !locked && prefOn(profile.preferences, r.key);
                       return (
                         <button
                           key={r.key}
@@ -686,8 +710,11 @@ export function SettingsPage() {
                           // A switch, announced with its state (ISSUE-047).
                           role="switch"
                           aria-checked={!!on}
+                          aria-disabled={locked || undefined}
                           onClick={() => togglePref(r.key)}
-                          className="flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-left transition hover:border-white/20"
+                          className={`flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-left transition ${
+                            locked ? "cursor-not-allowed opacity-60" : "hover:border-white/20"
+                          }`}
                         >
                           <div>
                             <div className="flex items-center gap-2">
@@ -1008,7 +1035,11 @@ export function SettingsPage() {
                                 ? "Updating..."
                                 : isCurrent
                                   ? "Current Plan"
-                                  : `Upgrade to ${plan.name}`}
+                                  : // A cheaper plan than the current one isn't an upgrade
+                                    // ("Upgrade to Creator" on Studio, QA 26 Dec, ISSUE-083).
+                                    planMeetsMinimum(currentPlan, plan.dbKey)
+                                    ? `Switch to ${plan.name}`
+                                    : `Upgrade to ${plan.name}`}
                           </button>
                         </div>
                       );

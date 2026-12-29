@@ -27,6 +27,137 @@ const uploadSchema = z.object({
   size: z.number().int().min(0).max(5_000_000_000).optional(),
 });
 
+/** Rows per catalog page on the Storage page. */
+export const STORAGE_PAGE_SIZE = 100;
+
+const STORAGE_ASSET_COLUMNS =
+  "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id";
+
+/**
+ * One page of storage assets, largest first, with an exact total count.
+ *
+ * `orgId: null` is the superadmin platform view (every org). Everyone else is pinned to their own
+ * org; an org-less caller gets the all-zeros UUID and so sees nothing rather than everything. This
+ * runs as service_role, so this filter is the only thing keeping tenants apart.
+ */
+function storageAssetsPageQuery(
+  admin: any,
+  opts: { orgId: string | null | undefined; offset: number; limit: number },
+) {
+  const q = admin
+    .from("storage_assets")
+    .select(STORAGE_ASSET_COLUMNS, { count: "exact" })
+    .order("bytes", { ascending: false })
+    .order("id", { ascending: true })
+    .range(opts.offset, opts.offset + opts.limit - 1);
+  if (opts.orgId !== null) {
+    q.eq("organization_id", opts.orgId ?? "00000000-0000-0000-0000-000000000000");
+  }
+  return q;
+}
+
+/** The next page of the Storage page's catalog ("Load more"). */
+export const listStorageAssetsPage = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z
+      .object({
+        offset: z.number().int().min(0).max(1_000_000),
+        limit: z.number().int().min(1).max(STORAGE_PAGE_SIZE).default(STORAGE_PAGE_SIZE),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const [{ data: isSuperAdmin }, { data: callerProfile }] = await Promise.all([
+      admin.rpc("has_role", { _user_id: userId, _role: "superadmin" }),
+      admin.from("profiles").select("current_organization_id").eq("id", userId).maybeSingle(),
+    ]);
+    const callerOrgId: string | null = callerProfile?.current_organization_id ?? null;
+
+    const {
+      data: rows,
+      count,
+      error,
+    } = await storageAssetsPageQuery(admin, {
+      orgId: isSuperAdmin ? null : callerOrgId,
+      offset: data.offset,
+      limit: data.limit,
+    });
+    if (error) throw new Error("Couldn't load more files. Try again.");
+    return { assets: rows ?? [], total: count ?? null };
+  });
+
+/**
+ * The dashboard's storage tile and AI Copilot bar: the studio's exact usage, its allocation and
+ * the bytes stored at the end of each of the given months. Replaces a browser read of every asset
+ * row, which PostgREST capped at 1,000 rows.
+ */
+export const getStorageSummary = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z.object({ monthEnds: z.array(z.number().int().positive()).max(24) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { userId } = context;
+    // Studio staff and owners only: a client account belongs to the studio's org too.
+    const { assertNotClientRole } = await import("./staff-guard.server");
+    await assertNotClientRole(userId);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("current_organization_id")
+      .eq("id", userId)
+      .maybeSingle();
+    const orgId: string | null = profile?.current_organization_id ?? null;
+    if (!orgId) return { usedBytes: 0, fileCount: 0, allocatedBytes: 0, series: [] as number[] };
+
+    const { resolveUserPermissions } = await import("./permissions");
+    const [{ data: usage }, permissions] = await Promise.all([
+      admin
+        .from("storage_usage_by_org")
+        .select("file_count, bytes_total")
+        .eq("organization_id", orgId)
+        .maybeSingle(),
+      resolveUserPermissions(userId),
+    ]);
+    const usedBytes = Number(usage?.bytes_total ?? 0);
+    const fileCount = Number(usage?.file_count ?? 0);
+    const allocatedBytes = (permissions.maxStorageMb ?? 5120) * 1024 * 1024;
+
+    // Files created since the earliest month end, paged past the 1,000-row cap.
+    const ends = [...data.monthEnds].sort((a, b) => a - b);
+    const recent: Array<{ bytes: number | null; created_at: string | null }> = [];
+    if (ends.length && fileCount > 0) {
+      const sinceIso = new Date(ends[0]).toISOString();
+      const PAGE = 1000;
+      for (let from = 0; from < 100_000; from += PAGE) {
+        const { data: rows, error } = await admin
+          .from("storage_assets")
+          .select("bytes, created_at")
+          .eq("organization_id", orgId)
+          .gte("created_at", sinceIso)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) break;
+        recent.push(...(rows ?? []));
+        if (!rows || rows.length < PAGE) break;
+      }
+    }
+    const { storageSeriesAt } = await import("./storage-summary");
+    return {
+      usedBytes,
+      fileCount,
+      allocatedBytes,
+      series: storageSeriesAt(usedBytes, recent, data.monthEnds),
+    };
+  });
+
 export const listStorageOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -53,18 +184,13 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       .maybeSingle();
     const callerOrgId: string | null = callerProfile?.current_organization_id ?? null;
 
-    const scopedAssets = admin
-      .from("storage_assets")
-      .select(
-        "id,original_name,bytes,tier,mime,avif_status,webp_status,thumb_status,last_accessed_at,bucket_id,path,derivatives,module,entity,entity_id,width,height,duration_seconds,created_at,organization_id",
-      )
-      .order("bytes", { ascending: false })
-      .limit(100);
-    // Superadmins are the platform view and are meant to see everything. Everyone else is
-    // pinned to their own org, and an org-less account sees nothing rather than everything.
-    if (!isSuperAdmin) {
-      scopedAssets.eq("organization_id", callerOrgId ?? "00000000-0000-0000-0000-000000000000");
-    }
+    // First page of the catalog only. Totals come from storage_usage_by_org below, never from
+    // these rows: summing a 100-row page made a 16 GB studio read "5.5 GB across 100 files".
+    const scopedAssets = storageAssetsPageQuery(admin, {
+      orgId: isSuperAdmin ? null : callerOrgId,
+      offset: 0,
+      limit: STORAGE_PAGE_SIZE,
+    });
 
     const [buckets, assets, rules, jobs, usage] = await Promise.all([
       admin
@@ -113,7 +239,11 @@ export const listStorageOverview = createServerFn({ method: "GET" })
             .from("profiles")
             .select("id, studio, current_organization_id, company_type, onboarded_at")
             .not("studio", "is", null),
-          admin.from("storage_assets").select("id, organization_id, owner_id, bytes, created_at"),
+          // Per-org totals from the view. Reading raw asset rows here was capped at 1,000 rows by
+          // PostgREST, so every studio past the first thousand files was under-counted.
+          admin
+            .from("storage_usage_by_org")
+            .select("organization_id, file_count, bytes_total, last_upload_at"),
           admin.from("organizations").select("id, plan"),
         ]);
 
@@ -125,15 +255,13 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       );
 
       const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
-      (allAssets || []).forEach((a: any) => {
-        const key = a.organization_id || a.owner_id || "unassigned";
-        const current = orgMap.get(key) || { bytes: 0, count: 0 };
-        current.bytes += Number(a.bytes) || 0;
-        current.count += 1;
-        if (!current.lastUpload || a.created_at > current.lastUpload) {
-          current.lastUpload = a.created_at;
-        }
-        orgMap.set(key, current);
+      (allAssets || []).forEach((u: any) => {
+        if (!u.organization_id) return;
+        orgMap.set(u.organization_id, {
+          bytes: Number(u.bytes_total) || 0,
+          count: Number(u.file_count) || 0,
+          lastUpload: u.last_upload_at ?? undefined,
+        });
       });
 
       const studioMap = new Map<string, any>();
@@ -210,7 +338,10 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     const maxStorageMb = permissions.maxStorageMb ?? 5120;
     const maxStorageBytes = maxStorageMb * 1024 * 1024;
     const allAssets = assets.data ?? [];
-    const usedBytes = allAssets.reduce((sum: number, a: any) => sum + (Number(a.bytes) || 0), 0);
+    // The studio's whole usage, from the per-org rollup (the same figure the upload quota
+    // check uses). Superadmins have no studio usage row; their page shows the platform list.
+    const usedBytes = Number(usage.data?.bytes_total ?? 0);
+    const fileCount = Number(usage.data?.file_count ?? 0);
     const remainingBytes = Math.max(0, maxStorageBytes - usedBytes);
     const usedPercent =
       maxStorageBytes > 0 ? Math.min(100, (usedBytes / maxStorageBytes) * 100) : 100;
@@ -220,6 +351,8 @@ export const listStorageOverview = createServerFn({ method: "GET" })
       studioStorageList,
       buckets: buckets.data ?? [],
       assets: allAssets,
+      // Total catalog size for "Load more" (exact count from the same scoped query).
+      assetTotal: assets.count ?? allAssets.length,
       rules: rules.data ?? [],
       jobs: jobs.data ?? [],
       usage: usage.data ?? null,
@@ -227,6 +360,7 @@ export const listStorageOverview = createServerFn({ method: "GET" })
         maxStorageMb,
         maxStorageBytes,
         usedBytes,
+        fileCount,
         remainingBytes,
         usedPercent: Number(usedPercent.toFixed(1)),
         isFull: usedBytes >= maxStorageBytes && maxStorageBytes > 0,

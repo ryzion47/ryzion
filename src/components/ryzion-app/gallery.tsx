@@ -41,6 +41,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { CameraConnectModal } from "./camera-connect-modal";
 import { useUpload, GALLERY_UPLOADED_EVENT } from "./upload-context";
 import { PhotoViewer } from "./photo-viewer";
+import { useModalA11y } from "@/hooks/use-modal-a11y";
 import { isPhotoFile, fileExtLabel } from "@/lib/storage/photo-kind";
 
 type Overview = Awaited<ReturnType<typeof listGalleryOverview>>;
@@ -76,6 +77,11 @@ const TINTS = [
 ];
 
 const photoCount = (n: number) => `${n.toLocaleString()} photo${n === 1 ? "" : "s"}`;
+/** "5 photos · 1 other file": a stray notes.txt isn't a photo (QA 26 Dec, ISSUE-086). */
+const photoAndFileCount = (photos: number, files = 0) =>
+  files > 0
+    ? `${photoCount(photos)} · ${files.toLocaleString()} other file${files === 1 ? "" : "s"}`
+    : photoCount(photos);
 const folderCount = (n: number) => `${n} folder${n === 1 ? "" : "s"}`;
 
 const fmtBytes = (b: number) => {
@@ -139,6 +145,9 @@ export function GalleryPage() {
   const [modal, setModal] = useState(false);
   const [shareModal, setShareModal] = useState(false);
   const [cameraModal, setCameraModal] = useState(false);
+  const shareDialog = useModalA11y(shareModal, () => setShareModal(false), {
+    label: "Guest face scan link",
+  });
   const [copiedLink, setCopiedLink] = useState(false);
   const [indexingAI, setIndexingAI] = useState(false);
   const [faceProgress, setFaceProgress] = useState<{ done: number; total: number } | null>(null);
@@ -396,7 +405,20 @@ export function GalleryPage() {
     setUrls({});
     setHasMore(false);
   };
-  const backLabel = activeAlbum && activeClient ? activeClient.name : "All clients";
+  // An album with no client goes back to the Gallery, not "All clients" (ISSUE-086).
+  const backLabel =
+    activeAlbum && activeClient ? activeClient.name : activeAlbum ? "Gallery" : "All clients";
+
+  const openAlbumStats = activeAlbum
+    ? (albums.find((a) => a.id === activeAlbum.id) ?? activeAlbum)
+    : null;
+  const loadedPhotos = assets.filter((a) => isPhotoFile(a.mime, a.original_name)).length;
+  const albumPhotoTotal = Math.max(openAlbumStats?.count ?? 0, loadedPhotos);
+  const albumFileTotal = Math.max(openAlbumStats?.files ?? 0, assets.length - loadedPhotos);
+  // Every tile in the open view, for the viewer's "n / total" and "Load more".
+  const viewTotal = activeAlbum
+    ? albumPhotoTotal + albumFileTotal
+    : Math.max(unsorted.count, assets.length);
 
   const totals = useMemo(() => {
     const bytes = albums.reduce((s, a) => s + a.bytes, 0) + unsorted.bytes;
@@ -562,10 +584,10 @@ export function GalleryPage() {
           </h1>
           <p className="mt-2 text-sm text-white/50">
             {activeAlbum
-              ? // The album's real total, not the page of tiles loaded so far (that said "40").
-                photoCount(
-                  albums.find((a) => a.id === activeAlbum.id)?.count ?? activeAlbum.count,
-                ) + " in this album"
+              ? // The album's real total, not the page of tiles loaded so far (that said "40"),
+                // but never fewer than the photos already on screen: during an upload the stored
+                // count lags and the header said "0 photos" over a filling grid (ISSUE-085).
+                photoAndFileCount(albumPhotoTotal, albumFileTotal) + " in this album"
               : activeClient
                 ? `${photoCount(activeClient.count)} · ${fmtBytes(activeClient.bytes)} · ${folderCount(activeClient.albumIds.length)}`
                 : unsortedOpen
@@ -714,7 +736,7 @@ export function GalleryPage() {
                       key={c.id}
                       index={i}
                       title={c.name}
-                      meta={[day, photoCount(c.count), fmtBytes(c.bytes)]
+                      meta={[day, photoAndFileCount(c.count, c.files), fmtBytes(c.bytes)]
                         .filter(Boolean)
                         .join(" · ")}
                       badge={folderCount(c.albumIds.length)}
@@ -817,11 +839,14 @@ export function GalleryPage() {
                 urls={urls}
                 onStar={onToggleStar}
                 onDelete={isStaff ? undefined : onDeleteAsset}
+                total={viewTotal}
+                onLoadMore={hasMore ? loadMore : undefined}
               />
               <LoadMore
                 hasMore={hasMore}
                 loading={loadingMore}
                 shown={assets.length}
+                total={viewTotal}
                 onClick={loadMore}
               />
             </>
@@ -848,7 +873,11 @@ export function GalleryPage() {
 
       {shareModal && activeAlbum && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d16] p-6 shadow-2xl">
+          <div
+            ref={shareDialog.ref}
+            {...shareDialog.dialogProps}
+            className="w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d16] p-6 shadow-2xl focus:outline-none"
+          >
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
@@ -858,6 +887,7 @@ export function GalleryPage() {
               </div>
               <button
                 onClick={() => setShareModal(false)}
+                aria-label="Close"
                 className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -1030,7 +1060,7 @@ function AlbumCard({
       {...rest}
       title={album.name}
       meta={[
-        photoCount(album.count),
+        photoAndFileCount(album.count, album.files),
         fmtBytes(album.bytes),
         album.starred > 0 ? `${album.starred} starred` : null,
       ]
@@ -1045,11 +1075,13 @@ function LoadMore({
   hasMore,
   loading,
   shown,
+  total,
   onClick,
 }: {
   hasMore: boolean;
   loading: boolean;
   shown: number;
+  total?: number;
   onClick: () => void;
 }) {
   if (!hasMore) return null;
@@ -1066,7 +1098,7 @@ function LoadMore({
             Loading…
           </>
         ) : (
-          `Load more · ${shown} shown`
+          `Load more · ${shown.toLocaleString()}${total && total > shown ? ` of ${total.toLocaleString()}` : ""} shown`
         )}
       </button>
     </div>
@@ -1078,12 +1110,18 @@ function AssetGrid({
   urls,
   onStar,
   onDelete,
+  total,
+  onLoadMore,
 }: {
   assets: Asset[];
   urls: Record<string, string>;
   onStar: (a: Asset) => void;
   /** Omitted for staff, who can't delete — the button is hidden when this is absent. */
   onDelete?: (id: string) => void;
+  /** Every photo in the view, loaded or not, for the viewer's counter. */
+  total?: number;
+  /** Loads the next page; the viewer calls it when stepping past the last loaded photo. */
+  onLoadMore?: () => Promise<void>;
 }) {
   // Only mount a window of tiles at a time. A wedding album is hundreds of photos; rendering
   // them all at once mounts hundreds of <img> nodes whose in-viewport members all fetch and
@@ -1201,6 +1239,8 @@ function AssetGrid({
           items={assets}
           index={Math.min(viewerIndex, assets.length - 1)}
           thumbUrls={urls}
+          total={total}
+          onLoadMore={onLoadMore}
           onIndex={setViewerIndex}
           onClose={() => setViewerIndex(null)}
         />
@@ -1221,6 +1261,11 @@ function AlbumModal({
   const [name, setName] = useState("");
   const [tint, setTint] = useState(TINTS[0]);
   const [saving, setSaving] = useState(false);
+  // Escape, focus in the name box, announced as a dialog: the run-3 dialog fix missed this one
+  // (QA 26 Dec, ISSUE-078).
+  const { ref: dialogRef, dialogProps } = useModalA11y(true, onClose, {
+    labelledBy: "album-modal-title",
+  });
 
   const submit = async () => {
     if (!name.trim()) return;
@@ -1234,10 +1279,20 @@ function AlbumModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6">
+      <div
+        ref={dialogRef}
+        {...dialogProps}
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-[var(--op-line-strong)] bg-[#0b0b12] p-6 focus:outline-none"
+      >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="truncate text-lg font-semibold">{title}</h3>
-          <button onClick={onClose} className="rounded-lg p-1 text-white/60 hover:bg-white/10">
+          <h3 id="album-modal-title" className="truncate text-lg font-semibold">
+            {title}
+          </h3>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1 text-white/60 hover:bg-white/10"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -1249,6 +1304,9 @@ function AlbumModal({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void submit();
+              }}
               placeholder="Aarav × Sneha · Haldi"
               className="w-full rounded-xl border border-[var(--op-line-strong)] bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-white/30 focus:outline-none"
             />
@@ -1259,7 +1317,10 @@ function AlbumModal({
               {TINTS.map((t) => (
                 <button
                   key={t}
+                  type="button"
                   onClick={() => setTint(t)}
+                  aria-label={`Cover colour ${TINTS.indexOf(t) + 1}`}
+                  aria-pressed={tint === t}
                   className={`h-9 w-14 rounded-lg bg-gradient-to-br ${t} ${tint === t ? "ring-2 ring-white" : ""}`}
                 />
               ))}
