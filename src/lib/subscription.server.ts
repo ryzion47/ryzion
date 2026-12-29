@@ -69,7 +69,9 @@ export type SubscriptionState = {
   /** Uppercased plan code, e.g. "FREE". */
   plan: string;
   trialEndsAt: string | null;
-  /** True only when a trial timestamp exists and is in the past. */
+  /** organizations.settings.is_paid — the same flag the shell and permissions read. */
+  isPaid: boolean;
+  /** True only for an unpaid org whose trial timestamp exists and is in the past. */
   isExpired: boolean;
   /** Invitation orgs are pay-to-publish and are never trial-locked. */
   isInvitation: boolean;
@@ -137,19 +139,27 @@ export async function getSubscriptionState(userId: string): Promise<Subscription
   const { data: org } = orgId
     ? await admin
         .from("organizations")
-        .select("plan, trial_ends_at, company_type")
+        .select("plan, trial_ends_at, company_type, settings")
         .eq("id", orgId)
         .maybeSingle()
     : { data: null };
 
   const trialEndsAt = org?.trial_ends_at ?? null;
+  const settings = (org?.settings ?? null) as { is_paid?: unknown } | null;
+  const isPaid = settings?.is_paid === true;
   const state: SubscriptionState = {
     orgId,
     plan: String(org?.plan ?? "FREE").toUpperCase(),
     trialEndsAt,
+    isPaid,
     // NULL trial_ends_at means "no trial, never expires" — every organization
-    // that predates the trial has NULL and must keep working.
-    isExpired: trialEndsAt !== null && new Date(trialEndsAt).getTime() < Date.now(),
+    // that predates the trial has NULL and must keep working. A paid org is
+    // never expired, whatever trial date is left on it: the superadmin plan
+    // change used to leave the old trial date behind, and once it passed this
+    // locked a paying studio out of its data while the shell (which reads
+    // is_paid) still showed the workspace. Shell, permissions and this gate now
+    // agree on is_paid.
+    isExpired: !isPaid && trialEndsAt !== null && new Date(trialEndsAt).getTime() < Date.now(),
     isInvitation: String(org?.company_type ?? "").toLowerCase() === "invitation",
     isSuperadmin: !!superadminRole,
   };
@@ -165,6 +175,7 @@ export async function getSubscriptionState(userId: string): Promise<Subscription
  *   - superadmins, who must be able to reach a locked tenant to unlock it
  *   - invitation orgs, which are pay-to-publish and never subscription-gated
  *   - any org with a NULL trial_ends_at, i.e. everything created before this
+ *   - any paid org (settings.is_paid), even if an old trial date is left on it
  */
 export async function assertSubscriptionActive(userId: string): Promise<void> {
   const state = await getSubscriptionState(userId);
