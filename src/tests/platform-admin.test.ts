@@ -63,6 +63,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         or: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
+        // Asset totals are read a page at a time now (ISSUE-076).
+        range: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({
           data: { id: "test-user-id", email: "client@test.com" },
           error: null,

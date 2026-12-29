@@ -23,12 +23,18 @@ export function PhotoViewer({
   items,
   index,
   thumbUrls,
+  total,
+  onLoadMore,
   onIndex,
   onClose,
 }: {
   items: ViewerItem[];
   index: number;
   thumbUrls?: Record<string, string>;
+  /** Every photo in the view, loaded or not ("2 / 120", not "2 / 40"). */
+  total?: number;
+  /** Loads the next page of photos; called when stepping past the last loaded one. */
+  onLoadMore?: () => Promise<void>;
   onIndex: (next: number) => void;
   onClose: () => void;
 }) {
@@ -45,7 +51,36 @@ export function PhotoViewer({
 
   const count = items.length;
   const item = items[index];
-  const go = (delta: number) => count > 1 && onIndex((index + delta + count) % count);
+  const shownTotal = Math.max(count, total ?? count);
+  // More photos exist than are loaded: step into them instead of wrapping back to the first
+  // (after photo 40 of 120 the arrow used to jump to photo 1, QA 26 Dec, ISSUE-082). A caller
+  // that can load more but doesn't know the total passes onLoadMore alone.
+  const hasMore = !!onLoadMore && (total === undefined || count < total);
+  const counter =
+    total === undefined && hasMore ? `${index + 1} / ${count}+` : `${index + 1} / ${shownTotal}`;
+  const [loadingMore, setLoadingMore] = useState(false);
+  const go = (delta: number) => {
+    const next = index + delta;
+    if (next >= count) {
+      if (hasMore) {
+        if (loadingMore) return;
+        setLoadingMore(true);
+        onLoadMore!()
+          .then(() => onIndex(next))
+          .catch(() => toast.error("Couldn't load more photos. Try again."))
+          .finally(() => setLoadingMore(false));
+        return;
+      }
+      if (count > 1) onIndex(0);
+      return;
+    }
+    if (next < 0) {
+      // Wrapping backwards would land on the last *loaded* photo, not the album's last.
+      if (!hasMore && count > 1) onIndex(count - 1);
+      return;
+    }
+    onIndex(next);
+  };
 
   // Sign the open photo and its neighbours, once each.
   useEffect(() => {
@@ -126,9 +161,8 @@ export function PhotoViewer({
             />
           )}
           <span className="truncate">{item.original_name || "Photo"}</span>
-          <span className="shrink-0 text-xs text-white/40">
-            {index + 1} / {count}
-          </span>
+          <span className="shrink-0 text-xs text-white/40">{counter}</span>
+          {loadingMore && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-white/50" />}
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -156,7 +190,7 @@ export function PhotoViewer({
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pb-6 sm:px-16">
-        {count > 1 && (
+        {(count > 1 || hasMore) && (
           <button
             type="button"
             onClick={(e) => {
@@ -222,7 +256,7 @@ export function PhotoViewer({
           )}
         </div>
 
-        {count > 1 && (
+        {(count > 1 || hasMore) && (
           <button
             type="button"
             onClick={(e) => {

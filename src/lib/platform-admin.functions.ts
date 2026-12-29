@@ -338,12 +338,25 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     // error was discarded because only `data` was destructured, and the console
     // reported 0.0 GB used for every studio-less customer no matter what they
     // had stored. Verified against dev 2026-08-10.
-    const assetsQuery = studioId
-      ? admin
-          .from("storage_assets")
-          .select("bytes")
-          .or(`organization_id.eq.${studioId},owner_id.eq.${data.userId}`)
-      : admin.from("storage_assets").select("bytes").eq("owner_id", data.userId);
+    // Paged: one select returns at most 1,000 rows (PostgREST's cap), so a single read
+    // under-counted every studio past its first thousand files.
+    const assetsQuery = (async () => {
+      const PAGE = 1000;
+      const rows: Array<{ bytes: number | null }> = [];
+      for (let from = 0; from < 200_000; from += PAGE) {
+        const base = admin.from("storage_assets").select("bytes");
+        const scoped = studioId
+          ? base.or(`organization_id.eq.${studioId},owner_id.eq.${data.userId}`)
+          : base.eq("owner_id", data.userId);
+        const { data: page, error } = await scoped
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) return { data: null, error };
+        rows.push(...(page ?? []));
+        if (!page || page.length < PAGE) break;
+      }
+      return { data: rows, error: null };
+    })();
 
     const [{ data: subscriptions }, { data: assets, error: assetsErr }] = await Promise.all([
       studioId

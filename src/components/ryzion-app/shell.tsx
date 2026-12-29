@@ -8,7 +8,12 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { projectContract, receivedBaseBetween, summarizeLedger } from "@/lib/finance-ledger";
+import {
+  projectContract,
+  projectInvoiceNumber,
+  receivedBaseBetween,
+  summarizeLedger,
+} from "@/lib/finance-ledger";
 import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import { getPermissionsForPlan, type UserPermissions } from "@/lib/permissions";
@@ -25,6 +30,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { listProjects } from "@/lib/projects.functions";
 import { getFinanceOverview } from "@/lib/finance.functions";
+import { getStorageSummary } from "@/lib/storage.functions";
+import { fmtStorageSize, storageUsedPercent } from "@/lib/storage-summary";
 import { isBookedStage } from "@/lib/crm-stage-roles";
 import { timeAgo } from "@/lib/format-date";
 import { formatInrShort } from "@/lib/format-money";
@@ -1706,6 +1713,9 @@ function DashboardContent() {
   // Money comes from the Finance page's own server function, so the dashboard's pending and
   // received can't disagree with Finance (₹99K here vs ₹86.5K there, QA 25 Dec, ISSUE-058).
   const financeOverviewFn = useServerFn(getFinanceOverview);
+  // Exact storage usage, allocation and trend from the server; the browser read of every asset
+  // row was capped at 1,000 rows (QA 26 Dec, ISSUE-076/080).
+  const storageSummaryFn = useServerFn(getStorageSummary);
   // Plan-aware gating: only surface CTAs for modules this plan is entitled to,
   // so a trial dashboard never links to a "Feature Locked" paywall dead-end.
   const { availableModules } = useModuleRegistry();
@@ -1719,6 +1729,7 @@ function DashboardContent() {
     revenueAmount: 0,
     activeProjectsCount: 0,
     storageBytes: 0,
+    storageAllocatedBytes: 0,
     conversion: 0,
     // Last six calendar months, oldest first, for the KPI trend lines (ISSUE-032).
     receivedSeries: [] as number[],
@@ -1755,6 +1766,7 @@ function DashboardContent() {
 
     let active = true;
     setLoadingStats(true);
+    const storageMonthEnds = lastMonthEdges(6).map(([, to]) => to);
 
     Promise.all([
       // 1. Calendar events today
@@ -1773,11 +1785,8 @@ function DashboardContent() {
       //    agree (returns rows directly, not a { data } envelope).
       listProjectsFn(),
 
-      // 5. Storage used bytes
-      supabase
-        .from("storage_assets")
-        .select("bytes, created_at")
-        .eq("organization_id", activeOrg.id),
+      // 5. Storage used, allocation and month-end trend
+      storageSummaryFn({ data: { monthEnds: storageMonthEnds } }).catch(() => null),
 
       // 6. CRM leads & stages (for conversion, pipeline and activities)
       (supabase as any)
@@ -1799,7 +1808,7 @@ function DashboardContent() {
         const invs = finance?.invoices ?? [];
         // listProjectsFn returns the rows directly, not a { data } envelope.
         const projs = projects ?? [];
-        const strg = storage.data ?? [];
+        const storageSummary = storage;
         const lds: any[] = leads.data ?? [];
         const stgs = stages.data ?? [];
 
@@ -1822,7 +1831,8 @@ function DashboardContent() {
         const activeProjectsCount = projs.length;
 
         // Compute storage bytes
-        const storageBytes = strg.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+        const storageBytes = storageSummary?.usedBytes ?? 0;
+        const storageAllocatedBytes = storageSummary?.allocatedBytes ?? 0;
 
         // Real monthly history for the KPI lines. They used to be hard-coded rising curves,
         // so a studio with 0% conversion and no storage still saw "growth" (ISSUE-032).
@@ -1836,9 +1846,10 @@ function DashboardContent() {
             return !isNaN(t) && t < to ? sum + weight(r) : sum;
           }, 0);
         const projectsSeries = monthEdges.map(([, to]) => countUpTo(projs, to, () => 1));
-        const storageSeries = monthEdges.map(([, to]) =>
-          countUpTo(strg, to, (r) => Number(r.bytes ?? 0)),
-        );
+        const storageSeries =
+          storageSummary?.series?.length === monthEdges.length
+            ? storageSummary.series
+            : monthEdges.map(() => storageBytes);
 
         // Compute conversion rate. Booked = a won stage or the advance stage ("Deposit Paid"),
         // the same rule as the pipeline's Won column and Analytics (QA 25 Dec, ISSUE-058).
@@ -1997,6 +2008,7 @@ function DashboardContent() {
           revenueAmount,
           activeProjectsCount,
           storageBytes,
+          storageAllocatedBytes,
           conversion,
           receivedSeries,
           projectsSeries,
@@ -2025,12 +2037,8 @@ function DashboardContent() {
     day: "numeric",
   });
 
-  const fmtStorage = (bytes: number) => {
-    if (bytes === 0) return "0.0 GB";
-    const gb = bytes / (1024 * 1024 * 1024);
-    if (gb >= 1024) return `${(gb / 1024).toFixed(1)} TB`;
-    return `${gb.toFixed(1)} GB`;
-  };
+  const fmtStorage = fmtStorageSize;
+  const storagePercent = storageUsedPercent(stats.storageBytes, stats.storageAllocatedBytes);
 
   const fmtCurrency = (val: number) => {
     if (val === 0) return "₹0.0L";
@@ -2348,12 +2356,18 @@ function DashboardContent() {
               <div className="mt-5 pt-5 border-t border-[var(--op-line)]">
                 <div className="flex items-center justify-between text-[11.5px]">
                   <span className="text-white/60">Storage</span>
-                  <span className="text-white/40">{fmtStorage(stats.storageBytes)} used</span>
+                  <span className="text-white/40">
+                    {fmtStorage(stats.storageBytes)}
+                    {stats.storageAllocatedBytes > 0
+                      ? ` of ${fmtStorage(stats.storageAllocatedBytes)}`
+                      : ""}{" "}
+                    used
+                  </span>
                 </div>
                 <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
-                    animate={{ width: stats.storageBytes > 0 ? "40%" : "0%" }}
+                    animate={{ width: `${storagePercent}%` }}
                     transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
                     className="h-full rounded-full bg-gradient-to-r from-[var(--op-brand)] to-[#7F45DA]"
                   />
@@ -2639,7 +2653,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
     queryFn: async () => {
       const orgId = activeOrg!.id;
       const like = `%${safeTerm}%`;
-      const [leads, invoices, folders] = await Promise.all([
+      const [leads, invoices, folders, proposals] = await Promise.all([
         canCrm
           ? (supabase as any)
               .from("crm_leads")
@@ -2662,6 +2676,16 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
           .eq("organization_id", orgId)
           .ilike("name", like)
           .limit(6),
+        // Proposals by title or client, the current version of each (QA 26 Dec, ISSUE-084).
+        canCrm
+          ? supabase
+              .from("crm_proposals")
+              .select("id, title, client_name, lead_id, status")
+              .eq("organization_id", orgId)
+              .eq("is_current", true)
+              .or(`title.ilike.${like},client_name.ilike.${like}`)
+              .limit(6)
+          : Promise.resolve({ data: [] }),
       ]);
       return {
         leads: (leads.data ?? []) as {
@@ -2679,6 +2703,13 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
           id: string;
           name: string;
           project_id: string | null;
+        }[],
+        proposals: (proposals.data ?? []) as {
+          id: string;
+          title: string;
+          client_name: string | null;
+          lead_id: string;
+          status: string;
         }[],
       };
     },
@@ -2718,6 +2749,29 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
         hint: "Project",
         go: () => openProject(p.id),
       }));
+    // A project's own invoice (its payment plan) has a number like INV-2026-0004 that isn't in
+    // the invoices table, so searching that number found nothing (ISSUE-084).
+    const projectInvoices: Result[] = canFinance
+      ? projects
+          // Same rule as the Finance list: a project with a contract value is billed.
+          .filter((p) => {
+            const c = projectContract(p);
+            return c.totalAmount > 0 || c.paid > 0;
+          })
+          .map((p) => ({ p, number: projectInvoiceNumber(p) }))
+          .filter(({ number }) => number.toLowerCase().includes(q))
+          .slice(0, 6)
+          .map(({ p, number }) => ({
+            key: `pinv:${p.id}`,
+            icon: FileText,
+            label: `${number} · ${p.name}`,
+            hint: "Invoice",
+            go: () => {
+              onClose();
+              navigate({ to: "/app/finance/invoices/$invoiceId", params: { invoiceId: p.id } });
+            },
+          }))
+      : [];
     const leadRows: Result[] = (found?.leads ?? []).map((l) => {
       const isClient = !!(l.is_converted || l.client_user_id);
       return {
@@ -2759,9 +2813,27 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
         }
       },
     }));
-    return [...cmds, ...projs, ...leadRows, ...invoiceRows, ...folderRows];
+    const proposalRows: Result[] = (found?.proposals ?? []).map((pr) => ({
+      key: `prop:${pr.id}`,
+      icon: FileText,
+      label: [pr.title, pr.client_name].filter(Boolean).join(" · ") || "Proposal",
+      hint: pr.status === "accepted" ? "Signed proposal" : "Proposal",
+      go: () => {
+        onClose();
+        navigate({ to: "/app/crm", search: { lead: pr.lead_id } });
+      },
+    }));
+    return [
+      ...cmds,
+      ...projs,
+      ...leadRows,
+      ...projectInvoices,
+      ...invoiceRows,
+      ...proposalRows,
+      ...folderRows,
+    ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, commands, projects, found]);
+  }, [query, commands, projects, found, canFinance]);
 
   // Reset query + selection whenever the palette opens; keep the highlight in
   // range as typing shrinks the result list.
@@ -2807,6 +2879,10 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={onKeyDown}
+            // Announced as a dialog, like the app's other popups (ISSUE-084).
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search"
             className="w-full max-w-xl rounded-2xl border border-[var(--op-line-strong)] bg-[var(--op-panel)]/95 backdrop-blur-2xl shadow-[0_40px_80px_-20px_rgba(0,0,0,0.6)] overflow-hidden"
           >
             <div className="flex items-center gap-3 border-b border-[var(--op-line)] px-4 py-3.5">
@@ -2816,6 +2892,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Type a command or search…"
+                aria-label="Search clients, projects, invoices and proposals"
                 className="flex-1 bg-transparent text-[14px] placeholder:text-white/30 outline-none"
               />
               <kbd className="text-[10px] text-white/40 border border-[var(--op-line-strong)] rounded px-1.5 py-0.5">

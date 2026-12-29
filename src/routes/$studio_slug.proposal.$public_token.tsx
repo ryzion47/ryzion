@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, type CSSProperties } from "react";
 import { toast } from "sonner";
 import {
   Heart,
@@ -29,6 +29,20 @@ import {
 } from "@/lib/proposals.functions";
 import { isProposalExpired } from "@/lib/proposal-rules";
 import { formatDisplayDate } from "@/lib/format-date";
+
+/**
+ * This public page renders outside the studio app's `.op-scope`, so the --op-brand tokens its
+ * buttons use were undefined and "Accept Proposal & Sign" had no background at all (QA 26 Dec,
+ * ISSUE-077). The page is always dark, so it takes the dark-surface brand values from styles.css.
+ */
+const PROPOSAL_BRAND_VARS = {
+  "--op-brand": "oklch(0.6373 0.1592 276.1)",
+  "--op-brand-2": "oklch(0.6499 0.1805 302.9)",
+  "--op-brand-ink": "oklch(0.98 0 0)",
+  "--op-brand-soft": "oklch(0.6373 0.1592 276.1 / 0.14)",
+  "--op-line": "oklch(1 0 0 / 0.06)",
+  "--op-line-strong": "oklch(1 0 0 / 0.12)",
+} as CSSProperties;
 
 export const Route = createFileRoute("/$studio_slug/proposal/$public_token")({
   // The link preview (studio, proposal title) is read from the server-rendered head, so it is
@@ -242,7 +256,10 @@ function PublicProposalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060608] text-white selection:bg-[color:var(--op-brand)]/30 selection:text-white">
+    <div
+      className="min-h-screen bg-[#060608] text-white selection:bg-[color:var(--op-brand)]/30 selection:text-white"
+      style={PROPOSAL_BRAND_VARS}
+    >
       {/* Navbar header */}
       <header className="sticky top-0 z-40 border-b border-white/5 bg-[#060608]/75 backdrop-blur-xl py-4 px-6 flex justify-between items-center">
         <div className="flex items-center gap-2">
@@ -519,7 +536,10 @@ function PublicProposalPage() {
         {/* Right Column: Checkout & Booking Actions Panel (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
           <div className="rounded-2xl border border-[var(--op-line-strong)] bg-black/40 backdrop-blur-xl p-6 shadow-2xl sticky top-24">
-            {isSigned ? (
+            {/* "confirmed" first: signing refetches the proposal, which then reads as signed, and the
+                plain signed card below used to replace the next-steps panel the moment it appeared
+                (QA 26 Dec, ISSUE-079). */}
+            {isSigned && bookingStep !== "confirmed" ? (
               <div className="text-center py-6 space-y-3">
                 <CheckCircle className="h-12 w-12 text-emerald-400 mx-auto" />
                 <h3 className="text-[16px] font-bold text-white">Proposal Signed & Booked</h3>
@@ -535,8 +555,24 @@ function PublicProposalPage() {
                     {(proposal as any).signature_name}
                   </span>
                 </div>
+                {/* A client coming back to the link still needs to know where to go next. Not
+                    "pay the advance": proposal milestones don't learn about payments, so it may be
+                    paid already; the portal shows what's due. */}
+                <p className="rounded-lg border border-white/10 bg-white/[0.02] p-3 text-left text-[12px] text-white/70">
+                  Your payment schedule, what's due and, later, your photos are in your client
+                  portal. {studioName} will send you how to pay (UPI or bank transfer).
+                </p>
+                <Link
+                  to="/login"
+                  className="w-full h-9 rounded-lg bg-white text-black text-[12px] font-bold flex items-center justify-center gap-1 transition hover:bg-white/90 mt-2"
+                >
+                  Enter Client Portal <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <p className="text-[10.5px] text-white/40">
+                  Log in with the email this proposal was sent to.
+                </p>
               </div>
-            ) : !canSign ? (
+            ) : !canSign && bookingStep !== "confirmed" ? (
               <div className="text-center py-6 space-y-3">
                 <FileText className="h-10 w-10 text-white/30 mx-auto" />
                 <h3 className="text-[15px] font-bold text-white">
@@ -620,7 +656,12 @@ function PublicProposalPage() {
                     className="flex-1 h-9 rounded-lg bg-white text-black text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition hover:bg-white/90 disabled:opacity-50"
                   >
                     {bookingMut.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <>
+                        {/* Signing sets up the project, portal login and invoices, which can take
+                            several seconds; say so rather than spin silently (ISSUE-089). */}
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Booking you in…
+                      </>
                     ) : (
                       "Sign & Confirm"
                     )}

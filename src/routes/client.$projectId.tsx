@@ -1038,7 +1038,7 @@ function ClientProjectPortalPage() {
                         <td className="px-5 py-3 font-medium text-white/80">{split.label}</td>
                         <td className="px-5 py-3">₹{split.amount.toLocaleString("en-IN")}</td>
                         <td className="px-5 py-3 text-white/40">
-                          {formatDisplayDate(split.due_date) || "—"}
+                          {formatDisplayDate(split.due_date) || "To be confirmed"}
                         </td>
                         <td className="px-5 py-3 text-white/40">{split.mode}</td>
                         <td className="px-5 py-3">

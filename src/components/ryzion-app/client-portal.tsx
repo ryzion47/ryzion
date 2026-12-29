@@ -1347,6 +1347,9 @@ function ClientPortalAdminView() {
                             className="transition hover:scale-105 active:scale-95"
                             title="Record and manage client payments"
                           >
+                            {/* Whose payments: the pill alone read only "Unpaid · Record" to a
+                                screen reader (QA 26 Dec, ISSUE-088). */}
+                            <span className="sr-only">Payments for {c.fullName}: </span>
                             {(() => {
                               // From what the signed proposal says was paid, not the unlock flag.
                               const pay = c.payment;
@@ -1418,9 +1421,11 @@ function ClientPortalAdminView() {
                                   deleteMutation.mutate(c.id);
                                 }
                               }}
+                              aria-label={`Delete ${c.fullName}'s login`}
+                              title="Delete login"
                               className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-white/10 text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
                             </button>
                           )}
                         </td>
