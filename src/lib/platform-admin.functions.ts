@@ -477,7 +477,37 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
-    const newPlan = data.targetPlan || "STUDIO";
+    // Resolve studioId from profile
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("email, current_organization_id")
+      .eq("id", data.userId)
+      .single();
+
+    let studioId = profile?.current_organization_id;
+    if (profile && !studioId) {
+      const { data: std } = await admin
+        .from("studios")
+        .select("id")
+        .eq("owner_email", profile.email)
+        .maybeSingle();
+      if (std) {
+        studioId = std.id;
+      }
+    }
+
+    const { data: orgData } = studioId
+      ? await admin
+          .from("organizations")
+          .select("plan, settings, trial_ends_at")
+          .eq("id", studioId)
+          .maybeSingle()
+      : { data: null };
+
+    // "Extend Plan Validity" sends no target plan. It used to fall back to STUDIO, which
+    // silently moved a Creator studio onto Studio; keep the plan the org is on instead.
+    const currentPlan = orgData?.plan ? String(orgData.plan).toUpperCase() : null;
+    const newPlan = data.targetPlan || currentPlan || "STUDIO";
     const planId = newPlan.toLowerCase();
     let originalPrice = 0;
     let finalPrice = 0;
@@ -501,25 +531,6 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
       console.warn("Could not resolve promotion in adminSubscriptionAction:", e);
     }
 
-    // Resolve studioId from profile
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("email, current_organization_id")
-      .eq("id", data.userId)
-      .single();
-
-    let studioId = profile?.current_organization_id;
-    if (profile && !studioId) {
-      const { data: std } = await admin
-        .from("studios")
-        .select("id")
-        .eq("owner_email", profile.email)
-        .maybeSingle();
-      if (std) {
-        studioId = std.id;
-      }
-    }
-
     if (!studioId) {
       const { data: newStd } = await admin
         .from("studios")
@@ -537,25 +548,31 @@ export const adminSubscriptionAction = createServerFn({ method: "POST" })
     }
 
     if (studioId) {
-      const { data: orgData } = await admin
-        .from("organizations")
-        .select("settings")
-        .eq("id", studioId)
-        .maybeSingle();
-
       const currentSettings = orgData?.settings || {};
-      const newSettings = {
-        ...currentSettings,
-        is_paid: data.action !== "expire" && data.action !== "cancel",
-      };
+      const { orgBillingUpdateFor } = await import("./subscription-admin");
+      const { TRIAL_DAYS, invalidateSubscriptionState } = await import("./subscription.server");
+      // is_paid and trial_ends_at must move together: the server lock reads both, and leaving
+      // an old trial date on a paid org locked a paying studio out of its data.
+      const billing = orgBillingUpdateFor(
+        data.action,
+        { isPaid: currentSettings.is_paid === true, trialEndsAt: orgData?.trial_ends_at ?? null },
+        { extendDays: data.extendDays, trialDays: TRIAL_DAYS },
+      );
+      const newSettings = { ...currentSettings, is_paid: billing.isPaid };
 
-      await admin
+      const { error: orgErr } = await admin
         .from("organizations")
         .update({
           plan: newPlan,
           settings: newSettings,
+          ...(billing.trialEndsAt !== undefined ? { trial_ends_at: billing.trialEndsAt } : {}),
         })
         .eq("id", studioId);
+      if (orgErr) {
+        throw new Error(`Failed to update the organization: ${orgErr.message}`);
+      }
+      // The lock caches each user's state for 30s; drop it so the change shows on the next load.
+      invalidateSubscriptionState(data.userId);
 
       await admin
         .from("studios")

@@ -10,7 +10,12 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 
 type Fixture = {
-  org: { plan: string; trial_ends_at: string | null; company_type: string } | null;
+  org: {
+    plan: string;
+    trial_ends_at: string | null;
+    company_type: string;
+    settings?: Record<string, unknown> | null;
+  } | null;
   superadmin: boolean;
   limits: any[];
   counts: Record<string, number>;
@@ -170,6 +175,29 @@ describe("FREE trial expiry", () => {
   test("a user with no organization is not locked out", async () => {
     fx.org = null;
     await expect(assertSubscriptionActive("u1")).resolves.toBeUndefined();
+  });
+
+  test("a paid studio with an old trial date left on it is not locked", async () => {
+    // Production, Dec 2026: superadmin moved a trial studio to STUDIO and marked it paid but
+    // left trial_ends_at; when that date passed, every data request said "free trial has ended".
+    fx.org = {
+      plan: "STUDIO",
+      trial_ends_at: ago(3),
+      company_type: "photography",
+      settings: { is_paid: true },
+    };
+    await expect(assertSubscriptionActive("u1")).resolves.toBeUndefined();
+    const s = await getSubscriptionState("u1");
+    expect(s.isPaid).toBe(true);
+    expect(s.isExpired).toBe(false);
+  });
+
+  test("is_paid must be exactly true; an unpaid or missing flag still locks", async () => {
+    for (const settings of [{ is_paid: false }, { is_paid: "true" }, {}, null]) {
+      invalidateSubscriptionState();
+      fx.org = { plan: "STUDIO", trial_ends_at: ago(1), company_type: "photography", settings };
+      await expect(assertSubscriptionActive("u1")).rejects.toThrow(/free trial has ended/i);
+    }
   });
 
   test("expiry is judged on the instant, not the day", async () => {
