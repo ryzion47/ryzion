@@ -4203,6 +4203,7 @@ export function AdminPanel() {
                   </label>
                   <textarea
                     rows={3}
+                    aria-label="Reason for impersonating (saved to the audit log)"
                     placeholder="Enter reason for impersonating this user..."
                     value={impersonateReason}
                     onChange={(e) => setImpersonateReason(e.target.value)}
