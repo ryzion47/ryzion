@@ -757,7 +757,7 @@ export function AdminPanel() {
         </div>
 
         {/* Primary Navigation Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-white/10 pb-2">
+        <div className="flex flex-wrap items-center gap-1 border-b border-white/10 pb-2">
           {[
             { id: "dashboard", label: "Dashboard", icon: LayoutGrid },
             { id: "customers", label: "Customers", icon: Users },
@@ -3453,7 +3453,7 @@ export function AdminPanel() {
                 </div>
 
                 {/* 11 Sub-Tabs Navigation */}
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-white/10 pb-2 text-xs font-semibold">
+                <div className="flex flex-wrap items-center gap-1 border-b border-white/10 pb-2 text-xs font-semibold">
                   {[
                     "profile",
                     "subscriptions",
