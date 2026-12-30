@@ -39,6 +39,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { A11yDialog } from "@/components/ui/a11y-dialog";
 import { APP_ENV_LABEL, PAYMENTS_MODE_LABEL, type PlatformStatus } from "@/lib/platform-status";
 import { fmtStorageSize, storageUsedPercent } from "@/lib/storage-summary";
+import { auditEventLabel, auditEventSummary, auditEventWhen } from "@/lib/audit-display";
 import {
   Shield,
   Users,
@@ -964,12 +965,16 @@ export function AdminPanel() {
                       <div className="flex items-center gap-3">
                         <span className="h-2 w-2 rounded-full bg-emerald-400" />
                         <div>
-                          <p className="font-bold text-white">{act.event_type}</p>
-                          <p className="text-[10px] text-white/40">{JSON.stringify(act.details)}</p>
+                          <p className="font-bold text-white">{auditEventLabel(act.event_type)}</p>
+                          {auditEventSummary(act.details) && (
+                            <p className="text-[10px] text-white/40">
+                              {auditEventSummary(act.details)}
+                            </p>
+                          )}
                         </div>
                       </div>
-                      <span className="text-[10px] text-white/40 font-mono">
-                        {new Date(act.created_at).toLocaleTimeString()}
+                      <span className="text-[10px] text-white/40 font-mono shrink-0 pl-3">
+                        {auditEventWhen(act.created_at)}
                       </span>
                     </div>
                   ))
@@ -3246,25 +3251,33 @@ export function AdminPanel() {
           <div className="space-y-6">
             <Card>
               <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                <Lock className="h-4 w-4 text-rose-400" /> Immutable Security Audit Logs
+                <Lock className="h-4 w-4 text-rose-400" /> Audit log
               </h3>
               <p className="text-xs text-white/50 mb-4">
-                Every administrative action, login, and privilege escalation is logged immutably.
+                The 10 most recent recorded events: sign-ups, plan changes, purchases granted and
+                impersonation.
               </p>
               <div className="space-y-2 text-xs">
+                {(stats?.recentActivity || []).length === 0 && (
+                  <p className="text-white/40 italic">No events recorded yet.</p>
+                )}
                 {(stats?.recentActivity || []).map((log: any) => (
                   <div
                     key={log.id}
-                    className="p-3 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between"
+                    className="p-3 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between gap-3"
                   >
-                    <div>
-                      <span className="font-bold text-white font-mono">{log.event_type}</span>
-                      <span className="text-white/40 text-[11px] ml-3">
-                        {JSON.stringify(log.details)}
+                    <div className="min-w-0">
+                      <span className="font-bold text-white">
+                        {auditEventLabel(log.event_type)}
                       </span>
+                      {auditEventSummary(log.details) && (
+                        <span className="text-white/40 text-[11px] ml-3">
+                          {auditEventSummary(log.details)}
+                        </span>
+                      )}
                     </div>
-                    <span className="text-[10px] text-white/40 font-mono">
-                      {new Date(log.created_at).toLocaleString()}
+                    <span className="text-[10px] text-white/40 font-mono shrink-0">
+                      {auditEventWhen(log.created_at)}
                     </span>
                   </div>
                 ))}
