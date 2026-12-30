@@ -3287,23 +3287,70 @@ export function AdminPanel() {
         )}
 
         {/* ── TAB 7: REPORTS ── */}
+        {/* Real figures from the dashboard query. This tab was two grey placeholder boxes
+            ("Revenue Growth Chart", "Module Usage Metrics") with no data (QA 31 Dec, ISSUE-099). */}
         {tab === "reports" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Card>
-                <h3 className="text-sm font-bold text-white mb-4">Revenue & Growth Report</h3>
-                <div className="h-40 flex items-center justify-center border border-dashed border-white/10 rounded-2xl text-xs text-white/40">
-                  Revenue Growth Chart (MRR + One-Off Purchases)
+                <h3 className="text-sm font-bold text-white mb-4">Revenue</h3>
+                <div className="space-y-3 text-xs text-white/70">
+                  {[
+                    [
+                      "Monthly recurring (MRR)",
+                      stats ? `₹${stats.mrrTotal.toLocaleString("en-IN")}` : "—",
+                    ],
+                    [
+                      "Annual run rate (MRR × 12)",
+                      stats ? `₹${(stats.mrrTotal * 12).toLocaleString("en-IN")}` : "—",
+                    ],
+                    [
+                      "One-off purchases, all time",
+                      stats ? `₹${stats.revenueTotal.toLocaleString("en-IN")}` : "—",
+                    ],
+                    [
+                      "One-off purchases today",
+                      stats ? `₹${stats.paymentsToday.toLocaleString("en-IN")}` : "—",
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex justify-between border-b border-white/5 pb-2 last:border-0"
+                    >
+                      <span>{label}</span>
+                      <span className="font-mono text-white">{value}</span>
+                    </div>
+                  ))}
                 </div>
               </Card>
 
               <Card>
-                <h3 className="text-sm font-bold text-white mb-4">Feature Adoption</h3>
-                <div className="h-40 flex items-center justify-center border border-dashed border-white/10 rounded-2xl text-xs text-white/40">
-                  Module Usage Metrics (Builder, Guests, CRM)
+                <h3 className="text-sm font-bold text-white mb-4">Customers</h3>
+                <div className="space-y-3 text-xs text-white/70">
+                  {[
+                    ["Registered accounts", stats?.activeUsers ?? "—"],
+                    ["Studios", stats?.studiosCount ?? "—"],
+                    ["Paying studios", stats?.paidStudiosCount ?? "—"],
+                    [
+                      "Invitation websites (published / draft)",
+                      stats ? `${stats.publishedInvitations} / ${stats.draftInvitations}` : "—",
+                    ],
+                    ["RSVPs answered", stats?.totalRsvps ?? "—"],
+                  ].map(([label, value]) => (
+                    <div
+                      key={String(label)}
+                      className="flex justify-between border-b border-white/5 pb-2 last:border-0"
+                    >
+                      <span>{label}</span>
+                      <span className="font-mono text-white">{value}</span>
+                    </div>
+                  ))}
                 </div>
               </Card>
             </div>
+            <p className="text-[11px] text-white/40">
+              Figures are as of the last refresh. Trends over time aren&apos;t tracked yet.
+            </p>
           </div>
         )}
 
