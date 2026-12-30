@@ -1003,7 +1003,7 @@ export function AdminPanel() {
               <div className="flex items-center gap-4">
                 <div className="text-xs text-white/50">
                   Showing <strong className="text-white">{filteredCustomers.length}</strong>{" "}
-                  registered accounts
+                  {filteredCustomers.length === 1 ? "account" : "accounts"}
                 </div>
                 <Btn
                   variant="primary"
@@ -1079,30 +1079,36 @@ export function AdminPanel() {
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <Btn
-                              variant="primary"
-                              onClick={() => {
-                                const acc = invitationAccounts.find(
-                                  (a) => a.user_id === cust.id,
-                                ) || {
-                                  id: "",
-                                  user_id: cust.id,
-                                  bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
-                                  groom_name: cust.full_name?.split("&")[1]?.trim() || "Groom",
-                                  profiles: { email: cust.email },
-                                };
-                                setGrantInviteModal({ open: true, acc });
-                              }}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access
-                            </Btn>
+                            {/* Granting an invitation or impersonating means nothing on a
+                                platform admin's own account (QA 31 Dec, ISSUE-101). */}
+                            {cust.role !== "superadmin" && (
+                              <Btn
+                                variant="primary"
+                                onClick={() => {
+                                  const acc = invitationAccounts.find(
+                                    (a) => a.user_id === cust.id,
+                                  ) || {
+                                    id: "",
+                                    user_id: cust.id,
+                                    bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
+                                    groom_name: cust.full_name?.split("&")[1]?.trim() || "Groom",
+                                    profiles: { email: cust.email },
+                                  };
+                                  setGrantInviteModal({ open: true, acc });
+                                }}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access
+                              </Btn>
+                            )}
                             <Btn onClick={() => openCustomerDetails(cust)}>Open Details</Btn>
-                            <Btn
-                              variant="amber"
-                              onClick={() => setImpersonateModal({ open: true, user: cust })}
-                            >
-                              Impersonate
-                            </Btn>
+                            {cust.role !== "superadmin" && (
+                              <Btn
+                                variant="amber"
+                                onClick={() => setImpersonateModal({ open: true, user: cust })}
+                              >
+                                Impersonate
+                              </Btn>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1319,7 +1325,7 @@ export function AdminPanel() {
                   {
                     id: "storage",
                     label: "Storage Add-on Packs",
-                    desc: "50 GB to 2 TB storage prices",
+                    desc: "Extra storage pack prices",
                   },
                   {
                     id: "addons",
