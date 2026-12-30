@@ -36,6 +36,7 @@ import {
 } from "@/lib/platform-admin.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
+import { A11yDialog } from "@/components/ui/a11y-dialog";
 import { APP_ENV_LABEL, PAYMENTS_MODE_LABEL, type PlatformStatus } from "@/lib/platform-status";
 import { fmtStorageSize, storageUsedPercent } from "@/lib/storage-summary";
 import {
@@ -3169,7 +3170,9 @@ export function AdminPanel() {
                 <div className="text-xs space-y-2 text-white/70">
                   <div className="flex justify-between">
                     <span>Processing now</span>
-                    <span className="font-mono text-emerald-400">{stats?.queues.active ?? "—"}</span>
+                    <span className="font-mono text-emerald-400">
+                      {stats?.queues.active ?? "—"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Waiting</span>
@@ -3230,8 +3233,8 @@ export function AdminPanel() {
                 </h3>
                 <p className="text-xs text-white/60 leading-relaxed">
                   The production database is backed up daily at 01:00 UTC by the "DB Backup
-                  (Supabase prod)" GitHub Actions workflow, outside the app, so this console
-                  can't confirm a run. Check its latest run in the repository's Actions tab.
+                  (Supabase prod)" GitHub Actions workflow, outside the app, so this console can't
+                  confirm a run. Check its latest run in the repository's Actions tab.
                 </p>
               </Card>
             </div>
@@ -3353,7 +3356,12 @@ export function AdminPanel() {
         {/* ───────────────────────────────────────────────────────────── CUSTOMER DETAILS MODAL (11 SUB-TABS) */}
         <AnimatePresence>
           {selectedUser && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <A11yDialog
+              onClose={() => setSelectedUser(null)}
+              label={`Customer details: ${selectedUser.full_name}`}
+              focusFirstField={false}
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -3994,14 +4002,18 @@ export function AdminPanel() {
                   </div>
                 )}
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── CREATE CUSTOMER MODAL */}
         <AnimatePresence>
           {showCreateModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+            <A11yDialog
+              onClose={() => setShowCreateModal(false)}
+              label="Create customer workspace"
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+            >
               <motion.form
                 onSubmit={handleCreateCustomer}
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -4157,14 +4169,18 @@ export function AdminPanel() {
                   </button>
                 </div>
               </motion.form>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── IMPERSONATION MODAL */}
         <AnimatePresence>
           {impersonateModal.open && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setImpersonateModal({ open: false, user: null })}
+              label="Impersonate user"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4201,14 +4217,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── GRANT PURCHASE MODAL */}
         <AnimatePresence>
           {purchaseModal.open && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setPurchaseModal({ open: false, user: null })}
+              label="Grant purchase"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4295,14 +4315,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── SUBSCRIPTION ACTION MODAL */}
         <AnimatePresence>
           {subModal.open && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setSubModal({ open: false, user: null })}
+              label="Change subscription"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4412,14 +4436,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ── GRANT INVITATION ACCESS MODAL ── */}
         <AnimatePresence>
           {grantInviteModal.open && grantInviteModal.acc && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setGrantInviteModal({ open: false, acc: null })}
+              label="Grant invitation access"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4526,14 +4554,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ── CREATE INVITATION USER MODAL ── */}
         <AnimatePresence>
           {showCreateInviteUserModal && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setShowCreateInviteUserModal(false)}
+              label="Create invitation user"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4680,7 +4712,7 @@ export function AdminPanel() {
                   </div>
                 </form>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
       </div>
