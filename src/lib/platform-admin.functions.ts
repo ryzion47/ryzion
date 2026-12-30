@@ -232,7 +232,9 @@ export const adminGetPlatformStatus = createServerFn({ method: "GET" })
     const admin = supabaseAdmin as any;
 
     const t0 = performance.now();
-    const { error } = await admin.from("organizations").select("id", { count: "exact", head: true });
+    const { error } = await admin
+      .from("organizations")
+      .select("id", { count: "exact", head: true });
     const ms = Math.round(performance.now() - t0);
 
     const provider = (process.env.STORAGE_PROVIDER ?? "supabase").toLowerCase();
@@ -259,12 +261,19 @@ export const adminListCustomers = createServerFn({ method: "GET" })
     // Paged exhaustively: with a single 200-row page, `status` below reported a
     // suspended account as active and `email_verified` reported a verified one
     // as unverified for every user past the boundary.
-    const [{ data: profiles }, { data: roles }, { data: studios }, authMap] = await Promise.all([
-      admin.from("profiles").select("*").order("created_at", { ascending: false }),
-      admin.from("user_roles").select("user_id, role"),
-      admin.from("studios").select("*"),
-      authUsersById(admin),
-    ]);
+    const [{ data: profiles }, { data: roles }, { data: studios }, { data: orgs }, authMap] =
+      await Promise.all([
+        admin.from("profiles").select("*").order("created_at", { ascending: false }),
+        admin.from("user_roles").select("user_id, role"),
+        admin.from("studios").select("*"),
+        admin.from("organizations").select("id, name"),
+        authUsersById(admin),
+      ]);
+
+    // A studio's portal clients have no profiles.studio of their own, so they listed with "—"
+    // and searching the studio's name missed them. Their current organization is the studio
+    // (QA 31 Dec, ISSUE-098).
+    const orgName = new Map<string, string>((orgs || []).map((o: any) => [o.id, o.name]));
 
     const roleMap = new Map<string, string>();
     (roles || []).forEach((r: any) => roleMap.set(r.user_id, r.role));
@@ -284,7 +293,10 @@ export const adminListCustomers = createServerFn({ method: "GET" })
         // (which the user_roles INSERT-policy gap actually produced). Null now
         // means unset, and the console renders it as "—".
         user_type: p.user_type ?? null,
-        studio: p.studio ?? null,
+        studio:
+          p.studio ??
+          (p.current_organization_id ? orgName.get(p.current_organization_id) : null) ??
+          null,
         role: roleMap.get(p.id) ?? null,
         status: authUser?.banned_until ? "suspended" : p.status || "active",
         email_verified: !!authUser?.email_confirmed_at,
