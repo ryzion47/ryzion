@@ -122,7 +122,32 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
         .eq("status", "processing"),
       admin.from("purchases").select("amount"),
       admin.from("purchases").select("amount").gte("created_at", startOfToday),
-      admin.from("storage_assets").select("bytes"),
+      // Per-org totals from the view, plus the few files with no organization, paged. One raw
+      // select of storage_assets stops at PostgREST's 1,000-row cap, so the platform total
+      // under-reported once there were more files than that (QA 31 Dec, ISSUE-106).
+      (async () => {
+        const { data: perOrg, error } = await admin
+          .from("storage_usage_by_org")
+          .select("bytes_total");
+        if (error) throw new Error(`Failed to total storage: ${error.message}`);
+        let bytes = (perOrg || []).reduce(
+          (acc: number, r: any) => acc + (Number(r.bytes_total) || 0),
+          0,
+        );
+        const PAGE = 1000;
+        for (let from = 0; from < 200_000; from += PAGE) {
+          const { data: page, error: pageErr } = await admin
+            .from("storage_assets")
+            .select("bytes")
+            .is("organization_id", null)
+            .order("id", { ascending: true })
+            .range(from, from + PAGE - 1);
+          if (pageErr) throw new Error(`Failed to total storage: ${pageErr.message}`);
+          bytes += (page || []).reduce((acc: number, a: any) => acc + (Number(a.bytes) || 0), 0);
+          if (!page || page.length < PAGE) break;
+        }
+        return { data: bytes };
+      })(),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
 
@@ -162,10 +187,7 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     const revenueTotal = sumAmount(allPurchases);
     const paymentsToday = sumAmount(todayPurchases);
 
-    const totalStorageBytes = (storageAssets || []).reduce(
-      (acc: number, a: any) => acc + (Number(a.bytes) || 0),
-      0,
-    );
+    const totalStorageBytes = Number(storageAssets) || 0;
     const storageUsedGb = Number((totalStorageBytes / (1024 * 1024 * 1024)).toFixed(3));
     const storageUsedMb = Number((totalStorageBytes / (1024 * 1024)).toFixed(2));
 
