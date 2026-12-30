@@ -408,7 +408,26 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     );
     const usedGbValue = usedBytes / (1024 * 1024 * 1024);
 
-    const allocatedGbValue = typeof studio?.storage_gb === "number" ? studio.storage_gb : 10;
+    // The allowance the customer actually has: plan included GB, an add-on in force, or the 5 GB
+    // trial cap — the same resolver the upload quota check and their dashboard use. This read
+    // studios.storage_gb, which is the add-on only (0 = "no add-on"), and fell back to 10 GB, so a
+    // Studio-plan customer on 250 GB showed "0 GB / 10 GB" (QA 31 Dec, ISSUE-092).
+    let allocatedBytes: number | null = null;
+    if (profile?.current_organization_id) {
+      try {
+        const { resolveUserPermissions } = await import("./permissions");
+        const perms = await resolveUserPermissions(data.userId);
+        allocatedBytes = Math.max(0, Number(perms.maxStorageMb) || 0) * 1024 * 1024;
+      } catch {
+        allocatedBytes = null;
+      }
+    }
+    const allocatedGbValue =
+      allocatedBytes !== null
+        ? allocatedBytes / (1024 * 1024 * 1024)
+        : Number(studio?.storage_gb) > 0
+          ? Number(studio.storage_gb)
+          : 0;
 
     return {
       profile: {
@@ -426,6 +445,9 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
       storage: {
         allocatedGb: Number(allocatedGbValue.toFixed(1)),
         usedGb: Number(usedGbValue.toFixed(1)),
+        // Exact figures for display; the GB values above round a 5 MB studio to 0.0.
+        usedBytes,
+        allocatedBytes: allocatedBytes ?? allocatedGbValue * 1024 * 1024 * 1024,
       },
       sessions: sessions || [],
       audit: audits || [],

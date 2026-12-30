@@ -37,6 +37,7 @@ import {
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { APP_ENV_LABEL, PAYMENTS_MODE_LABEL, type PlatformStatus } from "@/lib/platform-status";
+import { fmtStorageSize, storageUsedPercent } from "@/lib/storage-summary";
 import {
   Shield,
   Users,
@@ -3711,21 +3712,21 @@ export function AdminPanel() {
                         </h4>
                         <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-3">
                           <div className="flex justify-between items-center text-sm font-bold">
-                            <span className="text-white">Allocated Storage</span>
+                            <span className="text-white">Used of allowance</span>
                             <span className="text-emerald-400">
-                              {customerDetails?.storage?.usedGb || 0} GB /{" "}
-                              {customerDetails?.storage?.allocatedGb || 10} GB
+                              {fmtStorageSize(customerDetails?.storage?.usedBytes ?? 0)} of{" "}
+                              {customerDetails?.storage?.allocatedBytes > 0
+                                ? fmtStorageSize(customerDetails.storage.allocatedBytes)
+                                : "no allowance"}
                             </span>
                           </div>
                           <div className="w-full bg-white/10 rounded-full h-3 overflow-hidden">
                             <div
                               className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500"
                               style={{
-                                width: `${Math.min(
-                                  100,
-                                  ((customerDetails?.storage?.usedGb || 0) /
-                                    (customerDetails?.storage?.allocatedGb || 10)) *
-                                    100,
+                                width: `${storageUsedPercent(
+                                  customerDetails?.storage?.usedBytes ?? 0,
+                                  customerDetails?.storage?.allocatedBytes ?? 0,
                                 )}%`,
                               }}
                             />
