@@ -29,12 +29,14 @@ import {
   adminUpdateInfluencerCoupon,
   adminDeleteInfluencerCoupon,
   adminPreviewInfluencerCoupon,
+  adminGetPlatformStatus,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
 } from "@/lib/platform-admin.functions";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
+import { APP_ENV_LABEL, PAYMENTS_MODE_LABEL, type PlatformStatus } from "@/lib/platform-status";
 import {
   Shield,
   Users,
@@ -292,6 +294,8 @@ export function AdminPanel() {
 
   // Server Fn Hooks
   const fetchStatsFn = useServerFn(adminGetDashboardStats);
+  const fetchPlatformStatusFn = useServerFn(adminGetPlatformStatus);
+  const [platformStatus, setPlatformStatus] = useState<PlatformStatus | null>(null);
   const fetchCustomersFn = useServerFn(adminListCustomers);
   const fetchDetailsFn = useServerFn(adminGetCustomerDetails);
   const customerActionFn = useServerFn(adminCustomerAction);
@@ -505,6 +509,10 @@ export function AdminPanel() {
       const [sRes, cRes] = await Promise.all([fetchStatsFn(), fetchCustomersFn()]);
       setStats(sRes);
       setCustomers(cRes);
+      // Separate and non-blocking: a failed status check must not blank the console.
+      fetchPlatformStatusFn()
+        .then(setPlatformStatus)
+        .catch(() => setPlatformStatus(null));
       loadPricing();
       loadInvitationAccounts();
     } catch (err: any) {
@@ -713,7 +721,7 @@ export function AdminPanel() {
                   Platform Administration Console
                 </h1>
                 <p className="text-xs text-white/50">
-                  Operating system for Ryzion OS SaaS production services
+                  Customers, plans, invitations and platform settings for Ryzion OS
                 </p>
               </div>
             </div>
@@ -725,10 +733,23 @@ export function AdminPanel() {
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Btn>
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs font-mono">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              Production Services Active
-            </div>
+            {/* Read from the server, not a fixed claim: this said "Production Services Active" on
+                every environment (QA 31 Dec, ISSUE-093). */}
+            {platformStatus && (
+              <div
+                className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${
+                  platformStatus.database.ok
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${platformStatus.database.ok ? "bg-emerald-400" : "bg-rose-400"}`}
+                />
+                {APP_ENV_LABEL[platformStatus.env]} ·{" "}
+                {platformStatus.database.ok ? "database reachable" : "database not responding"}
+              </div>
+            )}
           </div>
         </div>
 
@@ -3132,63 +3153,83 @@ export function AdminPanel() {
         )}
 
         {/* ── TAB 5: OPERATIONS ── */}
+        {/* Every figure here is measured. The tab used to print fixed numbers — 12 workers, 4% CPU,
+            PostgreSQL v15.2, 18 connections, 2.4 ms, "Last Backup Success (3.2 GB)" — and its
+            "Pending Jobs 0" contradicted the dashboard's real queue (QA 31 Dec, ISSUE-091). */}
         {tab === "operations" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <Card>
                 <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <Server className="h-4 w-4 text-emerald-400" /> Queue Workers
+                  <Server className="h-4 w-4 text-emerald-400" /> Upload processing queue
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
                   <div className="flex justify-between">
-                    <span>Active Workers</span>
-                    <span className="font-mono text-emerald-400">12 Running</span>
+                    <span>Processing now</span>
+                    <span className="font-mono text-emerald-400">{stats?.queues.active ?? "—"}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Pending Jobs</span>
-                    <span className="font-mono text-white">0</span>
+                    <span>Waiting</span>
+                    <span className="font-mono text-white">{stats?.queues.queued ?? "—"}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Worker CPU</span>
-                    <span className="font-mono text-white">4%</span>
+                    <span>Failed</span>
+                    <span
+                      className={`font-mono ${(stats?.failedJobsCount ?? 0) > 0 ? "text-rose-400" : "text-white"}`}
+                    >
+                      {stats?.failedJobsCount ?? "—"}
+                    </span>
                   </div>
                 </div>
               </Card>
 
               <Card>
                 <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <Database className="h-4 w-4 text-sky-400" /> Database & Connections
+                  <Database className="h-4 w-4 text-sky-400" /> Database
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
                   <div className="flex justify-between">
-                    <span>PostgreSQL Engine</span>
-                    <span className="font-mono text-sky-400">v15.2 Active</span>
+                    <span>Status</span>
+                    <span
+                      className={`font-mono ${
+                        !platformStatus
+                          ? "text-white/40"
+                          : platformStatus.database.ok
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                      }`}
+                    >
+                      {!platformStatus
+                        ? "Checking…"
+                        : platformStatus.database.ok
+                          ? "Responding"
+                          : "Not responding"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Active Connections</span>
-                    <span className="font-mono text-white">18 Pool</span>
+                    <span>Round trip from this server</span>
+                    <span className="font-mono text-white">
+                      {platformStatus ? `${platformStatus.database.ms} ms` : "—"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Avg Query Time</span>
-                    <span className="font-mono text-emerald-400">2.4 ms</span>
+                    <span>Environment</span>
+                    <span className="font-mono text-white">
+                      {platformStatus ? APP_ENV_LABEL[platformStatus.env] : "—"}
+                    </span>
                   </div>
                 </div>
               </Card>
 
               <Card>
                 <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <HardDrive className="h-4 w-4 text-purple-400" /> Backup System
+                  <HardDrive className="h-4 w-4 text-purple-400" /> Backups
                 </h3>
-                <div className="text-xs space-y-2 text-white/70">
-                  <div className="flex justify-between">
-                    <span>Automated Snapshot</span>
-                    <span className="font-mono text-purple-300">Daily at 00:00 UTC</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Last Backup</span>
-                    <span className="font-mono text-emerald-400">Success (3.2 GB)</span>
-                  </div>
-                </div>
+                <p className="text-xs text-white/60 leading-relaxed">
+                  The production database is backed up daily at 01:00 UTC by the "DB Backup
+                  (Supabase prod)" GitHub Actions workflow, outside the app, so this console
+                  can't confirm a run. Check its latest run in the repository's Actions tab.
+                </p>
               </Card>
             </div>
           </div>
@@ -3259,13 +3300,47 @@ export function AdminPanel() {
                   <span className="text-white/70">Application Name</span>
                   <span className="font-bold text-white">Ryzion OS</span>
                 </div>
+                {/* Read from this server's configuration; these used to say "Connected
+                    (Production)" and "Connected (Active)" everywhere (QA 31 Dec, ISSUE-093). */}
                 <div className="flex justify-between py-2 border-b border-white/5">
-                  <span className="text-white/70">Razorpay Payment Gateway</span>
-                  <span className="text-emerald-400 font-bold">Connected (Production)</span>
+                  <span className="text-white/70">Environment</span>
+                  <span className="font-bold text-white">
+                    {platformStatus ? APP_ENV_LABEL[platformStatus.env] : "—"}
+                  </span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/5">
-                  <span className="text-white/70">Ryzion OS Cloud Storage</span>
-                  <span className="text-emerald-400 font-bold">Connected (Active)</span>
+                  <span className="text-white/70">Razorpay payment gateway</span>
+                  <span
+                    className={`font-bold ${
+                      !platformStatus
+                        ? "text-white/40"
+                        : platformStatus.payments === "not_configured"
+                          ? "text-rose-400"
+                          : platformStatus.payments === "test"
+                            ? "text-amber-300"
+                            : "text-emerald-400"
+                    }`}
+                  >
+                    {platformStatus ? PAYMENTS_MODE_LABEL[platformStatus.payments] : "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-2 border-b border-white/5">
+                  <span className="text-white/70">Media storage</span>
+                  <span
+                    className={`font-bold ${
+                      !platformStatus
+                        ? "text-white/40"
+                        : platformStatus.storage.configured
+                          ? "text-emerald-400"
+                          : "text-rose-400"
+                    }`}
+                  >
+                    {!platformStatus
+                      ? "—"
+                      : `${platformStatus.storage.provider === "b2" ? "Backblaze B2" : "Supabase Storage"} · ${
+                          platformStatus.storage.configured ? "configured" : "keys missing"
+                        }`}
+                  </span>
                 </div>
               </div>
             </Card>

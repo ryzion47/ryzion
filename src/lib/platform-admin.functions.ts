@@ -194,6 +194,35 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     };
   });
 
+/* ───────────────────────────────────────────────────────────── 1b. Platform status */
+
+// Environment, database reachability and which providers are configured, for the console header,
+// Operations and Settings. Replaces fixed "Production" / "Connected" claims (QA 31 Dec, ISSUE-091,
+// ISSUE-093).
+export const adminGetPlatformStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAppEnv } = await import("./env");
+    const { razorpayMode } = await import("./platform-status");
+    const { isB2Enabled } = await import("./storage-b2.server");
+    const admin = supabaseAdmin as any;
+
+    const t0 = performance.now();
+    const { error } = await admin.from("organizations").select("id", { count: "exact", head: true });
+    const ms = Math.round(performance.now() - t0);
+
+    const provider = (process.env.STORAGE_PROVIDER ?? "supabase").toLowerCase();
+    const status: import("./platform-status").PlatformStatus = {
+      env: getAppEnv(),
+      database: { ok: !error, ms },
+      payments: razorpayMode(process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET),
+      storage: { provider, configured: provider === "b2" ? isB2Enabled() : true },
+    };
+    return status;
+  });
+
 /* ───────────────────────────────────────────────────────────── 2. List Customers */
 
 export const adminListCustomers = createServerFn({ method: "GET" })
