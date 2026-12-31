@@ -867,18 +867,9 @@ export const confirmProposalBooking = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!existingInvite) {
-      // split names
-      let bride = "Bride";
-      let groom = "Groom";
-      const clean = ((proposal as any).client_name || "Client").trim();
-      const firstSpace = clean.indexOf(" ");
-      if (firstSpace !== -1) {
-        bride = clean.slice(0, firstSpace).trim() || "Bride";
-        groom = clean.slice(firstSpace + 1).trim() || "Groom";
-      } else {
-        bride = clean || "Bride";
-        groom = "Groom";
-      }
+      // This split at the first space only, so "Priya & Rahul" stored the groom as "& Rahul".
+      const { splitCoupleName } = await import("./couple-name");
+      const { bride, groom } = splitCoupleName((proposal as any).client_name || "Client");
 
       // slug
       const baseSlug =
