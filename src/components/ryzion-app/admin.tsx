@@ -41,6 +41,7 @@ import { A11yDialog } from "@/components/ui/a11y-dialog";
 import { APP_ENV_LABEL, PAYMENTS_MODE_LABEL, type PlatformStatus } from "@/lib/platform-status";
 import { fmtStorageSize, storageUsedPercent } from "@/lib/storage-summary";
 import { auditEventLabel, auditEventSummary, auditEventWhen } from "@/lib/audit-display";
+import { coupleLabel, splitCoupleName } from "@/lib/couple-name";
 import {
   Shield,
   Users,
@@ -98,6 +99,12 @@ import {
 } from "lucide-react";
 
 /* ───────────────────────────────────────────────────────────── Types & Constants */
+
+/** bride_name / groom_name for an account not created yet: a single name stays whole. */
+function namesFor(fullName: string | null | undefined) {
+  const { bride, groom } = splitCoupleName(fullName, { splitOnSpace: false });
+  return { bride_name: bride, groom_name: groom };
+}
 
 type PrimaryTab =
   | "dashboard"
@@ -1094,8 +1101,7 @@ export function AdminPanel() {
                                   ) || {
                                     id: "",
                                     user_id: cust.id,
-                                    bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
-                                    groom_name: cust.full_name?.split("&")[1]?.trim() || "Groom",
+                                    ...namesFor(cust.full_name),
                                     profiles: { email: cust.email },
                                   };
                                   setGrantInviteModal({ open: true, acc });
@@ -1188,11 +1194,14 @@ export function AdminPanel() {
                         // selected_plan is the plan; older admin grants stored it in template_id.
                         const isPrem =
                           acc.selected_plan === "PREMIUM" || acc.template_id?.includes("premium");
+                        // A studio's portal client didn't buy an invitation plan from us: their
+                        // "paid" is the studio unlocking their features (ISSUE-108).
+                        const studioOf: string | null = acc.studio_client_of ?? null;
                         return (
                           <tr key={acc.id} className="hover:bg-white/[0.02] transition-colors">
                             <td className="px-6 py-4">
                               <div className="font-bold text-white">
-                                {acc.bride_name} & {acc.groom_name}
+                                {coupleLabel(acc.bride_name, acc.groom_name)}
                               </div>
                               <div className="text-[11px] text-white/40">
                                 {acc.profiles?.email || acc.user_id}
@@ -1212,9 +1221,18 @@ export function AdminPanel() {
                               </a>
                             </td>
                             <td className="px-6 py-4">
-                              <span className="px-2 py-0.5 rounded-lg border border-white/10 bg-white/5 text-[11px] font-mono text-purple-300">
-                                {isPrem ? "PREMIUM (₹899)" : "STARTER (₹499)"}
-                              </span>
+                              {studioOf ? (
+                                <>
+                                  <span className="px-2 py-0.5 rounded-lg border border-white/10 bg-white/5 text-[11px] font-mono text-sky-300">
+                                    STUDIO CLIENT
+                                  </span>
+                                  <div className="mt-1 text-[11px] text-white/40">{studioOf}</div>
+                                </>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-lg border border-white/10 bg-white/5 text-[11px] font-mono text-purple-300">
+                                  {isPrem ? "PREMIUM (₹899)" : "STARTER (₹499)"}
+                                </span>
+                              )}
                             </td>
                             <td className="px-6 py-4">
                               <span
@@ -1224,7 +1242,11 @@ export function AdminPanel() {
                                     : "bg-yellow-500/10 text-yellow-300 border-yellow-500/20"
                                 }`}
                               >
-                                {acc.payment_status || "pending"}
+                                {studioOf
+                                  ? isPaid
+                                    ? "Unlocked by studio"
+                                    : "Not unlocked"
+                                  : acc.payment_status || "pending"}
                               </span>
                             </td>
                             <td className="px-6 py-4">
@@ -3672,10 +3694,7 @@ export function AdminPanel() {
                               const inv = (customerDetails?.invitations || [])[0] || {
                                 id: "",
                                 user_id: selectedUser.id,
-                                bride_name:
-                                  selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
-                                groom_name:
-                                  selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
+                                ...namesFor(selectedUser.full_name),
                                 profiles: { email: selectedUser.email },
                               };
                               setSelectedUser(null);
@@ -3694,10 +3713,7 @@ export function AdminPanel() {
                                 const acc = {
                                   id: "",
                                   user_id: selectedUser.id,
-                                  bride_name:
-                                    selectedUser.full_name?.split("&")[0]?.trim() || "Bride",
-                                  groom_name:
-                                    selectedUser.full_name?.split("&")[1]?.trim() || "Groom",
+                                  ...namesFor(selectedUser.full_name),
                                   profiles: { email: selectedUser.email },
                                 };
                                 setSelectedUser(null);
@@ -3716,8 +3732,13 @@ export function AdminPanel() {
                               >
                                 <div>
                                   <div className="font-bold text-white text-sm">
-                                    {inv.bride_name || "Bride"} & {inv.groom_name || "Groom"}
+                                    {coupleLabel(inv.bride_name, inv.groom_name)}
                                   </div>
+                                  {customerDetails?.studioClientOf && (
+                                    <div className="text-sky-300/80 text-[11px] mt-0.5">
+                                      Client of {customerDetails.studioClientOf}
+                                    </div>
+                                  )}
                                   <div className="text-white/40 text-[11px] mt-0.5">
                                     URL: ryzionos.com/{inv.slug || "invite"} • Event Date:{" "}
                                     {inv.event_date || "Not set"}
@@ -3730,7 +3751,13 @@ export function AdminPanel() {
                                     {inv.status || "Draft"}
                                   </span>
                                   <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 text-white/80 border border-white/20">
-                                    {inv.payment_status === "paid" ? "Paid Account" : "Draft"}
+                                    {customerDetails?.studioClientOf
+                                      ? inv.payment_status === "paid"
+                                        ? "Unlocked by studio"
+                                        : "Not unlocked"
+                                      : inv.payment_status === "paid"
+                                        ? "Paid Account"
+                                        : "Draft"}
                                   </span>
                                   <Btn
                                     variant="primary"
@@ -4533,7 +4560,11 @@ export function AdminPanel() {
                   <div>
                     <h3 className="text-lg font-bold text-white">Grant Invitation Access</h3>
                     <p className="text-xs text-rose-300">
-                      Client: {grantInviteModal.acc.bride_name} & {grantInviteModal.acc.groom_name}{" "}
+                      Client:{" "}
+                      {coupleLabel(
+                        grantInviteModal.acc.bride_name,
+                        grantInviteModal.acc.groom_name,
+                      )}{" "}
                       ({grantInviteModal.acc.profiles?.email})
                     </p>
                   </div>

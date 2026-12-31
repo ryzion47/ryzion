@@ -569,34 +569,8 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
 
     if (!existingInvite) {
       const coupleNameStr = lead.couple_name || data.fullName;
-
-      // Parse names
-      let bride = "Bride";
-      let groom = "Groom";
-      const clean = coupleNameStr.trim();
-      const splitters = [/\s+&\s+/, /\s+and\s+/i, /\s+\/\s+/, /\s+\+\s+/];
-      let splitDone = false;
-      for (const splitter of splitters) {
-        if (splitter.test(clean)) {
-          const parts = clean.split(splitter);
-          if (parts.length >= 2) {
-            bride = parts[0].trim() || "Bride";
-            groom = parts[1].trim() || "Groom";
-            splitDone = true;
-            break;
-          }
-        }
-      }
-      if (!splitDone) {
-        const firstSpace = clean.indexOf(" ");
-        if (firstSpace !== -1) {
-          bride = clean.slice(0, firstSpace).trim() || "Bride";
-          groom = clean.slice(firstSpace + 1).trim() || "Groom";
-        } else {
-          bride = clean || "Bride";
-          groom = "Groom";
-        }
-      }
+      const { splitCoupleName } = await import("./couple-name");
+      const { bride, groom } = splitCoupleName(coupleNameStr);
 
       // Generate slug
       const baseSlug =

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { splitCoupleName } from "./couple-name";
 
 export const getInvitationAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -56,32 +57,7 @@ export const getInvitationAccount = createServerFn({ method: "POST" })
 
         const coupleNameStr = lead?.couple_name || profile.full_name || "Bride & Groom";
 
-        let bride = "Bride";
-        let groom = "Groom";
-        const clean = coupleNameStr.trim();
-        const splitters = [/\s+&\s+/, /\s+and\s+/i, /\s+\/\s+/, /\s+\+\s+/];
-        let splitDone = false;
-        for (const splitter of splitters) {
-          if (splitter.test(clean)) {
-            const parts = clean.split(splitter);
-            if (parts.length >= 2) {
-              bride = parts[0].trim() || "Bride";
-              groom = parts[1].trim() || "Groom";
-              splitDone = true;
-              break;
-            }
-          }
-        }
-        if (!splitDone) {
-          const firstSpace = clean.indexOf(" ");
-          if (firstSpace !== -1) {
-            bride = clean.slice(0, firstSpace).trim() || "Bride";
-            groom = clean.slice(firstSpace + 1).trim() || "Groom";
-          } else {
-            bride = clean || "Bride";
-            groom = "Groom";
-          }
-        }
+        const { bride, groom } = splitCoupleName(coupleNameStr);
 
         const baseSlug =
           coupleNameStr
@@ -1111,12 +1087,10 @@ export const getBuilderDocument = createServerFn({ method: "POST" })
       return JSON.parse(JSON.stringify(acc.builder_document)) as any;
     }
 
-    const brideName =
-      acc?.bride_name ||
-      prof?.full_name?.split("&")[0]?.trim() ||
-      prof?.full_name?.split(" ")[0] ||
-      "Bride";
-    const groomName = acc?.groom_name || prof?.full_name?.split("&")[1]?.trim() || "Groom";
+    // A single name stays whole here (the bride), as the old split("&") fallback had it.
+    const fromProfile = splitCoupleName(prof?.full_name, { splitOnSpace: false });
+    const brideName = acc?.bride_name || fromProfile.bride;
+    const groomName = acc?.groom_name || fromProfile.groom;
 
     // No invented date or venue: createDocumentForAccount fills prompts ("Select Date",
     // "Enter Venue") for anything missing, and those never reach the published page.

@@ -479,6 +479,11 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
       subscriptions: subscriptions || [],
       purchases: purchases || [],
       invitations: invitations || [],
+      // Set when this is a studio's portal client: their invitation's "paid" is the studio's
+      // unlock, not a purchase (ISSUE-108).
+      studioClientOf: invitations?.length
+        ? ((await studioClientNames(admin, [data.userId])).get(data.userId) ?? null)
+        : null,
       billing: ledgers || [],
       storage: {
         allocatedGb: Number(allocatedGbValue.toFixed(1)),
@@ -1583,11 +1588,55 @@ export const adminListInvitationAccounts = createServerFn({ method: "GET" })
       );
     }
 
+    const studioClientOf = await studioClientNames(admin, userIds);
+
     return accounts.map((a: any) => ({
       ...a,
       profiles: profileMap.get(a.user_id) ?? null,
+      studio_client_of: studioClientOf.get(a.user_id) ?? null,
     }));
   });
+
+/**
+ * Which of these users are a studio's portal clients, and of which studio. A studio's client is
+ * linked from the studio's CRM lead (crm_leads.client_user_id); a direct invitation customer has
+ * no lead. Organization membership can't tell them apart: direct customers are "client" members
+ * of their own wedding workspace too.
+ *
+ * The console listed every studio client's invitation row as "STARTER (₹499) PAID", as if they
+ * had bought the plan from Ryzion OS. Their payment_status only mirrors the studio unlocking the
+ * client's features (QA 31 Dec, ISSUE-108).
+ */
+async function studioClientNames(admin: any, userIds: string[]): Promise<Map<string, string>> {
+  const ID_CHUNK = 100;
+  const orgOf = new Map<string, string>();
+  for (let i = 0; i < userIds.length; i += ID_CHUNK) {
+    const { data, error } = await admin
+      .from("crm_leads")
+      .select("client_user_id, organization_id")
+      .in("client_user_id", userIds.slice(i, i + ID_CHUNK));
+    if (error) throw new Error(error.message);
+    (data ?? []).forEach((l: any) => {
+      if (l.client_user_id && l.organization_id) orgOf.set(l.client_user_id, l.organization_id);
+    });
+  }
+  if (!orgOf.size) return new Map();
+
+  const orgIds = [...new Set(orgOf.values())];
+  const orgName = new Map<string, string>();
+  for (let i = 0; i < orgIds.length; i += ID_CHUNK) {
+    const { data, error } = await admin
+      .from("organizations")
+      .select("id, name")
+      .in("id", orgIds.slice(i, i + ID_CHUNK));
+    if (error) throw new Error(error.message);
+    (data ?? []).forEach((o: any) => orgName.set(o.id, o.name || "a studio"));
+  }
+
+  const out = new Map<string, string>();
+  orgOf.forEach((orgId, userId) => out.set(userId, orgName.get(orgId) ?? "a studio"));
+  return out;
+}
 
 export const adminGrantInvitationAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
