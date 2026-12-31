@@ -354,8 +354,12 @@ built-ins only and the Templates tab shows a "run the migration" notice.
     1,000 files.
   - Dialogs use `A11yDialog`; audit/activity text via `audit-display.ts`; Reports shows MRR/ARR and counts;
     portal clients list under their studio; Pro invitations labelled Pro (ported from develop).
-  - Deferred (low): ISSUE-107 "Lakshmi & × Arvind" naming in Invitations; ISSUE-108 studio portal clients
-    have a paid-Starter invitation_accounts row (find where it's created).
+  - Deferred ISSUE-107/108 fixed on `hotfix/qa-run5-deferred` a2af1ec9, **shipped**: develop d26fe30e, main d0dbd5a9 (31 Dec):
+    one couple-name splitter (`src/lib/couple-name.ts`, knows ×/x/weds) for lead conversion, proposal
+    signing and the invitation self-heal; superadmin Invitations/customer details label a studio's
+    portal clients "Studio client · <studio>" / "Unlocked by studio" instead of "STARTER (₹499) PAID".
+    **Migration to apply (dev + prod):** `20261231120000_couple_name_stray_separator.sql` cleans
+    groom names saved as "× Arvind" / "& Rahul" (3 rows on dev). 595/595 tests, lint 594/607.
   - Dev-only QA superadmin `qa.superadmin.dec31@ryzion.site` (creds in qa-accounts.local): delete when done.
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
