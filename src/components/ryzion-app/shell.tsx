@@ -974,6 +974,11 @@ function Sidebar({ activePath }: { activePath: string }) {
     visibleModules,
   } = useModuleRegistry();
   const { orgs, active: activeOrg, switchOrg, loading: orgLoading } = useOrganizations();
+  // While impersonating, the org list is the superadmin's own (none), so fall back to the studio
+  // the session user resolved; a superadmin outside impersonation is on the platform itself
+  // (QA 31 Dec, ISSUE-104).
+  const sidebarStudioName =
+    user?.organization_name ?? (user?.role === "superadmin" ? "Ryzion OS platform" : null);
   const [btOpen, setBtOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [modOpen, setModOpen] = useState(false);
@@ -1136,7 +1141,7 @@ function Sidebar({ activePath }: { activePath: string }) {
             <div className="relative h-8 w-8 rounded-xl bg-black flex items-center justify-center overflow-hidden ring-1 ring-white/10">
               <div className="absolute inset-0 bg-[conic-gradient(from_180deg_at_50%_50%,var(--op-brand)_0deg,#7F45DA_180deg,var(--op-brand)_360deg)] opacity-60 blur-sm" />
               <span className="relative text-white text-[14px] font-black tracking-tighter">
-                {(activeOrg?.name ?? "").slice(0, 1).toUpperCase()}
+                {(activeOrg?.name ?? sidebarStudioName ?? "").slice(0, 1).toUpperCase()}
               </span>
             </div>
             {/* Placeholders while the studio loads: it flashed "Ryzion OS Studio · admin"
@@ -1144,7 +1149,11 @@ function Sidebar({ activePath }: { activePath: string }) {
             <div className="min-w-0 flex-1 text-left">
               <div className="text-[13.5px] font-semibold tracking-tight truncate">
                 {activeOrg?.name ??
-                  (orgLoading ? <Skeleton className="my-0.5 h-3.5 w-28" /> : "Your studio")}
+                  (orgLoading ? (
+                    <Skeleton className="my-0.5 h-3.5 w-28" />
+                  ) : (
+                    (sidebarStudioName ?? "Your studio")
+                  ))}
               </div>
               <div className="text-[10.5px] text-white/40 uppercase tracking-widest truncate">
                 {activeOrg?.role ??
