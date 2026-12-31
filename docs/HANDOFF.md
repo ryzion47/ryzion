@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-12-30_
+_Last updated: 2026-12-31_
 
 ---
 
@@ -339,6 +339,24 @@ built-ins only and the Templates tab shows a "run the migration" notice.
   - Not clicked through: Copy Link success toast (built-in browser blocks the clipboard), signing a fresh
     proposal, the optimistic Clients row. Lakshmi × Arvind's two later payments stay undated (plan
     written before the fix); set them inline.
+- [ ] QA run 5, superadmin console (2026-12-31, local build of main b69a20ad on dev): 80 → 99,
+  17 issues ISSUE-090–106 all fixed on `hotfix/qa-run5-superadmin` 1e1faaf4. **Shipped:** develop
+  e0540a30, main 499c18fd (both pushed). Open item: confirm on prod after deploy.
+  Report `.gstack/qa-reports/qa-report-ryzion-2026-12-31-superadmin.md` (gitignored). No migration, no env.
+  main: 589/589 tests, lint 594/607. develop after merge: 883/883, lint 633/637 (`admin.tsx` import
+  conflict with the Templates tab resolved by keeping both).
+  - Impersonating a studio now opens its Dashboard with its own figures: `useOrganizations` follows
+    impersonation (it read the superadmin's empty memberships) and doesn't write a saved workspace.
+  - Operations/Settings/header show measured status (DB round trip, real queue, env, Razorpay test/live
+    from the key prefix, B2 configured); backups point at the GitHub Actions workflow.
+  - Storage: customer details and the superadmin Storage page use the plan allowance
+    (`orgStorageAllowanceMb`), one row per organization (29, not 42); console total no longer stops at
+    1,000 files.
+  - Dialogs use `A11yDialog`; audit/activity text via `audit-display.ts`; Reports shows MRR/ARR and counts;
+    portal clients list under their studio; Pro invitations labelled Pro (ported from develop).
+  - Deferred (low): ISSUE-107 "Lakshmi & × Arvind" naming in Invitations; ISSUE-108 studio portal clients
+    have a paid-Starter invitation_accounts row (find where it's created).
+  - Dev-only QA superadmin `qa.superadmin.dec31@ryzion.site` (creds in qa-accounts.local): delete when done.
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
