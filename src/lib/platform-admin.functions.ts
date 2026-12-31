@@ -126,7 +126,32 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
         .eq("status", "processing"),
       admin.from("purchases").select("amount"),
       admin.from("purchases").select("amount").gte("created_at", startOfToday),
-      admin.from("storage_assets").select("bytes"),
+      // Per-org totals from the view, plus the few files with no organization, paged. One raw
+      // select of storage_assets stops at PostgREST's 1,000-row cap, so the platform total
+      // under-reported once there were more files than that (QA 31 Dec, ISSUE-106).
+      (async () => {
+        const { data: perOrg, error } = await admin
+          .from("storage_usage_by_org")
+          .select("bytes_total");
+        if (error) throw new Error(`Failed to total storage: ${error.message}`);
+        let bytes = (perOrg || []).reduce(
+          (acc: number, r: any) => acc + (Number(r.bytes_total) || 0),
+          0,
+        );
+        const PAGE = 1000;
+        for (let from = 0; from < 200_000; from += PAGE) {
+          const { data: page, error: pageErr } = await admin
+            .from("storage_assets")
+            .select("bytes")
+            .is("organization_id", null)
+            .order("id", { ascending: true })
+            .range(from, from + PAGE - 1);
+          if (pageErr) throw new Error(`Failed to total storage: ${pageErr.message}`);
+          bytes += (page || []).reduce((acc: number, a: any) => acc + (Number(a.bytes) || 0), 0);
+          if (!page || page.length < PAGE) break;
+        }
+        return { data: bytes };
+      })(),
       admin.from("audit_events").select("*").order("created_at", { ascending: false }).limit(10),
     ]);
 
@@ -166,10 +191,7 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     const revenueTotal = sumAmount(allPurchases);
     const paymentsToday = sumAmount(todayPurchases);
 
-    const totalStorageBytes = (storageAssets || []).reduce(
-      (acc: number, a: any) => acc + (Number(a.bytes) || 0),
-      0,
-    );
+    const totalStorageBytes = Number(storageAssets) || 0;
     const storageUsedGb = Number((totalStorageBytes / (1024 * 1024 * 1024)).toFixed(3));
     const storageUsedMb = Number((totalStorageBytes / (1024 * 1024)).toFixed(2));
 
@@ -198,6 +220,37 @@ export const adminGetDashboardStats = createServerFn({ method: "GET" })
     };
   });
 
+/* ───────────────────────────────────────────────────────────── 1b. Platform status */
+
+// Environment, database reachability and which providers are configured, for the console header,
+// Operations and Settings. Replaces fixed "Production" / "Connected" claims (QA 31 Dec, ISSUE-091,
+// ISSUE-093).
+export const adminGetPlatformStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAppEnv } = await import("./env");
+    const { razorpayMode } = await import("./platform-status");
+    const { isB2Enabled } = await import("./storage-b2.server");
+    const admin = supabaseAdmin as any;
+
+    const t0 = performance.now();
+    const { error } = await admin
+      .from("organizations")
+      .select("id", { count: "exact", head: true });
+    const ms = Math.round(performance.now() - t0);
+
+    const provider = (process.env.STORAGE_PROVIDER ?? "supabase").toLowerCase();
+    const status: import("./platform-status").PlatformStatus = {
+      env: getAppEnv(),
+      database: { ok: !error, ms },
+      payments: razorpayMode(process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET),
+      storage: { provider, configured: provider === "b2" ? isB2Enabled() : true },
+    };
+    return status;
+  });
+
 /* ───────────────────────────────────────────────────────────── 2. List Customers */
 
 export const adminListCustomers = createServerFn({ method: "GET" })
@@ -212,12 +265,19 @@ export const adminListCustomers = createServerFn({ method: "GET" })
     // Paged exhaustively: with a single 200-row page, `status` below reported a
     // suspended account as active and `email_verified` reported a verified one
     // as unverified for every user past the boundary.
-    const [{ data: profiles }, { data: roles }, { data: studios }, authMap] = await Promise.all([
-      admin.from("profiles").select("*").order("created_at", { ascending: false }),
-      admin.from("user_roles").select("user_id, role"),
-      admin.from("studios").select("*"),
-      authUsersById(admin),
-    ]);
+    const [{ data: profiles }, { data: roles }, { data: studios }, { data: orgs }, authMap] =
+      await Promise.all([
+        admin.from("profiles").select("*").order("created_at", { ascending: false }),
+        admin.from("user_roles").select("user_id, role"),
+        admin.from("studios").select("*"),
+        admin.from("organizations").select("id, name"),
+        authUsersById(admin),
+      ]);
+
+    // A studio's portal clients have no profiles.studio of their own, so they listed with "—"
+    // and searching the studio's name missed them. Their current organization is the studio
+    // (QA 31 Dec, ISSUE-098).
+    const orgName = new Map<string, string>((orgs || []).map((o: any) => [o.id, o.name]));
 
     const roleMap = new Map<string, string>();
     (roles || []).forEach((r: any) => roleMap.set(r.user_id, r.role));
@@ -237,7 +297,10 @@ export const adminListCustomers = createServerFn({ method: "GET" })
         // (which the user_roles INSERT-policy gap actually produced). Null now
         // means unset, and the console renders it as "—".
         user_type: p.user_type ?? null,
-        studio: p.studio ?? null,
+        studio:
+          p.studio ??
+          (p.current_organization_id ? orgName.get(p.current_organization_id) : null) ??
+          null,
         role: roleMap.get(p.id) ?? null,
         status: authUser?.banned_until ? "suspended" : p.status || "active",
         email_verified: !!authUser?.email_confirmed_at,
@@ -383,7 +446,26 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
     );
     const usedGbValue = usedBytes / (1024 * 1024 * 1024);
 
-    const allocatedGbValue = typeof studio?.storage_gb === "number" ? studio.storage_gb : 10;
+    // The allowance the customer actually has: plan included GB, an add-on in force, or the 5 GB
+    // trial cap — the same resolver the upload quota check and their dashboard use. This read
+    // studios.storage_gb, which is the add-on only (0 = "no add-on"), and fell back to 10 GB, so a
+    // Studio-plan customer on 250 GB showed "0 GB / 10 GB" (QA 31 Dec, ISSUE-092).
+    let allocatedBytes: number | null = null;
+    if (profile?.current_organization_id) {
+      try {
+        const { resolveUserPermissions } = await import("./permissions");
+        const perms = await resolveUserPermissions(data.userId);
+        allocatedBytes = Math.max(0, Number(perms.maxStorageMb) || 0) * 1024 * 1024;
+      } catch {
+        allocatedBytes = null;
+      }
+    }
+    const allocatedGbValue =
+      allocatedBytes !== null
+        ? allocatedBytes / (1024 * 1024 * 1024)
+        : Number(studio?.storage_gb) > 0
+          ? Number(studio.storage_gb)
+          : 0;
 
     return {
       profile: {
@@ -401,6 +483,9 @@ export const adminGetCustomerDetails = createServerFn({ method: "POST" })
       storage: {
         allocatedGb: Number(allocatedGbValue.toFixed(1)),
         usedGb: Number(usedGbValue.toFixed(1)),
+        // Exact figures for display; the GB values above round a 5 MB studio to 0.0.
+        usedBytes,
+        allocatedBytes: allocatedBytes ?? allocatedGbValue * 1024 * 1024 * 1024,
       },
       sessions: sessions || [],
       audit: audits || [],

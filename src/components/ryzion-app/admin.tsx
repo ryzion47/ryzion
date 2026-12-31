@@ -29,6 +29,7 @@ import {
   adminUpdateInfluencerCoupon,
   adminDeleteInfluencerCoupon,
   adminPreviewInfluencerCoupon,
+  adminGetPlatformStatus,
   type PaymentMethod,
   type PurchaseItem,
   type SubscriptionPlan,
@@ -36,6 +37,10 @@ import {
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm";
 import { AdminTemplatesPanel } from "./admin-templates";
+import { A11yDialog } from "@/components/ui/a11y-dialog";
+import { APP_ENV_LABEL, PAYMENTS_MODE_LABEL, type PlatformStatus } from "@/lib/platform-status";
+import { fmtStorageSize, storageUsedPercent } from "@/lib/storage-summary";
+import { auditEventLabel, auditEventSummary, auditEventWhen } from "@/lib/audit-display";
 import {
   Shield,
   Users,
@@ -295,6 +300,8 @@ export function AdminPanel() {
 
   // Server Fn Hooks
   const fetchStatsFn = useServerFn(adminGetDashboardStats);
+  const fetchPlatformStatusFn = useServerFn(adminGetPlatformStatus);
+  const [platformStatus, setPlatformStatus] = useState<PlatformStatus | null>(null);
   const fetchCustomersFn = useServerFn(adminListCustomers);
   const fetchDetailsFn = useServerFn(adminGetCustomerDetails);
   const customerActionFn = useServerFn(adminCustomerAction);
@@ -508,6 +515,10 @@ export function AdminPanel() {
       const [sRes, cRes] = await Promise.all([fetchStatsFn(), fetchCustomersFn()]);
       setStats(sRes);
       setCustomers(cRes);
+      // Separate and non-blocking: a failed status check must not blank the console.
+      fetchPlatformStatusFn()
+        .then(setPlatformStatus)
+        .catch(() => setPlatformStatus(null));
       loadPricing();
       loadInvitationAccounts();
     } catch (err: any) {
@@ -716,7 +727,7 @@ export function AdminPanel() {
                   Platform Administration Console
                 </h1>
                 <p className="text-xs text-white/50">
-                  Operating system for Ryzion OS SaaS production services
+                  Customers, plans, invitations and platform settings for Ryzion OS
                 </p>
               </div>
             </div>
@@ -728,15 +739,28 @@ export function AdminPanel() {
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Btn>
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs font-mono">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              Production Services Active
-            </div>
+            {/* Read from the server, not a fixed claim: this said "Production Services Active" on
+                every environment (QA 31 Dec, ISSUE-093). */}
+            {platformStatus && (
+              <div
+                className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${
+                  platformStatus.database.ok
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${platformStatus.database.ok ? "bg-emerald-400" : "bg-rose-400"}`}
+                />
+                {APP_ENV_LABEL[platformStatus.env]} ·{" "}
+                {platformStatus.database.ok ? "database reachable" : "database not responding"}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Primary Navigation Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-white/10 pb-2">
+        <div className="flex flex-wrap items-center gap-1 border-b border-white/10 pb-2">
           {[
             { id: "dashboard", label: "Dashboard", icon: LayoutGrid },
             { id: "customers", label: "Customers", icon: Users },
@@ -945,12 +969,16 @@ export function AdminPanel() {
                       <div className="flex items-center gap-3">
                         <span className="h-2 w-2 rounded-full bg-emerald-400" />
                         <div>
-                          <p className="font-bold text-white">{act.event_type}</p>
-                          <p className="text-[10px] text-white/40">{JSON.stringify(act.details)}</p>
+                          <p className="font-bold text-white">{auditEventLabel(act.event_type)}</p>
+                          {auditEventSummary(act.details) && (
+                            <p className="text-[10px] text-white/40">
+                              {auditEventSummary(act.details)}
+                            </p>
+                          )}
                         </div>
                       </div>
-                      <span className="text-[10px] text-white/40 font-mono">
-                        {new Date(act.created_at).toLocaleTimeString()}
+                      <span className="text-[10px] text-white/40 font-mono shrink-0 pl-3">
+                        {auditEventWhen(act.created_at)}
                       </span>
                     </div>
                   ))
@@ -979,7 +1007,7 @@ export function AdminPanel() {
               <div className="flex items-center gap-4">
                 <div className="text-xs text-white/50">
                   Showing <strong className="text-white">{filteredCustomers.length}</strong>{" "}
-                  registered accounts
+                  {filteredCustomers.length === 1 ? "account" : "accounts"}
                 </div>
                 <Btn
                   variant="primary"
@@ -1055,30 +1083,36 @@ export function AdminPanel() {
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <Btn
-                              variant="primary"
-                              onClick={() => {
-                                const acc = invitationAccounts.find(
-                                  (a) => a.user_id === cust.id,
-                                ) || {
-                                  id: "",
-                                  user_id: cust.id,
-                                  bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
-                                  groom_name: cust.full_name?.split("&")[1]?.trim() || "Groom",
-                                  profiles: { email: cust.email },
-                                };
-                                setGrantInviteModal({ open: true, acc });
-                              }}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access
-                            </Btn>
+                            {/* Granting an invitation or impersonating means nothing on a
+                                platform admin's own account (QA 31 Dec, ISSUE-101). */}
+                            {cust.role !== "superadmin" && (
+                              <Btn
+                                variant="primary"
+                                onClick={() => {
+                                  const acc = invitationAccounts.find(
+                                    (a) => a.user_id === cust.id,
+                                  ) || {
+                                    id: "",
+                                    user_id: cust.id,
+                                    bride_name: cust.full_name?.split("&")[0]?.trim() || "Bride",
+                                    groom_name: cust.full_name?.split("&")[1]?.trim() || "Groom",
+                                    profiles: { email: cust.email },
+                                  };
+                                  setGrantInviteModal({ open: true, acc });
+                                }}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Grant Access
+                              </Btn>
+                            )}
                             <Btn onClick={() => openCustomerDetails(cust)}>Open Details</Btn>
-                            <Btn
-                              variant="amber"
-                              onClick={() => setImpersonateModal({ open: true, user: cust })}
-                            >
-                              Impersonate
-                            </Btn>
+                            {cust.role !== "superadmin" && (
+                              <Btn
+                                variant="amber"
+                                onClick={() => setImpersonateModal({ open: true, user: cust })}
+                              >
+                                Impersonate
+                              </Btn>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1297,7 +1331,7 @@ export function AdminPanel() {
                   {
                     id: "storage",
                     label: "Storage Add-on Packs",
-                    desc: "50 GB to 2 TB storage prices",
+                    desc: "Extra storage pack prices",
                   },
                   {
                     id: "addons",
@@ -3139,63 +3173,85 @@ export function AdminPanel() {
         )}
 
         {/* ── TAB 5: OPERATIONS ── */}
+        {/* Every figure here is measured. The tab used to print fixed numbers — 12 workers, 4% CPU,
+            PostgreSQL v15.2, 18 connections, 2.4 ms, "Last Backup Success (3.2 GB)" — and its
+            "Pending Jobs 0" contradicted the dashboard's real queue (QA 31 Dec, ISSUE-091). */}
         {tab === "operations" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <Card>
                 <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <Server className="h-4 w-4 text-emerald-400" /> Queue Workers
+                  <Server className="h-4 w-4 text-emerald-400" /> Upload processing queue
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
                   <div className="flex justify-between">
-                    <span>Active Workers</span>
-                    <span className="font-mono text-emerald-400">12 Running</span>
+                    <span>Processing now</span>
+                    <span className="font-mono text-emerald-400">
+                      {stats?.queues.active ?? "—"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Pending Jobs</span>
-                    <span className="font-mono text-white">0</span>
+                    <span>Waiting</span>
+                    <span className="font-mono text-white">{stats?.queues.queued ?? "—"}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Worker CPU</span>
-                    <span className="font-mono text-white">4%</span>
+                    <span>Failed</span>
+                    <span
+                      className={`font-mono ${(stats?.failedJobsCount ?? 0) > 0 ? "text-rose-400" : "text-white"}`}
+                    >
+                      {stats?.failedJobsCount ?? "—"}
+                    </span>
                   </div>
                 </div>
               </Card>
 
               <Card>
                 <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <Database className="h-4 w-4 text-sky-400" /> Database & Connections
+                  <Database className="h-4 w-4 text-sky-400" /> Database
                 </h3>
                 <div className="text-xs space-y-2 text-white/70">
                   <div className="flex justify-between">
-                    <span>PostgreSQL Engine</span>
-                    <span className="font-mono text-sky-400">v15.2 Active</span>
+                    <span>Status</span>
+                    <span
+                      className={`font-mono ${
+                        !platformStatus
+                          ? "text-white/40"
+                          : platformStatus.database.ok
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                      }`}
+                    >
+                      {!platformStatus
+                        ? "Checking…"
+                        : platformStatus.database.ok
+                          ? "Responding"
+                          : "Not responding"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Active Connections</span>
-                    <span className="font-mono text-white">18 Pool</span>
+                    <span>Round trip from this server</span>
+                    <span className="font-mono text-white">
+                      {platformStatus ? `${platformStatus.database.ms} ms` : "—"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Avg Query Time</span>
-                    <span className="font-mono text-emerald-400">2.4 ms</span>
+                    <span>Environment</span>
+                    <span className="font-mono text-white">
+                      {platformStatus ? APP_ENV_LABEL[platformStatus.env] : "—"}
+                    </span>
                   </div>
                 </div>
               </Card>
 
               <Card>
                 <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                  <HardDrive className="h-4 w-4 text-purple-400" /> Backup System
+                  <HardDrive className="h-4 w-4 text-purple-400" /> Backups
                 </h3>
-                <div className="text-xs space-y-2 text-white/70">
-                  <div className="flex justify-between">
-                    <span>Automated Snapshot</span>
-                    <span className="font-mono text-purple-300">Daily at 00:00 UTC</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Last Backup</span>
-                    <span className="font-mono text-emerald-400">Success (3.2 GB)</span>
-                  </div>
-                </div>
+                <p className="text-xs text-white/60 leading-relaxed">
+                  The production database is backed up daily at 01:00 UTC by the "DB Backup
+                  (Supabase prod)" GitHub Actions workflow, outside the app, so this console can't
+                  confirm a run. Check its latest run in the repository's Actions tab.
+                </p>
               </Card>
             </div>
           </div>
@@ -3206,25 +3262,33 @@ export function AdminPanel() {
           <div className="space-y-6">
             <Card>
               <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                <Lock className="h-4 w-4 text-rose-400" /> Immutable Security Audit Logs
+                <Lock className="h-4 w-4 text-rose-400" /> Audit log
               </h3>
               <p className="text-xs text-white/50 mb-4">
-                Every administrative action, login, and privilege escalation is logged immutably.
+                The 10 most recent recorded events: sign-ups, plan changes, purchases granted and
+                impersonation.
               </p>
               <div className="space-y-2 text-xs">
+                {(stats?.recentActivity || []).length === 0 && (
+                  <p className="text-white/40 italic">No events recorded yet.</p>
+                )}
                 {(stats?.recentActivity || []).map((log: any) => (
                   <div
                     key={log.id}
-                    className="p-3 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between"
+                    className="p-3 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between gap-3"
                   >
-                    <div>
-                      <span className="font-bold text-white font-mono">{log.event_type}</span>
-                      <span className="text-white/40 text-[11px] ml-3">
-                        {JSON.stringify(log.details)}
+                    <div className="min-w-0">
+                      <span className="font-bold text-white">
+                        {auditEventLabel(log.event_type)}
                       </span>
+                      {auditEventSummary(log.details) && (
+                        <span className="text-white/40 text-[11px] ml-3">
+                          {auditEventSummary(log.details)}
+                        </span>
+                      )}
                     </div>
-                    <span className="text-[10px] text-white/40 font-mono">
-                      {new Date(log.created_at).toLocaleString()}
+                    <span className="text-[10px] text-white/40 font-mono shrink-0">
+                      {auditEventWhen(log.created_at)}
                     </span>
                   </div>
                 ))}
@@ -3234,23 +3298,70 @@ export function AdminPanel() {
         )}
 
         {/* ── TAB 7: REPORTS ── */}
+        {/* Real figures from the dashboard query. This tab was two grey placeholder boxes
+            ("Revenue Growth Chart", "Module Usage Metrics") with no data (QA 31 Dec, ISSUE-099). */}
         {tab === "reports" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Card>
-                <h3 className="text-sm font-bold text-white mb-4">Revenue & Growth Report</h3>
-                <div className="h-40 flex items-center justify-center border border-dashed border-white/10 rounded-2xl text-xs text-white/40">
-                  Revenue Growth Chart (MRR + One-Off Purchases)
+                <h3 className="text-sm font-bold text-white mb-4">Revenue</h3>
+                <div className="space-y-3 text-xs text-white/70">
+                  {[
+                    [
+                      "Monthly recurring (MRR)",
+                      stats ? `₹${stats.mrrTotal.toLocaleString("en-IN")}` : "—",
+                    ],
+                    [
+                      "Annual run rate (MRR × 12)",
+                      stats ? `₹${(stats.mrrTotal * 12).toLocaleString("en-IN")}` : "—",
+                    ],
+                    [
+                      "One-off purchases, all time",
+                      stats ? `₹${stats.revenueTotal.toLocaleString("en-IN")}` : "—",
+                    ],
+                    [
+                      "One-off purchases today",
+                      stats ? `₹${stats.paymentsToday.toLocaleString("en-IN")}` : "—",
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex justify-between border-b border-white/5 pb-2 last:border-0"
+                    >
+                      <span>{label}</span>
+                      <span className="font-mono text-white">{value}</span>
+                    </div>
+                  ))}
                 </div>
               </Card>
 
               <Card>
-                <h3 className="text-sm font-bold text-white mb-4">Feature Adoption</h3>
-                <div className="h-40 flex items-center justify-center border border-dashed border-white/10 rounded-2xl text-xs text-white/40">
-                  Module Usage Metrics (Builder, Guests, CRM)
+                <h3 className="text-sm font-bold text-white mb-4">Customers</h3>
+                <div className="space-y-3 text-xs text-white/70">
+                  {[
+                    ["Registered accounts", stats?.activeUsers ?? "—"],
+                    ["Studios", stats?.studiosCount ?? "—"],
+                    ["Paying studios", stats?.paidStudiosCount ?? "—"],
+                    [
+                      "Invitation websites (published / draft)",
+                      stats ? `${stats.publishedInvitations} / ${stats.draftInvitations}` : "—",
+                    ],
+                    ["RSVPs answered", stats?.totalRsvps ?? "—"],
+                  ].map(([label, value]) => (
+                    <div
+                      key={String(label)}
+                      className="flex justify-between border-b border-white/5 pb-2 last:border-0"
+                    >
+                      <span>{label}</span>
+                      <span className="font-mono text-white">{value}</span>
+                    </div>
+                  ))}
                 </div>
               </Card>
             </div>
+            <p className="text-[11px] text-white/40">
+              Figures are as of the last refresh. Trends over time aren&apos;t tracked yet.
+            </p>
           </div>
         )}
 
@@ -3266,13 +3377,47 @@ export function AdminPanel() {
                   <span className="text-white/70">Application Name</span>
                   <span className="font-bold text-white">Ryzion OS</span>
                 </div>
+                {/* Read from this server's configuration; these used to say "Connected
+                    (Production)" and "Connected (Active)" everywhere (QA 31 Dec, ISSUE-093). */}
                 <div className="flex justify-between py-2 border-b border-white/5">
-                  <span className="text-white/70">Razorpay Payment Gateway</span>
-                  <span className="text-emerald-400 font-bold">Connected (Production)</span>
+                  <span className="text-white/70">Environment</span>
+                  <span className="font-bold text-white">
+                    {platformStatus ? APP_ENV_LABEL[platformStatus.env] : "—"}
+                  </span>
                 </div>
                 <div className="flex justify-between py-2 border-b border-white/5">
-                  <span className="text-white/70">Ryzion OS Cloud Storage</span>
-                  <span className="text-emerald-400 font-bold">Connected (Active)</span>
+                  <span className="text-white/70">Razorpay payment gateway</span>
+                  <span
+                    className={`font-bold ${
+                      !platformStatus
+                        ? "text-white/40"
+                        : platformStatus.payments === "not_configured"
+                          ? "text-rose-400"
+                          : platformStatus.payments === "test"
+                            ? "text-amber-300"
+                            : "text-emerald-400"
+                    }`}
+                  >
+                    {platformStatus ? PAYMENTS_MODE_LABEL[platformStatus.payments] : "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-2 border-b border-white/5">
+                  <span className="text-white/70">Media storage</span>
+                  <span
+                    className={`font-bold ${
+                      !platformStatus
+                        ? "text-white/40"
+                        : platformStatus.storage.configured
+                          ? "text-emerald-400"
+                          : "text-rose-400"
+                    }`}
+                  >
+                    {!platformStatus
+                      ? "—"
+                      : `${platformStatus.storage.provider === "b2" ? "Backblaze B2" : "Supabase Storage"} · ${
+                          platformStatus.storage.configured ? "configured" : "keys missing"
+                        }`}
+                  </span>
                 </div>
               </div>
             </Card>
@@ -3282,7 +3427,12 @@ export function AdminPanel() {
         {/* ───────────────────────────────────────────────────────────── CUSTOMER DETAILS MODAL (11 SUB-TABS) */}
         <AnimatePresence>
           {selectedUser && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <A11yDialog
+              onClose={() => setSelectedUser(null)}
+              label={`Customer details: ${selectedUser.full_name}`}
+              focusFirstField={false}
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -3308,7 +3458,7 @@ export function AdminPanel() {
                 </div>
 
                 {/* 11 Sub-Tabs Navigation */}
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-white/10 pb-2 text-xs font-semibold">
+                <div className="flex flex-wrap items-center gap-1 border-b border-white/10 pb-2 text-xs font-semibold">
                   {[
                     "profile",
                     "subscriptions",
@@ -3643,21 +3793,21 @@ export function AdminPanel() {
                         </h4>
                         <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-3">
                           <div className="flex justify-between items-center text-sm font-bold">
-                            <span className="text-white">Allocated Storage</span>
+                            <span className="text-white">Used of allowance</span>
                             <span className="text-emerald-400">
-                              {customerDetails?.storage?.usedGb || 0} GB /{" "}
-                              {customerDetails?.storage?.allocatedGb || 10} GB
+                              {fmtStorageSize(customerDetails?.storage?.usedBytes ?? 0)} of{" "}
+                              {customerDetails?.storage?.allocatedBytes > 0
+                                ? fmtStorageSize(customerDetails.storage.allocatedBytes)
+                                : "no allowance"}
                             </span>
                           </div>
                           <div className="w-full bg-white/10 rounded-full h-3 overflow-hidden">
                             <div
                               className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500"
                               style={{
-                                width: `${Math.min(
-                                  100,
-                                  ((customerDetails?.storage?.usedGb || 0) /
-                                    (customerDetails?.storage?.allocatedGb || 10)) *
-                                    100,
+                                width: `${storageUsedPercent(
+                                  customerDetails?.storage?.usedBytes ?? 0,
+                                  customerDetails?.storage?.allocatedBytes ?? 0,
                                 )}%`,
                               }}
                             />
@@ -3923,14 +4073,18 @@ export function AdminPanel() {
                   </div>
                 )}
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── CREATE CUSTOMER MODAL */}
         <AnimatePresence>
           {showCreateModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+            <A11yDialog
+              onClose={() => setShowCreateModal(false)}
+              label="Create customer workspace"
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+            >
               <motion.form
                 onSubmit={handleCreateCustomer}
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -4086,14 +4240,18 @@ export function AdminPanel() {
                   </button>
                 </div>
               </motion.form>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── IMPERSONATION MODAL */}
         <AnimatePresence>
           {impersonateModal.open && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setImpersonateModal({ open: false, user: null })}
+              label="Impersonate user"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4116,6 +4274,7 @@ export function AdminPanel() {
                   </label>
                   <textarea
                     rows={3}
+                    aria-label="Reason for impersonating (saved to the audit log)"
                     placeholder="Enter reason for impersonating this user..."
                     value={impersonateReason}
                     onChange={(e) => setImpersonateReason(e.target.value)}
@@ -4130,14 +4289,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── GRANT PURCHASE MODAL */}
         <AnimatePresence>
           {purchaseModal.open && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setPurchaseModal({ open: false, user: null })}
+              label="Grant purchase"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4224,14 +4387,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ───────────────────────────────────────────────────────────── SUBSCRIPTION ACTION MODAL */}
         <AnimatePresence>
           {subModal.open && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setSubModal({ open: false, user: null })}
+              label="Change subscription"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4341,14 +4508,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ── GRANT INVITATION ACCESS MODAL ── */}
         <AnimatePresence>
           {grantInviteModal.open && grantInviteModal.acc && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setGrantInviteModal({ open: false, acc: null })}
+              label="Grant invitation access"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4455,14 +4626,18 @@ export function AdminPanel() {
                   </Btn>
                 </div>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
 
         {/* ── CREATE INVITATION USER MODAL ── */}
         <AnimatePresence>
           {showCreateInviteUserModal && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <A11yDialog
+              onClose={() => setShowCreateInviteUserModal(false)}
+              label="Create invitation user"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -4609,7 +4784,7 @@ export function AdminPanel() {
                   </div>
                 </form>
               </motion.div>
-            </div>
+            </A11yDialog>
           )}
         </AnimatePresence>
       </div>

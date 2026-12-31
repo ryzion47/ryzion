@@ -34,8 +34,15 @@ function AppShellRoute() {
       // first-run flow, so a staff account must never be sent through it even though its
       // profile has no onboarded_at of its own.
       const isStaff = (roles ?? []).some((r: any) => r.role === "staff");
+      // A superadmin who is impersonating a studio came here to see that studio's dashboard.
+      // Sending them to the console made the Dashboard unreachable while impersonating
+      // (QA 31 Dec, ISSUE-090).
+      const impersonating =
+        isSuperadmin && !!window.localStorage.getItem("ryzion.impersonating_user");
       if (active) {
-        if (isSuperadmin) {
+        if (impersonating) {
+          return;
+        } else if (isSuperadmin) {
           navigate({ to: "/app/admin" });
         } else if (!p?.user_type) {
           navigate({ to: "/app/welcome" });

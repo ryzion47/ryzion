@@ -166,6 +166,52 @@ export function isStorageAddonActive(
 }
 
 /**
+ * Legacy plan names to the current codes (Starter -> Creator, Premium/Professional -> Studio,
+ * Business -> Growth). Anything else is upper-cased as is.
+ */
+export function normalizePlanCode(plan: string | null | undefined): string {
+  const upperPlan = String(plan ?? "FREE").toUpperCase();
+  if (upperPlan === "STARTER" || upperPlan === "CREATOR") return "CREATOR";
+  if (upperPlan === "PREMIUM" || upperPlan === "STUDIO" || upperPlan === "PROFESSIONAL") {
+    return "STUDIO";
+  }
+  if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") return "GROWTH";
+  return upperPlan;
+}
+
+/**
+ * An organization's storage allowance in MB, from rows the caller already has — the same figure
+ * resolveUserPermissions arrives at: an add-on in force, else the plan's DB allowance, else the
+ * plan default; 5 GB while an unpaid trial runs; nothing once it has ended.
+ *
+ * The superadmin storage list gave every studio a flat 10 GB (QA 31 Dec, ISSUE-095).
+ */
+export function orgStorageAllowanceMb(args: {
+  plan: string | null | undefined;
+  isPaid: boolean;
+  trialEndsAt: string | null | undefined;
+  studioStorageGb?: number | null;
+  storageExpiresAt?: string | null;
+  dbPlanMaxStorageMb?: number | null;
+  now?: number;
+}): number {
+  const now = args.now ?? Date.now();
+  if (!args.isPaid) {
+    const trialEnds = args.trialEndsAt ?? null;
+    const trialActive = trialEnds === null || new Date(trialEnds).getTime() > now;
+    return trialActive ? 5120 : 0;
+  }
+  const base = getPermissionsForPlan(normalizePlanCode(args.plan)).maxStorageMb;
+  return resolveStorageAllowanceMb(
+    args.studioStorageGb,
+    args.dbPlanMaxStorageMb,
+    base,
+    args.storageExpiresAt,
+    now,
+  );
+}
+
+/**
  * The ISO instant one billing cycle from `fromMs` — what a storage purchase or renewal sets as
  * the new `storage_expires_at`. Mirrors the 30/365-day cycle the plan path uses
  * (subscription-grant.server.ts).
@@ -251,18 +297,7 @@ export async function resolveUserPermissions(userId: string): Promise<UserPermis
     }
   }
 
-  // Normalize Plan Codes (Starter -> Creator, Premium -> Studio, Business -> Growth for legacy support)
-  const upperPlan = userPlan.toUpperCase();
-  let planCode = "FREE";
-  if (upperPlan === "STARTER" || upperPlan === "CREATOR") {
-    planCode = "CREATOR";
-  } else if (upperPlan === "PREMIUM" || upperPlan === "STUDIO" || upperPlan === "PROFESSIONAL") {
-    planCode = "STUDIO";
-  } else if (upperPlan === "BUSINESS" || upperPlan === "GROWTH") {
-    planCode = "GROWTH";
-  } else {
-    planCode = upperPlan;
-  }
+  const planCode = normalizePlanCode(userPlan);
 
   const basePermissions = getPermissionsForPlan(planCode);
 

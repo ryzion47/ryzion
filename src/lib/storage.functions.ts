@@ -232,104 +232,70 @@ export const listStorageOverview = createServerFn({ method: "GET" })
     }> = [];
 
     if (isSuperAdmin) {
-      const [{ data: dbStudios }, { data: dbProfiles }, { data: allAssets }, { data: allOrgs }] =
-        await Promise.all([
-          admin.from("studios").select("*"),
-          admin
-            .from("profiles")
-            .select("id, studio, current_organization_id, company_type, onboarded_at")
-            .not("studio", "is", null),
-          // Per-org totals from the view. Reading raw asset rows here was capped at 1,000 rows by
-          // PostgREST, so every studio past the first thousand files was under-counted.
-          admin
-            .from("storage_usage_by_org")
-            .select("organization_id, file_count, bytes_total, last_upload_at"),
-          admin.from("organizations").select("id, plan"),
-        ]);
+      // One row per organization — the tenant of record, the same set the console dashboard
+      // counts. This merged `studios` rows (some belong to organizations that no longer exist)
+      // with profile studio names keyed by name, so the page showed 42 "studios" against 29
+      // organizations, and gave each one a flat 10 GB (QA 31 Dec, ISSUE-095).
+      const { orgStorageAllowanceMb } = await import("./permissions");
+      const [
+        { data: allOrgs },
+        { data: dbStudios },
+        { data: allUsage },
+        { data: dbPlans },
+        { data: members },
+      ] = await Promise.all([
+        admin.from("organizations").select("id, name, plan, status, settings, trial_ends_at"),
+        admin.from("studios").select("*"),
+        admin
+          .from("storage_usage_by_org")
+          .select("organization_id, file_count, bytes_total, last_upload_at"),
+        admin.from("plans").select("code, max_storage_mb"),
+        admin.from("organization_members").select("organization_id, role").neq("role", "client"),
+      ]);
 
-      // The organization's actual plan. This used to read
-      // profiles.recommended_plan, which was only ever onboarding's suggestion
-      // and is no longer set at all — every new studio would have shown "STUDIO".
-      const orgPlanMap = new Map<string, string>(
-        (allOrgs || []).map((o: any) => [o.id, String(o.plan || "FREE").toUpperCase()]),
+      const studioById = new Map<string, any>((dbStudios || []).map((st: any) => [st.id, st]));
+      const usageById = new Map<string, any>(
+        (allUsage || []).map((u: any) => [u.organization_id, u]),
+      );
+      const planMaxMb = new Map<string, number | null>(
+        (dbPlans || []).map((pl: any) => [String(pl.code).toUpperCase(), pl.max_storage_mb]),
+      );
+      const teamSize = new Map<string, number>();
+      (members || []).forEach((m: any) =>
+        teamSize.set(m.organization_id, (teamSize.get(m.organization_id) ?? 0) + 1),
       );
 
-      const orgMap = new Map<string, { bytes: number; count: number; lastUpload?: string }>();
-      (allAssets || []).forEach((u: any) => {
-        if (!u.organization_id) return;
-        orgMap.set(u.organization_id, {
-          bytes: Number(u.bytes_total) || 0,
-          count: Number(u.file_count) || 0,
-          lastUpload: u.last_upload_at ?? undefined,
+      studioStorageList = (allOrgs || []).map((o: any) => {
+        const plan = String(o.plan || "FREE").toUpperCase();
+        const studioRow = studioById.get(o.id);
+        const usage = usageById.get(o.id);
+        const usedBytes = Number(usage?.bytes_total) || 0;
+        const allocatedMb = orgStorageAllowanceMb({
+          plan,
+          isPaid: o.settings?.is_paid === true,
+          trialEndsAt: o.trial_ends_at ?? null,
+          studioStorageGb: studioRow?.storage_gb,
+          storageExpiresAt: studioRow?.storage_expires_at,
+          dbPlanMaxStorageMb: planMaxMb.get(plan),
         });
-      });
-
-      const studioMap = new Map<string, any>();
-
-      // 1. Include studios from studios table
-      (dbStudios || []).forEach((s: any) => {
-        const stats = orgMap.get(s.id) || { bytes: 0, count: 0 };
-        const allocatedGb = Number(s.storage_gb) || 10;
-        const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
-        const usedGb = stats.bytes / (1024 * 1024 * 1024);
+        const allocatedBytes = allocatedMb * 1024 * 1024;
         const usedPercent =
-          allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
-
-        studioMap.set(s.name.toLowerCase(), {
-          organization_id: s.id,
-          name: s.name,
-          plan: (s.plan || "STUDIO").toUpperCase(),
-          allocated_gb: Number(allocatedGb.toFixed(1)),
-          used_bytes: stats.bytes,
-          used_gb: Number(usedGb.toFixed(3)),
-          asset_count: stats.count,
+          allocatedBytes > 0 ? Math.min(100, (usedBytes / allocatedBytes) * 100) : 0;
+        return {
+          organization_id: o.id,
+          name: o.name || "Unnamed studio",
+          plan,
+          allocated_gb: Number((allocatedMb / 1024).toFixed(1)),
+          used_bytes: usedBytes,
+          used_gb: Number((usedBytes / (1024 * 1024 * 1024)).toFixed(3)),
+          asset_count: Number(usage?.file_count) || 0,
           used_percent: Number(usedPercent.toFixed(1)),
-          users_count: s.users_count || 1,
-          status: s.status || "Active",
-          last_upload_at: stats.lastUpload,
-        });
+          users_count: Math.max(1, teamSize.get(o.id) ?? 0),
+          status: studioRow?.status || o.status || "Active",
+          last_upload_at: usage?.last_upload_at ?? undefined,
+        };
       });
-
-      // 2. Include onboarded profiles with studios
-      (dbProfiles || []).forEach((p: any) => {
-        const name = p.studio?.trim();
-        if (!name) return;
-        const key = p.current_organization_id || p.id;
-        const stats = orgMap.get(p.current_organization_id) ||
-          orgMap.get(p.id) || { bytes: 0, count: 0 };
-
-        if (!studioMap.has(name.toLowerCase())) {
-          const allocatedGb = 10;
-          const allocatedBytes = allocatedGb * 1024 * 1024 * 1024;
-          const usedGb = stats.bytes / (1024 * 1024 * 1024);
-          const usedPercent =
-            allocatedBytes > 0 ? Math.min(100, (stats.bytes / allocatedBytes) * 100) : 0;
-
-          studioMap.set(name.toLowerCase(), {
-            organization_id: key,
-            name: name,
-            plan: orgPlanMap.get(p.current_organization_id) || "FREE",
-            allocated_gb: Number(allocatedGb.toFixed(1)),
-            used_bytes: stats.bytes,
-            used_gb: Number(usedGb.toFixed(3)),
-            asset_count: stats.count,
-            used_percent: Number(usedPercent.toFixed(1)),
-            users_count: 1,
-            status: "Active",
-            last_upload_at: stats.lastUpload,
-          });
-        } else {
-          const existing = studioMap.get(name.toLowerCase());
-          if (stats.bytes > existing.used_bytes) {
-            existing.used_bytes = stats.bytes;
-            existing.used_gb = Number((stats.bytes / (1024 * 1024 * 1024)).toFixed(3));
-            existing.asset_count = stats.count;
-          }
-        }
-      });
-
-      studioStorageList = Array.from(studioMap.values());
-      // Sort by highest storage usage first
+      // Highest usage first
       studioStorageList.sort((a, b) => b.used_bytes - a.used_bytes);
     }
 
