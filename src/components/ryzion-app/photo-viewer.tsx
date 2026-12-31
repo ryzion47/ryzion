@@ -5,12 +5,15 @@ import { toast } from "sonner";
 import { signAssetUrl, signAssetUrls } from "@/lib/gallery.functions";
 import { useModalA11y } from "@/hooks/use-modal-a11y";
 import { isPhotoFile, fileExtLabel } from "@/lib/storage/photo-kind";
+import { picksOf } from "@/lib/photo-picks";
 
 export type ViewerItem = {
   id: string;
   original_name?: string | null;
   mime?: string | null;
   starred?: boolean | null;
+  bride_pick?: boolean | null;
+  groom_pick?: boolean | null;
 };
 
 /**
@@ -160,6 +163,18 @@ export function PhotoViewer({
               aria-label="Selected by the client"
             />
           )}
+          {(() => {
+            // Who picked it in the client portal (photo-picks.ts), when anyone did. Rows read
+            // without the pick columns say nothing here; the star above already shows them.
+            if (item.bride_pick === undefined && item.groom_pick === undefined) return null;
+            const p = picksOf(item);
+            if (!p.bride && !p.groom) return null;
+            return (
+              <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80">
+                {p.both ? "Bride & groom" : p.bride ? "Bride" : "Groom"}
+              </span>
+            );
+          })()}
           <span className="truncate">{item.original_name || "Photo"}</span>
           <span className="shrink-0 text-xs text-white/40">{counter}</span>
           {loadingMore && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-white/50" />}
