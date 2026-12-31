@@ -98,3 +98,40 @@ export async function selectWithPicks(
   }
   return first;
 }
+
+/**
+ * Bride and groom picks are a per-project choice (31 Dec): off by default, the couple get the one
+ * star they always had. The studio switches picks on in the project's "Share with Client" card;
+ * it's kept in the project's notes JSON beside the portal PIN, as `bride_groom_picks: true`.
+ */
+export const PICK_MODE_KEY = "bride_groom_picks";
+
+/** Whether a project's notes (the JSON blob, or legacy plain text) have picks switched on. */
+export function pickModeOf(notes: string | null | undefined): boolean {
+  if (!notes) return false;
+  try {
+    const parsed = JSON.parse(notes);
+    return !!parsed && typeof parsed === "object" && parsed[PICK_MODE_KEY] === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The notes with picks switched on or off; every other field is kept as it was. */
+export function notesWithPickMode(notes: string | null | undefined, enabled: boolean): string {
+  let parsed: Record<string, unknown> = {};
+  if (notes) {
+    try {
+      const p = JSON.parse(notes);
+      parsed =
+        p && typeof p === "object" && !Array.isArray(p)
+          ? (p as Record<string, unknown>)
+          : { legacyText: String(notes) };
+    } catch {
+      parsed = { legacyText: notes };
+    }
+  }
+  if (enabled) parsed[PICK_MODE_KEY] = true;
+  else delete parsed[PICK_MODE_KEY];
+  return JSON.stringify(parsed);
+}

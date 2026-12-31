@@ -37,6 +37,7 @@ import {
   allocateTeamMemberToProject,
   deallocateTeamMember,
   updateProject,
+  setProjectPickMode,
 } from "@/lib/projects.functions";
 import { listTeamMembers } from "@/lib/team.functions";
 import {
@@ -48,7 +49,7 @@ import {
   signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
-import { picksOf, PICK_FILTER_LABEL, type PickFilter } from "@/lib/photo-picks";
+import { picksOf, PICK_FILTER_LABEL, PICK_MODE_KEY, type PickFilter } from "@/lib/photo-picks";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -117,6 +118,7 @@ export function ProjectDetailsPage() {
   const allocateFn = useServerFn(allocateTeamMemberToProject);
   const deallocateFn = useServerFn(deallocateTeamMember);
   const updateProjectFn = useServerFn(updateProject);
+  const setPickModeFn = useServerFn(setProjectPickMode);
   const subscriptionFn = useServerFn(getSubscriptionDetails);
   // Quoting is a Studio-tier feature. Creator and Free see an upgrade panel in its place
   // rather than a document field they are not entitled to use.
@@ -263,6 +265,44 @@ export function ProjectDetailsPage() {
       refetch();
     } catch (err: any) {
       toast.error("Failed to save: " + err.message);
+    }
+  };
+
+  // Bride and groom picks for this project's client gallery (photo-picks.ts). Off by default: the
+  // couple select with one star. On: each photo has a Bride and a Groom button.
+  const picksOn = notesData?.[PICK_MODE_KEY] === true;
+  const [savingPickMode, setSavingPickMode] = useState(false);
+  const togglePickMode = async () => {
+    if (savingPickMode || !data?.project) return;
+    const enabled = !picksOn;
+    const before = notesData;
+    const next = { ...notesData };
+    if (enabled) next[PICK_MODE_KEY] = true;
+    else delete next[PICK_MODE_KEY];
+    setNotesData(next);
+    setSavingPickMode(true);
+    try {
+      const res = await setPickModeFn({ data: { projectId: data.project.id, enabled } });
+      toast.success(enabled ? "Bride & groom picks are on" : "Bride & groom picks are off", {
+        description: enabled
+          ? res.carried > 0
+            ? `${res.carried} photo${res.carried === 1 ? "" : "s"} the couple already starred now count as picked by both.`
+            : "Each photo in the client gallery now has a Bride and a Groom button."
+          : "The client gallery is back to one star per photo. Their picks are kept as stars.",
+      });
+      refetch();
+      if (activeAlbumIdRef.current) {
+        void refreshAssetsQuiet(activeAlbumIdRef.current);
+        loadPickCounts(activeAlbumIdRef.current);
+      }
+    } catch (err) {
+      setNotesData(before);
+      toast.error(
+        "Couldn't change bride & groom picks: " +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    } finally {
+      setSavingPickMode(false);
     }
   };
 
@@ -1088,6 +1128,36 @@ export function ProjectDetailsPage() {
                 </div>
               </div>
 
+              {/* Bride & groom picks: off, the couple select with one star; on, each photo in the
+                  client gallery has a Bride and a Groom button (photo-picks.ts). */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={picksOn}
+                aria-busy={savingPickMode || undefined}
+                onClick={() => void togglePickMode()}
+                className="mt-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-white/5 bg-white/[0.02] p-3 text-left transition hover:border-white/20"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs text-white/80">
+                    <Heart className="h-3.5 w-3.5 text-rose-400" /> Bride & groom picks
+                  </div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-white/40">
+                    {picksOn
+                      ? "Each photo has a Bride and a Groom button."
+                      : "Let the bride and groom pick photos separately."}
+                  </div>
+                </div>
+                <span
+                  aria-hidden
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition ${picksOn ? "bg-emerald-400" : "bg-white/10"} ${savingPickMode ? "opacity-60" : ""}`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${picksOn ? "left-4" : "left-0.5"}`}
+                  />
+                </span>
+              </button>
+
               {/* Link cover: the photo WhatsApp/iMessage show when the portal link is shared. */}
               <div className="mt-5 border-t border-white/5 pt-4">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -1618,54 +1688,71 @@ export function ProjectDetailsPage() {
                     <ArrowLeft className="h-3.5 w-3.5" /> Back to Folders
                   </button>
                   <div className="flex items-center gap-2">
-                    {/* The client's selections as a ZIP: all of them, or just the bride's, the
+                    {picksOn ? (
+                      <>
+                        {/* The client's selections as a ZIP: all of them, or just the bride's, the
                         groom's, or the photos both of them picked (e.g. one album per side). */}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          disabled={zipping}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
-                        >
-                          {zipping ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Download className="h-3.5 w-3.5" />
-                          )}
-                          Download Selected (ZIP)
-                          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="min-w-[13rem] border-white/10 bg-neutral-900 text-white"
-                      >
-                        {(["all", "bride", "groom", "both"] as const).map((f) => {
-                          const n =
-                            pickCountsHere &&
-                            (f === "all" ? pickCountsHere.selected : pickCountsHere[f]);
-                          return (
-                            <DropdownMenuItem
-                              key={f}
-                              onSelect={() =>
-                                void handleDownloadSelected(f === "all" ? undefined : f)
-                              }
-                              className="flex items-center gap-2 text-xs focus:bg-white/10 focus:text-white"
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              disabled={zipping}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
                             >
-                              <span
-                                aria-hidden="true"
-                                className={`h-2 w-2 rounded-full ${PICK_MENU_DOT[f]}`}
-                              />
-                              <span className="flex-1">
-                                {f === "all" ? "All selected" : PICK_FILTER_LABEL[f]}
-                              </span>
-                              {typeof n === "number" && (
-                                <span className="tabular-nums text-white/50">{n}</span>
+                              {zipping ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
                               )}
-                            </DropdownMenuItem>
-                          );
-                        })}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                              Download Selected (ZIP)
+                              <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="min-w-[13rem] border-white/10 bg-neutral-900 text-white"
+                          >
+                            {(["all", "bride", "groom", "both"] as const).map((f) => {
+                              const n =
+                                pickCountsHere &&
+                                (f === "all" ? pickCountsHere.selected : pickCountsHere[f]);
+                              return (
+                                <DropdownMenuItem
+                                  key={f}
+                                  onSelect={() =>
+                                    void handleDownloadSelected(f === "all" ? undefined : f)
+                                  }
+                                  className="flex items-center gap-2 text-xs focus:bg-white/10 focus:text-white"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`h-2 w-2 rounded-full ${PICK_MENU_DOT[f]}`}
+                                  />
+                                  <span className="flex-1">
+                                    {f === "all" ? "All selected" : PICK_FILTER_LABEL[f]}
+                                  </span>
+                                  {typeof n === "number" && (
+                                    <span className="tabular-nums text-white/50">{n}</span>
+                                  )}
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => void handleDownloadSelected()}
+                        disabled={zipping}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
+                      >
+                        {zipping ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        Download Selected (ZIP)
+                      </button>
+                    )}
                     <input
                       type="file"
                       ref={fileRef}
@@ -1769,7 +1856,7 @@ export function ProjectDetailsPage() {
                             deselecting a client's chosen photo is not the studio's call. So the
                             tag here is a read-only indicator; only delete remains an action. A
                             star with no pick is one set from the Gallery, shown as before. */}
-                        <PickTag asset={asset} />
+                        <PickTag asset={asset} picksOn={picksOn} />
                         {portalCover?.asset_id === asset.id && (
                           <div className="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur">
                             Link cover
@@ -1814,6 +1901,7 @@ export function ProjectDetailsPage() {
                     onLoadMore={hasMoreAssets ? loadMoreAssets : undefined}
                     onIndex={setViewerIndex}
                     onClose={() => setViewerIndex(null)}
+                    showPicks={picksOn}
                   />
                 )}
 
@@ -2302,14 +2390,20 @@ const PICK_MENU_DOT: Record<PickFilter, string> = {
   both: "bg-amber-400",
 };
 
-/** Who picked a photo, as a read-only tag on the studio's tile: Both, Bride or Groom. */
+/**
+ * The client's selection as a read-only tag on the studio's tile: Both, Bride or Groom when the
+ * project has bride & groom picks on, otherwise the star.
+ */
 function PickTag({
+  picksOn,
   asset,
 }: {
+  /** The project's bride & groom picks switch; off, the client's selection is one star. */
+  picksOn: boolean;
   asset: { starred?: boolean | null; bride_pick?: boolean | null; groom_pick?: boolean | null };
 }) {
   const p = picksOf(asset);
-  if (!p.bride && !p.groom) {
+  if (!picksOn || (!p.bride && !p.groom)) {
     if (!asset.starred) return null;
     return (
       <div

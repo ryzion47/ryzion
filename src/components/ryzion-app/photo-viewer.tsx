@@ -30,6 +30,7 @@ export function PhotoViewer({
   onLoadMore,
   onIndex,
   onClose,
+  showPicks = true,
 }: {
   items: ViewerItem[];
   index: number;
@@ -40,6 +41,8 @@ export function PhotoViewer({
   onLoadMore?: () => Promise<void>;
   onIndex: (next: number) => void;
   onClose: () => void;
+  /** Say who picked the photo (bride, groom, both); off for a project without bride & groom picks. */
+  showPicks?: boolean;
 }) {
   const signMany = useServerFn(signAssetUrls);
   const signOne = useServerFn(signAssetUrl);
@@ -166,6 +169,7 @@ export function PhotoViewer({
           {(() => {
             // Who picked it in the client portal (photo-picks.ts), when anyone did. Rows read
             // without the pick columns say nothing here; the star above already shows them.
+            if (!showPicks) return null;
             if (item.bride_pick === undefined && item.groom_pick === undefined) return null;
             const p = picksOf(item);
             if (!p.bride && !p.groom) return null;

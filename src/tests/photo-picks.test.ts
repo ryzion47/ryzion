@@ -7,7 +7,9 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import {
   isMissingPickColumn,
   matchesPick,
+  notesWithPickMode,
   pickCounts,
+  pickModeOf,
   picksOf,
   selectWithPicks,
   withPick,
@@ -21,7 +23,10 @@ let failUpdate: string | null;
 beforeEach(() => {
   db = {
     projects: [
-      { id: "11111111-1111-4111-8111-111111111111", notes: JSON.stringify({ client_pin: PIN }) },
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        notes: JSON.stringify({ client_pin: PIN, bride_groom_picks: true }),
+      },
     ],
     gallery_albums: [
       {
@@ -84,17 +89,29 @@ function query(table: string) {
   let lo = 0;
   let hi = Infinity;
   let patch: any = null;
+  let cols = "";
   const run = () => {
+    // Before the migration, reading a pick column fails just as writing one does.
+    if (!patch && failUpdate && /bride_pick|groom_pick/.test(cols)) {
+      return { data: null, error: { message: failUpdate } };
+    }
     if (patch) {
-      if (failUpdate) return { data: null, error: { message: failUpdate } };
+      const touchesPicks = "bride_pick" in patch || "groom_pick" in patch;
+      if (failUpdate && touchesPicks) return { data: null, error: { message: failUpdate } };
       updates.push({ table, values: patch });
-      for (const r of rows) Object.assign(r, patch, { starred: !!(r.bride_pick || r.groom_pick) });
+      for (const r of rows) {
+        Object.assign(r, patch);
+        // The trigger: only an update that names a pick column recomputes starred.
+        if (touchesPicks) r.starred = !!(r.bride_pick || r.groom_pick);
+      }
     }
     return { data: rows.slice(lo, hi + 1), error: null };
   };
+
   const b: any = {
-    select: () => b,
+    select: (c?: string) => ((cols = c ?? ""), b),
     order: () => b,
+    limit: (n: number) => ((hi = n - 1), b),
     update: (v: any) => ((patch = v), b),
     eq: (c: string, v: unknown) => ((rows = rows.filter((r) => r[c] === v)), b),
     in: (c: string, vs: unknown[]) => ((rows = rows.filter((r) => vs.includes(r[c]))), b),
@@ -128,7 +145,12 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
       const builder: any = {
         middleware: () => builder,
         validator: (v: any) => ((parse = v), builder),
-        handler: (fn: any) => (args: any) => fn({ data: parse(args?.data), context: {} }),
+        handler: (fn: any) => (args: any) =>
+          fn({
+            data: parse(args?.data),
+            // The studio's own RLS client, for setProjectPickMode.
+            context: { supabase: { from: (t: string) => query(t) } },
+          }),
       };
       return builder;
     },
@@ -296,5 +318,118 @@ describe("getClientAlbumPhotos by id", () => {
       "c0000001-0000-4000-8000-000000000001",
       "c0000003-0000-4000-8000-000000000003",
     ]);
+  });
+});
+
+describe("per-project switch", () => {
+  test("pickModeOf reads the switch from the project's notes", () => {
+    expect(pickModeOf(JSON.stringify({ client_pin: "1", bride_groom_picks: true }))).toBe(true);
+    expect(pickModeOf(JSON.stringify({ client_pin: "1" }))).toBe(false);
+    expect(pickModeOf("plain old notes")).toBe(false);
+    expect(pickModeOf(null)).toBe(false);
+  });
+
+  test("notesWithPickMode keeps every other field, and legacy text", () => {
+    const on = JSON.parse(
+      notesWithPickMode(JSON.stringify({ client_pin: "4728", schedule: [1] }), true),
+    );
+    expect(on).toEqual({ client_pin: "4728", schedule: [1], bride_groom_picks: true });
+    const off = JSON.parse(notesWithPickMode(JSON.stringify(on), false));
+    expect(off).toEqual({ client_pin: "4728", schedule: [1] });
+    expect(JSON.parse(notesWithPickMode("call before 5pm", true))).toEqual({
+      legacyText: "call before 5pm",
+      bride_groom_picks: true,
+    });
+  });
+
+  test("setClientPhotoPick is refused when the project has picks off", async () => {
+    db.projects[0].notes = JSON.stringify({ client_pin: PIN });
+    const { setClientPhotoPick } = await import("@/lib/projects.functions");
+    await expect(
+      (setClientPhotoPick as any)({
+        data: {
+          assetId: "c0000001-0000-4000-8000-000000000001",
+          who: "bride",
+          picked: true,
+          projectId: PROJECT,
+          pin: PIN,
+        },
+      }),
+    ).rejects.toThrow("off for this project");
+    expect(updates).toEqual([]);
+  });
+
+  test("the star sets only starred; taking it off clears old picks too", async () => {
+    db.projects[0].notes = JSON.stringify({ client_pin: PIN });
+    const { toggleClientPhotoStar } = await import("@/lib/projects.functions");
+    const star = (assetId: string, starred: boolean) =>
+      (toggleClientPhotoStar as any)({ data: { assetId, starred, projectId: PROJECT, pin: PIN } });
+
+    await star("c0000001-0000-4000-8000-000000000001", true);
+    const first = db.storage_assets.find((r) => r.id.startsWith("c0000001"));
+    expect(first).toMatchObject({ starred: true, bride_pick: false, groom_pick: false });
+
+    // A photo the groom picked while picks were on: unstarring removes his pick as well.
+    await star("c0000002-0000-4000-8000-000000000002", false);
+    const second = db.storage_assets.find((r) => r.id.startsWith("c0000002"));
+    expect(second).toMatchObject({ starred: false, bride_pick: false, groom_pick: false });
+  });
+
+  test("the star still works before the pick migration", async () => {
+    failUpdate = "column storage_assets.bride_pick does not exist";
+    const { toggleClientPhotoStar } = await import("@/lib/projects.functions");
+    await (toggleClientPhotoStar as any)({
+      data: {
+        assetId: "c0000002-0000-4000-8000-000000000002",
+        starred: false,
+        projectId: PROJECT,
+        pin: PIN,
+      },
+    });
+    expect(updates).toEqual([{ table: "storage_assets", values: { starred: false } }]);
+  });
+
+  test("switching picks on carries the couple's stars over as both", async () => {
+    db.projects[0].notes = JSON.stringify({ client_pin: PIN, schedule: [] });
+    // Starred while picks were off: no picks yet.
+    Object.assign(
+      db.storage_assets.find((r) => r.id.startsWith("c0000003")),
+      { starred: true },
+    );
+    const { setProjectPickMode } = await import("@/lib/projects.functions");
+    const res = await (setProjectPickMode as any)({ data: { projectId: PROJECT, enabled: true } });
+
+    expect(JSON.parse(db.projects[0].notes)).toEqual({
+      client_pin: PIN,
+      schedule: [],
+      bride_groom_picks: true,
+    });
+    expect(res.carried).toBe(1);
+    const third = db.storage_assets.find((r) => r.id.startsWith("c0000003"));
+    expect(third).toMatchObject({ starred: true, bride_pick: true, groom_pick: true });
+    // The groom-only pick is left as it was, and the other project's photo is untouched.
+    expect(db.storage_assets.find((r) => r.id.startsWith("c0000002"))).toMatchObject({
+      bride_pick: false,
+      groom_pick: true,
+    });
+    expect(db.storage_assets.find((r) => r.id.startsWith("d0000001")).bride_pick).toBe(false);
+  });
+
+  test("switching picks off only changes the setting", async () => {
+    const { setProjectPickMode } = await import("@/lib/projects.functions");
+    const res = await (setProjectPickMode as any)({ data: { projectId: PROJECT, enabled: false } });
+    expect(JSON.parse(db.projects[0].notes)).toEqual({ client_pin: PIN });
+    expect(res.carried).toBe(0);
+    expect(updates.filter((u) => u.table === "storage_assets")).toEqual([]);
+  });
+
+  test("picks can't be switched on before the migration", async () => {
+    failUpdate = "column storage_assets.bride_pick does not exist";
+    const before = db.projects[0].notes;
+    const { setProjectPickMode } = await import("@/lib/projects.functions");
+    await expect(
+      (setProjectPickMode as any)({ data: { projectId: PROJECT, enabled: true } }),
+    ).rejects.toThrow("database update first");
+    expect(db.projects[0].notes).toBe(before);
   });
 });

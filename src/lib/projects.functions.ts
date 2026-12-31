@@ -369,7 +369,7 @@ export const deallocateTeamMember = createServerFn({ method: "POST" })
  * `expectedPin = "0000"` default meant any project without a PIN in `notes` was
  * readable by anyone who could guess its UUID.
  *
- * Shared by getClientProjectDetails and setClientPhotoPick so the anonymous
+ * Shared by getClientProjectDetails, toggleClientPhotoStar and setClientPhotoPick so the anonymous
  * client-portal surface has exactly one gate.
  */
 async function assertClientPin(supabaseAdmin: any, projectId: string, pin: string | undefined) {
@@ -557,6 +557,10 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
     const pass =
       data.pin && !isPortalPass(data.pin) && pinNow ? signPortalPass(data.projectId, pinNow) : null;
 
+    // Bride and groom picks, when the studio has switched them on for this project; otherwise
+    // the couple get the one star they always had.
+    const { pickModeOf } = await import("./photo-picks");
+
     return {
       project: { ...proj, notes: publicNotes },
       albums,
@@ -564,6 +568,7 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       studio,
       pass,
       downloads,
+      pickMode: pickModeOf(proj.notes),
     };
   });
 
@@ -741,6 +746,131 @@ export const getClientDownloadUrls = createServerFn({ method: "POST" })
   });
 
 /**
+ * The couple's star on one photo, on a project without bride and groom picks. Anonymous by
+ * design: the portal is PIN-gated, so the PIN is proved again and the photo must be in one of
+ * this project's folders. Taking a star off also clears any bride/groom picks the photo kept from
+ * a time picks were on, so switching picks on again doesn't bring the photo back.
+ */
+export const toggleClientPhotoStar = createServerFn({ method: "POST" })
+  .validator((i: { assetId: string; starred: boolean; projectId: string; pin?: string }) =>
+    z
+      .object({
+        assetId: z.string().uuid(),
+        starred: z.boolean(),
+        projectId: z.string().uuid(),
+        pin: z.string().optional(),
+      })
+      .parse(i),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // This endpoint is anonymous by design (the client portal is PIN-gated), so it
+    // must re-prove the PIN and confirm the asset actually belongs to that project.
+    await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+
+    const { data: albums } = await supabaseAdmin
+      .from("gallery_albums")
+      .select("id")
+      .eq("project_id", data.projectId);
+
+    const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
+    if (albumIds.length === 0) throw new Error("Asset does not belong to this project");
+
+    const { isMissingPickColumn } = await import("./photo-picks");
+    const write = (values: Record<string, boolean>) =>
+      supabaseAdmin
+        .from("storage_assets")
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pick columns aren't in the generated types yet
+        .update(values as any)
+        .eq("id", data.assetId)
+        .in("album_id", albumIds)
+        .select("id");
+    let { data: rows, error } = await write(
+      data.starred ? { starred: true } : { starred: false, bride_pick: false, groom_pick: false },
+    );
+    // Before the pick migration has run there are no picks to clear.
+    if (error && isMissingPickColumn(error.message)) {
+      ({ data: rows, error } = await write({ starred: data.starred }));
+    }
+
+    if (error) throw new Error(error.message);
+    if (!rows || rows.length === 0) throw new Error("Asset does not belong to this project");
+    return { ok: true };
+  });
+
+/**
+ * Switches bride and groom picks on or off for one of the studio's projects (photo-picks.ts).
+ * Switching on carries over every photo the couple starred while picks were off, as picked by
+ * both of them (the migration's rule), so no selection is lost.
+ */
+export const setProjectPickMode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { projectId: string; enabled: boolean }) =>
+    z.object({ projectId: z.string().uuid(), enabled: z.boolean() }).parse(i),
+  )
+  .handler(async ({ context, data }) => {
+    // The caller's own project: RLS scopes both the read and the write, as in updateProject.
+    const { data: proj, error } = await context.supabase
+      .from("projects")
+      .select("id,notes")
+      .eq("id", data.projectId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!proj) throw new Error("Project not found");
+
+    const { notesWithPickMode, isMissingPickColumn } = await import("./photo-picks");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.enabled) {
+      // Not before the pick migration has run: the couple would see Bride and Groom buttons that
+      // can't save.
+      const { error: probeErr } = await supabaseAdmin
+        .from("storage_assets")
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pick columns aren't in the generated types yet
+        .select("id,bride_pick" as any)
+        .limit(1);
+      if (probeErr && isMissingPickColumn(probeErr.message)) {
+        throw new Error(
+          "Bride and groom picks need a database update first (migration 20261231140000).",
+        );
+      }
+      if (probeErr) throw new Error(probeErr.message);
+    }
+
+    const notes = notesWithPickMode(proj.notes, data.enabled);
+    const { data: saved, error: saveErr } = await context.supabase
+      .from("projects")
+      .update({ notes })
+      .eq("id", data.projectId)
+      .select("id");
+    if (saveErr) throw new Error(saveErr.message);
+    if (!saved?.length) throw new Error("Project not found");
+
+    let carried = 0;
+    if (data.enabled) {
+      const { data: albums } = await supabaseAdmin
+        .from("gallery_albums")
+        .select("id")
+        .eq("project_id", data.projectId);
+      const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
+      if (albumIds.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pick columns aren't in the generated types yet
+        const assets = supabaseAdmin.from("storage_assets") as any;
+        const { data: rows, error: carryErr } = await assets
+          .update({ bride_pick: true, groom_pick: true })
+          .in("album_id", albumIds)
+          .eq("starred", true)
+          .eq("bride_pick", false)
+          .eq("groom_pick", false)
+          .select("id");
+        if (carryErr) throw new Error(carryErr.message);
+        carried = rows?.length ?? 0;
+      }
+    }
+    return { enabled: data.enabled, notes, carried };
+  });
+
+/**
  * The bride's or the groom's pick on one photo (photo-picks.ts). Anonymous by design: the portal
  * is PIN-gated, so the PIN is proved again and the photo must be in one of this project's folders.
  * Each person's pick is its own column, so the two of them picking at once on two phones can't
@@ -767,7 +897,13 @@ export const setClientPhotoPick = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+    const proj = await assertClientPin(supabaseAdmin, data.projectId, data.pin);
+
+    // Only on a project where the studio has switched picks on; the star is for the others.
+    const { PICK_COLUMN, isMissingPickColumn, pickModeOf } = await import("./photo-picks");
+    if (!pickModeOf(proj.notes)) {
+      throw new Error("Bride and groom picks are off for this project.");
+    }
 
     const { data: albums } = await supabaseAdmin
       .from("gallery_albums")
@@ -776,7 +912,6 @@ export const setClientPhotoPick = createServerFn({ method: "POST" })
     const albumIds = (albums ?? []).map((a: { id: string }) => a.id);
     if (albumIds.length === 0) throw new Error("Asset does not belong to this project");
 
-    const { PICK_COLUMN, isMissingPickColumn } = await import("./photo-picks");
     const { data: rows, error } = await supabaseAdmin
       .from("storage_assets")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pick columns aren't in the generated types yet

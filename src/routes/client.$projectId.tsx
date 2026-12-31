@@ -8,6 +8,7 @@ import {
   getClientDownloadUrls,
   getClientPortalPreview,
   setClientPhotoPick,
+  toggleClientPhotoStar,
 } from "@/lib/projects.functions";
 import {
   matchesPick,
@@ -35,6 +36,7 @@ import {
   Calendar,
   FolderOpen,
   Image as ImageIcon,
+  Star,
   Loader2,
   ArrowLeft,
   FileText,
@@ -153,6 +155,10 @@ function ClientProjectPortalPage() {
   const getDetails = useServerFn(getClientProjectDetails);
   const getAlbumPhotos = useServerFn(getClientAlbumPhotos);
   const setPickFn = useServerFn(setClientPhotoPick);
+  const toggleStarFn = useServerFn(toggleClientPhotoStar);
+  // Bride and groom picks, when the studio switched them on for this project (photo-picks.ts);
+  // otherwise the couple select with one star, as before.
+  const [picksOn, setPicksOn] = useState(false);
   const getDownloadUrlsFn = useServerFn(getClientDownloadUrls);
 
   // Full-resolution downloads (studio request, 26 Dec). Shown only when the server says the studio
@@ -233,6 +239,7 @@ function ClientProjectPortalPage() {
       setAssets(data.assets);
       setStudio(data.studio ?? null);
       setDownloadsOn(!!data.downloads);
+      setPicksOn(!!data.pickMode);
       setAccess(data.pass ?? used);
       setPin("");
       setPinError(null);
@@ -276,9 +283,38 @@ function ClientProjectPortalPage() {
     },
   });
 
+  // The couple's star, on a project without bride and groom picks. Taking it off also clears any
+  // picks the photo kept from a time picks were on (the server does the same).
+  const handleStarToggle = async (asset: PickablePhoto) => {
+    const updatedStarred = !asset.starred;
+    const starOnly = <T extends PickablePhoto>(a: T, starred: boolean): T =>
+      starred ? { ...a, starred } : { ...a, starred, bride_pick: false, groom_pick: false };
+    setAssets((prev) => prev.map((a) => (a.id === asset.id ? starOnly(a, updatedStarred) : a)));
+    try {
+      await toggleStarFn({
+        data: { assetId: asset.id, starred: updatedStarred, projectId, pin: access },
+      });
+    } catch (err) {
+      // Roll the optimistic change back so the star reflects the true server state.
+      setAssets((prev) =>
+        prev.map((a) =>
+          a.id === asset.id
+            ? {
+                ...a,
+                starred: asset.starred,
+                bride_pick: asset.bride_pick,
+                groom_pick: asset.groom_pick,
+              }
+            : a,
+        ),
+      );
+      toast.error("Failed to update selection: " + errorText(err));
+    }
+  };
+
   // The bride's or the groom's pick on a photo (photo-picks.ts). They share one PIN, so each
   // photo has a button for each of them; a photo both picked shows "Both".
-  const handlePickToggle = async (asset: any, who: PickWho) => {
+  const handlePickToggle = async (asset: PickablePhoto, who: PickWho) => {
     const picked = !picksOf(asset)[who];
     setAssets((prev) => prev.map((a) => (a.id === asset.id ? withPick(a, who, picked) : a)));
     try {
@@ -298,10 +334,10 @@ function ClientProjectPortalPage() {
             : a,
         ),
       );
-    } catch (err: any) {
+    } catch (err) {
       // Undo only this person's pick: the other one's may have changed in the meantime.
       setAssets((prev) => prev.map((a) => (a.id === asset.id ? withPick(a, who, !picked) : a)));
-      toast.error("Couldn't save your pick: " + err.message);
+      toast.error("Couldn't save your pick: " + errorText(err));
     }
   };
 
@@ -334,6 +370,7 @@ function ClientProjectPortalPage() {
   const lockPortal = () => {
     zipAbort.current?.abort();
     setDownloadsOn(false);
+    setPicksOn(false);
     savePass(projectId, null);
     setAccess("");
     setUnlocked(false);
@@ -542,8 +579,9 @@ function ClientProjectPortalPage() {
   shownRef.current = shownAssets;
   // What "Download selected" saves: every photo picked by either of them, or the filter's picks
   // as they are now.
-  const toDownload =
-    pickFilter === "all"
+  const toDownload = !picksOn
+    ? filteredAssets.filter((a) => a.starred)
+    : pickFilter === "all"
       ? filteredAssets.filter((a) => picksOf(a).bride || picksOf(a).groom)
       : filteredAssets.filter((a) => matchesPick(a, pickFilter));
 
@@ -849,8 +887,10 @@ function ClientProjectPortalPage() {
                             </h4>
                             <p className="mt-2 text-xs text-white/40">
                               {albumAssets.length} Photos
-                              {picks.bride + picks.groom > 0 &&
-                                ` · Bride ${picks.bride} · Groom ${picks.groom} · Both ${picks.both}`}
+                              {picksOn
+                                ? picks.bride + picks.groom > 0 &&
+                                  ` · Bride ${picks.bride} · Groom ${picks.groom} · Both ${picks.both}`
+                                : ` · ${albumAssets.filter((a) => a.starred).length} Starred`}
                             </p>
                           </div>
                         );
@@ -872,8 +912,9 @@ function ClientProjectPortalPage() {
                       <div className="min-w-0">
                         <h2 className="text-xl font-bold">{activeAlbum.name}</h2>
                         <p className="text-xs text-white/40 mt-1">
-                          Tap Bride or Groom on a photo to pick it for your album. Photos you both
-                          pick are marked Both.
+                          {picksOn
+                            ? "Tap Bride or Groom on a photo to pick it for your album. Photos you both pick are marked Both."
+                            : "Click the Star icon to select photos for your album."}
                           {downloadsOn && " Use the download icon to save a photo in full quality."}
                         </p>
                       </div>
@@ -893,7 +934,11 @@ function ClientProjectPortalPage() {
                               }
                               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-2 text-xs font-medium text-white/80 transition hover:border-white/30 hover:text-white disabled:opacity-50"
                             >
-                              <Heart className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              {picksOn ? (
+                                <Heart className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              ) : (
+                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              )}
                               Download {DOWNLOAD_WHAT[pickFilter]} ({toDownload.length})
                             </button>
                           )}
@@ -916,7 +961,7 @@ function ClientProjectPortalPage() {
                     </div>
                   </div>
 
-                  {filteredAssets.length > 0 && (
+                  {picksOn && filteredAssets.length > 0 && (
                     // Whose picks to show. Counts are live; the photos in a filtered view stay
                     // put until another filter is chosen.
                     <div
@@ -987,7 +1032,7 @@ function ClientProjectPortalPage() {
                             key={asset.id}
                             {...tile}
                             className={`group relative cursor-pointer overflow-hidden rounded-md bg-white/5 ${
-                              picked.both ? "ring-2 ring-amber-400 ring-inset" : ""
+                              picksOn && picked.both ? "ring-2 ring-amber-400 ring-inset" : ""
                             }`}
                             onClick={() => setLightboxIndex(idx)}
                           >
@@ -1008,25 +1053,53 @@ function ClientProjectPortalPage() {
                               </div>
                             )}
 
-                            {/* Bride and groom picks — always visible, bottom-left so they never
-                                sit under the download button on a narrow portrait tile; they
-                                wrap onto two lines when the tile is too narrow for one. Each
-                                stops propagation so a tap picks without opening the lightbox. */}
-                            {picked.both && (
-                              <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-black shadow-md">
-                                <Heart className="h-3 w-3 fill-current" /> Both
-                              </span>
-                            )}
-                            <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1">
-                              {(["bride", "groom"] as const).map((who) => (
-                                <PickButton
-                                  key={who}
-                                  who={who}
-                                  on={picked[who]}
-                                  onToggle={() => handlePickToggle(asset, who)}
+                            {picksOn ? (
+                              <>
+                                {/* Bride and groom picks — always visible, bottom-left so they
+                                    never sit under the download button on a narrow portrait
+                                    tile; they wrap onto two lines when the tile is too narrow.
+                                    Each stops propagation so a tap picks without opening the
+                                    lightbox. */}
+                                {picked.both && (
+                                  <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-black shadow-md">
+                                    <Heart className="h-3 w-3 fill-current" /> Both
+                                  </span>
+                                )}
+                                <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1">
+                                  {(["bride", "groom"] as const).map((who) => (
+                                    <PickButton
+                                      key={who}
+                                      who={who}
+                                      on={picked[who]}
+                                      onToggle={() => handlePickToggle(asset, who)}
+                                    />
+                                  ))}
+                                </div>
+                              </>
+                            ) : (
+                              // Select toggle — always visible (previously a hover overlay sat
+                              // under a separate badge at the same corner, so clicking to DESELECT
+                              // hit the badge and did nothing). One button, stops propagation so
+                              // tapping the star selects without opening the lightbox.
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleStarToggle(asset);
+                                }}
+                                title={
+                                  asset.starred ? "Deselect this photo" : "Select for your album"
+                                }
+                                className={`absolute top-2 left-2 rounded-md p-1.5 shadow-md backdrop-blur transition ${
+                                  asset.starred
+                                    ? "bg-black/40 text-amber-400"
+                                    : "bg-black/35 text-white/90 opacity-80 hover:bg-black/60 group-hover:opacity-100"
+                                }`}
+                              >
+                                <Star
+                                  className={`h-4 w-4 ${asset.starred ? "fill-amber-400 text-amber-400" : ""}`}
                                 />
-                              ))}
-                            </div>
+                              </button>
+                            )}
 
                             {downloadsOn && (
                               <button
@@ -1287,19 +1360,37 @@ function ClientProjectPortalPage() {
               <span className="text-white/30">
                 {(lightboxIndex ?? 0) + 1} / {shownAssets.length}
               </span>
-              {(["bride", "groom"] as const).map((who) => (
-                <PickButton
-                  key={who}
-                  who={who}
-                  size="md"
-                  on={picksOf(lightboxAsset)[who]}
-                  onToggle={() => handlePickToggle(lightboxAsset, who)}
-                />
-              ))}
-              {picksOf(lightboxAsset).both && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-black">
-                  <Heart className="h-3 w-3 fill-current" /> Both chose
-                </span>
+              {picksOn ? (
+                <>
+                  {(["bride", "groom"] as const).map((who) => (
+                    <PickButton
+                      key={who}
+                      who={who}
+                      size="md"
+                      on={picksOf(lightboxAsset)[who]}
+                      onToggle={() => handlePickToggle(lightboxAsset, who)}
+                    />
+                  ))}
+                  {picksOf(lightboxAsset).both && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-black">
+                      <Heart className="h-3 w-3 fill-current" /> Both chose
+                    </span>
+                  )}
+                </>
+              ) : (
+                <button
+                  onClick={() => handleStarToggle(lightboxAsset)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    lightboxAsset.starred
+                      ? "bg-amber-400/20 text-amber-400"
+                      : "bg-white/10 text-white hover:bg-white/20"
+                  }`}
+                >
+                  <Star
+                    className={`h-3.5 w-3.5 ${lightboxAsset.starred ? "fill-amber-400" : ""}`}
+                  />
+                  {lightboxAsset.starred ? "Selected" : "Select"}
+                </button>
               )}
               {downloadsOn && (
                 <button
@@ -1369,6 +1460,17 @@ function LightboxImage({ thumb, full, alt }: { thumb?: string; full?: string; al
     </div>
   );
 }
+
+/** A photo as the pick and star toggles need it. */
+type PickablePhoto = {
+  id: string;
+  starred?: boolean | null;
+  bride_pick?: boolean | null;
+  groom_pick?: boolean | null;
+};
+
+/** An error's message, for a toast. */
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** What the "Download …" button saves under each filter. */
 const DOWNLOAD_WHAT: Record<PickFilter, string> = {
