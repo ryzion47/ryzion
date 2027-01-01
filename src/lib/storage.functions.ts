@@ -721,15 +721,19 @@ export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ assetId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(userId, "delete this file");
 
-    // RLS enforces the caller can only see rows in their own org.
-    const { data: asset, error } = await supabase
+    // Service role, scoped to the active identity's own files (what storage_assets RLS allowed:
+    // owner_id = auth.uid()), like the gallery's deleteAsset. No screen calls this today; through
+    // the RLS client, under superadmin impersonation, it found nothing and said "Not found".
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: asset, error } = await db
       .from("storage_assets")
       .select("id, path, organization_id, bytes")
       .eq("id", data.assetId)
+      .eq("owner_id", userId)
       .maybeSingle();
     if (error || !asset) throw new Response("Not found", { status: 404 });
 
@@ -739,13 +743,18 @@ export const deleteAsset = createServerFn({ method: "POST" })
     const provider = await getStorageProvider();
     await provider.delete(asset.path);
 
-    const { error: delErr } = await supabase.from("storage_assets").delete().eq("id", asset.id);
+    const { error: delErr } = await db
+      .from("storage_assets")
+      .delete()
+      .eq("id", asset.id)
+      .eq("owner_id", userId);
     if (delErr) throw new Response(delErr.message, { status: 500 });
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "delete",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId: asset.organization_id,
       assetId: asset.id,
       objectKey: asset.path,
