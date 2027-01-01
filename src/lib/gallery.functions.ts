@@ -332,14 +332,28 @@ export const createAlbum = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: row, error } = await supabase
+    // gallery_albums is owner-scoped by RLS (owner_id = auth.uid()). Under superadmin
+    // impersonation the RLS-scoped `context.supabase` is authed as the SUPERADMIN (the real JWT)
+    // while `context.userId` is the impersonated studio, so this insert was refused with "new row
+    // violates row-level security policy" and New Folder did nothing (2 Jan 2027). Written with
+    // the service role instead, scoped to `context.userId` (the ACTIVE identity), the way
+    // getProjectDetails reads these rows: the owner is always the active identity, and a project,
+    // when given, must be one that identity may open (resolveNewAlbumScope).
+    const { userId } = context;
+    const [{ supabaseAdmin }, { resolveNewAlbumScope }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./gallery-albums.server"),
+    ]);
+    const projectId = data.project_id ?? null;
+    const { organizationId } = await resolveNewAlbumScope(supabaseAdmin, userId, projectId);
+    const { data: row, error } = await supabaseAdmin
       .from("gallery_albums")
       .insert({
         owner_id: userId,
+        organization_id: organizationId,
         name: data.name,
         cover_tint: data.cover_tint || "from-rose-300 via-fuchsia-300 to-violet-400",
-        project_id: data.project_id ?? null,
+        project_id: projectId,
       })
       .select()
       .single();
@@ -353,15 +367,33 @@ export const deleteAlbum = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this album");
-    const { supabase } = context;
+
+    // Service role, scoped to the active identity, for the same reason as createAlbum: under
+    // superadmin impersonation the RLS client is the superadmin, so the album delete matched no
+    // rows and reported success while the studio's folder stayed. Every read and delete below
+    // filters owner_id = context.userId, so a caller still only deletes its own folder and photos.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const owner = context.userId;
+
+    const { data: album, error: albumErr } = await db
+      .from("gallery_albums")
+      .select("id")
+      .eq("id", data.id)
+      .eq("owner_id", owner)
+      .maybeSingle();
+    if (albumErr) throw new Error(albumErr.message);
+    if (!album) throw new Error("Folder not found, or you don't have permission to delete it.");
 
     // Cascade: remove the album's photos (DB rows + their storage objects, including derivatives)
     // before the album row itself. Deleting only the album left every file in the bucket and still
-    // counted against the studio's storage quota — the orphaned-storage bug.
-    const { data: assets } = await supabase
+    // counted against the studio's storage quota — the orphaned-storage bug. A failed read stops
+    // here rather than deleting the album and leaving its photos behind.
+    const { data: assets, error: assetsErr } = await db
       .from("storage_assets")
       .select("id, path, derivatives")
+      .eq("owner_id", owner)
       .or(`album_id.eq.${data.id},entity_id.eq.${data.id}`);
+    if (assetsErr) throw new Error(assetsErr.message);
 
     if (assets && assets.length > 0) {
       const { getStorageProvider } = await import("../storage/storage.service");
@@ -372,9 +404,10 @@ export const deleteAlbum = createServerFn({ method: "POST" })
           provider.delete(p).catch((err) => console.warn("[gallery] storage delete warning:", err)),
         ),
       );
-      const { error: delAssetsErr } = await supabase
+      const { error: delAssetsErr } = await db
         .from("storage_assets")
         .delete()
+        .eq("owner_id", owner)
         .in(
           "id",
           assets.map((a) => a.id),
@@ -382,7 +415,11 @@ export const deleteAlbum = createServerFn({ method: "POST" })
       if (delAssetsErr) throw new Error(delAssetsErr.message);
     }
 
-    const { error } = await supabase.from("gallery_albums").delete().eq("id", data.id);
+    const { error } = await db
+      .from("gallery_albums")
+      .delete()
+      .eq("id", data.id)
+      .eq("owner_id", owner);
     if (error) throw new Error(error.message);
     return { ok: true, deletedAssets: assets?.length ?? 0 };
   });

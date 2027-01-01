@@ -449,13 +449,22 @@ export function GalleryPage() {
     if (
       !(await confirm({
         title: `Delete album "${a.name}"?`,
-        description: "Photos will remain unfiled.",
+        // deleteAlbum removes every photo in it and frees their storage; this used to promise
+        // the photos would "remain unfiled".
+        description:
+          "This permanently deletes the album and every photo inside it, and frees their storage. This can't be undone.",
         confirmLabel: "Delete",
         destructive: true,
       }))
     )
       return;
-    await _deleteAlbum({ data: { id: a.id } });
+    try {
+      await _deleteAlbum({ data: { id: a.id } });
+    } catch (err) {
+      // Was unhandled: a refused delete showed nothing at all.
+      toast.error(`Couldn't delete the album: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
     setAlbums((prev) => prev.filter((x) => x.id !== a.id));
     await refreshAlbums(); // the client's totals and cover
   };
@@ -1192,6 +1201,7 @@ function AlbumModal({
   const [name, setName] = useState("");
   const [tint, setTint] = useState(TINTS[0]);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Escape, focus in the name box, announced as a dialog: the run-3 dialog fix missed this one
   // (QA 26 Dec, ISSUE-078).
   const { ref: dialogRef, dialogProps } = useModalA11y(true, onClose, {
@@ -1199,10 +1209,18 @@ function AlbumModal({
   });
 
   const submit = async () => {
-    if (!name.trim()) return;
+    // Enter while a create is in flight would otherwise make a second folder with the same name.
+    if (!name.trim() || saving) return;
     setSaving(true);
+    setError(null);
     try {
       await onCreate({ name: name.trim(), cover_tint: tint });
+    } catch (err) {
+      // A failure used to be an unhandled rejection: the modal just stayed open. Said here, where
+      // the eye is, and in a toast (2 Jan 2027).
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toast.error(`Couldn't create the album: ${msg}`);
     } finally {
       setSaving(false);
     }
@@ -1234,7 +1252,10 @@ function AlbumModal({
             </div>
             <input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void submit();
               }}
@@ -1257,6 +1278,11 @@ function AlbumModal({
               ))}
             </div>
           </label>
+          {error && (
+            <p role="alert" className="text-xs text-rose-300">
+              Couldn't create the album: {error}
+            </p>
+          )}
         </div>
         <div className="mt-6 flex justify-end gap-2">
           <button
