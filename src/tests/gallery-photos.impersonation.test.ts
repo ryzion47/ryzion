@@ -140,6 +140,7 @@ vi.mock("../storage/storage.service", () => ({
       method: "PUT",
       expiresAt: "soon",
     }),
+    signGet: async (key: string) => ({ url: `https://get/${key}`, expiresAt: "soon" }),
     head: async () => ({ size: 4321, contentType: "image/jpeg", etag: "etag-new" }),
     delete: async (p: string) => {
       storageDeletes.push(p);
@@ -189,7 +190,8 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   };
 });
 
-const { requestUploadUrl, finalizeUpload } = await import("@/lib/storage.functions");
+const { requestUploadUrl, finalizeUpload, issueSignedUrl } =
+  await import("@/lib/storage.functions");
 const { toggleStar, signAssetUrl, signAssetUrls, deleteAsset } =
   await import("@/lib/gallery.functions");
 
@@ -259,6 +261,30 @@ describe("upload under impersonation", () => {
     ctx = { userId: STUDIO, realUserId: STUDIO };
     await finalizeUpload({ data: { assetId: MINE_PENDING } } as any);
     expect(db.storage_audit_events.at(-1).detail).not.toHaveProperty("impersonated_by");
+  });
+});
+
+describe("Storage page link under impersonation", () => {
+  test("issueSignedUrl signs the studio's own file and records who really asked", async () => {
+    const res: any = await issueSignedUrl({ data: { assetId: MINE } } as any);
+    expect(res).toMatchObject({ url: `https://get/p/${MINE}.jpg`, variant: "original" });
+    expect(asset(MINE).last_accessed_at).toBeTruthy();
+    expect(db.storage_audit_events.at(-1)).toMatchObject({
+      action: "signed_url",
+      actor_id: STUDIO,
+      asset_id: MINE,
+      detail: expect.objectContaining({ method: "GET", impersonated_by: SUPERADMIN }),
+    });
+  });
+
+  test("issueSignedUrl won't sign another studio's file", async () => {
+    const err: any = await issueSignedUrl({ data: { assetId: THEIRS } } as any).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Response);
+    expect(err.status).toBe(404);
+    expect(asset(THEIRS).last_accessed_at).toBeUndefined();
+    expect(db.storage_audit_events).toEqual([]);
   });
 });
 
