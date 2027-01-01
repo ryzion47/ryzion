@@ -79,7 +79,9 @@ every read and write scoped to the active identity. Commits bc9cef1c, 4dde5300, 
   Gallery create/delete/star/photo-delete had no catch (star now reverts). Gallery delete confirm no
   longer says photos "remain unfiled" (they're deleted).
 - On develop the merge conflicted in `storage.functions.ts` (develop moved quota + queueing into
-  `src/lib/storage/upload-core.server.ts`); resolved onto those helpers with the service-role client.
+  `src/lib/storage/upload-core.server.ts`); resolved onto those helpers with the service-role client,
+  as the camera ingest already passes. main's "log a failed derivative queue instead of ignoring it"
+  moved into `queueUploadPipelines`, so camera uploads log it too. develop validate passed on f215cfe7.
 - Tests: `src/tests/gallery-albums.impersonation.test.ts`, `src/tests/gallery-photos.impersonation.test.ts`.
   main validate ok + Vercel dev/test/prod deployed; develop 942/942, lint 630/637. No migration. Not
   yet tried live while impersonating.
@@ -376,6 +378,13 @@ built-ins only and the Templates tab shows a "run the migration" notice.
   who can download what.
 - [ ] Same RLS-client pattern still in paths nothing calls today: `registerUploadedAsset`,
   `storage.functions` `deleteAsset`, and `listAlbums` (portfolio editor, on hold). Fix before reuse.
+- [ ] Very big folder deletes may outrun the function. Every file delete on B2 is a list-versions call
+  plus one delete per version, for each of up to 4 files per photo (original, thumb, webp, avif), so a
+  5000-photo folder is ~15–20k B2 requests in one serverless call, with no `maxDuration` set. A
+  timeout leaves no broken tiles (rows go before files, per 200-photo chunk): the folder stays with
+  the photos not yet deleted and deleting again finishes. At worst the chunk in flight leaves
+  unreferenced files in the bucket. Fix: S3 `DeleteObjects` in batches (up to 1000 keys), or a
+  background job.
 
 **From the 2026-12-24 QA**
 - [x] Pushed develop d483ea6a and main 6ab0b2d1 (qa-dec24 + portal-cover) on 2026-12-24.
