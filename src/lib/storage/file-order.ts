@@ -25,6 +25,47 @@ export function compareFileOrder(a: FileOrderRow, b: FileOrderRow): number {
 }
 
 /**
+ * How a project's photo folders are listed. Photographers number folders in event order
+ * ("1- Haldi", "2- Mehendi" … "10- Reception"), so the default is by name with numbers compared as
+ * numbers. Without an explicit order the database hands folders back in whatever order it likes,
+ * which put "4-Haldi" before "3- Bride" and "8- Reception" in the middle.
+ */
+export type FolderSort = "name-asc" | "name-desc" | "newest" | "oldest";
+
+export const FOLDER_SORTS: { value: FolderSort; label: string }[] = [
+  { value: "name-asc", label: "Name · 1 → 9, A → Z" },
+  { value: "name-desc", label: "Name · Z → A, 9 → 1" },
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
+export function isFolderSort(v: unknown): v is FolderSort {
+  return FOLDER_SORTS.some((s) => s.value === v);
+}
+
+type FolderRow = { id: string; name?: string | null; created_at?: string | null };
+
+const byName = (a: FolderRow, b: FolderRow) => collator.compare(a.name ?? "", b.name ?? "");
+const byCreated = (a: FolderRow, b: FolderRow) =>
+  String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""));
+
+export function sortFolders<T extends FolderRow>(folders: T[], mode: FolderSort = "name-asc"): T[] {
+  const cmp = (a: T, b: T): number => {
+    switch (mode) {
+      case "name-desc":
+        return byName(b, a) || byCreated(b, a);
+      case "newest":
+        return byCreated(b, a) || byName(a, b);
+      case "oldest":
+        return byCreated(a, b) || byName(a, b);
+      default:
+        return byName(a, b) || byCreated(a, b);
+    }
+  };
+  return [...folders].sort((a, b) => cmp(a, b) || a.id.localeCompare(b.id));
+}
+
+/**
  * Photos from several folders in one list, the way the client's selection page shows them: folder
  * by folder ("1- Haldi", "2- Mehendi" … "10- Reception", by name, numbers compared as numbers), and
  * camera file order inside each folder. Sorting file names alone would interleave the folders,
@@ -34,11 +75,7 @@ export function inFolderFileOrder<T extends FileOrderRow & { album_id: string | 
   rows: T[],
   albums: { id: string; name: string | null }[],
 ): T[] {
-  const rank = new Map(
-    [...albums]
-      .sort((a, b) => collator.compare(a.name ?? "", b.name ?? "") || a.id.localeCompare(b.id))
-      .map((a, i) => [a.id, i]),
-  );
+  const rank = new Map(sortFolders(albums).map((a, i) => [a.id, i]));
   const rankOf = (id: string | null) =>
     id === null ? albums.length : (rank.get(id) ?? albums.length);
   return [...rows].sort(

@@ -31,6 +31,7 @@ import {
   PlusCircle,
   ImagePlus,
   RotateCcw,
+  ArrowUpDown,
 } from "lucide-react";
 import {
   getProjectDetails,
@@ -73,6 +74,10 @@ import { JustifiedGrid } from "@/components/ui/justified-grid";
 import { A11yDialog } from "@/components/ui/a11y-dialog";
 import { PhotoViewer } from "./photo-viewer";
 import { isPhotoFile, fileExtLabel } from "@/lib/storage/photo-kind";
+import { FOLDER_SORTS, isFolderSort, sortFolders, type FolderSort } from "@/lib/storage/file-order";
+
+/** localStorage key for the Photo Folders sort choice. */
+const FOLDER_SORT_KEY = "ryzion.folderSort";
 
 const TINTS = [
   "from-amber-300 via-orange-300 to-rose-400",
@@ -166,6 +171,25 @@ export function ProjectDetailsPage() {
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [newAlbumModal, setNewAlbumModal] = useState(false);
+  // How the Photo Folders list is ordered. Remembered on this device for every project; read after
+  // mount so the server render and the first client render agree.
+  const [folderSort, setFolderSort] = useState<FolderSort>("name-asc");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(FOLDER_SORT_KEY);
+      if (isFolderSort(saved)) setFolderSort(saved);
+    } catch {
+      // Storage blocked (private mode): keep the default.
+    }
+  }, []);
+  const chooseFolderSort = (mode: FolderSort) => {
+    setFolderSort(mode);
+    try {
+      window.localStorage.setItem(FOLDER_SORT_KEY, mode);
+    } catch {
+      // Storage blocked: the choice still applies until the page is left.
+    }
+  };
   const [creatingAlbum, setCreatingAlbum] = useState(false);
   const [albumName, setAlbumName] = useState("");
   const [selectedTint, setSelectedTint] = useState(TINTS[0]);
@@ -517,6 +541,7 @@ export function ProjectDetailsPage() {
   }
 
   const { project, albums = [], team = [] } = data;
+  const sortedAlbums = sortFolders(albums, folderSort);
 
   const handleCopyLink = () => {
     const link = `${window.location.origin}/client/${project.id}`;
@@ -1621,14 +1646,50 @@ export function ProjectDetailsPage() {
           <div>
             {!activeAlbum ? (
               <div>
-                <div className="mb-4 flex justify-between items-center">
+                <div className="mb-4 flex flex-wrap justify-between items-center gap-2">
                   <h3 className="text-sm font-medium text-white/60">Photo Folders</h3>
-                  <button
-                    onClick={() => setNewAlbumModal(true)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs text-black"
-                  >
-                    <FolderPlus className="h-3.5 w-3.5" /> New Folder
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {albums.length > 1 && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            aria-label="Sort folders"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10"
+                          >
+                            <ArrowUpDown className="h-3.5 w-3.5 opacity-70" />
+                            <span className="hidden sm:inline">
+                              {FOLDER_SORTS.find((o) => o.value === folderSort)?.label}
+                            </span>
+                            <span className="sm:hidden">Sort</span>
+                            <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="min-w-[12rem] border-white/10 bg-neutral-900 text-white"
+                        >
+                          {FOLDER_SORTS.map((o) => (
+                            <DropdownMenuItem
+                              key={o.value}
+                              onSelect={() => chooseFolderSort(o.value)}
+                              className="flex items-center gap-2 text-xs focus:bg-white/10 focus:text-white"
+                            >
+                              <span className="flex-1">{o.label}</span>
+                              {o.value === folderSort && (
+                                <Check className="h-3.5 w-3.5 text-white/70" />
+                              )}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    <button
+                      onClick={() => setNewAlbumModal(true)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs text-black"
+                    >
+                      <FolderPlus className="h-3.5 w-3.5" /> New Folder
+                    </button>
+                  </div>
                 </div>
 
                 {albums.length === 0 ? (
@@ -1638,7 +1699,7 @@ export function ProjectDetailsPage() {
                   </div>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {albums.map((album: any) => (
+                    {sortedAlbums.map((album: any) => (
                       <div
                         key={album.id}
                         onClick={() => setActiveAlbum(album)}
