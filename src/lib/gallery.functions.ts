@@ -26,6 +26,12 @@ export function assetStoragePaths(asset: {
 const STATS_PAGE = 1000;
 
 /**
+ * Ids per `.in("id", …)` delete. Each uuid adds ~37 bytes to the request URL, so one list for a
+ * whole wedding folder (thousands of photos) is a URL too long for the API to accept.
+ */
+export const DELETE_ID_CHUNK = 200;
+
+/**
  * Every album photo's album and size, for the album cards' counts. Read in pages, a few at a time:
  * a single select stops at 1000 rows, so once a studio had more photos than that the counts were
  * silently cut short (a new 62-photo album showed "1 photo · 3.6 MB"). Only album photos are read
@@ -386,33 +392,54 @@ export const deleteAlbum = createServerFn({ method: "POST" })
 
     // Cascade: remove the album's photos (DB rows + their storage objects, including derivatives)
     // before the album row itself. Deleting only the album left every file in the bucket and still
-    // counted against the studio's storage quota — the orphaned-storage bug. A failed read stops
-    // here rather than deleting the album and leaving its photos behind.
-    const { data: assets, error: assetsErr } = await db
-      .from("storage_assets")
-      .select("id, path, derivatives")
-      .eq("owner_id", owner)
-      .or(`album_id.eq.${data.id},entity_id.eq.${data.id}`);
-    if (assetsErr) throw new Error(assetsErr.message);
+    // counted against the studio's storage quota — the orphaned-storage bug.
+    //
+    // Read in pages: one select stops at 1000 rows, so in a big wedding folder every photo past
+    // the first 1000 was left behind, its album_id set NULL by the FK, showing up as "Unsorted"
+    // and still counting against storage. selectAllPages throws on any failed page, so a failed
+    // read stops here, before anything is deleted, rather than leaving photos behind.
+    const { selectAllPages } = await import("./storage/select-all");
+    const assets = await selectAllPages<{ id: string; path: string | null; derivatives: unknown }>(
+      (from, to, withCount) =>
+        db
+          .from("storage_assets")
+          .select("id, path, derivatives", withCount ? { count: "exact" } : undefined)
+          .eq("owner_id", owner)
+          .or(`album_id.eq.${data.id},entity_id.eq.${data.id}`)
+          .order("id", { ascending: true })
+          .range(from, to),
+    );
 
-    if (assets && assets.length > 0) {
+    // A chunk at a time, rows first and then that chunk's files, so a row never outlives its file
+    // (a broken tile) whatever fails. A failed row delete stops before its chunk's files are
+    // touched, and the folder row stays with the photos not yet deleted, so deleting it again
+    // finishes the job. A failed file delete only leaves an unreferenced object in the bucket,
+    // logged as before. One `.in()` list of every id was also a ~37 KB URL for 1000 photos, which
+    // the API can refuse outright.
+    if (assets.length > 0) {
       const { getStorageProvider } = await import("../storage/storage.service");
       const provider = await getStorageProvider();
-      const paths = assets.flatMap((a) => assetStoragePaths(a));
-      await Promise.all(
-        paths.map((p) =>
-          provider.delete(p).catch((err) => console.warn("[gallery] storage delete warning:", err)),
-        ),
-      );
-      const { error: delAssetsErr } = await db
-        .from("storage_assets")
-        .delete()
-        .eq("owner_id", owner)
-        .in(
-          "id",
-          assets.map((a) => a.id),
+      for (let i = 0; i < assets.length; i += DELETE_ID_CHUNK) {
+        const chunk = assets.slice(i, i + DELETE_ID_CHUNK);
+        const { error: delAssetsErr } = await db
+          .from("storage_assets")
+          .delete()
+          .eq("owner_id", owner)
+          .in(
+            "id",
+            chunk.map((a) => a.id),
+          );
+        if (delAssetsErr) throw new Error(delAssetsErr.message);
+        await Promise.all(
+          chunk
+            .flatMap((a) => assetStoragePaths(a))
+            .map((p) =>
+              provider
+                .delete(p)
+                .catch((err) => console.warn("[gallery] storage delete warning:", err)),
+            ),
         );
-      if (delAssetsErr) throw new Error(delAssetsErr.message);
+      }
     }
 
     const { error } = await db
@@ -421,7 +448,7 @@ export const deleteAlbum = createServerFn({ method: "POST" })
       .eq("id", data.id)
       .eq("owner_id", owner);
     if (error) throw new Error(error.message);
-    return { ok: true, deletedAssets: assets?.length ?? 0 };
+    return { ok: true, deletedAssets: assets.length };
   });
 
 /** A photo row as listGalleryAssets reads it: its columns, plus who picked it once that exists. */

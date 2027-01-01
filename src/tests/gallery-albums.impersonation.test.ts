@@ -5,6 +5,10 @@
  * (owner_id = auth.uid()) was refused with "new row violates row-level security policy for table
  * gallery_albums", and deleteAlbum's RLS delete matched nothing. Both now write with the service
  * role, scoped to the active identity; these tests hold them to the owner-only rules RLS enforced.
+ *
+ * deleteAlbum also has to empty a wedding-sized folder: one select stops at 1000 rows, and one
+ * `.in()` list of every id is a URL too long for the API, so it reads in pages and deletes in chunks,
+ * rows before files, so no row is ever left pointing at a deleted file.
  */
 import { describe, test, expect, vi, beforeEach } from "vitest";
 
@@ -21,6 +25,13 @@ const OTHER_ALBUM = "c0000002-0000-4000-8000-000000000002";
 
 let db: Record<string, any[]>;
 let storageDeletes: string[];
+/** Storage paths deleted while a storage_assets row still pointed at them (a broken tile). */
+let danglingDeletes: string[];
+/** The length of every `.in()` list the code sent, with its table. */
+let inCalls: { table: string; size: number }[];
+/** Fail the Nth storage_assets delete (1-based); 0 = never. */
+let failAssetDeleteOnCall: number;
+let assetDeleteCalls: number;
 /** Who the request is acting as, and whose JWT its RLS client carries. */
 let ctx: { userId: string; realUserId: string };
 
@@ -66,6 +77,10 @@ beforeEach(() => {
     ],
   };
   storageDeletes = [];
+  danglingDeletes = [];
+  inCalls = [];
+  failAssetDeleteOnCall = 0;
+  assetDeleteCalls = 0;
   ctx = { userId: STUDIO, realUserId: SUPERADMIN };
 });
 
@@ -73,15 +88,27 @@ function asset(id: string, owner_id: string, extra: any) {
   return { id, owner_id, path: `p/${id}.jpg`, derivatives: null, entity_id: null, ...extra };
 }
 
+/** Every storage path a row owns: its original and each derivative, as assetStoragePaths reads. */
+function rowPaths(r: any): string[] {
+  return [r.path, ...Object.values(r.derivatives ?? {}).map((d: any) => d?.path)].filter(Boolean);
+}
+
+/** Rows one select returns at most, like Supabase's "max rows": the rest are cut off silently. */
+const MAX_ROWS = 1000;
+
 /**
  * A small in-memory PostgREST stand-in. `authUid` set = an RLS client: gallery_albums and
  * storage_assets rows are visible and writable only when owner_id = auth.uid(), as their policies
- * say. Unset = the service role, which sees everything.
+ * say. Unset = the service role, which sees everything. A select returns at most MAX_ROWS rows,
+ * after `.order()` and `.range()`, and the exact count of every match when asked for one.
  */
 function query(table: string, authUid?: string) {
   const filters: ((r: any) => boolean)[] = [];
   let mode: "select" | "insert" | "delete" = "select";
   let newRow: any = null;
+  let wantCount = false;
+  let orderBy: { col: string; ascending: boolean } | null = null;
+  let range: { from: number; to: number } | null = null;
   const rls = authUid !== undefined && ["gallery_albums", "storage_assets"].includes(table);
   const visible = (r: any) => !rls || r.owner_id === authUid;
   const matches = (r: any) => visible(r) && filters.every((f) => f(r));
@@ -100,18 +127,44 @@ function query(table: string, authUid?: string) {
       return { data: [row], error: null };
     }
     if (mode === "delete") {
+      if (table === "storage_assets" && ++assetDeleteCalls === failAssetDeleteOnCall) {
+        return { data: null, error: { message: "canceling statement due to statement timeout" } };
+      }
       db[table] = rows.filter((r) => !matches(r));
       return { data: null, error: null };
     }
-    return { data: rows.filter(matches), error: null };
+    let found = rows.filter(matches);
+    if (orderBy) {
+      const { col, ascending } = orderBy;
+      found = [...found].sort((x, y) => (x[col] < y[col] ? -1 : x[col] > y[col] ? 1 : 0));
+      if (!ascending) found.reverse();
+    }
+    const page = range ? found.slice(range.from, range.to + 1) : found;
+    return {
+      data: page.slice(0, MAX_ROWS),
+      error: null,
+      count: wantCount ? found.length : null,
+    };
   };
 
   const b: any = {
-    select: () => b,
+    select: (_cols?: string, opts?: { count?: string }) => (
+      (wantCount = opts?.count === "exact"),
+      b
+    ),
     insert: (row: any) => ((mode = "insert"), (newRow = row), b),
     delete: () => ((mode = "delete"), b),
     eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
-    in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b),
+    in: (c: string, vs: unknown[]) => (
+      inCalls.push({ table, size: vs.length }),
+      filters.push((r) => vs.includes(r[c])),
+      b
+    ),
+    order: (col: string, opts?: { ascending?: boolean }) => (
+      (orderBy = { col, ascending: opts?.ascending !== false }),
+      b
+    ),
+    range: (from: number, to: number) => ((range = { from, to }), b),
     or: (expr: string) => {
       const parts = expr.split(",").map((p) => {
         const [col, op, val] = p.split(".");
@@ -147,6 +200,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("../storage/storage.service", () => ({
   getStorageProvider: async () => ({
     delete: async (p: string) => {
+      if (db.storage_assets.some((r) => rowPaths(r).includes(p))) danglingDeletes.push(p);
       storageDeletes.push(p);
     },
   }),
@@ -178,7 +232,30 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   };
 });
 
-const { createAlbum, deleteAlbum } = await import("@/lib/gallery.functions");
+const { createAlbum, deleteAlbum, DELETE_ID_CHUNK } = await import("@/lib/gallery.functions");
+
+/**
+ * `n` photos of the studio in ALBUM: most filed by album_id with a thumb and a webp, every fifth
+ * linked only by entity_id (as Gallery uploads into a folder are) with a thumb. Ids sort in order.
+ */
+function bigFolder(n: number) {
+  return Array.from({ length: n }, (_, i) => {
+    const id = `e0000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+    return i % 5 === 0
+      ? asset(id, STUDIO, {
+          album_id: null,
+          entity_id: ALBUM,
+          derivatives: { thumb: { path: `thumbs/${id}.webp` } },
+        })
+      : asset(id, STUDIO, {
+          album_id: ALBUM,
+          derivatives: {
+            thumb: { path: `thumbs/${id}.webp` },
+            webp: { path: `webp/${id}.webp` },
+          },
+        });
+  });
+}
 
 describe("createAlbum", () => {
   test("a superadmin impersonating a studio creates the folder on the studio's project", async () => {
@@ -258,6 +335,62 @@ describe("deleteAlbum", () => {
       "p/d0000002-0000-4000-8000-000000000002.jpg",
       "thumbs/d2.webp",
     ]);
+  });
+
+  test("deletes every photo of a wedding-sized folder, past the 1000-row select cap", async () => {
+    const big = bigFolder(2500);
+    // Newest-first insertion, with the loose photo and the other studio's between them, so the
+    // rows are only in id order if the reads ask for it.
+    db.storage_assets.splice(3, 0, ...[...big].reverse());
+    const folderRows = db.storage_assets.filter(
+      (a) => a.owner_id === STUDIO && (a.album_id === ALBUM || a.entity_id === ALBUM),
+    );
+    expect(folderRows).toHaveLength(2502);
+
+    const res = await deleteAlbum({ data: { id: ALBUM } } as any);
+
+    expect(res).toEqual({ ok: true, deletedAssets: 2502 });
+    expect(db.gallery_albums.map((a) => a.id)).toEqual([OTHER_ALBUM]);
+    // Every row of the folder goes, not just the first 1000; nothing else does.
+    expect(db.storage_assets.map((a) => a.id).sort()).toEqual([
+      "d0000003-0000-4000-8000-000000000003",
+      "d0000004-0000-4000-8000-000000000004",
+    ]);
+    // Every file of every photo goes, derivatives included, each once.
+    const expected = folderRows.flatMap(rowPaths).sort();
+    expect(expected).toHaveLength(2502 + 2500 + 2000 + 1);
+    expect([...storageDeletes].sort()).toEqual(expected);
+    // No file was deleted while a row still pointed at it.
+    expect(danglingDeletes).toEqual([]);
+    // No `.in()` list is longer than a chunk; the rows go in ceil(2502 / chunk) deletes.
+    expect(Math.max(...inCalls.map((c) => c.size))).toBeLessThanOrEqual(DELETE_ID_CHUNK);
+    expect(inCalls.filter((c) => c.table === "storage_assets")).toHaveLength(
+      Math.ceil(2502 / DELETE_ID_CHUNK),
+    );
+  });
+
+  test("a failed row delete stops before that chunk's files go, and keeps the folder", async () => {
+    db.storage_assets.push(...bigFolder(1000));
+    failAssetDeleteOnCall = 3;
+
+    await expect(deleteAlbum({ data: { id: ALBUM } } as any)).rejects.toThrow("statement timeout");
+
+    // Two chunks went, rows and files; the folder stays with the rest of its photos, files intact,
+    // so deleting it again finishes the job.
+    expect(db.gallery_albums.some((a) => a.id === ALBUM)).toBe(true);
+    expect(db.storage_assets).toHaveLength(4 + 1000 - 2 * DELETE_ID_CHUNK);
+    expect(danglingDeletes).toEqual([]);
+    const remaining = new Set(db.storage_assets.flatMap(rowPaths));
+    expect(storageDeletes.filter((p) => remaining.has(p))).toEqual([]);
+    expect(storageDeletes.length).toBeGreaterThan(0);
+
+    failAssetDeleteOnCall = 0;
+    storageDeletes = [];
+    const res = await deleteAlbum({ data: { id: ALBUM } } as any);
+    expect(res).toEqual({ ok: true, deletedAssets: 1002 - 2 * DELETE_ID_CHUNK });
+    expect(db.gallery_albums.map((a) => a.id)).toEqual([OTHER_ALBUM]);
+    expect(db.storage_assets).toHaveLength(2);
+    expect(danglingDeletes).toEqual([]);
   });
 
   test("refuses a folder the active identity does not own, and deletes nothing", async () => {
