@@ -299,10 +299,12 @@ export const getProjectDetails = createServerFn({ method: "GET" })
     // Signed before the plan was written at signing: build it once from the signed proposal.
     const { ensureProjectPlan } = await import("./project-plan.server");
     const project = await ensureProjectPlan(supabaseAdmin, projRes.data);
+    const { sortFolders } = await import("./storage/file-order");
 
     return {
       project: project as ProjectRow,
-      albums: albums ?? [],
+      // Folder name order ("1- Haldi" … "10- Reception"); the Photos tab can re-sort.
+      albums: sortFolders(albums ?? []),
       team,
     };
   });
@@ -476,7 +478,10 @@ export const getClientProjectDetails = createServerFn({ method: "POST" })
       .from("gallery_albums")
       .select("*")
       .eq("project_id", data.projectId);
-    const albums = albumsRes.data ?? [];
+    // The couple sees folders in name order, numbers compared as numbers ("1- Haldi", "2- Bride" …
+    // "10- Reception"), the same order as their selections page.
+    const { sortFolders } = await import("./storage/file-order");
+    const albums = sortFolders(albumsRes.data ?? []);
     const albumIds = albums.map((a) => a.id);
 
     let assets: ClientPhotoMeta[] = [];
