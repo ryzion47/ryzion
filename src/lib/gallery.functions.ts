@@ -115,10 +115,17 @@ function unsortedFilter<Q>(q: Q): Q {
 export const listAlbums = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase } = context;
+    // Service role, scoped to the active identity, like listGalleryOverview (only the on-hold
+    // portfolio editor calls this). Through the RLS client, under superadmin impersonation, both
+    // reads were the superadmin's, so the studio's folders came back empty.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const [albumsRes, assets] = await Promise.all([
-      supabase.from("gallery_albums").select("*").order("created_at", { ascending: false }),
-      readAlbumPhotoStats(supabase, context.userId),
+      db
+        .from("gallery_albums")
+        .select("*")
+        .eq("owner_id", context.userId)
+        .order("created_at", { ascending: false }),
+      readAlbumPhotoStats(db, context.userId),
     ]);
     const albums = albumsRes.data ?? [];
     // `count` is photos only; a stray notes.txt is counted under `files`, not as a photo
@@ -641,13 +648,19 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    // Service role, scoped to the active identity, like requestUploadUrl (no screen calls this
+    // today). Through the RLS client, under superadmin impersonation, the profile read was the
+    // studio's but the insert (owner_id = the studio, auth.uid() = the superadmin) was refused.
+    // The owner is always userId and the organization that identity's current one, and the
+    // tenant-prefix check below is what keeps the object key inside it.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
     // `path` is caller-supplied. Without the tenant-prefix check below, a user
     // could register a row pointing at another tenant's object key and then get
     // a signed URL for it via signAssetUrl, which signs asset.path with service
     // credentials. Keys are built by buildObjectKey as `tenant/<orgId>/...`.
-    const { data: profile } = await supabase
+    const { data: profile } = await db
       .from("profiles")
       .select("current_organization_id")
       .eq("id", userId)
@@ -679,7 +692,7 @@ export const registerUploadedAsset = createServerFn({ method: "POST" })
     const head = await provider.head(data.path);
     if (!head) throw new Error("Upload not found in storage — the file did not finish uploading.");
 
-    const { data: row, error } = await supabase
+    const { data: row, error } = await db
       .from("storage_assets")
       .insert({
         owner_id: userId,

@@ -73,7 +73,10 @@ function query(table: string, authUid?: string) {
   const filters: ((r: any) => boolean)[] = [];
   let mode: "select" | "insert" | "update" | "delete" = "select";
   let payload: any = null;
-  const rls = authUid !== undefined && table === "storage_assets";
+  let lo = 0;
+  let hi = Infinity;
+  let wantCount = false;
+  const rls = authUid !== undefined && ["storage_assets", "gallery_albums"].includes(table);
   const matches = (r: any) => (!rls || r.owner_id === authUid) && filters.every((f) => f(r));
 
   const run = () => {
@@ -92,11 +95,31 @@ function query(table: string, authUid?: string) {
     const hit = rows.filter(matches);
     if (mode === "update") hit.forEach((r) => Object.assign(r, payload));
     if (mode === "delete") db[table] = rows.filter((r) => !matches(r));
-    return { data: mode === "delete" ? null : hit, error: null };
+    if (mode === "delete") return { data: null, error: null };
+    return {
+      data: hit.slice(lo, hi + 1),
+      error: null,
+      ...(wantCount ? { count: hit.length } : {}),
+    };
   };
 
   const b: any = {
-    select: () => b,
+    select: (_cols?: string, opts?: { count?: string }) => ((wantCount = !!opts?.count), b),
+    order: () => b,
+    range: (from: number, to: number) => ((lo = from), (hi = to), b),
+    // Only the shapes these functions send: "col.eq.val", "col.is.null", "col.not.is.null".
+    or: (expr: string) => {
+      const tests = expr.split(",").map((part) => {
+        const [col, ...rest] = part.split(".");
+        const op = rest.join(".");
+        if (op === "not.is.null") return (r: any) => r[col] != null;
+        if (op === "is.null") return (r: any) => r[col] == null;
+        if (op.startsWith("eq.")) return (r: any) => String(r[col]) === op.slice(3);
+        throw new Error(`unsupported or() part ${part}`);
+      });
+      filters.push((r) => tests.some((t) => t(r)));
+      return b;
+    },
     insert: (row: any) => ((mode = "insert"), (payload = row), b),
     update: (v: any) => ((mode = "update"), (payload = v), b),
     delete: () => ((mode = "delete"), b),
@@ -190,9 +213,13 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
   };
 });
 
-const { requestUploadUrl, finalizeUpload, issueSignedUrl } =
-  await import("@/lib/storage.functions");
-const { toggleStar, signAssetUrl, signAssetUrls, deleteAsset } =
+const {
+  requestUploadUrl,
+  finalizeUpload,
+  issueSignedUrl,
+  deleteAsset: storageDeleteAsset,
+} = await import("@/lib/storage.functions");
+const { toggleStar, signAssetUrl, signAssetUrls, deleteAsset, listAlbums, registerUploadedAsset } =
   await import("@/lib/gallery.functions");
 
 const asset = (id: string) => db.storage_assets.find((a) => a.id === id);
@@ -285,6 +312,78 @@ describe("Storage page link under impersonation", () => {
     expect(err.status).toBe(404);
     expect(asset(THEIRS).last_accessed_at).toBeUndefined();
     expect(db.storage_audit_events).toEqual([]);
+  });
+});
+
+// Paths no screen calls today, fixed so they're safe to reuse.
+describe("unused paths under impersonation", () => {
+  test("registerUploadedAsset registers the studio's own upload in the studio's organization", async () => {
+    const row: any = await registerUploadedAsset({
+      data: {
+        path: `tenant/${STUDIO_ORG}/gallery/album/x/DSC_0009.jpg`,
+        original_name: "DSC_0009.jpg",
+        bytes: 1,
+        album_id: ALBUM,
+      },
+    } as any);
+    expect(row).toMatchObject({
+      owner_id: STUDIO,
+      organization_id: STUDIO_ORG,
+      album_id: ALBUM,
+      bytes: 4321,
+    });
+  });
+
+  test("registerUploadedAsset still refuses a key in another organization", async () => {
+    const before = db.storage_assets.length;
+    await expect(
+      registerUploadedAsset({
+        data: { path: `tenant/${OTHER_ORG}/g/x.jpg`, original_name: "x.jpg", bytes: 1 },
+      } as any),
+    ).rejects.toThrow(/does not belong to your organization/);
+    expect(db.storage_assets).toHaveLength(before);
+  });
+
+  test("storage deleteAsset deletes the studio's file and records who really did it", async () => {
+    await expect(storageDeleteAsset({ data: { assetId: MINE } } as any)).resolves.toEqual({
+      deleted: true,
+    });
+    expect(asset(MINE)).toBeUndefined();
+    expect(storageDeletes).toEqual([`p/${MINE}.jpg`]);
+    expect(db.storage_audit_events.at(-1)).toMatchObject({
+      action: "delete",
+      actor_id: STUDIO,
+      asset_id: MINE,
+      detail: expect.objectContaining({ impersonated_by: SUPERADMIN }),
+    });
+  });
+
+  test("storage deleteAsset refuses another studio's file, and staff", async () => {
+    const err: any = await storageDeleteAsset({ data: { assetId: THEIRS } } as any).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Response);
+    expect(err.status).toBe(404);
+    expect(asset(THEIRS)).toBeDefined();
+
+    ctx = { userId: STAFF, realUserId: STAFF };
+    await expect(storageDeleteAsset({ data: { assetId: MINE } } as any)).rejects.toThrow(
+      "You don't have permission to delete this file.",
+    );
+    expect(storageDeletes).toEqual([]);
+  });
+
+  test("listAlbums lists only the studio's folders, with their photo counts", async () => {
+    db.gallery_albums = [
+      { id: ALBUM, owner_id: STUDIO, name: "Haldi", created_at: "2027-01-01" },
+      { id: "c0000009-0000-4000-8000-000000000009", owner_id: OTHER_STUDIO, name: "Theirs" },
+    ];
+    Object.assign(asset(MINE), { album_id: ALBUM, original_name: "DSC_1.jpg", starred: true });
+    Object.assign(asset(THEIRS), { album_id: ALBUM, original_name: "DSC_2.jpg" });
+    const albums: any[] = await listAlbums({} as any);
+    expect(albums.map((a) => a.id)).toEqual([ALBUM]);
+    // Another studio's photo that claims this folder isn't counted.
+    expect(albums[0]).toMatchObject({ name: "Haldi", count: 1, starred: 1, bytes: 100 });
   });
 });
 

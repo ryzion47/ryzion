@@ -46,7 +46,9 @@ vi.mock("@tanstack/react-start", async (importOriginal) => {
 // no-organization path can be exercised; reset to OWN_ORG before each test.
 let callerOrg: string | null = OWN_ORG;
 
-// RLS-scoped client: profiles lookup returns the caller's org; inserts succeed.
+// Database client: profiles lookup returns the caller's org; inserts succeed. Since 2 Jan 2027
+// registerUploadedAsset uses the service role scoped to the active identity (it broke under
+// superadmin impersonation through the RLS client), so this stands in for both.
 const mockSupabase: any = {
   from: vi.fn().mockImplementation((table: string) => {
     const qb: any = {
@@ -65,6 +67,10 @@ const mockSupabase: any = {
     return qb;
   }),
 };
+
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: (t: string) => mockSupabase.from(t) },
+}));
 
 // Storage provider: the object exists only under OWN_ORG.
 vi.mock("../storage/storage.service", () => ({
