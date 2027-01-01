@@ -583,11 +583,20 @@ export const toggleStar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    // Service role, scoped to the active identity. storage_assets RLS is owner_id = auth.uid(),
+    // and under superadmin impersonation the RLS client is the superadmin, so this update matched
+    // no rows and the star silently didn't stick. No matching row is now an error, not "ok".
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows, error } = await supabaseAdmin
       .from("storage_assets")
       .update({ starred: data.starred })
-      .eq("id", data.id);
+      .eq("id", data.id)
+      .eq("owner_id", context.userId)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!rows?.length) {
+      throw new Error("Photo not found, or you don't have permission to change it.");
+    }
     return { ok: true };
   });
 
@@ -674,11 +683,15 @@ export const signAssetUrl = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
-    const { data: asset } = await supabase
+    // Service role, scoped to the active identity, like listGalleryAssets: through the RLS client
+    // a superadmin impersonating a studio could list its photos but not sign them (blank tiles).
+    // Only the identity's own photos are signed.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: asset } = await supabaseAdmin
       .from("storage_assets")
       .select("id,path,bucket_id,derivatives")
       .eq("id", data.id)
+      .eq("owner_id", context.userId)
       .maybeSingle();
     if (!asset) return { url: null as string | null };
 
@@ -719,13 +732,15 @@ export const signAssetUrls = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
     const ids = [...new Set(data.items.map((i) => i.id))];
     if (ids.length === 0) return { urls: {} as Record<string, string> };
 
-    const { data: rows } = await supabase
+    // Service role, scoped to the active identity, as signAssetUrl.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows } = await supabaseAdmin
       .from("storage_assets")
       .select("id,path,derivatives,bytes,mime")
+      .eq("owner_id", context.userId)
       .in("id", ids);
     const { signVariantUrls } = await import("./storage/sign-variants");
     const urls = await signVariantUrls(rows ?? [], data.items, {
@@ -739,15 +754,20 @@ export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this photo");
-    const { data: asset } = await supabase
+    // Service role, scoped to the active identity, as deleteAlbum: under impersonation the RLS
+    // client (the superadmin) found no photo and its delete matched nothing, yet reported success.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: asset, error: readErr } = await db
       .from("storage_assets")
       .select("path,bucket_id,derivatives")
       .eq("id", data.id)
+      .eq("owner_id", context.userId)
       .maybeSingle();
-    if (asset?.path) {
+    if (readErr) throw new Error(readErr.message);
+    if (!asset) throw new Error("Photo not found, or you don't have permission to delete it.");
+    if (asset.path) {
       try {
         const { getStorageProvider } = await import("../storage/storage.service");
         const provider = await getStorageProvider();
@@ -763,7 +783,11 @@ export const deleteAsset = createServerFn({ method: "POST" })
         console.warn("[gallery] storage delete warning:", err);
       }
     }
-    const { error } = await supabase.from("storage_assets").delete().eq("id", data.id);
+    const { error } = await db
+      .from("storage_assets")
+      .delete()
+      .eq("id", data.id)
+      .eq("owner_id", context.userId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

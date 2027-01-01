@@ -22,8 +22,17 @@ export async function logStorageAudit(
     ip?: string | null;
     userAgent?: string | null;
     detail?: Record<string, unknown>;
+    /**
+     * The real caller (auth context `realUserId`). When a superadmin is impersonating, actorId is
+     * the studio they act as; this records who actually did it, as detail.impersonated_by.
+     */
+    realActorId?: string | null;
   },
 ): Promise<void> {
+  const impersonated =
+    entry.realActorId && entry.realActorId !== entry.actorId
+      ? { impersonated_by: entry.realActorId }
+      : {};
   try {
     await supabase.from("storage_audit_events").insert({
       action: entry.action,
@@ -34,7 +43,7 @@ export async function logStorageAudit(
       bytes: entry.bytes ?? null,
       ip: entry.ip ?? null,
       user_agent: entry.userAgent ?? null,
-      detail: entry.detail ?? {},
+      detail: { ...(entry.detail ?? {}), ...impersonated },
     });
   } catch (err) {
     // Best-effort; do not break the caller.
