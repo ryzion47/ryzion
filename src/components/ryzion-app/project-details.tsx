@@ -17,6 +17,8 @@ import {
   Upload,
   Download,
   Star,
+  Heart,
+  ChevronDown,
   Loader2,
   X,
   Copy,
@@ -35,16 +37,25 @@ import {
   allocateTeamMemberToProject,
   deallocateTeamMember,
   updateProject,
+  setProjectPickMode,
 } from "@/lib/projects.functions";
 import { listTeamMembers } from "@/lib/team.functions";
 import {
   createAlbum,
   deleteAlbum,
   listGalleryAssets,
+  getAlbumPickCounts,
   signAssetUrl,
   signAssetUrls,
   deleteAsset,
 } from "@/lib/gallery.functions";
+import { picksOf, PICK_FILTER_LABEL, PICK_MODE_KEY, type PickFilter } from "@/lib/photo-picks";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useUpload, GALLERY_UPLOADED_EVENT } from "@/components/ryzion-app/upload-context";
 import { requestUploadUrl, finalizeUpload } from "@/lib/storage.functions";
 import { prepareCoverImage } from "@/lib/cover-image";
@@ -107,6 +118,7 @@ export function ProjectDetailsPage() {
   const allocateFn = useServerFn(allocateTeamMemberToProject);
   const deallocateFn = useServerFn(deallocateTeamMember);
   const updateProjectFn = useServerFn(updateProject);
+  const setPickModeFn = useServerFn(setProjectPickMode);
   const subscriptionFn = useServerFn(getSubscriptionDetails);
   // Quoting is a Studio-tier feature. Creator and Free see an upgrade panel in its place
   // rather than a document field they are not entitled to use.
@@ -121,6 +133,7 @@ export function ProjectDetailsPage() {
   const createAlbumFn = useServerFn(createAlbum);
   const deleteAlbumFn = useServerFn(deleteAlbum);
   const listAssetsFn = useServerFn(listGalleryAssets);
+  const pickCountsFn = useServerFn(getAlbumPickCounts);
   const signUrlFn = useServerFn(signAssetUrl);
   const signUrlsFn = useServerFn(signAssetUrls);
   const createEventFn = useServerFn(createEvent);
@@ -157,6 +170,14 @@ export function ProjectDetailsPage() {
   const [albumName, setAlbumName] = useState("");
   const [selectedTint, setSelectedTint] = useState(TINTS[0]);
   const [zipping, setZipping] = useState(false);
+  // How many photos of the open folder the bride, the groom and both of them picked, for the
+  // download menu. Null while loading or when the counts can't be read.
+  const [pickCountsHere, setPickCountsHere] = useState<{
+    selected: number;
+    bride: number;
+    groom: number;
+    both: number;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Uploads run app-wide (upload-context) so progress survives navigating away from this page.
@@ -247,6 +268,44 @@ export function ProjectDetailsPage() {
     }
   };
 
+  // Bride and groom picks for this project's client gallery (photo-picks.ts). Off by default: the
+  // couple select with one star. On: each photo has a Bride and a Groom button.
+  const picksOn = notesData?.[PICK_MODE_KEY] === true;
+  const [savingPickMode, setSavingPickMode] = useState(false);
+  const togglePickMode = async () => {
+    if (savingPickMode || !data?.project) return;
+    const enabled = !picksOn;
+    const before = notesData;
+    const next = { ...notesData };
+    if (enabled) next[PICK_MODE_KEY] = true;
+    else delete next[PICK_MODE_KEY];
+    setNotesData(next);
+    setSavingPickMode(true);
+    try {
+      const res = await setPickModeFn({ data: { projectId: data.project.id, enabled } });
+      toast.success(enabled ? "Bride & groom picks are on" : "Bride & groom picks are off", {
+        description: enabled
+          ? res.carried > 0
+            ? `${res.carried} photo${res.carried === 1 ? "" : "s"} the couple already starred now count as picked by both.`
+            : "Each photo in the client gallery now has a Bride and a Groom button."
+          : "The client gallery is back to one star per photo. Their picks are kept as stars.",
+      });
+      refetch();
+      if (activeAlbumIdRef.current) {
+        void refreshAssetsQuiet(activeAlbumIdRef.current);
+        loadPickCounts(activeAlbumIdRef.current);
+      }
+    } catch (err) {
+      setNotesData(before);
+      toast.error(
+        "Couldn't change bride & groom picks: " +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    } finally {
+      setSavingPickMode(false);
+    }
+  };
+
   const handleSavePin = async () => {
     // The portal is unauthenticated and RLS-bypassing — the PIN is its only lock. Reject
     // guessable PINs here with a clear message; the server also rejects them (harden mode),
@@ -277,6 +336,8 @@ export function ProjectDetailsPage() {
     thumb_status?: string | null;
     original_name?: string | null;
     starred?: boolean | null;
+    bride_pick?: boolean | null;
+    groom_pick?: boolean | null;
   };
 
   // Sign a downscaled thumb URL for every asset in one batched request (vs. one round-trip per
@@ -303,12 +364,13 @@ export function ProjectDetailsPage() {
     offset: number,
     count: number,
     starredOnly = false,
+    pick?: Exclude<PickFilter, "all">,
   ) => {
     const rows: GalleryAssetRow[] = [];
     while (rows.length < count) {
       const limit = Math.min(200, count - rows.length);
       const page = await listAssetsFn({
-        data: { albumId, limit, offset: offset + rows.length, starredOnly },
+        data: { albumId, limit, offset: offset + rows.length, starredOnly, pick },
       });
       rows.push(...page);
       if (page.length < limit) break;
@@ -346,8 +408,20 @@ export function ProjectDetailsPage() {
   // original if a thumb 404s, so nothing stays blank.
 
   // Load assets when the active album changes — i.e. on folder open.
+  const loadPickCounts = (albumId: string) => {
+    pickCountsFn({ data: { albumId } })
+      .then((c) => {
+        if (activeAlbumIdRef.current === albumId) setPickCountsHere(c);
+      })
+      .catch(() => {
+        /* the menu just shows no counts */
+      });
+  };
+
   const loadAssets = async (albumId: string | null) => {
     activeAlbumIdRef.current = albumId;
+    setPickCountsHere(null);
+    if (albumId) loadPickCounts(albumId);
     if (!albumId) {
       setAssets([]);
       setUrls({});
@@ -602,14 +676,18 @@ export function ProjectDetailsPage() {
     }
   };
 
-  const handleDownloadSelected = async () => {
+  // `pick` narrows the ZIP to the bride's, the groom's, or both of their picks (photo-picks.ts);
+  // without it, every photo the client selected.
+  const handleDownloadSelected = async (pick?: Exclude<PickFilter, "all">) => {
     const toastId = "zip-download";
     setZipping(true);
-    // Every starred photo in the folder — not only the pages loaded on screen, which used to
+    // Every selected photo in the folder — not only the pages loaded on screen, which used to
     // leave out selections past the first 100 photos.
     let starred: GalleryAssetRow[];
     try {
-      starred = await fetchAssetRange(activeAlbum.id, 0, 10_000, true);
+      starred = pick
+        ? await fetchAssetRange(activeAlbum.id, 0, 10_000, false, pick)
+        : await fetchAssetRange(activeAlbum.id, 0, 10_000, true);
     } catch (err) {
       setZipping(false);
       toast.error(
@@ -619,13 +697,19 @@ export function ProjectDetailsPage() {
     }
     if (starred.length === 0) {
       setZipping(false);
-      toast.error("No selected/starred images to download.");
+      toast.error(
+        pick === "both"
+          ? "No photos that both of them picked yet."
+          : pick
+            ? `No photos picked by the ${pick} yet.`
+            : "No selected/starred images to download.",
+      );
       return;
     }
     const mb = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`;
     try {
       const result = await downloadZip(
-        `${project.name}-${activeAlbum.name}-selected-photos.zip`,
+        `${project.name}-${activeAlbum.name}-${pick ? PICK_ZIP_NAME[pick] : "selected-photos"}.zip`,
         starred.map((a) => ({
           name: a.original_name || `${a.id}.jpg`,
           // Always the ORIGINAL, signed only when its turn comes so a long download can't outlive
@@ -1043,6 +1127,36 @@ export function ProjectDetailsPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Bride & groom picks: off, the couple select with one star; on, each photo in the
+                  client gallery has a Bride and a Groom button (photo-picks.ts). */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={picksOn}
+                aria-busy={savingPickMode || undefined}
+                onClick={() => void togglePickMode()}
+                className="mt-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-white/5 bg-white/[0.02] p-3 text-left transition hover:border-white/20"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs text-white/80">
+                    <Heart className="h-3.5 w-3.5 text-rose-400" /> Bride & groom picks
+                  </div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-white/40">
+                    {picksOn
+                      ? "Each photo has a Bride and a Groom button."
+                      : "Let the bride and groom pick photos separately."}
+                  </div>
+                </div>
+                <span
+                  aria-hidden
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition ${picksOn ? "bg-emerald-400" : "bg-white/10"} ${savingPickMode ? "opacity-60" : ""}`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${picksOn ? "left-4" : "left-0.5"}`}
+                  />
+                </span>
+              </button>
 
               {/* Link cover: the photo WhatsApp/iMessage show when the portal link is shared. */}
               <div className="mt-5 border-t border-white/5 pt-4">
@@ -1574,18 +1688,71 @@ export function ProjectDetailsPage() {
                     <ArrowLeft className="h-3.5 w-3.5" /> Back to Folders
                   </button>
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleDownloadSelected}
-                      disabled={zipping}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
-                    >
-                      {zipping ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Download className="h-3.5 w-3.5" />
-                      )}
-                      Download Selected (ZIP)
-                    </button>
+                    {picksOn ? (
+                      <>
+                        {/* The client's selections as a ZIP: all of them, or just the bride's, the
+                        groom's, or the photos both of them picked (e.g. one album per side). */}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              disabled={zipping}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
+                            >
+                              {zipping ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                              Download Selected (ZIP)
+                              <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="min-w-[13rem] border-white/10 bg-neutral-900 text-white"
+                          >
+                            {(["all", "bride", "groom", "both"] as const).map((f) => {
+                              const n =
+                                pickCountsHere &&
+                                (f === "all" ? pickCountsHere.selected : pickCountsHere[f]);
+                              return (
+                                <DropdownMenuItem
+                                  key={f}
+                                  onSelect={() =>
+                                    void handleDownloadSelected(f === "all" ? undefined : f)
+                                  }
+                                  className="flex items-center gap-2 text-xs focus:bg-white/10 focus:text-white"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`h-2 w-2 rounded-full ${PICK_MENU_DOT[f]}`}
+                                  />
+                                  <span className="flex-1">
+                                    {f === "all" ? "All selected" : PICK_FILTER_LABEL[f]}
+                                  </span>
+                                  {typeof n === "number" && (
+                                    <span className="tabular-nums text-white/50">{n}</span>
+                                  )}
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => void handleDownloadSelected()}
+                        disabled={zipping}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
+                      >
+                        {zipping ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        Download Selected (ZIP)
+                      </button>
+                    )}
                     <input
                       type="file"
                       ref={fileRef}
@@ -1683,19 +1850,13 @@ export function ProjectDetailsPage() {
                           </div>
                         )}
 
-                        {/* The selection (star) belongs to the CLIENT — it is how they pick
-                            their photos in the client portal. The studio VIEWS it to know what
-                            to deliver, but cannot change it: deselecting a client's chosen
-                            photo is not the studio's call. So the star here is a read-only
-                            indicator; only delete remains an action. */}
-                        {asset.starred && (
-                          <div
-                            title="Selected by the client"
-                            className="absolute top-2 left-2 rounded-md bg-black/40 p-1.5 text-amber-400 shadow-md backdrop-blur"
-                          >
-                            <Star className="h-3.5 w-3.5 fill-amber-400" />
-                          </div>
-                        )}
+                        {/* The selection belongs to the CLIENT — the bride and the groom each pick
+                            their photos in the client portal (photo-picks.ts). The studio VIEWS
+                            who picked what to know what to deliver, but cannot change it:
+                            deselecting a client's chosen photo is not the studio's call. So the
+                            tag here is a read-only indicator; only delete remains an action. A
+                            star with no pick is one set from the Gallery, shown as before. */}
+                        <PickTag asset={asset} picksOn={picksOn} />
                         {portalCover?.asset_id === asset.id && (
                           <div className="absolute bottom-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur">
                             Link cover
@@ -1740,6 +1901,7 @@ export function ProjectDetailsPage() {
                     onLoadMore={hasMoreAssets ? loadMoreAssets : undefined}
                     onIndex={setViewerIndex}
                     onClose={() => setViewerIndex(null)}
+                    showPicks={picksOn}
                   />
                 )}
 
@@ -2210,5 +2372,60 @@ export function ProjectDetailsPage() {
         </div>
       )}
     </Layout>
+  );
+}
+
+/** ZIP names for each pick filter. */
+const PICK_ZIP_NAME: Record<Exclude<PickFilter, "all">, string> = {
+  bride: "bride-picks",
+  groom: "groom-picks",
+  both: "both-chose",
+};
+
+/** Menu dots, the same colours as the client gallery: rose bride, sky groom, amber both. */
+const PICK_MENU_DOT: Record<PickFilter, string> = {
+  all: "bg-white/60",
+  bride: "bg-rose-400",
+  groom: "bg-sky-400",
+  both: "bg-amber-400",
+};
+
+/**
+ * The client's selection as a read-only tag on the studio's tile: Both, Bride or Groom when the
+ * project has bride & groom picks on, otherwise the star.
+ */
+function PickTag({
+  picksOn,
+  asset,
+}: {
+  /** The project's bride & groom picks switch; off, the client's selection is one star. */
+  picksOn: boolean;
+  asset: { starred?: boolean | null; bride_pick?: boolean | null; groom_pick?: boolean | null };
+}) {
+  const p = picksOf(asset);
+  if (!picksOn || (!p.bride && !p.groom)) {
+    if (!asset.starred) return null;
+    return (
+      <div
+        title="Selected"
+        className="absolute top-2 left-2 rounded-md bg-black/40 p-1.5 text-amber-400 shadow-md backdrop-blur"
+      >
+        <Star className="h-3.5 w-3.5 fill-amber-400" />
+      </div>
+    );
+  }
+  const [label, title, colour] = p.both
+    ? ["Both", "Picked by the bride and the groom", "bg-amber-400 text-black"]
+    : p.bride
+      ? ["Bride", "Picked by the bride", "bg-rose-500 text-white"]
+      : ["Groom", "Picked by the groom", "bg-sky-500 text-white"];
+  return (
+    <div
+      title={title}
+      className={`absolute top-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-md ${colour}`}
+    >
+      <Heart className="h-3 w-3 fill-current" />
+      {label}
+    </div>
   );
 }
