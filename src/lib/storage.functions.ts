@@ -652,7 +652,7 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
 
     const { enforce, logSecurityEvent } = await import("./rate-limit.server");
     const hit = await enforce("signed_url", `user:${userId}`);
@@ -671,18 +671,24 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
       });
     }
 
-    // RLS enforces tenant + ownership: this SELECT returns null for other tenants' assets.
-    const { data: asset, error } = await supabase
+    // Service role, scoped to the active identity's own files: what storage_assets RLS allowed
+    // (owner_id = auth.uid()), with the right identity. Under superadmin impersonation the RLS
+    // client is the superadmin, so every Storage page "copy link" for the studio's files was "Not
+    // found" (2 Jan 2027). The RLS 'admin' role used to be able to sign any asset by id; no longer.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: asset, error } = await db
       .from("storage_assets")
       .select("id,path,bucket_id,owner_id,organization_id,tier,derivatives")
       .eq("id", data.assetId)
+      .eq("owner_id", userId)
       .maybeSingle();
     if (error || !asset) throw new Response("Not found", { status: 404 });
 
-    await supabase
+    await db
       .from("storage_assets")
       .update({ last_accessed_at: new Date().toISOString() })
-      .eq("id", asset.id);
+      .eq("id", asset.id)
+      .eq("owner_id", userId);
 
     const { resolveVariantPath } = await import("../storage/provider");
     const objectPath = resolveVariantPath(asset.path, asset.derivatives, data.variant);
@@ -692,9 +698,10 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
     const signed = await provider.signGet(objectPath, data.ttl);
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "signed_url",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId: asset.organization_id,
       assetId: asset.id,
       objectKey: objectPath,
