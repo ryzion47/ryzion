@@ -384,8 +384,10 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 - [ ] Bride & groom picks (shipped 2027-01-01, develop aa36f588, main 86f379c0): run
   `20261231140000_photo_bride_groom_picks.sql` on prod once the main deploy is live, then on a prod
   project turn the switch on and check the portal shows Bride/Groom buttons. Applied on dev
-  2027-01-01 (9 starred → both, 0 picked-but-unstarred). End-to-end picking on dev not yet clicked
-  through with the migration in place.
+  2027-01-01 (9 starred → both, 0 picked-but-unstarred). End-to-end on dev passed 2027-01-01 (local
+  build of main 86f379c0): switch on, bride/groom/both picks from tiles and the full-size view, filter
+  chips, removing one pick keeps the star, removing the last unstars, picks survive a reload, studio
+  tags + download menu, switch off → stars only, unstarring then clears picks. Dev data restored.
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
