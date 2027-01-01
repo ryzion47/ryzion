@@ -1,7 +1,7 @@
 /**
  * Client-portal PIN: generation, strength, and constant-time comparison.
  *
- * The client gallery/portal (getClientProjectDetails, toggleClientPhotoStar) is an
+ * The client gallery/portal (getClientProjectDetails, toggleClientPhotoStar, setClientPhotoPick) is an
  * UNAUTHENTICATED, RLS-bypassing path — the PIN is the only secret between the public
  * internet and a couple's photos and project details. It used to default to "0000" on
  * every project (F2 in the 2026-08-13 assessment): a studio that never changed it

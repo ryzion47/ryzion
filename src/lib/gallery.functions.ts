@@ -387,6 +387,27 @@ export const deleteAlbum = createServerFn({ method: "POST" })
     return { ok: true, deletedAssets: assets?.length ?? 0 };
   });
 
+/** A photo row as listGalleryAssets reads it: its columns, plus who picked it once that exists. */
+type GalleryAssetRow = {
+  id: string;
+  original_name: string | null;
+  bytes: number;
+  mime: string | null;
+  path: string;
+  bucket_id: string | null;
+  starred: boolean;
+  album_id: string | null;
+  entity_id: string | null;
+  thumb_status: string;
+  webp_status: string;
+  created_at: string;
+  width: number | null;
+  height: number | null;
+  derivatives: unknown;
+  bride_pick?: boolean;
+  groom_pick?: boolean;
+};
+
 export const listGalleryAssets = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((d) =>
@@ -400,6 +421,8 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
         offset: z.number().min(0).default(0),
         /** Only the client's selections — used to gather every starred photo for the ZIP. */
         starredOnly: z.boolean().optional(),
+        /** Only the bride's, the groom's, or both of their picks (photo-picks.ts), for a ZIP. */
+        pick: z.enum(["bride", "groom", "both"]).optional(),
         /** Photos uploaded to the Gallery with no folder ("Unsorted"), newest first. */
         unsorted: z.boolean().optional(),
       })
@@ -417,6 +440,7 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
     // Each photo carries its shape so the grid can show it uncropped; the derivative map itself
     // (internal object keys) isn't needed by the page.
     const { aspectRatioOf } = await import("./storage/aspect");
+    const { selectWithPicks } = await import("./photo-picks");
     const withRatio = <
       R extends { derivatives?: unknown; width?: number | null; height?: number | null },
     >(
@@ -437,43 +461,85 @@ export const listGalleryAssets = createServerFn({ method: "GET" })
           .eq("owner_id", context.userId)
           .or(`album_id.eq.${albumId},entity_id.eq.${albumId}`);
         if (data.starredOnly) f = f.eq("starred", true);
+        if (data.pick === "bride" || data.pick === "both") f = f.eq("bride_pick", true);
+        if (data.pick === "groom" || data.pick === "both") f = f.eq("groom_pick", true);
         return f;
       });
       const pageIds = ids.slice(data.offset, data.offset + data.limit);
       if (pageIds.length === 0) return [];
-      const { data: rows, error } = await supabaseAdmin
-        .from("storage_assets")
-        .select(columns)
-        .in("id", pageIds);
+      const { data: rows, error } = await selectWithPicks(columns, (cols) =>
+        supabaseAdmin.from("storage_assets").select(cols).in("id", pageIds),
+      );
       if (error) throw new Error(error.message);
-      return withRatio(inIdOrder(pageIds, rows ?? []));
+      return withRatio(inIdOrder(pageIds, (rows ?? []) as GalleryAssetRow[]));
     }
 
     // Unsorted: Gallery uploads with no folder, newest first (the front page's "Unsorted photos").
     if (data.unsorted) {
-      const { data: rows, error } = await unsortedFilter(
-        supabaseAdmin.from("storage_assets").select(columns).eq("owner_id", context.userId),
-      )
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(data.offset, data.offset + data.limit - 1);
+      const { data: rows, error } = await selectWithPicks(columns, (cols) =>
+        unsortedFilter(
+          supabaseAdmin.from("storage_assets").select(cols).eq("owner_id", context.userId),
+        )
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(data.offset, data.offset + data.limit - 1),
+      );
       if (error) throw new Error(error.message);
-      return withRatio(rows ?? []);
+      return withRatio((rows ?? []) as GalleryAssetRow[]);
     }
 
     // No folder: the studio's "Recent uploads", newest first. Link-cover uploads aren't gallery
     // photos, so they stay out (module can be null on old rows, hence the or).
-    let q = supabaseAdmin
-      .from("storage_assets")
-      .select(columns)
-      .eq("owner_id", context.userId)
-      .or("module.is.null,module.neq.portal-cover")
-      .order("created_at", { ascending: false })
-      .range(data.offset, data.offset + data.limit - 1);
-    if (data.starredOnly) q = q.eq("starred", true);
-    const { data: rows, error } = await q;
+    const { data: rows, error } = await selectWithPicks(columns, (cols) => {
+      let q = supabaseAdmin
+        .from("storage_assets")
+        .select(cols)
+        .eq("owner_id", context.userId)
+        .or("module.is.null,module.neq.portal-cover")
+        .order("created_at", { ascending: false })
+        .range(data.offset, data.offset + data.limit - 1);
+      if (data.starredOnly) q = q.eq("starred", true);
+      return q;
+    });
     if (error) throw new Error(error.message);
-    return withRatio(rows ?? []);
+    return withRatio((rows ?? []) as GalleryAssetRow[]);
+  });
+
+/**
+ * How many photos of a folder the bride, the groom, and both of them picked, for the studio's
+ * download menu. Null when the counts can't be read (e.g. the pick migration hasn't run yet).
+ */
+export const getAlbumPickCounts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ albumId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    // Service role scoped to the active identity, as listGalleryAssets does (impersonation).
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const count = async (col: "starred" | "bride_pick" | "groom_pick", also?: "groom_pick") => {
+      let q = supabaseAdmin
+        .from("storage_assets")
+        .select("id", { count: "exact", head: true })
+        .eq("owner_id", context.userId)
+        .or(`album_id.eq.${data.albumId},entity_id.eq.${data.albumId}`)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pick columns aren't in the generated types yet
+        .eq(col as any, true);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+      if (also) q = q.eq(also as any, true);
+      const { count: n, error } = await q;
+      if (error) throw new Error(error.message);
+      return n ?? 0;
+    };
+    try {
+      const [selected, bride, groom, both] = await Promise.all([
+        count("starred"),
+        count("bride_pick"),
+        count("groom_pick"),
+        count("bride_pick", "groom_pick"),
+      ]);
+      return { selected, bride, groom, both };
+    } catch {
+      return null;
+    }
   });
 
 export const toggleStar = createServerFn({ method: "POST" })
