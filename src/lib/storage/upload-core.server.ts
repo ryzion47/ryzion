@@ -113,7 +113,10 @@ export async function queueUploadPipelines(
 ): Promise<void> {
   if (!(detectedContentType ?? "").startsWith("image/")) return;
 
-  await client.rpc("enqueue_derivative_jobs", { _asset: asset.id });
+  // Logged rather than ignored: a photo with no jobs keeps its thumbnail "pending" until the
+  // backfill.
+  const { error: jobsErr } = await client.rpc("enqueue_derivative_jobs", { _asset: asset.id });
+  if (jobsErr) console.warn("[upload] derivative jobs not queued:", jobsErr.message);
 
   if (!asset.album_id || !asset.organization_id) return;
   try {

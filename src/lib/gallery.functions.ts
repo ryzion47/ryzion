@@ -26,6 +26,12 @@ export function assetStoragePaths(asset: {
 const STATS_PAGE = 1000;
 
 /**
+ * Ids per `.in("id", …)` delete. Each uuid adds ~37 bytes to the request URL, so one list for a
+ * whole wedding folder (thousands of photos) is a URL too long for the API to accept.
+ */
+export const DELETE_ID_CHUNK = 200;
+
+/**
  * Every album photo's album and size, for the album cards' counts. Read in pages, a few at a time:
  * a single select stops at 1000 rows, so once a studio had more photos than that the counts were
  * silently cut short (a new 62-photo album showed "1 photo · 3.6 MB"). Only album photos are read
@@ -332,14 +338,28 @@ export const createAlbum = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: row, error } = await supabase
+    // gallery_albums is owner-scoped by RLS (owner_id = auth.uid()). Under superadmin
+    // impersonation the RLS-scoped `context.supabase` is authed as the SUPERADMIN (the real JWT)
+    // while `context.userId` is the impersonated studio, so this insert was refused with "new row
+    // violates row-level security policy" and New Folder did nothing (2 Jan 2027). Written with
+    // the service role instead, scoped to `context.userId` (the ACTIVE identity), the way
+    // getProjectDetails reads these rows: the owner is always the active identity, and a project,
+    // when given, must be one that identity may open (resolveNewAlbumScope).
+    const { userId } = context;
+    const [{ supabaseAdmin }, { resolveNewAlbumScope }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./gallery-albums.server"),
+    ]);
+    const projectId = data.project_id ?? null;
+    const { organizationId } = await resolveNewAlbumScope(supabaseAdmin, userId, projectId);
+    const { data: row, error } = await supabaseAdmin
       .from("gallery_albums")
       .insert({
         owner_id: userId,
+        organization_id: organizationId,
         name: data.name,
         cover_tint: data.cover_tint || "from-rose-300 via-fuchsia-300 to-violet-400",
-        project_id: data.project_id ?? null,
+        project_id: projectId,
       })
       .select()
       .single();
@@ -353,38 +373,82 @@ export const deleteAlbum = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this album");
-    const { supabase } = context;
+
+    // Service role, scoped to the active identity, for the same reason as createAlbum: under
+    // superadmin impersonation the RLS client is the superadmin, so the album delete matched no
+    // rows and reported success while the studio's folder stayed. Every read and delete below
+    // filters owner_id = context.userId, so a caller still only deletes its own folder and photos.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const owner = context.userId;
+
+    const { data: album, error: albumErr } = await db
+      .from("gallery_albums")
+      .select("id")
+      .eq("id", data.id)
+      .eq("owner_id", owner)
+      .maybeSingle();
+    if (albumErr) throw new Error(albumErr.message);
+    if (!album) throw new Error("Folder not found, or you don't have permission to delete it.");
 
     // Cascade: remove the album's photos (DB rows + their storage objects, including derivatives)
     // before the album row itself. Deleting only the album left every file in the bucket and still
     // counted against the studio's storage quota — the orphaned-storage bug.
-    const { data: assets } = await supabase
-      .from("storage_assets")
-      .select("id, path, derivatives")
-      .or(`album_id.eq.${data.id},entity_id.eq.${data.id}`);
+    //
+    // Read in pages: one select stops at 1000 rows, so in a big wedding folder every photo past
+    // the first 1000 was left behind, its album_id set NULL by the FK, showing up as "Unsorted"
+    // and still counting against storage. selectAllPages throws on any failed page, so a failed
+    // read stops here, before anything is deleted, rather than leaving photos behind.
+    const { selectAllPages } = await import("./storage/select-all");
+    const assets = await selectAllPages<{ id: string; path: string | null; derivatives: unknown }>(
+      (from, to, withCount) =>
+        db
+          .from("storage_assets")
+          .select("id, path, derivatives", withCount ? { count: "exact" } : undefined)
+          .eq("owner_id", owner)
+          .or(`album_id.eq.${data.id},entity_id.eq.${data.id}`)
+          .order("id", { ascending: true })
+          .range(from, to),
+    );
 
-    if (assets && assets.length > 0) {
+    // A chunk at a time, rows first and then that chunk's files, so a row never outlives its file
+    // (a broken tile) whatever fails. A failed row delete stops before its chunk's files are
+    // touched, and the folder row stays with the photos not yet deleted, so deleting it again
+    // finishes the job. A failed file delete only leaves an unreferenced object in the bucket,
+    // logged as before. One `.in()` list of every id was also a ~37 KB URL for 1000 photos, which
+    // the API can refuse outright.
+    if (assets.length > 0) {
       const { getStorageProvider } = await import("../storage/storage.service");
       const provider = await getStorageProvider();
-      const paths = assets.flatMap((a) => assetStoragePaths(a));
-      await Promise.all(
-        paths.map((p) =>
-          provider.delete(p).catch((err) => console.warn("[gallery] storage delete warning:", err)),
-        ),
-      );
-      const { error: delAssetsErr } = await supabase
-        .from("storage_assets")
-        .delete()
-        .in(
-          "id",
-          assets.map((a) => a.id),
+      for (let i = 0; i < assets.length; i += DELETE_ID_CHUNK) {
+        const chunk = assets.slice(i, i + DELETE_ID_CHUNK);
+        const { error: delAssetsErr } = await db
+          .from("storage_assets")
+          .delete()
+          .eq("owner_id", owner)
+          .in(
+            "id",
+            chunk.map((a) => a.id),
+          );
+        if (delAssetsErr) throw new Error(delAssetsErr.message);
+        await Promise.all(
+          chunk
+            .flatMap((a) => assetStoragePaths(a))
+            .map((p) =>
+              provider
+                .delete(p)
+                .catch((err) => console.warn("[gallery] storage delete warning:", err)),
+            ),
         );
-      if (delAssetsErr) throw new Error(delAssetsErr.message);
+      }
     }
 
-    const { error } = await supabase.from("gallery_albums").delete().eq("id", data.id);
+    const { error } = await db
+      .from("gallery_albums")
+      .delete()
+      .eq("id", data.id)
+      .eq("owner_id", owner);
     if (error) throw new Error(error.message);
-    return { ok: true, deletedAssets: assets?.length ?? 0 };
+    return { ok: true, deletedAssets: assets.length };
   });
 
 /** A photo row as listGalleryAssets reads it: its columns, plus who picked it once that exists. */
@@ -546,11 +610,20 @@ export const toggleStar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid(), starred: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    // Service role, scoped to the active identity. storage_assets RLS is owner_id = auth.uid(),
+    // and under superadmin impersonation the RLS client is the superadmin, so this update matched
+    // no rows and the star silently didn't stick. No matching row is now an error, not "ok".
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows, error } = await supabaseAdmin
       .from("storage_assets")
       .update({ starred: data.starred })
-      .eq("id", data.id);
+      .eq("id", data.id)
+      .eq("owner_id", context.userId)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!rows?.length) {
+      throw new Error("Photo not found, or you don't have permission to change it.");
+    }
     return { ok: true };
   });
 
@@ -640,11 +713,15 @@ export const signAssetUrl = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
-    const { data: asset } = await supabase
+    // Service role, scoped to the active identity, like listGalleryAssets: through the RLS client
+    // a superadmin impersonating a studio could list its photos but not sign them (blank tiles).
+    // Only the identity's own photos are signed.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: asset } = await supabaseAdmin
       .from("storage_assets")
       .select("id,path,bucket_id,derivatives")
       .eq("id", data.id)
+      .eq("owner_id", context.userId)
       .maybeSingle();
     if (!asset) return { url: null as string | null };
 
@@ -685,13 +762,15 @@ export const signAssetUrls = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
     const ids = [...new Set(data.items.map((i) => i.id))];
     if (ids.length === 0) return { urls: {} as Record<string, string> };
 
-    const { data: rows } = await supabase
+    // Service role, scoped to the active identity, as signAssetUrl.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows } = await supabaseAdmin
       .from("storage_assets")
       .select("id,path,derivatives,bytes,mime")
+      .eq("owner_id", context.userId)
       .in("id", ids);
     const { signVariantUrls } = await import("./storage/sign-variants");
     const urls = await signVariantUrls(rows ?? [], data.items, {
@@ -705,15 +784,20 @@ export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
     const { assertStaffCanMutate } = await import("./staff-guard.server");
     await assertStaffCanMutate(context.userId, "delete this photo");
-    const { data: asset } = await supabase
+    // Service role, scoped to the active identity, as deleteAlbum: under impersonation the RLS
+    // client (the superadmin) found no photo and its delete matched nothing, yet reported success.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: asset, error: readErr } = await db
       .from("storage_assets")
       .select("path,bucket_id,derivatives")
       .eq("id", data.id)
+      .eq("owner_id", context.userId)
       .maybeSingle();
-    if (asset?.path) {
+    if (readErr) throw new Error(readErr.message);
+    if (!asset) throw new Error("Photo not found, or you don't have permission to delete it.");
+    if (asset.path) {
       try {
         const { getStorageProvider } = await import("../storage/storage.service");
         const provider = await getStorageProvider();
@@ -729,7 +813,11 @@ export const deleteAsset = createServerFn({ method: "POST" })
         console.warn("[gallery] storage delete warning:", err);
       }
     }
-    const { error } = await supabase.from("storage_assets").delete().eq("id", data.id);
+    const { error } = await db
+      .from("storage_assets")
+      .delete()
+      .eq("id", data.id)
+      .eq("owner_id", context.userId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

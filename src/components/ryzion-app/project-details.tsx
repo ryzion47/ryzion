@@ -192,6 +192,7 @@ export function ProjectDetailsPage() {
   };
   const [creatingAlbum, setCreatingAlbum] = useState(false);
   const [albumName, setAlbumName] = useState("");
+  const [albumError, setAlbumError] = useState<string | null>(null);
   const [selectedTint, setSelectedTint] = useState(TINTS[0]);
   const [zipping, setZipping] = useState(false);
   // How many photos of the open folder the bride, the groom and both of them picked, for the
@@ -624,6 +625,7 @@ export function ProjectDetailsPage() {
     // click fires another createAlbum and you get duplicate folders with the same name.
     if (creatingAlbum) return;
     setCreatingAlbum(true);
+    setAlbumError(null);
     try {
       await createAlbumFn({
         data: {
@@ -636,8 +638,13 @@ export function ProjectDetailsPage() {
       setAlbumName("");
       setNewAlbumModal(false);
       refetch();
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err) {
+      // Said inside the modal as well as in a toast. The modal stays open on a failure, and the
+      // toast alone sat in the far corner for four seconds while the eye was on the form, so a
+      // failed Create Folder looked like nothing happened (2 Jan 2027).
+      const msg = err instanceof Error ? err.message : String(err);
+      setAlbumError(msg);
+      toast.error(`Couldn't create the folder: ${msg}`);
     } finally {
       setCreatingAlbum(false);
     }
@@ -1684,7 +1691,10 @@ export function ProjectDetailsPage() {
                       </DropdownMenu>
                     )}
                     <button
-                      onClick={() => setNewAlbumModal(true)}
+                      onClick={() => {
+                        setAlbumError(null);
+                        setNewAlbumModal(true);
+                      }}
                       className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs text-black"
                     >
                       <FolderPlus className="h-3.5 w-3.5" /> New Folder
@@ -2149,7 +2159,10 @@ export function ProjectDetailsPage() {
                   type="text"
                   required
                   value={albumName}
-                  onChange={(e) => setAlbumName(e.target.value)}
+                  onChange={(e) => {
+                    setAlbumName(e.target.value);
+                    setAlbumError(null);
+                  }}
                   className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white"
                   placeholder="e.g. Pre-Wedding Shoot"
                 />
@@ -2169,6 +2182,11 @@ export function ProjectDetailsPage() {
                   ))}
                 </div>
               </div>
+              {albumError && (
+                <p role="alert" className="text-xs text-rose-300">
+                  Couldn't create the folder: {albumError}
+                </p>
+              )}
               <button
                 type="submit"
                 disabled={creatingAlbum || !albumName.trim()}

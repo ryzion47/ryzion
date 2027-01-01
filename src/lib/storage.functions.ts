@@ -339,7 +339,14 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => uploadSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    // Reads and writes below use the service role, scoped to the active identity. storage_assets
+    // RLS is owner_id = auth.uid(), and under superadmin impersonation the request's RLS client is
+    // the superadmin while userId is the studio, so the reserve insert was refused and no upload
+    // could start (2 Jan 2027). The row's owner is always userId and its organization that
+    // identity's current one, so a caller can still only upload into its own studio. Usage is the
+    // whole organization's, as getStorageSummary shows it (the RLS view saw only the caller's files).
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
     // 0. Photo folders and link covers take photos only. The browser filters too; this stops a
     // crafted request.
@@ -371,7 +378,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     }
 
     // 2. Resolve tenant.
-    const { data: profile } = await supabase
+    const { data: profile } = await db
       .from("profiles")
       .select("current_organization_id")
       .eq("id", userId)
@@ -381,9 +388,11 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
       throw new Response("Organization not resolved", { status: 400 });
     }
 
-    // 2.5. Enforce organizational storage quota (shared with the camera ingest path).
+    // 2.5. Enforce organizational storage quota (shared with the camera ingest path). With the
+    // service role, as the ingest path does, so usage is the whole organization's, as
+    // getStorageSummary shows it (the RLS view saw only the caller's own files).
     const { assertUploadQuota } = await import("./storage/upload-core.server");
-    await assertUploadQuota(supabase, userId, organizationId, data.size ?? 0);
+    await assertUploadQuota(db, userId, organizationId, data.size ?? 0);
 
     // 3. Build tenant-scoped object key.
     const { buildObjectKey } = await import("../storage/provider");
@@ -401,7 +410,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     const signed = await provider.signPut(objectKey, data.contentType);
 
     // 5. Reserve the metadata row (pending status; finalized on confirm).
-    const { data: asset, error } = await supabase
+    const { data: asset, error } = await db
       .from("storage_assets")
       .insert({
         organization_id: organizationId,
@@ -424,9 +433,10 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     if (error) throw new Response(`asset reserve failed: ${error.message}`, { status: 500 });
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "signed_url",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId,
       assetId: asset.id,
       objectKey,
@@ -517,12 +527,17 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    // Service role, scoped to the active identity, as requestUploadUrl: under impersonation the
+    // RLS client (the superadmin) couldn't see the studio's reservation, so every upload ended in
+    // "Not found". Only the caller's own reservation is read, updated and queued.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
-    const { data: asset, error: fetchErr } = await supabase
+    const { data: asset, error: fetchErr } = await db
       .from("storage_assets")
       .select("id, path, organization_id, module, album_id")
       .eq("id", data.assetId)
+      .eq("owner_id", userId)
       .maybeSingle();
     if (fetchErr || !asset) throw new Response("Not found", { status: 404 });
 
@@ -542,7 +557,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       await import("./storage/upload-core.server");
     assertNotExecutable(head.contentType, asset.path);
 
-    const { data: updated, error: upErr } = await supabase
+    const { data: updated, error: upErr } = await db
       .from("storage_assets")
       .update({
         bytes: head.size,
@@ -555,18 +570,23 @@ export const finalizeUpload = createServerFn({ method: "POST" })
         last_accessed_at: new Date().toISOString(),
       })
       .eq("id", asset.id)
+      .eq("owner_id", userId)
       .select("id, bytes, etag, mime")
       .single();
     if (upErr) throw new Response(upErr.message, { status: 500 });
 
     // Derivatives for every image; face indexing for album images on Growth/Enterprise, so a
-    // guest scanning the event QR finds a shot within seconds of it being taken.
-    await queueUploadPipelines(supabase, asset, head.contentType);
+    // guest scanning the event QR finds a shot within seconds of it being taken. With the service
+    // role, as the camera ingest does: the enqueue functions refuse when the asset's owner isn't
+    // auth.uid(), which under impersonation is the superadmin; with the service role auth.uid() is
+    // null and that check doesn't apply, so ownership is checked above instead.
+    await queueUploadPipelines(db, asset, head.contentType);
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "upload",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId: asset.organization_id,
       assetId: asset.id,
       objectKey: asset.path,
@@ -589,7 +609,7 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
 
     const { enforce, logSecurityEvent } = await import("./rate-limit.server");
     const hit = await enforce("signed_url", `user:${userId}`);
@@ -608,18 +628,24 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
       });
     }
 
-    // RLS enforces tenant + ownership: this SELECT returns null for other tenants' assets.
-    const { data: asset, error } = await supabase
+    // Service role, scoped to the active identity's own files: what storage_assets RLS allowed
+    // (owner_id = auth.uid()), with the right identity. Under superadmin impersonation the RLS
+    // client is the superadmin, so every Storage page "copy link" for the studio's files was "Not
+    // found" (2 Jan 2027). The RLS 'admin' role used to be able to sign any asset by id; no longer.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: asset, error } = await db
       .from("storage_assets")
       .select("id,path,bucket_id,owner_id,organization_id,tier,derivatives")
       .eq("id", data.assetId)
+      .eq("owner_id", userId)
       .maybeSingle();
     if (error || !asset) throw new Response("Not found", { status: 404 });
 
-    await supabase
+    await db
       .from("storage_assets")
       .update({ last_accessed_at: new Date().toISOString() })
-      .eq("id", asset.id);
+      .eq("id", asset.id)
+      .eq("owner_id", userId);
 
     const { resolveVariantPath } = await import("../storage/provider");
     const objectPath = resolveVariantPath(asset.path, asset.derivatives, data.variant);
@@ -629,9 +655,10 @@ export const issueSignedUrl = createServerFn({ method: "POST" })
     const signed = await provider.signGet(objectPath, data.ttl);
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "signed_url",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId: asset.organization_id,
       assetId: asset.id,
       objectKey: objectPath,
