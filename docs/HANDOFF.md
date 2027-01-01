@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2026-12-31_
+_Last updated: 2027-01-01_
 
 ---
 
@@ -53,6 +53,23 @@ editor placeholders (`src/lib/publish-document.ts`).
 ---
 
 ## 3. Done
+
+### 2027-01-01 — Bride & groom picks in the client gallery — shipped: develop aa36f588, main 86f379c0
+The couple share one portal PIN, so a single star couldn't say who chose a photo. Branch
+`feature/bride-groom-picks` (ff7b9752 … 45b3361c):
+- **Per-project switch, off by default.** Project → Share with Client → "Bride & groom picks"
+  (`setProjectPickMode`, stored as `bride_groom_picks: true` in `projects.notes`, every other notes
+  key kept). Off = the classic gallery: one star per photo (`toggleClientPhotoStar`), plain
+  "Download Selected (ZIP)" for the studio.
+- **On:** each photo has a Bride and a Groom button (`setClientPhotoPick`, refused when the switch
+  is off), filter chips All / Bride's / Groom's / Both, "Both" tag when both chose. The studio gets
+  Bride/Groom/Both tags and a download menu (All / Bride's / Groom's / Both).
+- `storage_assets.bride_pick` / `groom_pick`; a trigger keeps `starred = bride_pick OR groom_pick`,
+  so folder counts and the "all selected" ZIP work unchanged. Old stars count as both (migration
+  backfill, and again when the switch is turned on). Unstarring with the switch off clears both picks.
+- The switch refuses to turn on until the migration has run. Helpers in `src/lib/photo-picks.ts`;
+  19 tests in `src/tests/photo-picks.test.ts`. Browser-checked on dev (on/off round trip, studio +
+  client portal). main 614/614, lint 592/607; develop after merge 908/908, lint 631/637, build ok.
 
 ### 2026-12-25 — Gallery front page: one card per client, with a cover (branch `feat/gallery-client-cards`)
 The studio Gallery listed folders by day name ("Wedding", "Reception") with a gradient, so it didn't
@@ -280,6 +297,8 @@ guest selfie fixes, pricing page restyle (`9e1ecaae`), CI migration fixes (`bd5d
 
 | Migration | dev | testing | prod |
 |---|---|---|---|
+| `20261231140000_photo_bride_groom_picks.sql` (bride/groom pick columns, starred-sync trigger, old stars → both) | ✅ applied 2027-01-01 | ⬜ before promoting | ⬜ **run now that main 86f379c0 is live** (not before the deploy: old code's unstar would leave picks set) |
+| `20261231120000_couple_name_stray_separator.sql` (groom/bride names saved with a stray ×/&) | ✅ applied 2027-01-01 | ⬜ before promoting | ⬜ **run** |
 | `20261019120000_invitation_secondary_site.sql` (Website 2 columns + cross-URL uniqueness trigger) | ✅ applied 2026-10-19 | ⬜ **needed before promoting** | ⬜ **needed before promoting** |
 | `20261019150000_invitation_templates.sql` (Control Center templates table, RLS on, service-role only) | ⬜ **run to use the Templates tab** | ⬜ before promoting | ⬜ before promoting |
 
@@ -360,7 +379,13 @@ built-ins only and the Templates tab shows a "run the migration" notice.
     portal clients "Studio client · <studio>" / "Unlocked by studio" instead of "STARTER (₹499) PAID".
     **Migration to apply (dev + prod):** `20261231120000_couple_name_stray_separator.sql` cleans
     groom names saved as "× Arvind" / "& Rahul" (3 rows on dev). 595/595 tests, lint 594/607.
+    Applied on dev 2027-01-01 (0 names left with a stray separator); **prod still to run.**
   - Dev-only QA superadmin `qa.superadmin.dec31@ryzion.site` (creds in qa-accounts.local): delete when done.
+- [ ] Bride & groom picks (shipped 2027-01-01, develop aa36f588, main 86f379c0): run
+  `20261231140000_photo_bride_groom_picks.sql` on prod once the main deploy is live, then on a prod
+  project turn the switch on and check the portal shows Bride/Groom buttons. Applied on dev
+  2027-01-01 (9 starred → both, 0 picked-but-unstarred). End-to-end picking on dev not yet clicked
+  through with the migration in place.
 - [ ] Prod check after deploy: sign a test proposal → project appears in Projects, lead moves to the
   signed stage; a draft link says "Not ready to sign yet" until Send Quote / Share Link.
 - [ ] Dev DB: proposals signed before the fix left project/event rows with a null org (invisible,
