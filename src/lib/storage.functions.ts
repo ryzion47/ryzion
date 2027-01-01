@@ -339,7 +339,14 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => uploadSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    // Reads and writes below use the service role, scoped to the active identity. storage_assets
+    // RLS is owner_id = auth.uid(), and under superadmin impersonation the request's RLS client is
+    // the superadmin while userId is the studio, so the reserve insert was refused and no upload
+    // could start (2 Jan 2027). The row's owner is always userId and its organization that
+    // identity's current one, so a caller can still only upload into its own studio. Usage is the
+    // whole organization's, as getStorageSummary shows it (the RLS view saw only the caller's files).
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
     // 0. Photo folders and link covers take photos only. The browser filters too; this stops a
     // crafted request.
@@ -371,7 +378,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     }
 
     // 2. Resolve tenant.
-    const { data: profile } = await supabase
+    const { data: profile } = await db
       .from("profiles")
       .select("current_organization_id")
       .eq("id", userId)
@@ -393,7 +400,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
       );
     }
 
-    const { data: usageRow } = await supabase
+    const { data: usageRow } = await db
       .from("storage_usage_by_org")
       .select("bytes_total")
       .eq("organization_id", organizationId)
@@ -428,7 +435,7 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     const signed = await provider.signPut(objectKey, data.contentType);
 
     // 5. Reserve the metadata row (pending status; finalized on confirm).
-    const { data: asset, error } = await supabase
+    const { data: asset, error } = await db
       .from("storage_assets")
       .insert({
         organization_id: organizationId,
@@ -451,9 +458,10 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
     if (error) throw new Response(`asset reserve failed: ${error.message}`, { status: 500 });
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "signed_url",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId,
       assetId: asset.id,
       objectKey,
@@ -544,12 +552,17 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    // Service role, scoped to the active identity, as requestUploadUrl: under impersonation the
+    // RLS client (the superadmin) couldn't see the studio's reservation, so every upload ended in
+    // "Not found". Only the caller's own reservation is read, updated and queued.
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
-    const { data: asset, error: fetchErr } = await supabase
+    const { data: asset, error: fetchErr } = await db
       .from("storage_assets")
       .select("id, path, organization_id, module")
       .eq("id", data.assetId)
+      .eq("owner_id", userId)
       .maybeSingle();
     if (fetchErr || !asset) throw new Response("Not found", { status: 404 });
 
@@ -585,7 +598,7 @@ export const finalizeUpload = createServerFn({ method: "POST" })
       });
     }
 
-    const { data: updated, error: upErr } = await supabase
+    const { data: updated, error: upErr } = await db
       .from("storage_assets")
       .update({
         bytes: head.size,
@@ -598,19 +611,25 @@ export const finalizeUpload = createServerFn({ method: "POST" })
         last_accessed_at: new Date().toISOString(),
       })
       .eq("id", asset.id)
+      .eq("owner_id", userId)
       .select("id, bytes, etag, mime")
       .single();
     if (upErr) throw new Response(upErr.message, { status: 500 });
 
-    // Kick derivative pipeline for images.
+    // Kick derivative pipeline for images. The function refuses when the asset's owner isn't
+    // auth.uid(), which under impersonation is the superadmin; with the service role auth.uid()
+    // is null and that check doesn't apply, so ownership is checked above instead. Logged rather
+    // than ignored: a photo with no jobs keeps its thumbnail "pending" until the backfill.
     if ((head.contentType ?? "").startsWith("image/")) {
-      await supabase.rpc("enqueue_derivative_jobs", { _asset: asset.id });
+      const { error: jobsErr } = await db.rpc("enqueue_derivative_jobs", { _asset: asset.id });
+      if (jobsErr) console.warn("[finalizeUpload] derivative jobs not queued:", jobsErr.message);
     }
 
     const { logStorageAudit } = await import("./storage-audit.server");
-    await logStorageAudit(supabase, {
+    await logStorageAudit(db, {
       action: "upload",
       actorId: userId,
+      realActorId: context.realUserId,
       organizationId: asset.organization_id,
       assetId: asset.id,
       objectKey: asset.path,

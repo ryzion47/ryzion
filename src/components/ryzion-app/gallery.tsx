@@ -432,7 +432,13 @@ export function GalleryPage() {
 
   const onToggleStar = async (a: Asset) => {
     setAssets((prev) => prev.map((x) => (x.id === a.id ? { ...x, starred: !x.starred } : x)));
-    await _toggleStar({ data: { id: a.id, starred: !a.starred } });
+    try {
+      await _toggleStar({ data: { id: a.id, starred: !a.starred } });
+    } catch (err) {
+      // The star was shown straight away; a refused save used to leave it looking saved.
+      setAssets((prev) => prev.map((x) => (x.id === a.id ? { ...x, starred: a.starred } : x)));
+      toast.error(`Couldn't save the star: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const onDeleteAsset = async (id: string) => {
@@ -440,7 +446,12 @@ export function GalleryPage() {
       !(await confirm({ title: "Delete this photo?", confirmLabel: "Delete", destructive: true }))
     )
       return;
-    await _delAsset({ data: { id } });
+    try {
+      await _delAsset({ data: { id } });
+    } catch (err) {
+      toast.error(`Couldn't delete the photo: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
     setAssets((prev) => prev.filter((a) => a.id !== id));
     await refreshAlbums();
   };
