@@ -54,6 +54,36 @@ editor placeholders (`src/lib/publish-document.ts`).
 
 ## 3. Done
 
+### 2027-01-02 — Folders and photos work under impersonation; big folders delete fully — shipped: main 8f2b843c (PR #3), develop f215cfe7
+A superadmin impersonating a studio couldn't create a folder ("new row violates row-level security
+policy for table gallery_albums"). The request's RLS client carries the superadmin's JWT while
+`context.userId` is the studio, and `gallery_albums` / `storage_assets` RLS is
+`owner_id = auth.uid()`: inserts were refused, and updates/deletes matched nothing while reporting
+success. Same pattern `getProjectDetails` / `listGalleryAssets` already used for reads: service role,
+every read and write scoped to the active identity. Commits bc9cef1c, 4dde5300, a76aecbc
+(`fix/impersonation-create-folder`) and c4355ae7 (`fix/delete-album-large-folders`), merged as PR #3.
+- **Folders:** `createAlbum` owner is always the active identity; a project must be its own or in its
+  current org where it's a member (the `projects` policy; staff keep adding folders) —
+  `resolveNewAlbumScope` in `src/lib/gallery-albums.server.ts`, which also sets `organization_id`
+  (the trigger has no `auth.uid()` under the service role). `deleteAlbum` refuses folders it doesn't
+  own, staff guard first.
+- **Photos:** `requestUploadUrl`, `finalizeUpload` (+ thumbnail queue), `toggleStar`,
+  `signAssetUrl(s)`, gallery `deleteAsset` and the Storage page's `issueSignedUrl` — owner-scoped
+  service role. Star/delete on a photo you don't own is now an error, not "ok". The RLS `admin` role
+  can no longer sign any asset by id. Upload quota now counts the whole org's usage (what
+  `getStorageSummary` shows). Storage audit rows record `detail.impersonated_by`.
+- **Big folders:** `deleteAlbum` reads the folder's photos in pages (the 1000-row select cap left the
+  rest as "Unsorted", still using storage) and deletes 200 at a time, rows before their files.
+- **Errors visible:** the toast was never under the modal (sonner z-index 999999999, checked in a
+  browser) — it was a dim corner toast for 4 s. Both folder modals now show the error inline too;
+  Gallery create/delete/star/photo-delete had no catch (star now reverts). Gallery delete confirm no
+  longer says photos "remain unfiled" (they're deleted).
+- On develop the merge conflicted in `storage.functions.ts` (develop moved quota + queueing into
+  `src/lib/storage/upload-core.server.ts`); resolved onto those helpers with the service-role client.
+- Tests: `src/tests/gallery-albums.impersonation.test.ts`, `src/tests/gallery-photos.impersonation.test.ts`.
+  main validate ok + Vercel dev/test/prod deployed; develop 942/942, lint 630/637. No migration. Not
+  yet tried live while impersonating.
+
 ### 2027-01-02 — Photo folders sort in sequence — shipped: develop 7356e3ea, main 848653e0
 Folders came back in whatever order the database returned them ("4-Haldi" before "3- Bride",
 "8- Reception" in the middle); neither the Photos tab nor the client portal asked for an order.
@@ -67,8 +97,8 @@ Branch `feature/folder-sort` (93fc8bf1):
 - 10 tests in `src/tests/folder-order.test.ts`. Browser-checked on dev (all four orders, reload,
   client portal, mobile). main 624/624, lint 592/607; develop 918/918, lint 631/637, build ok.
 - Found while testing: creating a folder while impersonating fails with an RLS error
-  (`createAlbum` inserts with the superadmin's RLS client) and no toast shows; being fixed in a
-  separate session.
+  (`createAlbum` inserts with the superadmin's RLS client) and no toast shows; fixed the same day
+  (entry above).
 
 ### 2027-01-01 — Bride & groom picks in the client gallery — shipped: develop aa36f588, main 86f379c0
 The couple share one portal PIN, so a single star couldn't say who chose a photo. Branch
@@ -335,6 +365,17 @@ built-ins only and the Templates tab shows a "run the migration" notice.
 ---
 
 ## 6. Next (prioritised)
+
+**From the 2027-01-02 impersonation fixes**
+- [x] Folders + photos under impersonation and full big-folder delete shipped: main 8f2b843c (PR #3),
+  develop f215cfe7.
+- [ ] Try it live while impersonating a studio (prod or dev): New Folder, upload, star, Storage page
+  copy link, delete a photo and a folder.
+- [ ] Decide: Storage page copy link is owner-only (as RLS was), but the page lists the whole org's
+  files, so an owner can't link a staff member's upload. Org-wide would match the list but widens
+  who can download what.
+- [ ] Same RLS-client pattern still in paths nothing calls today: `registerUploadedAsset`,
+  `storage.functions` `deleteAsset`, and `listAlbums` (portfolio editor, on hold). Fix before reuse.
 
 **From the 2026-12-24 QA**
 - [x] Pushed develop d483ea6a and main 6ab0b2d1 (qa-dec24 + portal-cover) on 2026-12-24.
