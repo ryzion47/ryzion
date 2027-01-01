@@ -4,7 +4,7 @@ A running log of what's been done, what's decided, and what's next. **Update it 
 every working session** (add to *Done*, tick or move items in *Next*). Newest entries go at the
 top of each section.
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ---
 
@@ -53,6 +53,22 @@ editor placeholders (`src/lib/publish-document.ts`).
 ---
 
 ## 3. Done
+
+### 2027-01-02 — Photo folders sort in sequence — shipped: develop 7356e3ea, main 848653e0
+Folders came back in whatever order the database returned them ("4-Haldi" before "3- Bride",
+"8- Reception" in the middle); neither the Photos tab nor the client portal asked for an order.
+Branch `feature/folder-sort` (93fc8bf1):
+- `sortFolders()` in `src/lib/storage/file-order.ts`: name with numbers compared as numbers
+  (1, 2 … 10; default), name reversed, newest, oldest. `inFolderFileOrder` now uses it too.
+- Project → Photos has a sort menu next to New Folder (shown with 2+ folders), remembered per device
+  in localStorage `ryzion.folderSort`.
+- `getProjectDetails` and `getClientProjectDetails` return folders in name order, so the client
+  portal always lists them 1 → 9, A → Z. No migration.
+- 10 tests in `src/tests/folder-order.test.ts`. Browser-checked on dev (all four orders, reload,
+  client portal, mobile). main 624/624, lint 592/607; develop 918/918, lint 631/637, build ok.
+- Found while testing: creating a folder while impersonating fails with an RLS error
+  (`createAlbum` inserts with the superadmin's RLS client) and no toast shows; being fixed in a
+  separate session.
 
 ### 2027-01-01 — Bride & groom picks in the client gallery — shipped: develop aa36f588, main 86f379c0
 The couple share one portal PIN, so a single star couldn't say who chose a photo. Branch
