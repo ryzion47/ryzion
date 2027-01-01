@@ -297,8 +297,8 @@ guest selfie fixes, pricing page restyle (`9e1ecaae`), CI migration fixes (`bd5d
 
 | Migration | dev | testing | prod |
 |---|---|---|---|
-| `20261231140000_photo_bride_groom_picks.sql` (bride/groom pick columns, starred-sync trigger, old stars → both) | ✅ applied 2027-01-01 | ⬜ before promoting | ⬜ **run now that main 86f379c0 is live** (not before the deploy: old code's unstar would leave picks set) |
-| `20261231120000_couple_name_stray_separator.sql` (groom/bride names saved with a stray ×/&) | ✅ applied 2027-01-01 | ⬜ before promoting | ⬜ **run** |
+| `20261231140000_photo_bride_groom_picks.sql` (bride/groom pick columns, starred-sync trigger, old stars → both) | ✅ applied 2027-01-01 | ⬜ before promoting | ✅ applied 2027-01-01, after the main 86f379c0 deploy (09:47 UTC) |
+| `20261231120000_couple_name_stray_separator.sql` (groom/bride names saved with a stray ×/&) | ✅ applied 2027-01-01 | ⬜ before promoting | ✅ applied 2027-01-01 |
 | `20261019120000_invitation_secondary_site.sql` (Website 2 columns + cross-URL uniqueness trigger) | ✅ applied 2026-10-19 | ⬜ **needed before promoting** | ⬜ **needed before promoting** |
 | `20261019150000_invitation_templates.sql` (Control Center templates table, RLS on, service-role only) | ⬜ **run to use the Templates tab** | ⬜ before promoting | ⬜ before promoting |
 
@@ -379,11 +379,12 @@ built-ins only and the Templates tab shows a "run the migration" notice.
     portal clients "Studio client · <studio>" / "Unlocked by studio" instead of "STARTER (₹499) PAID".
     **Migration to apply (dev + prod):** `20261231120000_couple_name_stray_separator.sql` cleans
     groom names saved as "× Arvind" / "& Rahul" (3 rows on dev). 595/595 tests, lint 594/607.
-    Applied on dev 2027-01-01 (0 names left with a stray separator); **prod still to run.**
+    Applied on dev and prod 2027-01-01 (dev: 0 names left with a stray separator). Still to do: retype
+    the studio name once in prod Settings.
   - Dev-only QA superadmin `qa.superadmin.dec31@ryzion.site` (creds in qa-accounts.local): delete when done.
-- [ ] Bride & groom picks (shipped 2027-01-01, develop aa36f588, main 86f379c0): run
-  `20261231140000_photo_bride_groom_picks.sql` on prod once the main deploy is live, then on a prod
-  project turn the switch on and check the portal shows Bride/Groom buttons. Applied on dev
+- [ ] Bride & groom picks (shipped 2027-01-01, develop aa36f588, main 86f379c0). Migration
+  `20261231140000_photo_bride_groom_picks.sql` applied on prod 2027-01-01 after the deploy. Left: on a
+  prod project turn the switch on and check the portal shows Bride/Groom buttons. Applied on dev
   2027-01-01 (9 starred → both, 0 picked-but-unstarred). End-to-end on dev passed 2027-01-01 (local
   build of main 86f379c0): switch on, bride/groom/both picks from tiles and the full-size view, filter
   chips, removing one pick keeps the star, removing the last unstars, picks survive a reload, studio
